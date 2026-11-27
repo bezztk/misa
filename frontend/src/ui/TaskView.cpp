@@ -9,6 +9,7 @@
 #include "VersionHistoryDialog.h"
 #include "../api/ApiClient.h"
 
+#include <QComboBox>
 #include <QDateTime>
 #include <QHash>
 #include <QHBoxLayout>
@@ -20,7 +21,6 @@
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QStyledItemDelegate>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -31,12 +31,13 @@
 namespace {
 constexpr int ALL_TASKS = -1;
 constexpr int WITHOUT_CONTEXT = 0;
+constexpr int ALL_FILTER_VALUES = 0;
 constexpr int TASK_IMPORTANT_ROLE = Qt::UserRole + 1;
 constexpr int TASK_STATUS_ROLE = Qt::UserRole + 2;
 constexpr int TASK_STATUS_COLOR_ROLE = Qt::UserRole + 3;
 constexpr int TASK_COMMENT_COUNT_ROLE = Qt::UserRole + 4;
 constexpr int TASK_PLANNING_COUNT_ROLE = Qt::UserRole + 5;
-constexpr int TASK_OWNER_ROLE = Qt::UserRole + 6;
+constexpr int TASK_DETAILS_ROLE = Qt::UserRole + 6;
 
 
 constexpr int taskLineHeight = 22;
@@ -49,14 +50,14 @@ constexpr int indicatorGap = 10;
 struct TaskCardLine {
     TaskCardLine(const QStyleOptionViewItem &option, const QModelIndex &index)
         : titleFont(option.font), detailFont(option.font),
-          owner(index.data(TASK_OWNER_ROLE).toString()), status(index.data(TASK_STATUS_ROLE).toString()) {
+          details(index.data(TASK_DETAILS_ROLE).toStringList()), status(index.data(TASK_STATUS_ROLE).toString()) {
         titleFont.setPixelSize(14);
         titleFont.setWeight(QFont::DemiBold);
         detailFont.setPixelSize(12);
         const QFontMetrics titleMetrics(titleFont);
         const QFontMetrics detailMetrics(detailFont);
 
-        const int lineTop = option.rect.top() + (owner.isEmpty()
+        const int lineTop = option.rect.top() + (details.isEmpty()
             ? (option.rect.height() - taskLineHeight) / 2 : 12);
         bounds = QRect(option.rect.left() + 24, lineTop, qMax(0, option.rect.width() - 48), taskLineHeight);
         const int statusWidth = qMin(detailMetrics.horizontalAdvance(status), bounds.width());
@@ -84,7 +85,7 @@ struct TaskCardLine {
 
     QFont titleFont;
     QFont detailFont;
-    QString owner;
+    QStringList details;
     QString status;
     QString title;
     QRect bounds;
@@ -102,7 +103,8 @@ public:
         : QStyledItemDelegate(parent), openComments(std::move(openComments)), openPlanning(std::move(openPlanning)) {}
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &index) const override {
-        return {0, index.data(TASK_OWNER_ROLE).toString().isEmpty() ? 56 : 72};
+        const int detailCount = static_cast<int>(index.data(TASK_DETAILS_ROLE).toStringList().size());
+        return {0, qMax(56, 28 + (1 + detailCount) * taskLineHeight)};
     }
 
     void paint(
@@ -177,12 +179,13 @@ public:
         }
         painter->restore();
 
-        if (!line.owner.isEmpty()) {
-            const QRect ownerLine = line.bounds.translated(0, taskLineHeight).adjusted(priorityWidth, 0, 0, 0);
-            painter->setFont(line.detailFont);
-            painter->setPen(detailColor);
-            painter->drawText(ownerLine, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
-                detailMetrics.elidedText(line.owner, Qt::ElideRight, ownerLine.width()));
+        painter->setFont(line.detailFont);
+        painter->setPen(detailColor);
+        QRect detailLine = line.bounds.adjusted(priorityWidth, 0, 0, 0);
+        for (const QString &detail : line.details) {
+            detailLine.translate(0, taskLineHeight);
+            painter->drawText(detailLine, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                detailMetrics.elidedText(detail, Qt::ElideRight, detailLine.width()));
         }
 
         if (index.row() + 1 < index.model()->rowCount()) {
@@ -292,18 +295,18 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     search->setAccessibleName("Aufgaben suchen");
     search->setClearButtonEnabled(true);
     searchLayout->addWidget(search, 1);
-    auto *filter = new QToolButton(searchBar);
-    filter->setIcon(QIcon(":/assets/icons/filter.png"));
-    filter->setIconSize(QSize(20, 20));
-    filter->setAutoRaise(true);
-    filter->setAccessibleName("Filter");
-    filter->setEnabled(false);
-    searchLayout->addWidget(filter);
+    statusFilter = new QComboBox(searchBar);
+    statusFilter->setAccessibleName("Status");
+    statusFilter->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    searchLayout->addWidget(statusFilter);
+    priorityFilter = new QComboBox(searchBar);
+    priorityFilter->setAccessibleName("Priorität");
+    priorityFilter->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    searchLayout->addWidget(priorityFilter);
     contentLayout->addWidget(searchBar);
     contentLayout->addSpacing(18);
 
     taskList = new QListWidget(content);
-    taskList->setMaximumWidth(800);
     taskList->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     taskList->setFrameShape(QFrame::NoFrame);
     taskList->setStyleSheet("QListWidget { background: transparent; border: 0; }");
@@ -317,23 +320,18 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     }, [this](const int id) {
         showTaskPlanningDialog(this, apiClient, taskById(id));
     }, taskList));
-    auto *taskListLayout = new QHBoxLayout;
-    taskListLayout->setContentsMargins(0, 0, 0, 0);
-    taskListLayout->setSpacing(0);
-    taskListLayout->addStretch();
-    taskListLayout->addWidget(taskList, 1);
-    taskListLayout->addStretch();
-    contentLayout->addLayout(taskListLayout, 1);
+    contentLayout->addWidget(taskList, 1);
 
     connect(navigation, &QListWidget::currentRowChanged, this, &TaskView::renderTasks);
-    connect(navigation, &QListWidget::itemEntered, this, [this](const QListWidgetItem *item) {
-        navigation->viewport()->setCursor(item->flags().testFlag(Qt::ItemIsEnabled)
-            ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    connect(navigation, &QListWidget::itemEntered, this, [this] {
+        navigation->viewport()->setCursor(Qt::PointingHandCursor);
     });
     connect(navigation, &QListWidget::viewportEntered, this, [this] {
         navigation->viewport()->unsetCursor();
     });
     connect(search, &QLineEdit::textChanged, this, &TaskView::renderTasks);
+    connect(statusFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
+    connect(priorityFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(taskList, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
         showTaskEditDialog(this, apiClient, taskById(item->data(Qt::UserRole).toInt()), contexts);
     });
@@ -350,9 +348,13 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
                 renderNavigation();
                 renderTasks();
             });
-    connect(&apiClient, &ApiClient::metadataReceived, this, &TaskView::renderTasks);
+    connect(&apiClient, &ApiClient::metadataReceived, this, [this] {
+        renderFilters();
+        renderTasks();
+    });
 
     renderNavigation();
+    renderFilters();
     apiClient.getContexts();
 }
 
@@ -377,11 +379,6 @@ void TaskView::renderNavigation() {
     };
     addEntry("Alle Aufgaben", ALL_TASKS);
     addEntry("Ohne Kontext", WITHOUT_CONTEXT);
-    if (!contexts.empty()) {
-        auto *divider = new QListWidgetItem(navigation);
-        divider->setFlags(Qt::NoItemFlags);
-        divider->setSizeHint(QSize(0, 20));
-    }
     for (const Context &context : contexts) {
         auto *item = addEntry(context.title, context.id);
         item->setIcon(contextIcon(context.icon));
@@ -394,6 +391,23 @@ void TaskView::renderNavigation() {
         navigation->setCurrentRow(0);
     }
     updateNavigationCounts();
+}
+
+void TaskView::renderFilters() {
+    const auto populate = [](QComboBox *filter, const QString &allLabel, const std::vector<MetadataItem> &values) {
+        const QSignalBlocker blocker(filter);
+        const int selected = filter->currentData().toInt();
+        filter->clear();
+        filter->addItem(allLabel, ALL_FILTER_VALUES);
+        for (const MetadataItem &value : values) {
+            filter->addItem(value.displayName.value_or(value.name), value.id);
+        }
+        filter->setCurrentIndex(qMax(0, filter->findData(selected)));
+    };
+
+    const auto &metadata = apiClient.metadata();
+    populate(statusFilter, "Alle Status", metadata.systemTaskStates);
+    populate(priorityFilter, "Alle Prioritäten", metadata.systemTaskPriorities);
 }
 
 void TaskView::updateNavigationCounts() {
@@ -412,9 +426,6 @@ void TaskView::updateNavigationCounts() {
     }
     for (int row = 0; row < navigation->count(); ++row) {
         auto *item = navigation->item(row);
-        if (!item->flags().testFlag(Qt::ItemIsEnabled)) {
-            continue;
-        }
         const int count = openCounts.value(item->data(Qt::UserRole).toInt());
         item->setData(NavigationListDelegate::CountRole, count);
         item->setData(Qt::AccessibleDescriptionRole, count == 1
@@ -425,6 +436,8 @@ void TaskView::updateNavigationCounts() {
 void TaskView::renderTasks() {
     const QString query = search->text().trimmed();
     const int contextId = selectedContextId();
+    const int statusId = statusFilter->currentData().toInt();
+    const int priorityId = priorityFilter->currentData().toInt();
     const auto &metadata = apiClient.metadata();
     const auto *currentItem = taskList->currentItem();
     const std::optional<int> selectedId = taskToShow ? taskToShow
@@ -435,7 +448,9 @@ void TaskView::renderTasks() {
         const bool matchesContext = contextId == ALL_TASKS
             || (contextId == WITHOUT_CONTEXT && task.contextIds.empty())
             || std::ranges::contains(task.contextIds, contextId);
-        if (!matchesContext || !task.name.contains(query, Qt::CaseInsensitive)) {
+        const bool matchesStatus = statusId == ALL_FILTER_VALUES || task.stateId == statusId;
+        const bool matchesPriority = priorityId == ALL_FILTER_VALUES || task.priorityId == priorityId;
+        if (!matchesContext || !matchesStatus || !matchesPriority || !task.name.contains(query, Qt::CaseInsensitive)) {
             continue;
         }
 
@@ -467,11 +482,15 @@ void TaskView::renderTasks() {
             details.append(task.planningCount == 1 ? "1 Planung"
                 : QString("%1 Planungen").arg(task.planningCount));
         }
+        QStringList cardDetails;
         if (!task.domainNodeName.isEmpty()) {
-            const QString owner = "Aufschrieb: " + task.domainNodeName;
-            item->setData(TASK_OWNER_ROLE, owner);
-            details.append(owner);
+            cardDetails.append("Aufschrieb: " + task.domainNodeName);
         }
+        if (task.dueAt.isValid()) {
+            cardDetails.append("Fällig am " + task.dueAt.toString("dd.MM.yyyy, HH:mm"));
+        }
+        item->setData(TASK_DETAILS_ROLE, cardDetails);
+        details.append(cardDetails);
         item->setData(Qt::AccessibleDescriptionRole, details.join("  ·  "));
         item->setToolTip(task.name);
         taskList->addItem(item);
@@ -497,8 +516,12 @@ void TaskView::openCreateDialog() {
 void TaskView::showTask(const int id) {
     const QSignalBlocker searchBlocker(search);
     const QSignalBlocker navigationBlocker(navigation);
+    const QSignalBlocker statusBlocker(statusFilter);
+    const QSignalBlocker priorityBlocker(priorityFilter);
     search->clear();
     navigation->setCurrentRow(0);
+    statusFilter->setCurrentIndex(0);
+    priorityFilter->setCurrentIndex(0);
     taskToShow = id;
     renderTasks();
     taskList->setFocus();

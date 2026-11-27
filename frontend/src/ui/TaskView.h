@@ -7,6 +7,7 @@
 #include <QWidget>
 
 class ApiClient;
+class QComboBox;
 class QLineEdit;
 class QListWidget;
 
@@ -18,6 +19,7 @@ public:
 
 private:
     void renderNavigation();
+    void renderFilters();
     void updateNavigationCounts();
     void renderTasks();
     int selectedContextId() const;
@@ -29,6 +31,8 @@ private:
     ApiClient &apiClient;
     QListWidget *navigation;
     QLineEdit *search;
+    QComboBox *statusFilter;
+    QComboBox *priorityFilter;
     QListWidget *taskList;
     std::vector<Context> contexts;
     std::vector<Task> tasks;

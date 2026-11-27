@@ -17,14 +17,6 @@ public:
     ) const override {
         const QRect row(0, option.rect.top(), painter->viewport().width(), option.rect.height());
         painter->save();
-        if (!index.flags().testFlag(Qt::ItemIsEnabled)) {
-            QColor divider = option.palette.text().color();
-            divider.setAlpha(38);
-            painter->setPen(divider);
-            painter->drawLine(row.left() + 18, row.center().y(), row.right() - 18, row.center().y());
-            painter->restore();
-            return;
-        }
         painter->fillRect(row, index.data(Qt::BackgroundRole).value<QBrush>());
         if (option.state.testFlag(QStyle::State_MouseOver)) {
             painter->fillRect(row, QColor(255, 255, 255, 26));
