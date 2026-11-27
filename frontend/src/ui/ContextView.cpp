@@ -12,6 +12,7 @@
 #include <QFileDialog>
 #include <QFontMetrics>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -19,20 +20,16 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollBar>
-#include <QStyle>
 #include <QToolButton>
-#include <QVBoxLayout>
 
-#include <algorithm>
 #include <utility>
 
 namespace {
-constexpr QSize MAX_CARD_SIZE(536, 112);
-constexpr int CARD_GAP = 12;
-constexpr QSize CELL_GAP(CARD_GAP, CARD_GAP);
+constexpr int LIST_WIDTH = 680;
+constexpr int CARD_HEIGHT = 54;
 constexpr int CARD_MARGIN = 14;
 constexpr int MENU_SIZE = 28;
-constexpr int ICON_SIZE = 24;
+constexpr int ICON_SIZE = 20;
 
 class ContextCardTitle final : public QLabel {
 public:
@@ -40,7 +37,7 @@ public:
         setTextFormat(Qt::PlainText);
         setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         auto titleFont = font();
-        titleFont.setPixelSize(22);
+        titleFont.setPixelSize(17);
         titleFont.setWeight(QFont::DemiBold);
         setFont(titleFont);
         setText(this->title);
@@ -68,23 +65,22 @@ QString cardBackground(const QColor &color) {
 }
 
 ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), grid(new QListWidget(this)) {
-    auto *layout = new QVBoxLayout(this);
+    : QWidget(parent), apiClient(apiClient), list(new QListWidget(this)) {
+    auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(16, 14, 16, 8);
 
-    grid->setAccessibleName("Kontexte");
-    grid->setFrameShape(QFrame::NoFrame);
-    grid->setViewMode(QListView::IconMode);
-    grid->setFlow(QListView::LeftToRight);
-    grid->setWrapping(true);
-    grid->setResizeMode(QListView::Adjust);
-    grid->setMovement(QListView::Static);
-    grid->setGridSize(MAX_CARD_SIZE + CELL_GAP);
-    grid->setSelectionMode(QAbstractItemView::NoSelection);
-    grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    grid->setStyleSheet("QListWidget { background: transparent; }");
-    layout->addWidget(grid);
+    list->setAccessibleName("Kontexte");
+    list->setFrameShape(QFrame::NoFrame);
+    list->setMaximumWidth(LIST_WIDTH);
+    list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    list->setSpacing(4);
+    list->setSelectionMode(QAbstractItemView::NoSelection);
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    list->setStyleSheet("QListWidget { background: transparent; }");
+    layout->addStretch();
+    layout->addWidget(list, 1);
+    layout->addStretch();
 
     connect(&apiClient, &ApiClient::contextsReceived, this, &ContextView::renderContexts);
     const auto refreshCounts = [this] { this->apiClient.getContexts(); };
@@ -100,45 +96,22 @@ void ContextView::openCreateDialog() {
     openContextDialog(std::nullopt);
 }
 
-void ContextView::resizeEvent(QResizeEvent *event) {
-    QWidget::resizeEvent(event);
-    const QMargins margins = layout()->contentsMargins();
-    const int scrollBarWidth = grid->style()->pixelMetric(QStyle::PM_ScrollBarExtent);
-    const int cardWidth = std::clamp(
-        width() - margins.left() - margins.right() - scrollBarWidth - CARD_GAP,
-        1, MAX_CARD_SIZE.width()
-    );
-    const QSize cardSize(cardWidth, MAX_CARD_SIZE.height());
-    const QSize cellSize = cardSize + CELL_GAP;
-    if (cellSize == grid->gridSize()) {
-        return;
-    }
-
-    grid->setGridSize(cellSize);
-    for (int row = 0; row < grid->count(); ++row) {
-        auto *item = grid->item(row);
-        item->setSizeHint(cardSize);
-        grid->itemWidget(item)->setFixedWidth(cardWidth);
-    }
-}
-
 void ContextView::renderContexts(const std::vector<Context> &contexts) {
-    const int scrollPosition = grid->verticalScrollBar()->value();
-    const QSize cardSize = grid->gridSize() - CELL_GAP;
-    grid->clear();
+    const int scrollPosition = list->verticalScrollBar()->value();
+    list->clear();
     for (const Context &context : contexts) {
         const QString countText = context.entityCount == 1
             ? "1 verknüpfter Eintrag"
             : QString("%1 verknüpfte Einträge").arg(context.entityCount);
-        auto *item = new QListWidgetItem(grid);
-        item->setSizeHint(cardSize);
+        auto *item = new QListWidgetItem(list);
+        item->setSizeHint(QSize(0, CARD_HEIGHT));
         item->setData(Qt::AccessibleTextRole, context.title);
         item->setData(Qt::AccessibleDescriptionRole, countText);
         item->setToolTip(context.title);
 
-        auto *card = new QFrame(grid->viewport());
+        auto *card = new QFrame(list->viewport());
         card->setObjectName("contextCard");
-        card->setFixedSize(cardSize);
+        card->setFixedHeight(CARD_HEIGHT);
         card->setAttribute(Qt::WA_StyledBackground);
         card->setStyleSheet(QString(R"(
             QFrame#contextCard {
@@ -157,19 +130,20 @@ void ContextView::renderContexts(const std::vector<Context> &contexts) {
             QToolButton::menu-indicator { image: none; }
         )").arg(cardBackground(context.color)));
 
-        auto *cardLayout = new QVBoxLayout(card);
-        cardLayout->setContentsMargins(CARD_MARGIN, 10, CARD_MARGIN, 12);
-        cardLayout->setSpacing(3);
-
-        auto *top = new QHBoxLayout;
-        top->setSpacing(10);
+        auto *cardLayout = new QHBoxLayout(card);
+        cardLayout->setContentsMargins(CARD_MARGIN, 0, CARD_MARGIN, 0);
+        cardLayout->setSpacing(10);
         const QIcon icon = contextIcon(context.icon);
         if (!icon.isNull()) {
             auto *iconLabel = new QLabel(card);
             iconLabel->setPixmap(icon.pixmap(QSize(ICON_SIZE, ICON_SIZE), card->devicePixelRatioF()));
-            top->addWidget(iconLabel);
+            cardLayout->addWidget(iconLabel);
         }
-        top->addWidget(new ContextCardTitle(context.title, card), 1);
+        cardLayout->addWidget(new ContextCardTitle(context.title, card), 1);
+        auto *count = new QLabel(countText, card);
+        count->setForegroundRole(QPalette::PlaceholderText);
+        cardLayout->addWidget(count);
+
         auto *actions = new QToolButton(card);
         actions->setIcon(QIcon(":/assets/icons/option.png"));
         actions->setIconSize(QSize(18, 18));
@@ -184,18 +158,12 @@ void ContextView::renderContexts(const std::vector<Context> &contexts) {
         connect(edit, &QAction::triggered, this, [this, context] { openContextDialog(context); });
         connect(remove, &QAction::triggered, this,
                 [this, id = context.id] { apiClient.deleteContext(id); });
-        top->addWidget(actions);
-        cardLayout->addLayout(top);
-        cardLayout->addStretch();
+        cardLayout->addWidget(actions);
 
-        auto *count = new QLabel(countText, card);
-        count->setForegroundRole(QPalette::PlaceholderText);
-        cardLayout->addWidget(count);
-
-        grid->setItemWidget(item, card);
+        list->setItemWidget(item, card);
     }
-    grid->doItemsLayout();
-    grid->verticalScrollBar()->setValue(scrollPosition);
+    list->doItemsLayout();
+    list->verticalScrollBar()->setValue(scrollPosition);
 }
 
 void ContextView::openContextDialog(std::optional<Context> context) {

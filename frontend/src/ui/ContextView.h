@@ -10,22 +10,18 @@
 
 class ApiClient;
 class QListWidget;
-class QResizeEvent;
 
 class ContextView final : public QWidget {
 public:
     explicit ContextView(ApiClient &apiClient, QWidget *parent = nullptr);
     void openCreateDialog();
 
-protected:
-    void resizeEvent(QResizeEvent *event) override;
-
 private:
     void renderContexts(const std::vector<Context> &contexts);
     void openContextDialog(std::optional<Context> context);
 
     ApiClient &apiClient;
-    QListWidget *grid;
+    QListWidget *list;
 };
 
 #endif // FRONTEND_CONTEXTVIEW_H
