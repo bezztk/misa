@@ -142,11 +142,13 @@ public:
         if (text.summaryHeight) {
             painter->fillRect(bounds, Theme::color("surfaceRaised"));
         }
-        paintListItemState(*painter, bounds, option);
         if (!read) {
             QColor unreadBackground = Theme::color("accent");
             unreadBackground.setAlpha(16);
             painter->fillRect(bounds, unreadBackground);
+        }
+        paintListItemState(*painter, bounds, option);
+        if (!read) {
             painter->fillRect(bounds.left(), bounds.top(), 2, bounds.height(), Theme::color("accent"));
         }
 

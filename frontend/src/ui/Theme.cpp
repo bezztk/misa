@@ -17,10 +17,10 @@ const QHash<QString, QString> &tokens() {
         {"textOnAction", "#1C1C1C"},
         {"borderSubtle", "#414141"},
         {"borderControl", "#5E5E5E"},
-        {"borderFocus", "#9FC2F2"},
+        {"borderFocus", "#B8B8B8"},
         {"stateHover", "#333333"},
         {"statePressed", "#3D3D3D"},
-        {"stateSelected", "#394650"},
+        {"stateSelected", "#4A4A4A"},
         {"primaryAction", "#D2D2D2"},
         {"primaryActionHover", "#E6E6E6"},
         {"primaryActionPressed", "#B8B8B8"},
@@ -89,7 +89,6 @@ const QHash<QString, QString> &tokens() {
         {"menuRowHeight", "36"},
         {"comboArrowWidth", "32"},
         {"comboMaxWidth", "320"},
-        {"selectionMarkerWidth", "3"},
         {"navigationCardHeight", "54"},
         {"tabHeight", "37"},
         {"sidebarIconWidth", "26"},
@@ -152,10 +151,11 @@ QPalette applicationPalette(QPalette palette) {
     palette.setColor(QPalette::PlaceholderText, color("textSecondary"));
     palette.setColor(QPalette::Mid, color("borderControl"));
     palette.setColor(QPalette::Midlight, color("borderSubtle"));
-    palette.setColor(QPalette::Highlight, color("stateSelected"));
+    const QColor selection = color("stateSelected");
+    palette.setColor(QPalette::Highlight, selection);
+    palette.setColor(QPalette::Accent, selection);
 
     const QColor accent = color("accent");
-    palette.setColor(QPalette::Accent, accent);
     palette.setColor(QPalette::Link, accent);
     palette.setColor(QPalette::LinkVisited, accent);
 
@@ -226,7 +226,7 @@ const char calendarToolButton[] = R"(
     }
     QToolButton:hover { background: ${stateHover}; }
     QToolButton:pressed { background: ${statePressed}; }
-    QToolButton:checked { background: ${stateSelected}; border-color: ${accent}; }
+    QToolButton:checked { background: ${stateSelected}; }
     QToolButton:focus { border-color: ${borderFocus}; }
 )";
 
@@ -710,7 +710,6 @@ const char mainNavigation[] = R"(
     }
     QWidget#navigationCardHeader[active="true"] {
         background: ${stateSelected};
-        border-left-color: ${accent};
     }
     QWidget#navigationCardText,
     QLabel#navigationCardIcon,
@@ -913,7 +912,6 @@ const char timePicker[] = R"(
     }
     QToolButton:checked {
         background: ${stateSelected};
-        border-color: ${accent};
     }
     QToolButton:focus, QLineEdit:focus {
         border-color: ${borderFocus};
@@ -974,7 +972,6 @@ const char workspaceTabs[] = R"(
     QTabBar#workspaceTabBar::tab:selected {
         color: ${textPrimary};
         background: ${stateSelected};
-        border-bottom-color: ${accent};
     }
     QTabBar#workspaceTabBar > QToolButton {
         color: ${textPrimary};

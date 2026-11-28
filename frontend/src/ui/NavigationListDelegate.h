@@ -21,10 +21,8 @@ public:
         const QRect row(0, option.rect.top(), painter->viewport().width(), option.rect.height());
         painter->save();
         paintListItemState(*painter, row, option);
-        painter->fillRect(row, index.data(Qt::BackgroundRole).value<QBrush>());
-        if (option.state.testFlag(QStyle::State_Selected)) {
-            painter->fillRect(QRect(row.topLeft(), QSize(Theme::metric("selectionMarkerWidth"), row.height())),
-                              Theme::color("accent"));
+        if (!option.state.testFlag(QStyle::State_Selected)) {
+            painter->fillRect(row, index.data(Qt::BackgroundRole).value<QBrush>());
         }
 
         const int inset = Theme::metric("spaceLg");

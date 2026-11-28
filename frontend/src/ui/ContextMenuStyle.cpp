@@ -46,11 +46,8 @@ public:
         const bool hovered = enabled && item.state.testFlag(QStyle::State_MouseOver);
         const bool current = index.row() == combo.currentIndex();
 
-        painter->fillRect(item.rect, Theme::color(selected || current ? "stateSelected" : hovered ? "stateHover" : "surfaceRaised"));
-        if (current) {
-            const QRect marker(item.rect.topLeft(), QSize(Theme::metric("accentBorderWidth"), item.rect.height()));
-            painter->fillRect(QStyle::visualRect(item.direction, item.rect, marker), Theme::color("accent"));
-        }
+        painter->fillRect(item.rect, Theme::color(selected ? "stateSelected"
+            : current || hovered ? "stateHover" : "surfaceRaised"));
 
         const int inset = Theme::metric("spaceMd");
         item.rect.adjust(inset, 0, -inset, 0);
