@@ -6,16 +6,17 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
-void ApiClient::getIdeas() {
-    QNetworkReply *reply = manager.get(QNetworkRequest(buildUrl(PATH_IDEAS)));
+void ApiClient::getIdeas(LoadFinished finished) {
+    auto *reply = getData(PATH_IDEAS, finished);
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
         QJsonDocument response;
         if (!readJson(reply, "Ideen laden", response) || !response.isArray()) {
-            if (!response.isNull() && !response.isArray()) {
+            if (!finished && !response.isNull() && !response.isArray()) {
                 emit requestFailed("Ideen laden: Unerwartetes Datenformat");
             }
             reply->deleteLater();
+            if (finished) finished(false);
             return;
         }
 
@@ -47,6 +48,7 @@ void ApiClient::getIdeas() {
 
         emit ideasReceived(ideas);
         reply->deleteLater();
+        if (finished) finished(true);
     });
 }
 

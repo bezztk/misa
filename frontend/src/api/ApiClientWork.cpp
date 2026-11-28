@@ -14,19 +14,18 @@ static QJsonArray contextIdsJson(const std::vector<int> &contextIds) {
     return values;
 }
 
-void ApiClient::getTasks() {
-    const QNetworkRequest networkRequest(buildUrl(PATH_TASKS));
+void ApiClient::getTasks(LoadFinished finished) {
+    auto *reply = getData(PATH_TASKS, finished);
 
-    QNetworkReply *reply = manager.get(networkRequest);
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)]() {
         QJsonDocument response;
         if (!readJson(reply, "Aufgaben laden", response) || !response.isArray()) {
-            if (!response.isNull() && !response.isArray()) {
+            if (!finished && !response.isNull() && !response.isArray()) {
                 emit requestFailed("Aufgaben laden: Unerwartetes Datenformat");
             }
             emit tasksLoadFailed();
             reply->deleteLater();
+            if (finished) finished(false);
             return;
         }
 
@@ -60,6 +59,7 @@ void ApiClient::getTasks() {
         emit taskReceived(tasks);
 
         reply->deleteLater();
+        if (finished) finished(true);
     });
 }
 

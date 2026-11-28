@@ -1527,10 +1527,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     });
     connect(autosaveTimer, &QTimer::timeout, this, &DomainView::startSave);
     connect(maximumAutosaveTimer, &QTimer::timeout, this, &DomainView::startSave);
-    connect(&apiClient, &ApiClient::metadataReceived, this, [this] {
-        apiClient.getDomainTree();
-    });
-
 }
 
 void DomainView::saveBeforeClose(std::function<void()> continuation) {

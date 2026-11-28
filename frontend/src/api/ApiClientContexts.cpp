@@ -14,11 +14,12 @@ static QJsonObject contextJson(const QString &title, const QByteArray &icon, con
     };
 }
 
-void ApiClient::getContexts() {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(PATH_CONTEXTS)));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+void ApiClient::getContexts(LoadFinished finished) {
+    auto *reply = getData(PATH_CONTEXTS, finished);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
         QJsonDocument response;
-        if (readJson(reply, "Kontexte laden", response) && response.isArray()) {
+        const bool loaded = readJson(reply, "Kontexte laden", response) && response.isArray();
+        if (loaded) {
             std::vector<Context> contexts;
             const QJsonArray contextItems = response.array();
             for (const QJsonValue &value : contextItems) {
@@ -34,6 +35,7 @@ void ApiClient::getContexts() {
             emit contextsReceived(contexts);
         }
         reply->deleteLater();
+        if (finished) finished(loaded);
     });
 }
 

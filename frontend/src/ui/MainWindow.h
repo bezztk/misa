@@ -2,11 +2,15 @@
 #define FRONTEND_MAINWINDOW_H
 
 #include <QMainWindow>
+#include <QStringList>
 #include "../api/ApiClient.h"
 
 class QCloseEvent;
 class QLabel;
+class QProgressBar;
+class QPushButton;
 class QResizeEvent;
+class QStackedWidget;
 class QTimer;
 class WorkspaceManager;
 class TaskView;
@@ -28,6 +32,11 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
+    QWidget *createStartupPage();
+    void startStartup();
+    void checkStartupServer();
+    void loadStartupData();
+    void finishStartupRequest(const QString &name, bool loaded);
     void showToast(const QString &message);
     void positionToast();
     TaskView *openTasks();
@@ -41,6 +50,16 @@ private:
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);
 
     ApiClient apiClient;
+    QStackedWidget *pages;
+    QWidget *workspacePage;
+    QLabel *startupConnection;
+    QLabel *startupDetails;
+    QLabel *startupError;
+    QProgressBar *startupProgress;
+    QPushButton *startupRetry;
+    QStringList startupMessages;
+    QStringList startupFailures;
+    int startupPending = 0;
     WorkspaceManager *workspaceManager;
     QLabel *toastLabel;
     QTimer *toastTimer;

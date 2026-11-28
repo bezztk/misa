@@ -7,12 +7,13 @@
 #include <QNetworkRequest>
 
 
-void ApiClient::getRssFeeds() {
-    QNetworkReply *reply = manager.get(QNetworkRequest(buildUrl(PATH_RSS_FEEDS)));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+void ApiClient::getRssFeeds(LoadFinished finished) {
+    auto *reply = getData(PATH_RSS_FEEDS, finished);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
         QJsonDocument response;
         if (!readJson(reply, "RSS-Abonnements laden", response) || !response.isArray()) {
             reply->deleteLater();
+            if (finished) finished(false);
             return;
         }
 
@@ -36,6 +37,7 @@ void ApiClient::getRssFeeds() {
         }
         emit rssFeedsReceived(feeds);
         reply->deleteLater();
+        if (finished) finished(true);
     });
 }
 
@@ -92,16 +94,18 @@ void ApiClient::refreshRssFeed(const int id) {
     });
 }
 
-void ApiClient::refreshAllRssFeeds() {
-    QNetworkReply *reply = manager.post(
-        QNetworkRequest(buildUrl(PATH_RSS_FEEDS + QString("/refresh"))),
-        QByteArray()
-    );
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        if (requestSucceeded(reply)) {
+void ApiClient::refreshAllRssFeeds(LoadFinished finished) {
+    QNetworkRequest request(buildUrl(PATH_RSS_FEEDS + QString("/refresh")));
+    request.setAttribute(HANDLE_ERROR_LOCALLY, static_cast<bool>(finished));
+    auto *reply = manager.post(request, QByteArray());
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
+        const bool successful = requestSucceeded(reply);
+        reply->deleteLater();
+        if (finished) {
+            finished(successful);
+        } else if (successful) {
             emit rssFeedsRefreshed();
         }
-        reply->deleteLater();
     });
 }
 
@@ -133,12 +137,13 @@ void ApiClient::deleteRssFeed(const int id) {
 }
 
 
-void ApiClient::getRssEntries() {
-    QNetworkReply *reply = manager.get(QNetworkRequest(buildUrl(PATH_RSS_ENTRIES)));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+void ApiClient::getRssEntries(LoadFinished finished) {
+    auto *reply = getData(PATH_RSS_ENTRIES, finished);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
         QJsonDocument response;
         if (!readJson(reply, "RSS-Einträge laden", response) || !response.isArray()) {
             reply->deleteLater();
+            if (finished) finished(false);
             return;
         }
 
@@ -165,6 +170,7 @@ void ApiClient::getRssEntries() {
         }
         emit rssEntriesReceived(entries);
         reply->deleteLater();
+        if (finished) finished(true);
     });
 }
 

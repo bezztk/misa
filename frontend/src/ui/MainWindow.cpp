@@ -22,6 +22,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPointer>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QStackedWidget>
@@ -30,7 +31,25 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <array>
 #include <memory>
+
+namespace {
+struct StartupRequest {
+    const char *name;
+    void (ApiClient::*load)(ApiClient::LoadFinished);
+};
+constexpr std::array startupRequests{
+    StartupRequest{"Aufgaben", &ApiClient::getTasks},
+    StartupRequest{"Kontexte", &ApiClient::getContexts},
+    StartupRequest{"Metadaten", &ApiClient::getMetadata},
+    StartupRequest{"Ideen", &ApiClient::getIdeas},
+    StartupRequest{"Aufschrieb-Baum", &ApiClient::getDomainTree},
+    StartupRequest{"Lernkarten", &ApiClient::getDueFlashcardCount},
+    StartupRequest{"RSS-Feeds", &ApiClient::getRssFeeds},
+    StartupRequest{"RSS-Einträge", &ApiClient::getRssEntries},
+};
+}
 
 class LearningArea final : public QWidget {
 public:
@@ -94,19 +113,24 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     setWindowTitle("Misa");
     resize(1600, 900);
 
-    auto *central = new QWidget(this);
-    auto *mainLayout = new QVBoxLayout(central);
+    pages = new QStackedWidget(this);
+    pages->addWidget(createStartupPage());
+    workspacePage = new QWidget(pages);
+    pages->addWidget(workspacePage);
+    setCentralWidget(pages);
+
+    auto *mainLayout = new QVBoxLayout(workspacePage);
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(0);
 
-    auto *chromeSeparator = new QFrame(central);
+    auto *chromeSeparator = new QFrame(workspacePage);
     chromeSeparator->setFixedHeight(1);
     chromeSeparator->setStyleSheet(
         Theme::style(Theme::chromeSeparator)
     );
     mainLayout->addWidget(chromeSeparator);
 
-    auto *body = new QWidget(central);
+    auto *body = new QWidget(workspacePage);
     auto *bodyLayout = new QHBoxLayout(body);
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->setSpacing(0);
@@ -131,7 +155,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     bodyLayout->addWidget(navigation);
     bodyLayout->addWidget(workspaceManager, 1);
     mainLayout->addWidget(body, 1);
-    setCentralWidget(central);
 
     connect(sidebarToggle, &QToolButton::clicked, this,
             [navigation, sidebarToggle] {
@@ -169,7 +192,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(navigation, &NavigationSidebar::createRssFeedRequested,
             this, [this] { openRss()->openCreateFeedDialog(); });
     connect(navigation, &NavigationSidebar::refreshAllRssRequested,
-            &apiClient, &ApiClient::refreshAllRssFeeds);
+            this, [this] { apiClient.refreshAllRssFeeds(); });
     connect(navigation, &NavigationSidebar::createTaskRequested,
             this, [this] { openTasks()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::createContextRequested,
@@ -289,15 +312,118 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             [this](const Document &) { showToast("Aufschrieb erstellt"); });
 
     openTasks();
-    apiClient.getMetadata();
-    apiClient.getTasks();
-    apiClient.getIdeas();
-    apiClient.getDomainTree();
-    apiClient.getDueFlashcardCount();
-    apiClient.getRssFeeds();
-    apiClient.getRssEntries();
-    apiClient.refreshAllRssFeeds();
+    QTimer::singleShot(0, this, &MainWindow::startStartup);
+}
+
+QWidget *MainWindow::createStartupPage() {
+    auto *page = new QWidget(pages);
+    auto *layout = new QVBoxLayout(page);
+    auto *panel = new QWidget(page);
+    panel->setFixedWidth(Theme::metric("dialogMinWidth"));
+    auto *content = new QVBoxLayout(panel);
+    content->setSpacing(Theme::metric("spaceMd"));
+
+    startupProgress = new QProgressBar(panel);
+    startupProgress->setAccessibleName("Startfortschritt");
+    startupProgress->setTextVisible(false);
+    startupProgress->setRange(0, 0);
+    content->addWidget(startupProgress);
+
+    startupConnection = new QLabel("Verbindung zum Server wird geprüft …", panel);
+    content->addWidget(startupConnection);
+
+    startupDetails = new QLabel(panel);
+    startupDetails->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    startupDetails->setMinimumHeight(static_cast<int>(startupRequests.size()) * startupDetails->fontMetrics().lineSpacing());
+    content->addWidget(startupDetails);
+
+    startupError = new QLabel(panel);
+    startupError->setWordWrap(true);
+    auto errorPalette = startupError->palette();
+    errorPalette.setColor(QPalette::WindowText, Theme::color("error"));
+    startupError->setPalette(errorPalette);
+    startupError->hide();
+    content->addWidget(startupError);
+
+    startupRetry = new QPushButton("Erneut versuchen", panel);
+    startupRetry->hide();
+    content->addWidget(startupRetry, 0, Qt::AlignLeft);
+    connect(startupRetry, &QPushButton::clicked, this, &MainWindow::startStartup);
+
+    layout->addWidget(panel, 0, Qt::AlignCenter);
+    return page;
+}
+
+void MainWindow::startStartup() {
+    startupMessages.clear();
+    startupFailures.clear();
+    startupDetails->clear();
+    startupError->hide();
+    startupRetry->hide();
+    startupProgress->setRange(0, 0);
+    startupProgress->show();
+    startupConnection->setText("Verbindung zum Server wird geprüft …");
+    startupConnection->setPalette(palette());
+    checkStartupServer();
+}
+
+void MainWindow::checkStartupServer() {
+    apiClient.checkServer([this](const bool reachable) {
+        if (!reachable) {
+            startupConnection->setText("Warte auf Server …");
+            QTimer::singleShot(1000, this, &MainWindow::checkStartupServer);
+            return;
+        }
+
+        startupConnection->setText("✓ Server erreichbar");
+        auto connectedPalette = startupConnection->palette();
+        connectedPalette.setColor(QPalette::WindowText, Theme::color("success"));
+        startupConnection->setPalette(connectedPalette);
+        loadStartupData();
+    });
+}
+
+void MainWindow::loadStartupData() {
+    startupPending = static_cast<int>(startupRequests.size());
+    startupProgress->setRange(0, startupPending);
+    startupProgress->setValue(0);
+    for (const auto &request : startupRequests) {
+        (apiClient.*request.load)([this, name = QString::fromUtf8(request.name)](const bool loaded) {
+            finishStartupRequest(name, loaded);
+        });
+    }
+}
+
+void MainWindow::finishStartupRequest(const QString &name, const bool loaded) {
+    if (loaded) {
+        startupMessages.append(name + " geladen");
+        startupDetails->setText(startupMessages.join('\n'));
+    } else {
+        startupFailures.append(name);
+        startupError->setText("Laden fehlgeschlagen · " + startupFailures.join(", "));
+        startupError->show();
+    }
+
+    --startupPending;
+    startupProgress->setValue(startupProgress->maximum() - startupPending);
+    if (startupPending != 0) {
+        return;
+    }
+    if (!startupFailures.isEmpty()) {
+        startupProgress->hide();
+        startupRetry->show();
+        startupRetry->setFocus();
+        return;
+    }
+
     startupComplete = true;
+    pages->setCurrentWidget(workspacePage);
+    apiClient.refreshAllRssFeeds([this](const bool refreshed) {
+        if (refreshed) {
+            apiClient.getRssFeeds([](bool) {});
+            apiClient.getRssEntries([](bool) {});
+        }
+    });
 }
 
 TaskView *MainWindow::openTasks() {
@@ -309,6 +435,7 @@ TaskView *MainWindow::openTasks() {
         }
     ));
     if (created && startupComplete) {
+        apiClient.getContexts();
         apiClient.getTasks();
     }
     return view;

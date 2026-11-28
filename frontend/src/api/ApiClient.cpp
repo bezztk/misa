@@ -390,9 +390,33 @@ QUrl ApiClient::buildUrl(const QString &path) {
     return url;
 }
 
-void ApiClient::getMetadata() {
+void ApiClient::checkServer(LoadFinished finished) {
+    QUrl url = buildUrl({});
+    url.setPath("/health");
+    QNetworkRequest request(url);
+    request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+    request.setTransferTimeout(3000);
+    auto *reply = manager.get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
+        const bool reachable = requestSucceeded(reply) && reply->readAll() == "OK";
+        reply->deleteLater();
+        finished(reachable);
+    });
+}
+
+QNetworkReply *ApiClient::getData(const QString &path, const LoadFinished &finished) {
+    QNetworkRequest request(buildUrl(path));
+    if (finished) {
+        request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+        request.setTransferTimeout(10000);
+    }
+    return manager.get(request);
+}
+
+void ApiClient::getMetadata(LoadFinished finished) {
     if (metadataLoaded) {
         emit metadataReceived();
+        if (finished) finished(true);
         return;
     }
     if (metadataLoading) {
@@ -400,17 +424,17 @@ void ApiClient::getMetadata() {
     }
 
     metadataLoading = true;
-    const QNetworkRequest networkRequest(buildUrl(PATH_METADATA));
-    QNetworkReply *reply = manager.get(networkRequest);
+    auto *reply = getData(PATH_METADATA, finished);
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
         metadataLoading = false;
         QJsonDocument response;
         if (!readJson(reply, "Metadaten laden", response) || !response.isObject()) {
-            if (!response.isNull() && !response.isObject()) {
+            if (!finished && !response.isNull() && !response.isObject()) {
                 emit requestFailed("Metadaten laden: Unerwartetes Datenformat");
             }
             reply->deleteLater();
+            if (finished) finished(false);
             return;
         }
 
@@ -459,6 +483,7 @@ void ApiClient::getMetadata() {
         metadataLoaded = true;
         emit metadataReceived();
         reply->deleteLater();
+        if (finished) finished(true);
     });
 }
 
@@ -497,17 +522,17 @@ void ApiClient::getEntityFieldVersions(const int entityId) {
     });
 }
 
-void ApiClient::getDomainTree() {
-    const QNetworkRequest networkRequest(buildUrl("/domain-tree"));
-    QNetworkReply *reply = manager.get(networkRequest);
+void ApiClient::getDomainTree(LoadFinished finished) {
+    auto *reply = getData("/domain-tree", finished);
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
         QJsonDocument response;
         if (!readJson(reply, "Domänen laden", response) || !response.isObject()) {
-            if (!response.isNull() && !response.isObject()) {
+            if (!finished && !response.isNull() && !response.isObject()) {
                 emit requestFailed("Domänen laden: Unerwartetes Datenformat");
             }
             reply->deleteLater();
+            if (finished) finished(false);
             return;
         }
         const QJsonObject object = response.object();
@@ -521,6 +546,7 @@ void ApiClient::getDomainTree() {
 
         emit domainTreeReceived(domains, nodes);
         reply->deleteLater();
+        if (finished) finished(true);
     });
 }
 
@@ -771,24 +797,23 @@ void ApiClient::getDueFlashcards() {
     requestDueFlashcards(true);
 }
 
-void ApiClient::getDueFlashcardCount() {
-    requestDueFlashcards(false);
+void ApiClient::getDueFlashcardCount(LoadFinished finished) {
+    requestDueFlashcards(false, std::move(finished));
 }
 
-void ApiClient::requestDueFlashcards(const bool includeFlashcards) {
-    const QNetworkRequest networkRequest(buildUrl(PATH_FLASHCARDS));
-
-    QNetworkReply *reply = manager.get(networkRequest);
+void ApiClient::requestDueFlashcards(const bool includeFlashcards, LoadFinished finished) {
+    auto *reply = getData(PATH_FLASHCARDS, finished);
 
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, includeFlashcards] {
+            [this, reply, includeFlashcards, finished = std::move(finished)] {
         QJsonDocument response;
         if (!readJson(reply, "Lernkarten laden", response) || !response.isArray()) {
-            if (!response.isNull() && !response.isArray()) {
+            if (!finished && !response.isNull() && !response.isArray()) {
                 emit requestFailed("Lernkarten laden: Unerwartetes Datenformat");
             }
             emit dueFlashcardsLoadFailed();
             reply->deleteLater();
+            if (finished) finished(false);
             return;
         }
 
@@ -797,6 +822,7 @@ void ApiClient::requestDueFlashcards(const bool includeFlashcards) {
 
         if (!includeFlashcards) {
             reply->deleteLater();
+            if (finished) finished(true);
             return;
         }
 

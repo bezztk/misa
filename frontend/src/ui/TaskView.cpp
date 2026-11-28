@@ -319,7 +319,6 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
 
     renderNavigation();
     renderFilters();
-    apiClient.getContexts();
 }
 
 int TaskView::selectedContextId() const {

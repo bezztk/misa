@@ -127,15 +127,18 @@ signals:
     void sourcesChanged();
 
 public:
+    using LoadFinished = std::function<void(bool)>;
+
     explicit ApiClient(QObject *parent = nullptr);
+    void checkServer(LoadFinished finished);
     const Metadata& metadata() const;
-    void getMetadata();
-    void getTasks();
+    void getMetadata(LoadFinished finished = {});
+    void getTasks(LoadFinished finished = {});
     void createTask(const CreateTask& task);
     void updateTaskField(int id, TaskField field, const QJsonValue& value);
     void updateTaskContexts(int id, const std::vector<int> &contextIds);
     void deleteTask(int id);
-    void getContexts();
+    void getContexts(LoadFinished finished = {});
     void createContext(const QString &title, const QByteArray &icon, const QColor &color);
     void updateContext(int id, const QString &title, const QByteArray &icon, const QColor &color);
     void deleteContext(int id);
@@ -144,7 +147,7 @@ public:
     void updateCalendarEntry(int id, const CreateCalendarEntry& entry);
     void deleteCalendarEntry(int id);
     void generateRoutineExecutions();
-    void getIdeas();
+    void getIdeas(LoadFinished finished = {});
     void createIdea(const CreateIdea& idea);
     void updateIdeaField(int id, IdeaField field, const QJsonValue& value);
     void updateIdeaContext(int id, std::optional<int> contextId);
@@ -158,21 +161,21 @@ public:
     int updateMediaEpisodeWatched(int entityId, int seasonId, int episodeId, bool isWatched);
     void updateMediaWatchStatus(int entityId, int watchStatusId);
     void updateMediaRating(int entityId, std::optional<MediaRating> rating);
-    void getRssFeeds();
+    void getRssFeeds(LoadFinished finished = {});
     void createRssFeed(const QString& url);
     void updateRssFeed(int id, const QString& url, bool enabled);
     void refreshRssFeed(int id);
-    void refreshAllRssFeeds();
+    void refreshAllRssFeeds(LoadFinished finished = {});
     void markRssFeedRead(int id);
     void deleteRssFeed(int id);
-    void getRssEntries();
+    void getRssEntries(LoadFinished finished = {});
     void updateRssEntryRead(int id, bool isRead);
     void getSources();
     void createSource(const QString &url);
     void updateSourceTitle(const QString &id, const QString &title);
     void deleteSource(const QString &id);
     void getDueFlashcards();
-    void getDueFlashcardCount();
+    void getDueFlashcardCount(LoadFinished finished = {});
     void rateFlashcard(int id, ReviewFlashcard reviewFlashcard);
     void getNodeFlashcards(int nodeId);
     void createFlashcard(int nodeId, const QString& front, const QString& back);
@@ -208,7 +211,7 @@ public:
     void updateProgressionField(int id, ProgressionField field, const QJsonValue& value);
     void createProgressionStage(int progressionId, const QString& name);
     void assignPursuitToStage(int stageId, int pursuitId);
-    void getDomainTree();
+    void getDomainTree(LoadFinished finished = {});
     void updateDomain(int id, const std::optional<QString>& color,
                       const std::optional<QByteArray>& icon);
     void createDomainNode(int parentId, const QString& name);
@@ -244,7 +247,8 @@ private:
     static constexpr auto PATH_SOURCES = "/sources";
 
     static QUrl buildUrl(const QString& path);
-    void requestDueFlashcards(bool includeFlashcards);
+    QNetworkReply *getData(const QString &path, const LoadFinished &finished);
+    void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);
     void sendChange(const QString &path, const QByteArray &method,
