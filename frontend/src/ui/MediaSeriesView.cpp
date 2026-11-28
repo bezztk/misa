@@ -1,4 +1,5 @@
 #include "MediaSeriesView.h"
+#include "Theme.h"
 
 #include "../api/ApiClient.h"
 #include "MediaImages.h"
@@ -31,8 +32,8 @@ public:
         setObjectName("mediaEpisode");
         setProperty("separated", separated);
         auto *layout = new QHBoxLayout(this);
-        layout->setContentsMargins(0, 8, 0, 8);
-        layout->setSpacing(12);
+        layout->setContentsMargins(0, Theme::metric("spaceSm"), 0, Theme::metric("spaceSm"));
+        layout->setSpacing(Theme::metric("spaceMd"));
         picture = new MediaImage(this);
         picture->setFixedSize(180, 101);
         picture->setFocusPolicy(Qt::NoFocus);
@@ -45,10 +46,10 @@ public:
         auto *details = new QWidget(this);
         auto *text = new QVBoxLayout(details);
         text->setContentsMargins(0, 0, 0, 0);
-        text->setSpacing(5);
+        text->setSpacing(Theme::metric("spaceXs"));
         layout->addWidget(details, 1);
         auto *heading = new QHBoxLayout();
-        heading->setSpacing(8);
+        heading->setSpacing(Theme::metric("spaceSm"));
         QString title = QString("E%1").arg(episode.number, 2, 10, QChar('0'));
         if (!episode.title.isEmpty()) {
             title += " · " + episode.title;
@@ -149,11 +150,11 @@ public:
         setObjectName("mediaSeason");
         setProperty("separated", separated);
         auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 10, 0, 10);
-        layout->setSpacing(6);
+        layout->setContentsMargins(0, Theme::metric("spaceSm"), 0, Theme::metric("spaceSm"));
+        layout->setSpacing(Theme::metric("spaceSm"));
 
         auto *header = new QHBoxLayout();
-        header->setSpacing(12);
+        header->setSpacing(Theme::metric("spaceMd"));
         auto *poster = new MediaImage(this);
         poster->setFixedSize(56, 84);
         poster->setFocusPolicy(Qt::NoFocus);
@@ -166,11 +167,11 @@ public:
         auto *details = new QWidget(this);
         auto *text = new QVBoxLayout(details);
         text->setContentsMargins(0, 0, 0, 0);
-        text->setSpacing(5);
+        text->setSpacing(Theme::metric("spaceXs"));
         const QString name = season.number == 0 ? QStringLiteral("Sonderfolgen")
                                                 : QString("Staffel %1").arg(season.number);
         auto *heading = new QHBoxLayout();
-        heading->setSpacing(8);
+        heading->setSpacing(Theme::metric("spaceSm"));
         auto *nameLabel = new QLabel(name, details);
         nameLabel->setObjectName("mediaSeasonTitle");
         heading->addWidget(nameLabel);
@@ -201,7 +202,7 @@ public:
 
         auto *episodes = new QWidget(this);
         episodeLayout = new QVBoxLayout(episodes);
-        episodeLayout->setContentsMargins(24, 0, 0, 0);
+        episodeLayout->setContentsMargins(Theme::metric("spaceXl"), 0, 0, 0);
         episodeLayout->setSpacing(0);
         episodeNotice = mediaText({}, episodes);
         episodeNotice->setObjectName("mediaMutedText");
@@ -270,7 +271,7 @@ MediaSeriesView::MediaSeriesView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    layout->setSpacing(Theme::metric("spaceSm"));
     auto *title = mediaText("Serienfortschritt", this);
     title->setObjectName("mediaSectionTitle");
     layout->addWidget(title);
@@ -291,7 +292,7 @@ MediaSeriesView::MediaSeriesView(ApiClient &apiClient, QWidget *parent)
 
     auto *seasonsTitle = mediaText("Staffeln und Episoden", this);
     seasonsTitle->setObjectName("mediaSectionTitle");
-    layout->addSpacing(10);
+    layout->addSpacing(Theme::metric("spaceSm"));
     layout->addWidget(seasonsTitle);
     seasonNotice = mediaText({}, this);
     seasonNotice->setObjectName("mediaMutedText");

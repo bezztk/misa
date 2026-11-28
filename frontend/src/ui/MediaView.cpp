@@ -65,14 +65,16 @@ public:
         const QRect card(option.rect.topLeft(), QSize(CARD_WIDTH, CARD_HEIGHT));
         const QRect cover(card.topLeft(), QSize(CARD_WIDTH, POSTER_HEIGHT));
         QPainterPath outline;
-        outline.addRoundedRect(card, 5, 5);
+        const int radius = Theme::metric("radiusMd");
+        outline.addRoundedRect(card, radius, radius);
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setRenderHint(QPainter::SmoothPixmapTransform);
         painter->setClipPath(outline, Qt::IntersectClip);
-        painter->fillRect(card, Theme::color("cardSurface"));
-        painter->fillRect(cover, Theme::color("raisedSurface"));
+        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+        painter->fillRect(card, Theme::color(hovered ? "stateHover" : "surfaceRaised"));
+        painter->fillRect(cover, Theme::color("surfaceInput"));
 
         const QPixmap poster = loadPoster(
             index.data(PosterFileRole).toString(), painter->device()->devicePixelRatioF()
@@ -92,19 +94,19 @@ public:
         constexpr int textFlags = Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine;
 
         QFont titleFont = option.font;
-        titleFont.setPixelSize(Theme::metric("fontRowTitle"));
+        titleFont.setPixelSize(Theme::metric("fontTitle"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         painter->setFont(titleFont);
-        painter->setPen(Theme::color("textSoft"));
+        painter->setPen(Theme::color("textPrimary"));
         const QString title = QFontMetrics(titleFont).elidedText(
             index.data(Qt::DisplayRole).toString().simplified(), Qt::ElideRight, width
         );
         painter->drawText(QRect(left, top + 7, width, 21), textFlags, title);
 
         QFont metaFont = option.font;
-        metaFont.setPixelSize(Theme::metric("fontCompact"));
+        metaFont.setPixelSize(Theme::metric("fontCaption"));
         painter->setFont(metaFont);
-        painter->setPen(Theme::color("mediaTextMuted"));
+        painter->setPen(Theme::color("textSecondary"));
         painter->drawText(
             QRect(left, top + 29, width, 17), textFlags, index.data(YearRole).toString()
         );
@@ -127,6 +129,11 @@ public:
             painter->drawText(
                 QRect(left, top + 72, width, 17), textFlags, rating->displayName.value()
             );
+        }
+        if (option.state.testFlag(QStyle::State_HasFocus)) {
+            painter->setPen(QPen(Theme::color("borderFocus"), Theme::metric("borderWidth")));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawPath(outline);
         }
         painter->restore();
     }
@@ -174,15 +181,15 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     overview = new QWidget(pages);
     pages->addWidget(overview);
     auto *layout = new QVBoxLayout(overview);
-    layout->setContentsMargins(18, 16, 4, 0);
-    layout->setSpacing(14);
+    layout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceLg"), Theme::metric("spaceXs"), 0);
+    layout->setSpacing(Theme::metric("spaceLg"));
     const QMargins margins = layout->contentsMargins();
     setMinimumWidth(CARD_WIDTH + CARD_SPACING + margins.left() + margins.right()
                     + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
 
     auto *toolbar = new QHBoxLayout();
-    toolbar->setContentsMargins(0, 0, 14, 0);
-    toolbar->setSpacing(10);
+    toolbar->setContentsMargins(0, 0, Theme::metric("spaceLg"), 0);
+    toolbar->setSpacing(Theme::metric("spaceSm"));
     search = new QLineEdit(overview);
     search->setObjectName("mediaSearch");
     search->setPlaceholderText("Medienbestand durchsuchen");

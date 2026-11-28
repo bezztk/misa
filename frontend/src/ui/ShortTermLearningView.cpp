@@ -110,14 +110,15 @@ QWidget *makeSetCard(const ShortTermLearningSet &set, QWidget *parent) {
     card->setAttribute(Qt::WA_StyledBackground);
     card->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto *layout = new QVBoxLayout(card);
-    layout->setContentsMargins(12, 10, 12, 10);
-    layout->setSpacing(4);
+    layout->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
+        Theme::metric("spaceMd"), Theme::metric("spaceSm"));
+    layout->setSpacing(Theme::metric("spaceXs"));
 
     auto *title = plainLabel(card);
     title->setWordWrap(false);
     auto font = title->font();
-    font.setPixelSize(Theme::metric("fontCardTitle"));
-    font.setBold(true);
+    font.setPixelSize(Theme::metric("fontTitle"));
+    font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
     title->setFont(font);
     title->setText(QFontMetrics(font).elidedText(set.title, Qt::ElideRight,
         setCardSize.width() - layout->contentsMargins().left() - layout->contentsMargins().right()));
@@ -130,7 +131,7 @@ QWidget *makeSetCard(const ShortTermLearningSet &set, QWidget *parent) {
     layout->addWidget(description);
 
     auto *counts = new QGridLayout;
-    counts->setHorizontalSpacing(4);
+    counts->setHorizontalSpacing(Theme::metric("spaceXs"));
     const QStringList labels{"Neu", "Im Lernen", "Abgeschlossen"};
     const std::array values{set.newCount, set.learningCount, set.completedCount};
     for (int index = 0; index < labels.size(); ++index) {
@@ -144,7 +145,7 @@ QWidget *makeSetCard(const ShortTermLearningSet &set, QWidget *parent) {
     const qint64 total = set.newCount + set.learningCount + set.completedCount;
     const int percentage = total > 0 ? static_cast<int>(set.completedCount * 100 / total) : 0;
     auto *progressRow = new QHBoxLayout;
-    progressRow->setSpacing(8);
+    progressRow->setSpacing(Theme::metric("spaceSm"));
     auto *progress = new QProgressBar(card);
     progress->setObjectName("shortTermSetProgress");
     progress->setAccessibleName("Lernfortschritt");
@@ -252,10 +253,11 @@ QWidget *ShortTermLearningView::createOverview() {
 QWidget *ShortTermLearningView::createDetails() {
     auto *page = new QWidget(screens);
     auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(16, 12, 16, 12);
-    layout->setSpacing(10);
+    layout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceMd"),
+        Theme::metric("spaceLg"), Theme::metric("spaceMd"));
+    layout->setSpacing(Theme::metric("spaceSm"));
     auto *header = new QHBoxLayout;
-    header->setSpacing(10);
+    header->setSpacing(Theme::metric("spaceSm"));
     auto *back = new QToolButton(page);
     back->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
     back->setToolTip("Zur Übersicht");
@@ -312,13 +314,14 @@ QWidget *ShortTermLearningView::createSession() {
     auto *page = new QWidget(screens);
     page->setFocusPolicy(Qt::ClickFocus);
     auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(24, 24, 24, 24);
-    layout->setSpacing(20);
+    const int margin = Theme::metric("spaceXl");
+    layout->setContentsMargins(margin, margin, margin, margin);
+    layout->setSpacing(Theme::metric("spaceXl"));
 
     auto *header = new QGridLayout;
     header->setColumnStretch(0, 1);
     header->setColumnStretch(2, 1);
-    header->setHorizontalSpacing(12);
+    header->setHorizontalSpacing(Theme::metric("spaceMd"));
     remaining = new QLabel(page);
     sessionProgress = new QProgressBar(page);
     configureLearningProgress(*sessionProgress);
@@ -335,17 +338,17 @@ QWidget *ShortTermLearningView::createSession() {
     cardScroll->setWidgetResizable(true);
     auto *card = new QWidget(cardScroll);
     auto *content = new QVBoxLayout(card);
-    content->setContentsMargins(12, 8, 12, 8);
+    content->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
+        Theme::metric("spaceMd"), Theme::metric("spaceSm"));
     auto *fields = new QGridLayout;
-    fields->setVerticalSpacing(16);
+    fields->setVerticalSpacing(Theme::metric("spaceLg"));
     fields->setRowMinimumHeight(0, 88);
     fields->setRowMinimumHeight(1, 76);
     fields->setRowMinimumHeight(2, 112);
     question = plainLabel(card);
     question->setStyleSheet(Theme::style(Theme::learningQuestion));
     hint = plainLabel(card);
-    hint->setStyleSheet(Theme::style(Theme::learningHint)
-        .arg(learningMutedText(card->palette())));
+    hint->setStyleSheet(Theme::style(Theme::learningHint));
     answer = plainLabel(card);
     answer->setStyleSheet(Theme::style(Theme::learningAnswer));
     for (auto *label : {question, hint, answer}) {
@@ -401,7 +404,7 @@ QWidget *ShortTermLearningView::createSession() {
     ratingActions = new QWidget(page);
     auto *ratings = new QHBoxLayout(ratingActions);
     ratings->setContentsMargins(0, 0, 0, 0);
-    ratings->setSpacing(12);
+    ratings->setSpacing(Theme::metric("spaceMd"));
     constexpr std::array keys{Qt::Key_1, Qt::Key_2, Qt::Key_3, Qt::Key_4};
     ratings->addStretch();
     for (std::size_t index = 0; index < ratingButtons.size(); ++index) {

@@ -31,6 +31,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QMargins>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -162,7 +163,7 @@ public:
         addIconIndicator(
             ATTACHMENT_COUNT_ROLE,
             ":/assets/icons/attach-file.png",
-            Theme::color("attachmentIndicator")
+            Theme::color("textSecondary")
         );
         addIconIndicator(
             COMMENT_COUNT_ROLE,
@@ -344,7 +345,7 @@ static KnowledgeLevelSelection createKnowledgeLevelSelection(
     auto *widget = new QWidget(parent);
     auto *layout = new QVBoxLayout(widget);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(10);
+    layout->setSpacing(Theme::metric("spaceSm"));
     auto *buttons = new QButtonGroup(widget);
     buttons->setExclusive(true);
 
@@ -352,7 +353,7 @@ static KnowledgeLevelSelection createKnowledgeLevelSelection(
         auto *entry = new QWidget(widget);
         auto *entryLayout = new QVBoxLayout(entry);
         entryLayout->setContentsMargins(0, 0, 0, 0);
-        entryLayout->setSpacing(2);
+        entryLayout->setSpacing(Theme::metric("spaceTight"));
 
         auto *radio = new QRadioButton(
             QString::number(level.id) + " – " + level.displayName,
@@ -859,8 +860,9 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     documentMetadataWidget = new QWidget(editorWidget);
     documentMetadataWidget->setObjectName("documentMetadataBar");
     auto *documentMetadataLayout = new QHBoxLayout(documentMetadataWidget);
-    documentMetadataLayout->setContentsMargins(10, 2, 10, 2);
-    documentMetadataLayout->setSpacing(12);
+    documentMetadataLayout->setContentsMargins(Theme::metric("spaceSm"), Theme::metric("spaceTight"),
+        Theme::metric("spaceSm"), Theme::metric("spaceTight"));
+    documentMetadataLayout->setSpacing(Theme::metric("spaceMd"));
     completenessLabel = new QLabel(documentMetadataWidget);
     completenessLabel->setTextFormat(Qt::RichText);
     completenessLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -902,6 +904,11 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sidebarListLayout->setContentsMargins(0, 0, 0, 0);
     sidebarListLayout->setSpacing(0);
 
+    const int sectionInset = Theme::metric("spaceSm");
+    const int sectionPadding = Theme::metric("spaceXs");
+    const QMargins sectionMargins(sectionInset, sectionPadding, sectionInset, sectionPadding);
+    const int sectionSpacing = Theme::metric("spaceTight");
+
     auto *taskSectionButton = new QPushButton("▾  Aufgaben", sidebarList);
     taskSectionButton->setObjectName("taskSectionButton");
     taskSectionButton->setCheckable(true);
@@ -911,12 +918,12 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     taskPanel->setObjectName("taskPanel");
     taskPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     auto *taskPanelLayout = new QVBoxLayout(taskPanel);
-    taskPanelLayout->setContentsMargins(8, 4, 8, 5);
-    taskPanelLayout->setSpacing(2);
+    taskPanelLayout->setContentsMargins(sectionMargins);
+    taskPanelLayout->setSpacing(sectionSpacing);
 
     noTasksLabel = new QLabel("Noch keine Aufgaben angelegt.", taskPanel);
     noTasksLabel->setWordWrap(true);
-    noTasksLabel->setStyleSheet("color: palette(mid);");
+    noTasksLabel->setForegroundRole(QPalette::PlaceholderText);
     taskPanelLayout->addWidget(noTasksLabel);
 
     taskListView = new QListView(taskPanel);
@@ -940,8 +947,8 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     pursuitPanel->setObjectName("pursuitPanel");
     pursuitPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     auto *pursuitLayout = new QVBoxLayout(pursuitPanel);
-    pursuitLayout->setContentsMargins(8, 4, 8, 5);
-    pursuitLayout->setSpacing(2);
+    pursuitLayout->setContentsMargins(sectionMargins);
+    pursuitLayout->setSpacing(sectionSpacing);
 
     auto *pursuitSectionButton = new QPushButton("▾  Bestrebungen", sidebarList);
     pursuitSectionButton->setObjectName("pursuitSectionButton");
@@ -950,7 +957,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
     noPursuitsLabel = new QLabel("Noch keine Bestrebungen angelegt.", pursuitPanel);
     noPursuitsLabel->setWordWrap(true);
-    noPursuitsLabel->setStyleSheet("color: palette(mid);");
+    noPursuitsLabel->setForegroundRole(QPalette::PlaceholderText);
     pursuitLayout->addWidget(noPursuitsLabel);
 
     pursuitTreeView = new QTreeView(pursuitPanel);
@@ -975,14 +982,14 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     flashcardPanel->setObjectName("flashcardsPanel");
     flashcardPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     auto *flashcardPanelLayout = new QVBoxLayout(flashcardPanel);
-    flashcardPanelLayout->setContentsMargins(8, 4, 8, 5);
-    flashcardPanelLayout->setSpacing(2);
+    flashcardPanelLayout->setContentsMargins(sectionMargins);
+    flashcardPanelLayout->setSpacing(sectionSpacing);
 
     auto *flashcardSectionHeader = new QWidget(sidebarList);
     flashcardSectionHeader->setObjectName("flashcardSectionHeader");
     auto *flashcardSectionHeaderLayout = new QHBoxLayout(flashcardSectionHeader);
     flashcardSectionHeaderLayout->setContentsMargins(0, 0, 0, 0);
-    flashcardSectionHeaderLayout->setSpacing(4);
+    flashcardSectionHeaderLayout->setSpacing(Theme::metric("spaceXs"));
     auto *flashcardSectionButton = new QPushButton(
         "▾  Flashcards", flashcardSectionHeader
     );
@@ -997,7 +1004,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
     noFlashcardsLabel = new QLabel("Noch keine Flashcards angelegt.", flashcardPanel);
     noFlashcardsLabel->setWordWrap(true);
-    noFlashcardsLabel->setStyleSheet("color: palette(mid);");
+    noFlashcardsLabel->setForegroundRole(QPalette::PlaceholderText);
     flashcardPanelLayout->addWidget(noFlashcardsLabel);
 
     flashcardListView = new QListView(flashcardPanel);
@@ -1028,12 +1035,12 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     attachmentPanel->setObjectName("attachmentsPanel");
     attachmentPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     auto *attachmentPanelLayout = new QVBoxLayout(attachmentPanel);
-    attachmentPanelLayout->setContentsMargins(8, 4, 8, 5);
-    attachmentPanelLayout->setSpacing(2);
+    attachmentPanelLayout->setContentsMargins(sectionMargins);
+    attachmentPanelLayout->setSpacing(sectionSpacing);
 
     noAttachmentsLabel = new QLabel("Noch keine Anhänge angelegt.", attachmentPanel);
     noAttachmentsLabel->setWordWrap(true);
-    noAttachmentsLabel->setStyleSheet("color: palette(mid);");
+    noAttachmentsLabel->setForegroundRole(QPalette::PlaceholderText);
     attachmentPanelLayout->addWidget(noAttachmentsLabel);
 
     attachmentListView = new QListView(attachmentPanel);
@@ -1546,14 +1553,9 @@ void DomainView::setNodeOpenHandler(NodeOpenHandler handler) {
     treeView->style()->unpolish(treeView);
     treeView->style()->polish(treeView);
 
-    QFont treeFont(Theme::value("navigationFontFamily"));
-    treeFont.setPixelSize(Theme::metric("fontCompact"));
+    QFont treeFont(Theme::value("fontFamily"));
+    treeFont.setPixelSize(Theme::metric("fontCaption"));
     treeView->setFont(treeFont);
-    QPalette treePalette = treeView->palette();
-    const QColor textColor = Theme::color("text");
-    treePalette.setColor(QPalette::Text, textColor);
-    treePalette.setColor(QPalette::HighlightedText, textColor);
-    treeView->setPalette(treePalette);
 
     treeView->setMinimumWidth(0);
     treeView->setMaximumWidth(QWIDGETSIZE_MAX);
@@ -2439,7 +2441,7 @@ void DomainView::updateDocumentStatus(
             QString levelColor;
             if (verificationLevel->name == "self_reviewed") {
                 levelPhrase = "selbst überprüft";
-                levelColor = Theme::value("textMuted");
+                levelColor = Theme::value("textSecondary");
             } else if (verificationLevel->name == "cross_checked") {
                 levelPhrase = "mit Quellen abgeglichen";
                 levelColor = Theme::value("info");

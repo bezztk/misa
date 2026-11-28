@@ -30,7 +30,7 @@ static QPixmap navigationIcon(const QIcon &icon, const int size, const QColor &c
 }
 
 QIcon NavigationIcons::tabIcon(const QString &path) {
-    return QIcon(navigationIcon(QIcon(path), Theme::metric("tabIconSourceSize"), Theme::color("iconMuted")));
+    return QIcon(navigationIcon(QIcon(path), Theme::metric("tabIconSourceSize"), Theme::color("textSecondary")));
 }
 
 NavigationCard::NavigationCard(
@@ -59,16 +59,16 @@ NavigationCard::NavigationCard(
     header->setCursor(Qt::PointingHandCursor);
     header->installEventFilter(this);
     auto *headerLayout = new QHBoxLayout(header);
-    const int inset = Theme::metric("spaceLarge");
+    const int inset = Theme::metric("spaceLg");
     headerLayout->setContentsMargins(inset, 0, inset, 0);
-    headerLayout->setSpacing(Theme::metric("spaceMedium"));
+    headerLayout->setSpacing(Theme::metric("spaceMd"));
 
     auto *icon = new QLabel(header);
     icon->setObjectName("navigationCardIcon");
     const int iconSize = Theme::metric("iconNavigation");
     icon->setFixedSize(Theme::metric("sidebarIconWidth"), iconSize);
     icon->setAlignment(Qt::AlignCenter);
-    icon->setPixmap(navigationIcon(cardIcon, iconSize, Theme::color("iconSecondary")));
+    icon->setPixmap(navigationIcon(cardIcon, iconSize, Theme::color("textSecondary")));
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
     headerLayout->addWidget(icon, 0, Qt::AlignVCenter);
 
@@ -77,7 +77,7 @@ NavigationCard::NavigationCard(
     text->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto *textLayout = new QVBoxLayout(text);
     textLayout->setContentsMargins(0, 0, 0, 0);
-    textLayout->setSpacing(2);
+    textLayout->setSpacing(Theme::metric("spaceTight"));
 
     auto *titleLabel = new QLabel(title, text);
     titleLabel->setObjectName("navigationCardTitle");
@@ -401,7 +401,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *cardContainer = new QWidget(scrollArea);
     cardContainer->setObjectName("navigationCardContainer");
     auto *cardLayout = new QVBoxLayout(cardContainer);
-    cardLayout->setContentsMargins(0, 8, 0, 14);
+    cardLayout->setContentsMargins(0, Theme::metric("spaceSm"), 0, Theme::metric("spaceLg"));
     cardLayout->setSpacing(0);
 
     auto *tasksSection = new TasksNavigationSection(apiClient, cardContainer);
@@ -437,7 +437,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *divider = new QFrame(cardContainer);
     divider->setObjectName("navigationSectionDivider");
     divider->setFixedHeight(1);
-    cardLayout->addSpacing(6);
+    cardLayout->addSpacing(Theme::metric("spaceSm"));
     cardLayout->addWidget(divider);
     cardLayout->addWidget(actualizationSection);
     cardLayout->addStretch();

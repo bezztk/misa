@@ -55,7 +55,7 @@ struct TaskCardLine {
           details(index.data(TASK_DETAILS_ROLE).toStringList()), status(index.data(TASK_STATUS_ROLE).toString()) {
         titleFont.setPixelSize(Theme::metric("fontBody"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-        detailFont.setPixelSize(Theme::metric("fontSmall"));
+        detailFont.setPixelSize(Theme::metric("fontCaption"));
         const QFontMetrics titleMetrics(titleFont);
         const QFontMetrics detailMetrics(detailFont);
 
@@ -117,18 +117,10 @@ public:
         painter->save();
         painter->setClipRect(option.rect);
 
-        if (option.state & QStyle::State_Selected) {
-            QColor selection = option.palette.highlight().color();
-            selection.setAlpha(38);
-            painter->fillRect(option.rect, selection);
-        }
-        if (option.state & QStyle::State_MouseOver) {
-            painter->fillRect(option.rect, Theme::color("listRowHover"));
-        }
+        paintListItemState(*painter, option.rect, option);
 
         const QColor textColor = option.palette.text().color();
-        QColor detailColor = textColor;
-        detailColor.setAlpha(185);
+        const QColor detailColor = Theme::color("textSecondary");
         const TaskCardLine line(option, index);
         const QFontMetrics detailMetrics(line.detailFont);
         if (!line.status.isEmpty()) {
@@ -191,10 +183,8 @@ public:
         }
 
         if (index.row() + 1 < index.model()->rowCount()) {
-            QColor separator = textColor;
-            separator.setAlpha(34);
             const int bottom = option.rect.bottom();
-            painter->setPen(separator);
+            painter->setPen(Theme::color("borderSubtle"));
             painter->drawLine(option.rect.left(), bottom, option.rect.right(), bottom);
         }
         painter->restore();
@@ -278,7 +268,7 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     priorityFilter->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     searchLayout->addWidget(priorityFilter);
     contentLayout->addWidget(searchBar);
-    contentLayout->addSpacing(18);
+    contentLayout->addSpacing(Theme::metric("spaceLg"));
 
     taskList = new QListWidget(content);
     taskList->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);

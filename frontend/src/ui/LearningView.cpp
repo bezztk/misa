@@ -25,10 +25,8 @@
 
 namespace {
 
-constexpr int pageMargin = 24;
 constexpr int actionHeight = 56;
 constexpr int ratingWidth = 170;
-constexpr int controlSpacing = 12;
 
 struct RatingOption {
     const char *title;
@@ -91,7 +89,7 @@ QString metricText(const std::optional<float> value) {
 
 LearningView::LearningView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
-    setStyleSheet(Theme::style(Theme::learningSession).arg(learningMutedText(palette())));
+    setStyleSheet(Theme::style(Theme::learningSession));
 
     auto *outerLayout = new QVBoxLayout(this);
     outerLayout->setContentsMargins(0, 0, 0, 0);
@@ -129,13 +127,14 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
 QWidget *LearningView::createStartScreen() {
     auto *screen = new QWidget(screens);
     auto *layout = new QVBoxLayout(screen);
+    const int pageMargin = Theme::metric("spaceXl");
     layout->setContentsMargins(pageMargin, pageMargin, pageMargin, pageMargin);
-    layout->setSpacing(20);
+    layout->setSpacing(Theme::metric("spaceXl"));
 
     auto *summary = new QWidget(screen);
     auto *summaryLayout = new QHBoxLayout(summary);
     summaryLayout->setContentsMargins(0, 0, 0, 0);
-    summaryLayout->setSpacing(24);
+    summaryLayout->setSpacing(Theme::metric("spaceXl"));
     auto *total = new QVBoxLayout;
     total->setSpacing(0);
     dueCountLabel = new QLabel(summary);
@@ -168,13 +167,14 @@ QWidget *LearningView::createSessionScreen() {
     auto *screen = new QWidget(screens);
     screen->setFocusPolicy(Qt::ClickFocus);
     auto *layout = new QVBoxLayout(screen);
+    const int pageMargin = Theme::metric("spaceXl");
     layout->setContentsMargins(pageMargin, pageMargin, pageMargin, pageMargin);
-    layout->setSpacing(20);
+    layout->setSpacing(Theme::metric("spaceXl"));
 
     auto *header = new QGridLayout();
     header->setColumnStretch(0, 1);
     header->setColumnStretch(2, 1);
-    header->setHorizontalSpacing(controlSpacing);
+    header->setHorizontalSpacing(Theme::metric("spaceMd"));
 
     auto *status = new QHBoxLayout;
     remainingLabel = new QLabel(screen);
@@ -209,8 +209,9 @@ QWidget *LearningView::createSessionScreen() {
     auto *metadataAction = new QWidgetAction(metadataMenu);
     auto *metadata = new QWidget(metadataMenu);
     auto *metadataLayout = new QGridLayout(metadata);
-    metadataLayout->setContentsMargins(14, 10, 14, 10);
-    metadataLayout->setHorizontalSpacing(20);
+    metadataLayout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceSm"),
+        Theme::metric("spaceLg"), Theme::metric("spaceSm"));
+    metadataLayout->setHorizontalSpacing(Theme::metric("spaceXl"));
     for (std::size_t i = 0; i < metadataCaptions.size(); ++i) {
         auto *caption = new QLabel(metadataCaptions[i], metadata);
         caption->setObjectName("learningMutedText");
@@ -239,9 +240,10 @@ QWidget *LearningView::createSessionScreen() {
 
     learningCard = new QWidget();
     auto *cardLayout = new QVBoxLayout(learningCard);
-    cardLayout->setContentsMargins(12, 8, 12, 8);
+    cardLayout->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
+        Theme::metric("spaceMd"), Theme::metric("spaceSm"));
     auto *fields = new QGridLayout;
-    fields->setVerticalSpacing(16);
+    fields->setVerticalSpacing(Theme::metric("spaceLg"));
     fields->setRowMinimumHeight(0, 88);
     fields->setRowMinimumHeight(1, 76);
     fields->setRowMinimumHeight(2, 112);
@@ -316,7 +318,7 @@ QWidget *LearningView::createSessionScreen() {
     ratingWidget = new QWidget(screen);
     auto *ratingLayout = new QHBoxLayout(ratingWidget);
     ratingLayout->setContentsMargins(0, 0, 0, 0);
-    ratingLayout->setSpacing(controlSpacing);
+    ratingLayout->setSpacing(Theme::metric("spaceMd"));
     ratingLayout->addStretch();
     constexpr std::array keys{Qt::Key_1, Qt::Key_2, Qt::Key_3, Qt::Key_4};
     for (std::size_t i = 0; i < ratingOptions.size(); ++i) {

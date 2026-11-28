@@ -86,10 +86,10 @@ QStringList wrappedLines(const QString &text, const QFont &font, const int width
 struct ArticleText {
     ArticleText(const QFont &font, const QModelIndex &index, const int width)
         : titleFont(font), metadataFont(font), summaryFont(font) {
-        titleFont.setPixelSize(Theme::metric("fontRowTitle"));
+        titleFont.setPixelSize(Theme::metric("fontTitle"));
         titleFont.setWeight(Theme::fontWeight(index.data(ReadRole).toBool()
             ? "fontWeightNormal" : "fontWeightEmphasis"));
-        metadataFont.setPixelSize(Theme::metric("fontSmall"));
+        metadataFont.setPixelSize(Theme::metric("fontCaption"));
         summaryFont.setPixelSize(Theme::metric("fontBody"));
 
         title = wrappedLines(index.data().toString(), titleFont, width - 2 * articleInset - 2 * actionSize - 8, 2);
@@ -139,20 +139,15 @@ public:
 
         painter->save();
         painter->setClipRect(bounds);
+        if (text.summaryHeight) {
+            painter->fillRect(bounds, Theme::color("surfaceRaised"));
+        }
+        paintListItemState(*painter, bounds, option);
         if (!read) {
             QColor unreadBackground = Theme::color("accent");
             unreadBackground.setAlpha(16);
             painter->fillRect(bounds, unreadBackground);
             painter->fillRect(bounds.left(), bounds.top(), 2, bounds.height(), Theme::color("accent"));
-        }
-        if (hovered || text.summaryHeight) {
-            painter->fillRect(bounds, Theme::color(hovered ? "rssItemHover" : "rssItemExpanded"));
-        }
-        if (option.state.testFlag(QStyle::State_HasFocus)) {
-            QColor focus = foreground;
-            focus.setAlpha(66);
-            painter->setPen(focus);
-            painter->drawRect(bounds.adjusted(0, 0, -1, -1));
         }
 
         const int left = bounds.left() + articleInset;
@@ -167,10 +162,8 @@ public:
             const QFontMetrics metadataMetrics(text.metadataFont);
             const int timeWidth = metadataMetrics.horizontalAdvance(time);
             const int sourceWidth = std::max(0, width - timeWidth - 12);
-            QColor secondary = foreground;
-            secondary.setAlpha(170);
             painter->setFont(text.metadataFont);
-            painter->setPen(secondary);
+            painter->setPen(Theme::color("textSecondary"));
             painter->drawText(QRect(left, metadataTop, sourceWidth, text.metadataHeight),
                               Qt::AlignVCenter | Qt::TextSingleLine,
                               metadataMetrics.elidedText(index.data(SourceRole).toString(), Qt::ElideRight, sourceWidth));
@@ -178,8 +171,7 @@ public:
                               Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine, time);
 
             if (text.summaryHeight) {
-                secondary.setAlpha(210);
-                painter->setPen(secondary);
+                painter->setPen(foreground);
                 drawLines(*painter, text.summaryFont, text.summary,
                           left, metadataTop + text.metadataHeight + 8, width);
             }
@@ -191,9 +183,7 @@ public:
                            Qt::AlignCenter, index.data(UrlRole).toString().isEmpty() ? QIcon::Disabled : QIcon::Normal);
         }
 
-        QColor separator = foreground;
-        separator.setAlpha(34);
-        painter->setPen(separator);
+        painter->setPen(Theme::color("borderSubtle"));
         painter->drawLine(bounds.bottomLeft(), bounds.bottomRight());
         painter->restore();
     }
@@ -267,7 +257,7 @@ private:
         painter.save();
         painter.setRenderHint(QPainter::Antialiasing);
         painter.translate(bounds.center());
-        painter.setPen(QPen(Theme::color("textMuted"), 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setPen(QPen(Theme::color("textSecondary"), 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.setBrush(Qt::NoBrush);
 
         QPainterPath eye;
@@ -299,7 +289,7 @@ public:
     ) : QWidget(parent), collapsed(collapsed), toggled(std::move(toggled)) {
         auto *layout = new QHBoxLayout(this);
         layout->setContentsMargins(15, 8, articleInset, 4);
-        layout->setSpacing(6);
+        layout->setSpacing(Theme::metric("spaceSm"));
         button = new QToolButton(this);
         button->setArrowType(collapsed ? Qt::RightArrow : Qt::DownArrow);
         button->setAutoRaise(true);

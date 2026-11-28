@@ -28,7 +28,6 @@
 namespace {
 constexpr int LIST_WIDTH = 680;
 constexpr int CARD_HEIGHT = 54;
-constexpr int CARD_MARGIN = 14;
 constexpr int MENU_SIZE = 28;
 constexpr int ICON_SIZE = 20;
 
@@ -38,7 +37,7 @@ public:
         setTextFormat(Qt::PlainText);
         setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         auto titleFont = font();
-        titleFont.setPixelSize(Theme::metric("fontCardTitle"));
+        titleFont.setPixelSize(Theme::metric("fontTitle"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         setFont(titleFont);
         setText(this->title);
@@ -57,7 +56,7 @@ private:
 
 QString cardBackground(const QColor &color) {
     if (!color.isValid()) {
-        return Theme::value("contextCardNeutral");
+        return Theme::value("surfaceRaised");
     }
     const QColor tint = contextTint(color);
     return QString("rgba(%1, %2, %3, %4)")
@@ -68,13 +67,14 @@ QString cardBackground(const QColor &color) {
 ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient), list(new QListWidget(this)) {
     auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(16, 14, 16, 8);
+    layout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceLg"),
+        Theme::metric("spaceLg"), Theme::metric("spaceSm"));
 
     list->setAccessibleName("Kontexte");
     list->setFrameShape(QFrame::NoFrame);
     list->setMaximumWidth(LIST_WIDTH);
     list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
-    list->setSpacing(4);
+    list->setSpacing(Theme::metric("spaceXs"));
     list->setSelectionMode(QAbstractItemView::NoSelection);
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -117,8 +117,9 @@ void ContextView::renderContexts(const std::vector<Context> &contexts) {
         card->setStyleSheet(Theme::style(Theme::contextCard).arg(cardBackground(context.color)));
 
         auto *cardLayout = new QHBoxLayout(card);
-        cardLayout->setContentsMargins(CARD_MARGIN, 0, CARD_MARGIN, 0);
-        cardLayout->setSpacing(10);
+        const int inset = Theme::metric("spaceLg");
+        cardLayout->setContentsMargins(inset, 0, inset, 0);
+        cardLayout->setSpacing(Theme::metric("spaceSm"));
         const QIcon icon = contextIcon(context.icon);
         if (!icon.isNull()) {
             auto *iconLabel = new QLabel(card);
@@ -214,7 +215,7 @@ void ContextView::openContextDialog(std::optional<Context> context) {
         removeColor->setEnabled(color.isValid());
     };
     connect(selectColor, &QPushButton::clicked, &dialog, [&] {
-        const QColor initial = color.isValid() ? color : dialog.palette().color(QPalette::Highlight);
+        const QColor initial = color.isValid() ? color : Theme::color("accent");
         const QColor selected = QColorDialog::getColor(initial, &dialog, "Hintergrundfarbe");
         if (selected.isValid()) {
             color = selected;

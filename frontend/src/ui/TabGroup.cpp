@@ -5,7 +5,6 @@
 #include <QCursor>
 #include <QEvent>
 #include <QIcon>
-#include <QPalette>
 #include <QPointer>
 #include <QTabBar>
 #include <QTabWidget>
@@ -183,10 +182,6 @@ TabGroup::TabGroup(QWidget *parent) : QWidget(parent) {
 }
 
 void TabGroup::addView(QWidget *view, const QString &title, const QIcon &icon) {
-    QPalette workspacePalette = view->palette();
-    workspacePalette.setColor(QPalette::Window, Theme::color("workspaceSurface"));
-    workspacePalette.setColor(QPalette::Base, Theme::color("workspaceSurface"));
-    view->setPalette(workspacePalette);
     view->setAutoFillBackground(true);
 
     const int index = tabs->addTab(view, icon, tabLabel(title));

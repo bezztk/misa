@@ -184,12 +184,13 @@ public:
         setAttribute(Qt::WA_StyledBackground);
 
         auto *row = new QHBoxLayout(this);
-        row->setContentsMargins(12, 8, 8, 8);
-        row->setSpacing(8);
+        row->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
+            Theme::metric("spaceSm"), Theme::metric("spaceSm"));
+        row->setSpacing(Theme::metric("spaceSm"));
         auto *content = new QWidget(this);
         contentLayout = new QVBoxLayout(content);
-        contentLayout->setContentsMargins(0, 2, 0, 0);
-        contentLayout->setSpacing(5);
+        contentLayout->setContentsMargins(0, Theme::metric("spaceTight"), 0, 0);
+        contentLayout->setSpacing(Theme::metric("spaceXs"));
         row->addWidget(content, 1);
 
         body = new QLabel(comment.content, content);
@@ -267,7 +268,7 @@ private:
         editPanel = new QWidget(this);
         auto *layout = new QVBoxLayout(editPanel);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(6);
+        layout->setSpacing(Theme::metric("spaceSm"));
 
         editor = new CommentInput(editPanel, [this] { saveEdit(); });
         editor->setAccessibleName("Kommentar bearbeiten");
@@ -362,8 +363,8 @@ public:
         feed = new QWidget(history);
         feed->setObjectName("commentFeed");
         feedLayout = new QVBoxLayout(feed);
-        feedLayout->setContentsMargins(0, 0, 6, 0);
-        feedLayout->setSpacing(14);
+        feedLayout->setContentsMargins(0, 0, Theme::metric("spaceSm"), 0);
+        feedLayout->setSpacing(Theme::metric("spaceLg"));
 
         empty = new QLabel("Noch keine Kommentare", feed);
         empty->setObjectName("commentEmpty");
@@ -375,7 +376,7 @@ public:
 
         layout->addWidget(commentDivider(this));
         auto *composer = new QHBoxLayout;
-        composer->setSpacing(8);
+        composer->setSpacing(Theme::metric("spaceSm"));
         input = new CommentInput(this, [this] { send(); });
         input->setPlaceholderText("Kommentar schreiben …");
         composer->addWidget(input, 1, Qt::AlignBottom);
@@ -439,10 +440,10 @@ private:
         auto *day = new QWidget(feed);
         auto *layout = new QVBoxLayout(day);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(8);
+        layout->setSpacing(Theme::metric("spaceSm"));
 
         auto *heading = new QHBoxLayout;
-        heading->setSpacing(10);
+        heading->setSpacing(Theme::metric("spaceSm"));
         const QDate today = QDate::currentDate();
         const QString title = date == today ? "Heute"
             : germanUiLocale().toString(date, date.year() == today.year() ? "d. MMMM" : "d. MMMM yyyy");

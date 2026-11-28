@@ -71,7 +71,7 @@ class KeywordLayout final : public QLayout {
 public:
     explicit KeywordLayout(QWidget *parent) : QLayout(parent) {
         setContentsMargins(0, 0, 0, 0);
-        setSpacing(6);
+        setSpacing(Theme::metric("spaceSm"));
     }
 
     ~KeywordLayout() override {
@@ -163,8 +163,8 @@ protected:
         const QRect bounds = rect();
         if (backdrop.isNull()) {
             QLinearGradient background(0, 0, 0, height());
-            background.setColorAt(0, Theme::color("raisedSurface"));
-            background.setColorAt(1, Theme::color("mediaSurface"));
+            background.setColorAt(0, Theme::color("surfaceRaised"));
+            background.setColorAt(1, Theme::color("surfaceBase"));
             painter.fillRect(bounds, background);
             return;
         }
@@ -184,7 +184,7 @@ protected:
 
         const int fadeStart = height() - FADE_HEIGHT;
         QLinearGradient fade(0, fadeStart, 0, height() - 1);
-        const QColor background = Theme::color("mediaSurface");
+        const QColor background = Theme::color("surfaceBase");
         QColor transparentBackground = background;
         transparentBackground.setAlpha(0);
         fade.setColorAt(0, transparentBackground);
@@ -248,7 +248,7 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     hero = new MediaDetailHero(content);
     auto *heroLayout = new QVBoxLayout(hero);
     heroLayout->setContentsMargins(36, 18, 36, FADE_HEIGHT + 6);
-    heroLayout->setSpacing(12);
+    heroLayout->setSpacing(Theme::metric("spaceMd"));
     auto *back = new QToolButton(hero);
     back->setObjectName("mediaDetailBack");
     back->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
@@ -274,7 +274,7 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     hero->setTextPanel(introPanel);
     auto *intro = new QVBoxLayout(introPanel);
     intro->setContentsMargins(0, 0, 0, 0);
-    intro->setSpacing(7);
+    intro->setSpacing(Theme::metric("spaceSm"));
     title = mediaText({}, hero);
     title->setObjectName("mediaDetailTitle");
     intro->addWidget(title);
@@ -294,9 +294,9 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     intro->addWidget(tmdbRating);
 
     actions = new QHBoxLayout();
-    actions->setSpacing(10);
+    actions->setSpacing(Theme::metric("spaceSm"));
     auto *statusField = new QVBoxLayout();
-    statusField->setSpacing(4);
+    statusField->setSpacing(Theme::metric("spaceXs"));
     auto *statusLabel = new QLabel("&Sichtungsstatus", hero);
     watchStatus = new QComboBox(hero);
     addMediaWatchStatuses(*watchStatus);
@@ -305,7 +305,7 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     statusField->addWidget(watchStatus, 0, Qt::AlignLeft);
     actions->addLayout(statusField);
     auto *ratingField = new QVBoxLayout();
-    ratingField->setSpacing(4);
+    ratingField->setSpacing(Theme::metric("spaceXs"));
     auto *ratingLabel = new QLabel("&Persönliche Bewertung", hero);
     rating = new QComboBox(hero);
     ratingLabel->setBuddy(rating);
@@ -326,11 +326,11 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
 
     auto *body = new QVBoxLayout();
     body->setContentsMargins(36, 0, 36, 28);
-    body->setSpacing(18);
+    body->setSpacing(Theme::metric("spaceLg"));
     noteSection = new QWidget(content);
     auto *noteLayout = new QVBoxLayout(noteSection);
     noteLayout->setContentsMargins(0, 0, 0, 0);
-    noteLayout->setSpacing(6);
+    noteLayout->setSpacing(Theme::metric("spaceSm"));
     noteLayout->addWidget(sectionTitle("Persönliche Notiz", noteSection));
     noteText = mediaText({}, noteSection);
     noteText->setTextInteractionFlags(Qt::TextSelectableByMouse);

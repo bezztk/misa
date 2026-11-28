@@ -6,10 +6,12 @@
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPainter>
+#include <QStyleOptionViewItem>
 
 void prepareNavigationList(QListWidget &list) {
-    QFont font(Theme::value("navigationFontFamily"));
-    font.setPixelSize(Theme::metric("fontRowTitle"));
+    QFont font(Theme::value("fontFamily"));
+    font.setPixelSize(Theme::metric("fontTitle"));
     font.setWeight(Theme::fontWeight("fontWeightMedium"));
     list.setFont(font);
     list.setFixedWidth(Theme::metric("navigationListWidth"));
@@ -20,12 +22,28 @@ void prepareNavigationList(QListWidget &list) {
     list.setStyleSheet(Theme::style(Theme::navigationList));
 }
 
+void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option) {
+    if (option.state.testFlag(QStyle::State_Selected)) {
+        painter.fillRect(bounds, Theme::color("stateSelected"));
+    } else if (option.state.testFlag(QStyle::State_MouseOver)) {
+        painter.fillRect(bounds, Theme::color("stateHover"));
+    }
+
+    if (option.state.testFlag(QStyle::State_HasFocus)) {
+        painter.save();
+        painter.setPen(QPen(Theme::color("borderFocus"), Theme::metric("borderWidth")));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRect(bounds.adjusted(0, 0, -1, -1));
+        painter.restore();
+    }
+}
+
 QLineEdit *addSearchField(QHBoxLayout &layout, const QString &label) {
     auto *bar = layout.parentWidget();
     bar->setObjectName("listSearchBar");
     bar->setStyleSheet(Theme::style(Theme::searchBar));
-    const int horizontal = Theme::metric("spacePage");
-    const int vertical = Theme::metric("spaceSmall");
+    const int horizontal = Theme::metric("spaceXl");
+    const int vertical = Theme::metric("spaceSm");
     layout.setContentsMargins(horizontal, vertical, horizontal, vertical);
 
     auto *field = new QLineEdit(bar);

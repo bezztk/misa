@@ -1,6 +1,6 @@
 ﻿#include <QApplication>
+#include <QFont>
 #include <QIcon>
-#include <QPalette>
 #include "src/ui/ContextMenuStyle.h"
 #include "src/ui/MainWindow.h"
 #include "src/ui/Theme.h"
@@ -19,9 +19,10 @@ int main(int argc, char* argv[]) {
     installWidgetStyle();
     app.setWindowIcon(QIcon(":/assets/icons/misa.png"));
 
-    QPalette palette = app.palette();
-    palette.setColor(QPalette::Mid, Theme::color("paletteMidText"));
-    app.setPalette(palette);
+    app.setPalette(Theme::applicationPalette(app.palette()));
+    QFont font = app.font();
+    font.setFamily(Theme::value("fontFamily"));
+    app.setFont(font);
 
     MainWindow window;
     window.setWindowIcon(app.windowIcon());

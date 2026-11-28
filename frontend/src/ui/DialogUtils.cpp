@@ -58,16 +58,16 @@ void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int min
     dialog.setMinimumWidth(minimumWidth);
     auto *content = new QWidget(&dialog);
     content->setLayout(dialog.layout());
-    const int margin = Theme::metric("spaceSection");
-    const int bottomMargin = Theme::metric("spaceLarge");
+    const int margin = Theme::metric("spaceXl");
+    const int bottomMargin = Theme::metric("spaceLg");
     content->layout()->setContentsMargins(margin, margin, margin, bottomMargin);
-    content->layout()->setSpacing(Theme::metric("spaceForm"));
+    content->layout()->setSpacing(Theme::metric("spaceLg"));
 
     const auto forms = content->findChildren<QFormLayout *>();
     for (auto *form : forms) {
         form->setRowWrapPolicy(QFormLayout::WrapAllRows);
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-        form->setVerticalSpacing(Theme::metric("spaceSmall"));
+        form->setVerticalSpacing(Theme::metric("spaceSm"));
         for (int row = 0; row < form->rowCount(); ++row) {
             if (auto *label = form->itemAt(row, QFormLayout::LabelRole)) {
                 label->widget()->setProperty("formLabel", true);
@@ -100,7 +100,7 @@ void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int min
     auto *footer = new QFrame(&dialog);
     footer->setObjectName("formDialogFooter");
     auto *footerLayout = new QVBoxLayout(footer);
-    footerLayout->setContentsMargins(margin, Theme::metric("spaceMedium"), margin, bottomMargin);
+    footerLayout->setContentsMargins(margin, Theme::metric("spaceMd"), margin, bottomMargin);
     buttons.setObjectName("formDialogActions");
     const auto footerButtons = buttons.buttons();
     for (auto *button : footerButtons) {
@@ -119,16 +119,16 @@ void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int min
 void prepareDialog(QDialog &dialog, const int minimumWidth) {
     dialog.setMinimumWidth(minimumWidth);
     if (dialog.layout()) {
-        const int margin = Theme::metric("spaceSection");
+        const int margin = Theme::metric("spaceXl");
         dialog.layout()->setContentsMargins(margin, margin, margin, margin);
-        dialog.layout()->setSpacing(Theme::metric("spaceForm"));
+        dialog.layout()->setSpacing(Theme::metric("spaceLg"));
     }
 
     const auto forms = dialog.findChildren<QFormLayout *>();
     for (QFormLayout *form : forms) {
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-        form->setHorizontalSpacing(18);
-        form->setVerticalSpacing(12);
+        form->setHorizontalSpacing(Theme::metric("spaceLg"));
+        form->setVerticalSpacing(Theme::metric("spaceMd"));
     }
 
     const auto lineEdits = dialog.findChildren<QLineEdit *>();

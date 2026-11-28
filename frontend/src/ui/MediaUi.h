@@ -14,7 +14,7 @@ struct MediaWatchStatus {
 
 inline MediaWatchStatus mediaWatchStatus(const int id) {
     switch (id) {
-    case 1: return {"Geplant", Theme::color("textMuted")};
+    case 1: return {"Geplant", Theme::color("textSecondary")};
     case 2: return {"Wird angesehen", Theme::color("mediaInProgress")};
     case 3: return {"Abgeschlossen", Theme::color("mediaCompleted")};
     case 4: return {"Pausiert", Theme::color("mediaWarning")};

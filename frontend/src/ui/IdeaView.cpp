@@ -69,7 +69,7 @@ protected:
 IdeaView::IdeaView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
     auto *outerLayout = new QHBoxLayout(this);
-    outerLayout->setContentsMargins(20, 0, 20, 0);
+    outerLayout->setContentsMargins(Theme::metric("spaceXl"), 0, Theme::metric("spaceXl"), 0);
 
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
@@ -81,7 +81,7 @@ IdeaView::IdeaView(ApiClient &client, QWidget *parent)
     auto *phaseContent = new QWidget;
     phaseContent->setStyleSheet(Theme::style(Theme::ideaPhases));
     phaseLayout = new QVBoxLayout(phaseContent);
-    phaseLayout->setContentsMargins(0, 32, 0, 20);
+    phaseLayout->setContentsMargins(0, 32, 0, Theme::metric("spaceXl"));
     phaseLayout->setSpacing(28);
     scroll->setWidget(phaseContent);
     phaseContent->setAutoFillBackground(false);
@@ -140,13 +140,13 @@ void IdeaView::renderIdeas() {
         auto *section = new QWidget;
         auto *sectionLayout = new QVBoxLayout(section);
         sectionLayout->setContentsMargins(0, 0, 0, 0);
-        sectionLayout->setSpacing(6);
+        sectionLayout->setSpacing(Theme::metric("spaceSm"));
 
         auto *name = new QLabel(phase.name, section);
         name->setObjectName("ideaPhaseName");
         name->setProperty("phaseId", phase.id);
         name->setFont(phaseFont);
-        name->setContentsMargins(12, 0, 0, 0);
+        name->setContentsMargins(Theme::metric("spaceMd"), 0, 0, 0);
         sectionLayout->addWidget(name);
 
         auto *rows = new QVBoxLayout;
@@ -166,7 +166,7 @@ void IdeaView::renderIdeas() {
         if (rows->count() == 0) {
             auto *empty = new QLabel(QString("Keine Idee in %1").arg(phase.name), section);
             empty->setObjectName("ideaPhaseEmpty");
-            empty->setContentsMargins(12, 3, 0, 3);
+            empty->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceXs"), 0, Theme::metric("spaceXs"));
             rows->addWidget(empty);
         }
         sectionLayout->addLayout(rows);
@@ -179,18 +179,19 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
     auto *card = new IdeaCard(parent);
     card->setAccessibleName("Idee bearbeiten: " + idea.title);
     auto *row = new QHBoxLayout(card);
-    row->setContentsMargins(12, 8, 8, 8);
-    row->setSpacing(12);
+    row->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
+        Theme::metric("spaceSm"), Theme::metric("spaceSm"));
+    row->setSpacing(Theme::metric("spaceMd"));
 
     auto *content = new QWidget(card);
     content->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto *lines = new QVBoxLayout(content);
     lines->setContentsMargins(0, 0, 0, 0);
-    lines->setSpacing(4);
+    lines->setSpacing(Theme::metric("spaceXs"));
     row->addWidget(content, 1);
 
     auto *topLine = new QHBoxLayout;
-    topLine->setSpacing(12);
+    topLine->setSpacing(Theme::metric("spaceMd"));
     lines->addLayout(topLine);
     auto *title = new ElidedLabel(idea.title, content);
     auto titleFont = title->font();
@@ -218,7 +219,7 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
     const bool hasDescription = !idea.content.simplified().isEmpty();
     if (hasDescription || context != contexts.end()) {
         auto *bottomLine = new QHBoxLayout;
-        bottomLine->setSpacing(12);
+        bottomLine->setSpacing(Theme::metric("spaceMd"));
         lines->addLayout(bottomLine);
         if (hasDescription) {
             auto *description = new ElidedLabel(idea.content, content);

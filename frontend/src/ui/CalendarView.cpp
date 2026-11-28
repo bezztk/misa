@@ -122,7 +122,7 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         painter.setBrush(underMouse() || isDown() ? fill.lighter(115) : fill);
-        painter.setPen(hasFocus() ? Theme::color("calendarEntryFocus") : fill.lighter(140));
+        painter.setPen(hasFocus() ? Theme::color("borderFocus") : fill.lighter(140));
         painter.drawRect(rect().adjusted(0, 0, -1, -1));
         painter.fillRect(1, 1, 3, height() - 2, accent);
 
@@ -157,12 +157,12 @@ protected:
             }
         };
 
-        painter.setPen(Theme::color("calendarEntryText"));
+        painter.setPen(Theme::color("textPrimary"));
         const bool showStartTime = compact() && label.width() >= metrics.horizontalAdvance(startTime) + 34;
         drawLabel(label, showStartTime ? startTime + "  " + title : title);
 
         if (!compact()) {
-            painter.setPen(Theme::color("calendarEntryTextSecondary"));
+            painter.setPen(Theme::color("textSecondary"));
             QRect detail = row.translated(0, row.height());
             drawLabel(detail, time);
             if (!nodeName.isEmpty() && detail.bottom() + row.height() < height() - 1) {
@@ -326,21 +326,21 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        painter.fillRect(rect(), Theme::color("workspaceSurface"));
-        painter.fillRect(0, 0, timeGutterWidth, height(), Theme::color("sectionSurface"));
+        painter.fillRect(rect(), Theme::color("surfaceBase"));
+        painter.fillRect(0, 0, timeGutterWidth, height(), Theme::color("surfaceRaised"));
 
         if (isWeek()) {
             const qint64 currentColumn = firstDate.daysTo(calendar.today);
             if (currentColumn >= 0 && currentColumn < daysPerWeek) {
                 const int column = static_cast<int>(currentColumn);
                 const int x = dayBoundary(column);
-                painter.fillRect(x, 0, dayBoundary(column + 1) - x, height(), Theme::color("calendarTodayWeek"));
+                painter.fillRect(x, 0, dayBoundary(column + 1) - x, height(), Theme::color("calendarTodaySurface"));
             }
         }
 
         for (int hour = 0, y = gridTop(); y < gridBottom; ++hour, y += hourHeight) {
             const int halfHour = y + hourHeight / 2;
-            painter.setPen(Theme::color("gridBorder"));
+            painter.setPen(Theme::color("borderSubtle"));
             painter.drawLine(timeGutterWidth, y, width(), y);
             if (halfHour < gridBottom) {
                 painter.setPen(Theme::color("calendarMinorGrid"));
@@ -348,12 +348,12 @@ protected:
             }
 
             const QTime time = isWeek() ? QTime(hour, 0) : firstDayStart.addSecs(hour * 3600).time();
-            painter.setPen(Theme::color("calendarTextMuted"));
+            painter.setPen(Theme::color("textSecondary"));
             painter.drawText(0, y - gridPadding, timeGutterWidth - 10, 2 * gridPadding,
                              Qt::AlignRight | Qt::AlignVCenter, time.toString("HH:mm"));
         }
 
-        painter.setPen(Theme::color("gridBorder"));
+        painter.setPen(Theme::color("borderSubtle"));
         painter.drawLine(timeGutterWidth, gridBottom, width(), gridBottom);
         for (int day = 0; day < static_cast<int>(positionedDays.size()); ++day) {
             const int x = dayBoundary(day);
@@ -463,11 +463,12 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
       viewButtons(new QButtonGroup(this)), pages(new QStackedWidget(this)),
       monthScroll(new QScrollArea(pages)) {
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(12, 10, 12, 10);
-    layout->setSpacing(8);
+    layout->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
+        Theme::metric("spaceMd"), Theme::metric("spaceSm"));
+    layout->setSpacing(Theme::metric("spaceSm"));
 
     auto *header = new QHBoxLayout;
-    header->setSpacing(4);
+    header->setSpacing(Theme::metric("spaceXs"));
     dateLabel->setStyleSheet(Theme::style(Theme::calendarDateLabel));
     dateLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     header->addWidget(dateLabel, 1);
@@ -488,7 +489,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         button->setStyleSheet(Theme::style(Theme::calendarToolButton));
         header->addWidget(button);
     }
-    header->addSpacing(8);
+    header->addSpacing(Theme::metric("spaceSm"));
     const std::array modeNames{"Tag", "Woche", "Monat"};
     for (int index = 0; index < static_cast<int>(modeNames.size()); ++index) {
         auto *button = new QToolButton(this);
@@ -615,7 +616,7 @@ void CalendarView::renderMonth() {
 
     auto *month = new QWidget;
     QPalette monthPalette = month->palette();
-    monthPalette.setColor(QPalette::Window, Theme::color("gridBorder"));
+    monthPalette.setColor(QPalette::Window, Theme::color("borderSubtle"));
     month->setPalette(monthPalette);
 
     auto *tiles = new QGridLayout(month);
@@ -641,19 +642,20 @@ void CalendarView::renderMonth() {
             cell->setAutoFillBackground(true);
             QPalette cellPalette = cell->palette();
             cellPalette.setColor(QPalette::Window, Theme::color(date == today
-                ? "calendarTodayMonth" : inMonth ? "workspaceSurface" : "panelSurface"));
+                ? "calendarTodaySurface" : inMonth ? "surfaceBase" : "surfaceRaised"));
             cell->setPalette(cellPalette);
             tiles->addWidget(cell, week + 1, column);
 
             auto *items = new QVBoxLayout(cell);
-            items->setContentsMargins(3, 3, 3, 3);
-            items->setSpacing(2);
+            const int inset = Theme::metric("spaceXs");
+            items->setContentsMargins(inset, inset, inset, inset);
+            items->setSpacing(Theme::metric("spaceTight"));
 
             auto *dateButton = new QToolButton(cell);
             dateButton->setText(QString::number(date.day()));
             dateButton->setAccessibleName(germanUiLocale().toString(date, "dddd, d. MMMM yyyy"));
             dateButton->setFixedSize(26, 23);
-            dateButton->setStyleSheet(Theme::style(Theme::calendarMonthDay).arg(inMonth ? Theme::value("textSoft") : Theme::value("textMutedDim")));
+            dateButton->setStyleSheet(Theme::style(Theme::calendarMonthDay).arg(inMonth ? Theme::value("textPrimary") : Theme::value("textSecondary")));
             connect(dateButton, &QToolButton::clicked, this, [this, date] {
                 showDate(date, ViewMode::Day);
             });

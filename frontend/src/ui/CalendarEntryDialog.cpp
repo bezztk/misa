@@ -233,14 +233,15 @@ void showTaskPlanningDialog(QWidget *parent, ApiClient &apiClient, const Task &t
                 const bool past = entry.endAt.value_or(entry.startAt) <= now;
                 auto *rowWidget = new QWidget(list);
                 auto *row = new QHBoxLayout(rowWidget);
-                row->setContentsMargins(12, 12, 12, 12);
+                const int inset = Theme::metric("spaceMd");
+                row->setContentsMargins(inset, inset, inset, inset);
                 if (past) {
                     auto *opacity = new QGraphicsOpacityEffect(rowWidget);
                     opacity->setOpacity(0.72);
                     rowWidget->setGraphicsEffect(opacity);
                 }
                 auto *text = new QVBoxLayout;
-                text->setSpacing(4);
+                text->setSpacing(Theme::metric("spaceXs"));
                 auto *heading = new QLabel(planningHeading(entry, past), rowWidget);
                 heading->setTextFormat(Qt::RichText);
                 heading->setWordWrap(true);

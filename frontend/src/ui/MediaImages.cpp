@@ -104,7 +104,7 @@ void MediaImage::paintEvent(QPaintEvent *) {
     QPainterPath outline;
     outline.addRoundedRect(rect(), 4, 4);
     painter.setClipPath(outline);
-    painter.fillRect(rect(), Theme::color("raisedSurface"));
+    painter.fillRect(rect(), Theme::color("surfaceRaised"));
     if (image.isNull()) {
         const QRect icon(rect().center() - QPoint(14, 14), QSize(28, 28));
         style()->standardIcon(QStyle::SP_MediaPlay).paint(&painter, icon, Qt::AlignCenter, QIcon::Disabled);
@@ -144,7 +144,7 @@ MediaGallery::MediaGallery(QWidget *parent) : QWidget(parent) {
     setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout = new QGridLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(10);
+    layout->setSpacing(Theme::metric("spaceSm"));
     layout->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 }
 

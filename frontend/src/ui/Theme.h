@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QPalette>
 #include <QSize>
 #include <QString>
 
@@ -11,6 +12,7 @@ QString value(const char *name);
 QColor color(const char *name);
 int metric(const char *name);
 QString style(const char *sheet);
+QPalette applicationPalette(QPalette palette);
 
 inline QFont::Weight fontWeight(const char *name) {
     return static_cast<QFont::Weight>(metric(name));

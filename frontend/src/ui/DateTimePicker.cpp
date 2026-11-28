@@ -39,11 +39,11 @@ QButtonGroup *createTimeGrid(QWidget *page, const QString &title, const int coun
     constexpr int columns = 6;
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    layout->setSpacing(Theme::metric("spaceSm"));
     layout->addWidget(new QLabel(title, page));
 
     auto *grid = new QGridLayout;
-    grid->setSpacing(6);
+    grid->setSpacing(Theme::metric("spaceSm"));
     layout->addLayout(grid);
     layout->addStretch();
 
@@ -74,20 +74,12 @@ std::optional<QDateTime> selectDateTime(
     dialog.setLocale(germanUiLocale());
 
     QPalette palette = dialog.palette();
-    palette.setColor(QPalette::Window, Theme::color("navigationSurface"));
-    palette.setColor(QPalette::WindowText, Theme::color("text"));
-    palette.setColor(QPalette::Base, Theme::color("navigationSurface"));
-    palette.setColor(QPalette::Text, Theme::color("text"));
-    palette.setColor(QPalette::Button, Theme::color("raisedSurface"));
-    palette.setColor(QPalette::ButtonText, Theme::color("text"));
-    palette.setColor(QPalette::Highlight, Theme::color("separatorStrong"));
-    palette.setColor(QPalette::HighlightedText, Theme::color("text"));
-    palette.setColor(QPalette::Disabled, QPalette::ButtonText, Theme::color("textDisabled"));
+    palette.setColor(QPalette::Window, Theme::color("surfaceRaised"));
     dialog.setPalette(palette);
 
     auto *layout = new QVBoxLayout(&dialog);
     auto *selection = new QHBoxLayout;
-    selection->setSpacing(20);
+    selection->setSpacing(Theme::metric("spaceXl"));
     layout->addLayout(selection);
 
     auto *calendar = new QCalendarWidget(&dialog);
@@ -100,7 +92,7 @@ std::optional<QDateTime> selectDateTime(
     calendar->setSelectedDate(initial.date());
     calendar->setStyleSheet(Theme::style(Theme::datePicker));
     QTextCharFormat weekend;
-    weekend.setForeground(Theme::color("textMuted"));
+    weekend.setForeground(Theme::color("textSecondary"));
     calendar->setWeekdayTextFormat(Qt::Saturday, weekend);
     calendar->setWeekdayTextFormat(Qt::Sunday, weekend);
     selection->addWidget(calendar, 1);
@@ -111,9 +103,9 @@ std::optional<QDateTime> selectDateTime(
 
     auto *timeLayout = new QVBoxLayout(timePanel);
     timeLayout->setContentsMargins(0, 0, 0, 0);
-    timeLayout->setSpacing(10);
+    timeLayout->setSpacing(Theme::metric("spaceSm"));
     auto *timeValue = new QHBoxLayout;
-    timeValue->setSpacing(4);
+    timeValue->setSpacing(Theme::metric("spaceXs"));
     timeLayout->addLayout(timeValue);
     timeValue->addStretch();
 

@@ -1,6 +1,7 @@
 #ifndef FRONTEND_NAVIGATIONLISTDELEGATE_H
 #define FRONTEND_NAVIGATIONLISTDELEGATE_H
 
+#include "ListUi.h"
 #include "Theme.h"
 
 #include <QIcon>
@@ -19,16 +20,16 @@ public:
     ) const override {
         const QRect row(0, option.rect.top(), painter->viewport().width(), option.rect.height());
         painter->save();
+        paintListItemState(*painter, row, option);
         painter->fillRect(row, index.data(Qt::BackgroundRole).value<QBrush>());
-        if (option.state.testFlag(QStyle::State_MouseOver)) {
-            painter->fillRect(row, Theme::color("navigationRowHover"));
-        }
         if (option.state.testFlag(QStyle::State_Selected)) {
             painter->fillRect(QRect(row.topLeft(), QSize(Theme::metric("selectionMarkerWidth"), row.height())),
-                              Theme::color("controlSelected"));
+                              Theme::color("accent"));
         }
 
-        QRect textRect = row.adjusted(18, 0, -18, 0);
+        const int inset = Theme::metric("spaceLg");
+        const int gap = Theme::metric("spaceMd");
+        QRect textRect = row.adjusted(inset, 0, -inset, 0);
         const int iconSize = Theme::metric("iconNavigation");
         const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
         if (!icon.isNull()) {
@@ -37,21 +38,19 @@ public:
                 iconSize, iconSize
             );
             icon.paint(painter, iconRect);
-            textRect.adjust(iconSize + 12, 0, 0, 0);
+            textRect.adjust(iconSize + gap, 0, 0, 0);
         }
 
         const QString count = index.data(CountRole).toString();
         auto countFont = option.font;
-        countFont.setPixelSize(Theme::metric("fontSmall"));
+        countFont.setPixelSize(Theme::metric("fontCaption"));
         const int countWidth = QFontMetrics(countFont).horizontalAdvance(count);
         const QRect countRect(textRect.right() + 1 - countWidth, row.top(), countWidth, row.height());
-        QColor countColor = option.palette.text().color();
-        countColor.setAlpha(175);
         painter->setFont(countFont);
-        painter->setPen(countColor);
+        painter->setPen(Theme::color("textSecondary"));
         painter->drawText(countRect, Qt::AlignRight | Qt::AlignVCenter, count);
 
-        textRect.setRight(countRect.left() - 12);
+        textRect.setRight(countRect.left() - gap);
         painter->setFont(option.font);
         painter->setPen(option.palette.text().color());
         painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,

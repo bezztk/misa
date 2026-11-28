@@ -30,7 +30,7 @@ public:
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const QSize size = QStyledItemDelegate::sizeHint(option, index);
-        const int inset = Theme::metric("spaceMedium");
+        const int inset = Theme::metric("spaceMd");
         return {size.width() + 2 * inset, qMax(Theme::metric("formFieldHeight"), size.height() + inset)};
     }
 
@@ -42,20 +42,21 @@ public:
         item.rect.setRight(viewport.right());
         item.textElideMode = Qt::ElideRight;
         const bool enabled = item.state.testFlag(QStyle::State_Enabled);
-        const bool active = enabled && item.state.testAnyFlags(QStyle::State_Selected | QStyle::State_MouseOver);
+        const bool selected = enabled && item.state.testFlag(QStyle::State_Selected);
+        const bool hovered = enabled && item.state.testFlag(QStyle::State_MouseOver);
         const bool current = index.row() == combo.currentIndex();
 
-        painter->fillRect(item.rect, Theme::color(active ? "hoverStrong" : current ? "fieldHover" : "navigationSurface"));
+        painter->fillRect(item.rect, Theme::color(selected || current ? "stateSelected" : hovered ? "stateHover" : "surfaceRaised"));
         if (current) {
             const QRect marker(item.rect.topLeft(), QSize(Theme::metric("accentBorderWidth"), item.rect.height()));
-            painter->fillRect(QStyle::visualRect(item.direction, item.rect, marker), Theme::color("focusBorder"));
+            painter->fillRect(QStyle::visualRect(item.direction, item.rect, marker), Theme::color("accent"));
         }
 
-        const int inset = Theme::metric("spaceMedium");
+        const int inset = Theme::metric("spaceMd");
         item.rect.adjust(inset, 0, -inset, 0);
         item.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver | QStyle::State_HasFocus);
         item.backgroundBrush = Qt::NoBrush;
-        item.palette.setColor(QPalette::Text, Theme::color(enabled ? "text" : "textDisabled"));
+        item.palette.setColor(QPalette::Text, Theme::color(enabled ? "textPrimary" : "textDisabled"));
         combo.view()->style()->drawControl(QStyle::CE_ItemViewItem, &item, painter, item.widget);
     }
 
@@ -70,7 +71,7 @@ public:
     void polish(QWidget *widget) override {
         QProxyStyle::polish(widget);
         if (auto *combo = qobject_cast<QComboBox *>(widget)) {
-            QFont font(Theme::value("uiFontFamily"));
+            QFont font(Theme::value("fontFamily"));
             font.setPixelSize(Theme::metric("fontBody"));
             font.setWeight(Theme::fontWeight("fontWeightMedium"));
             combo->setFont(font);
@@ -87,7 +88,7 @@ public:
             }
         } else if (isActionMenu(widget)) {
             widget->setWindowFlag(Qt::FramelessWindowHint);
-            QFont font(Theme::value("uiFontFamily"));
+            QFont font(Theme::value("fontFamily"));
             font.setPixelSize(Theme::metric("fontBody"));
             widget->setFont(font);
             widget->setMinimumWidth(Theme::metric("actionMenuWidth"));
@@ -99,7 +100,7 @@ public:
             switch (metric) {
                 case PM_MenuPanelWidth: return Theme::metric("borderWidth");
                 case PM_MenuHMargin: return 0;
-                case PM_MenuVMargin: return Theme::metric("spaceXSmall");
+                case PM_MenuVMargin: return Theme::metric("spaceXs");
                 case PM_SmallIconSize: return Theme::metric("iconStandard");
                 default: break;
             }
@@ -131,10 +132,10 @@ public:
     QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size,
                            const QWidget *widget) const override {
         if (type == CT_ComboBox) {
-            const int width = size.width() + 2 * Theme::metric("spaceMedium")
+            const int width = size.width() + 2 * Theme::metric("spaceMd")
                 + Theme::metric("comboArrowWidth") + 2 * Theme::metric("borderWidth");
             return {qMin(width, Theme::metric("comboMaxWidth")),
-                    qMax(Theme::metric("formFieldHeight"), size.height() + Theme::metric("spaceForm"))};
+                    qMax(Theme::metric("formFieldHeight"), size.height() + Theme::metric("spaceLg"))};
         }
         if (isActionMenu(widget)) {
             if (type == CT_Menu) {
@@ -143,7 +144,7 @@ public:
             if (type == CT_MenuItem) {
                 const auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
                 const int height = item->menuItemType == QStyleOptionMenuItem::Separator
-                    ? 2 * Theme::metric("spaceXSmall") + Theme::metric("borderWidth")
+                    ? 2 * Theme::metric("spaceXs") + Theme::metric("borderWidth")
                     : Theme::metric("menuRowHeight");
                 // QMenu adds the shortcut column and expands the rows to the menu's minimum width.
                 return {1, height};
@@ -166,7 +167,7 @@ public:
                 return visualRect(option->direction, option->rect, arrow);
             }
             if (subControl == SC_ComboBoxEditField) {
-                const int inset = Theme::metric("spaceMedium");
+                const int inset = Theme::metric("spaceMd");
                 const QRect label = bounds.adjusted(inset - border, 0, -comboArrowWidth - inset, 0);
                 return visualRect(option->direction, option->rect, label);
             }
@@ -190,17 +191,17 @@ public:
         const int separatorX = option->direction == Qt::RightToLeft ? arrow.right() : arrow.left();
 
         painter->save();
-        painter->fillRect(rect, Theme::color(hovered || open ? "fieldHover" : "fieldSurface"));
-        painter->setPen(Theme::color(focused ? "focusBorder" : "fieldBorder"));
+        painter->fillRect(rect, Theme::color(open ? "stateSelected" : hovered ? "stateHover" : "surfaceInput"));
+        painter->setPen(Theme::color(focused ? "borderFocus" : "borderControl"));
         painter->setBrush(Qt::NoBrush);
         painter->drawRect(rect.adjusted(0, 0, -1, -1));
-        painter->setPen(Theme::color("separatorStrong"));
+        painter->setPen(Theme::color("borderControl"));
         painter->drawLine(separatorX, arrow.top(), separatorX, arrow.bottom());
 
         const QPoint center = arrow.center();
         const int direction = open ? -1 : 1;
         painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(QPen(Theme::color(enabled ? "iconSecondary" : "textDisabled"),
+        painter->setPen(QPen(Theme::color(enabled ? "textSecondary" : "textDisabled"),
                             1.5, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
         painter->drawPolyline(QPolygonF{center + QPoint(-5, -2 * direction), center + QPoint(0, 3 * direction),
                                        center + QPoint(5, -2 * direction)});
@@ -211,12 +212,12 @@ public:
                        const QWidget *widget) const override {
         if (isActionMenu(widget)) {
             if (element == PE_PanelMenu) {
-                painter->fillRect(option->rect, Theme::color("navigationSurface"));
+                painter->fillRect(option->rect, Theme::color("surfaceRaised"));
                 return;
             }
             if (element == PE_FrameMenu) {
                 painter->save();
-                painter->setPen(Theme::color("fieldBorder"));
+                painter->setPen(Theme::color("borderControl"));
                 painter->setBrush(Qt::NoBrush);
                 const int border = Theme::metric("borderWidth");
                 painter->drawRect(option->rect.adjusted(0, 0, -border, -border));
@@ -235,7 +236,7 @@ public:
             const int iconWidth = label.currentIcon.isNull() ? 0 : label.iconSize.width() + 4;
             const int textWidth = qMax(0, field.width() - iconWidth - 4);
             label.currentText = label.fontMetrics.elidedText(label.currentText, Qt::ElideRight, textWidth);
-            const auto color = Theme::color(label.state.testFlag(State_Enabled) ? "text" : "textDisabled");
+            const auto color = Theme::color(label.state.testFlag(State_Enabled) ? "textPrimary" : "textDisabled");
             label.palette.setColor(QPalette::Text, color);
             label.palette.setColor(QPalette::ButtonText, color);
             QProxyStyle::drawControl(element, &label, painter, widget);
@@ -249,17 +250,17 @@ public:
         const auto &item = *qstyleoption_cast<const QStyleOptionMenuItem *>(option);
         const QRect rect = item.rect;
         if (item.menuItemType == QStyleOptionMenuItem::Separator) {
-            painter->fillRect(rect.x(), rect.y() + Theme::metric("spaceXSmall"),
-                              rect.width(), Theme::metric("borderWidth"), Theme::color("separatorStrong"));
+            painter->fillRect(rect.x(), rect.y() + Theme::metric("spaceXs"),
+                              rect.width(), Theme::metric("borderWidth"), Theme::color("borderSubtle"));
             return;
         }
 
         const bool enabled = item.state.testFlag(State_Enabled);
         const bool selected = enabled && item.state.testFlag(State_Selected);
-        painter->fillRect(rect, Theme::color(selected ? "hoverStrong" : "navigationSurface"));
+        painter->fillRect(rect, Theme::color(selected ? "stateSelected" : "surfaceRaised"));
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(QPen(Theme::color(enabled ? "iconSecondary" : "textDisabled"),
+        painter->setPen(QPen(Theme::color(enabled ? "textSecondary" : "textDisabled"),
                             1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
 
         if (element == CE_MenuScroller) {
@@ -272,8 +273,8 @@ public:
         }
 
         const int iconSize = Theme::metric("iconStandard");
-        const int iconGap = Theme::metric("spaceMedium");
-        const int sidePadding = Theme::metric("spaceLarge") - Theme::metric("borderWidth");
+        const int iconGap = Theme::metric("spaceMd");
+        const int sidePadding = Theme::metric("spaceLg") - Theme::metric("borderWidth");
         const QRect iconRect(rect.x() + sidePadding, rect.y() + (rect.height() - iconSize) / 2, iconSize, iconSize);
         if (item.checked) {
             const QPoint origin = iconRect.topLeft();
@@ -294,7 +295,7 @@ public:
         const QStringView text(item.text);
         const qsizetype tab = text.indexOf(u'\t');
         if (tab >= 0) {
-            painter->setPen(Theme::color(enabled ? "iconSecondary" : "textDisabled"));
+            painter->setPen(Theme::color(enabled ? "textSecondary" : "textDisabled"));
             painter->drawText(labelRect, textFlags | Qt::AlignRight, text.sliced(tab + 1).toString());
         }
         if (item.reservedShortcutWidth > 0) {
@@ -306,7 +307,7 @@ public:
             mnemonic |= Qt::TextHideMnemonic;
         }
         const QString label = (tab < 0 ? text : text.first(tab)).toString();
-        painter->setPen(Theme::color(enabled ? "text" : "textDisabled"));
+        painter->setPen(Theme::color(enabled ? "textPrimary" : "textDisabled"));
         painter->drawText(labelRect, textFlags | Qt::AlignLeft | mnemonic,
                           item.fontMetrics.elidedText(label, Qt::ElideRight, labelRect.width(), mnemonic));
         painter->restore();

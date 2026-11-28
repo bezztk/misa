@@ -48,17 +48,10 @@ public:
         const QColor foreground = option.palette.text().color();
         painter->save();
         painter->setClipRect(row);
-        if (option.state.testFlag(QStyle::State_Selected)) {
-            QColor selection = option.palette.highlight().color();
-            selection.setAlpha(38);
-            painter->fillRect(row, selection);
-        }
-        if (hovered) {
-            painter->fillRect(row, Theme::color("listRowHover"));
-        }
+        paintListItemState(*painter, row, option);
 
         auto font = option.font;
-        font.setPixelSize(Theme::metric("fontRowTitle"));
+        font.setPixelSize(Theme::metric("fontTitle"));
         font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         painter->setFont(font);
         painter->setPen(foreground);
@@ -66,21 +59,17 @@ public:
         painter->drawText(QRect(left, row.top() + 8, width, 22), textFlags,
                           QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, width));
 
-        font.setPixelSize(Theme::metric("fontCompact"));
+        font.setPixelSize(Theme::metric("fontCaption"));
         font.setWeight(Theme::fontWeight("fontWeightNormal"));
         painter->setFont(font);
-        QColor secondary = foreground;
-        secondary.setAlpha(175);
-        painter->setPen(secondary);
+        painter->setPen(Theme::color("textSecondary"));
         painter->drawText(QRect(left, row.top() + 30, width, 18), textFlags,
                           QFontMetrics(font).elidedText(index.data(domainRole).toString(), Qt::ElideRight, width));
 
         painter->setOpacity(hovered ? 0.95 : 0.65);
         openIcon.paint(painter, action.adjusted(6, 6, -6, -6));
         painter->setOpacity(1.0);
-        QColor separator = foreground;
-        separator.setAlpha(34);
-        painter->setPen(separator);
+        painter->setPen(Theme::color("borderSubtle"));
         painter->drawLine(row.bottomLeft(), row.bottomRight());
         painter->restore();
     }
@@ -129,7 +118,7 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    layout->setSpacing(Theme::metric("spaceSm"));
 
     auto *searchBar = new QWidget(this);
     auto *toolbar = new QHBoxLayout(searchBar);
