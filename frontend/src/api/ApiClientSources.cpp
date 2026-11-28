@@ -1,10 +1,21 @@
 #include "ApiClient.h"
 #include "ApiJson.h"
 
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QUuid>
+
+static bool removeDocumentFile(const QString &file) {
+    if (QFile::exists(file) && !QFile::remove(file)) {
+        return false;
+    }
+    QDir().rmdir(QFileInfo(file).absolutePath());
+    return true;
+}
 
 static std::vector<Source> parseSources(const QJsonArray &items) {
     std::vector<Source> sources;
@@ -14,6 +25,7 @@ static std::vector<Source> parseSources(const QJsonArray &items) {
             .id = source["id"].toString(),
             .title = source["title"].toString(),
             .url = source["url"].toString(),
+            .filePath = source["file_path"].toString(),
             .resourceType = source["resource_type"].toString(),
             .description = source["description"].toString(),
             .resourceTypeId = source["resource_type_id"].toInt(),
@@ -74,6 +86,26 @@ void ApiClient::createSource(const QString &url) {
     sendChange(PATH_SOURCES, "POST", {{"url", url}}, &ApiClient::sourcesChanged);
 }
 
+bool ApiClient::createDocumentSource(const QString &file, const QString &title) {
+    const QString relativePath = QString("sources/%1/%2")
+        .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), QFileInfo(file).fileName());
+    const QString destination = Source::documentFile(relativePath);
+    const QString directory = QFileInfo(destination).absolutePath();
+    if (!QDir().mkpath(directory) || !QFile::copy(file, destination)) {
+        QDir().rmdir(directory);
+        return false;
+    }
+
+    sendChange(QString(PATH_SOURCES) + "/documents", "POST",
+        {{"title", title}, {"file_path", relativePath}}, &ApiClient::sourcesChanged,
+        [destination](const bool success) {
+            if (!success) {
+                removeDocumentFile(destination);
+            }
+        });
+    return true;
+}
+
 void ApiClient::updateSourceTitle(const QString &id, const QString &title) {
     sendChange(
         QString("%1/%2/title").arg(PATH_SOURCES, id), "PATCH",
@@ -81,8 +113,13 @@ void ApiClient::updateSourceTitle(const QString &id, const QString &title) {
     );
 }
 
-void ApiClient::deleteSource(const QString &id) {
+void ApiClient::deleteSource(const Source &source) {
     sendChange(
-        QString("%1/%2").arg(PATH_SOURCES, id), "DELETE", {}, &ApiClient::sourcesChanged
+        QString("%1/%2").arg(PATH_SOURCES, source.id), "DELETE", {}, &ApiClient::sourcesChanged,
+        [this, filePath = source.filePath](const bool success) {
+            if (success && !filePath.isEmpty() && !removeDocumentFile(Source::documentFile(filePath))) {
+                emit requestFailed("Die lokale Dokumentkopie konnte nicht gelöscht werden.");
+            }
+        }
     );
 }

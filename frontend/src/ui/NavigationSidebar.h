@@ -188,7 +188,8 @@ signals:
     void createLearningSetRequested();
     void openRssRequested();
     void openSourcesRequested();
-    void createSourceRequested();
+    void createUrlSourceRequested();
+    void createDocumentSourceRequested();
     void openMediaRequested();
     void importMediaRequested();
     void createRssFeedRequested();

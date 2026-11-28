@@ -15,7 +15,8 @@ class QPoint;
 class SourceView final : public QWidget {
 public:
     explicit SourceView(ApiClient &apiClient, QWidget *parent = nullptr);
-    void openCreateDialog();
+    void openCreateUrlDialog();
+    void openCreateDocumentDialog();
 
 private:
     void rebuildList();

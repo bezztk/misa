@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QTimeZone>
 
+#include <utility>
+
 ApiClient::ApiClient(QObject *parent) : QObject(parent) {
     connect(&manager, &QNetworkAccessManager::finished, this,
             [this](QNetworkReply *reply) {
@@ -62,7 +64,8 @@ void ApiClient::sendChange(
     const QString &path,
     const QByteArray &method,
     const QJsonObject &body,
-    void (ApiClient::*changed)()
+    void (ApiClient::*changed)(),
+    std::function<void(bool)> finished
 ) {
     QNetworkRequest request(buildUrl(path));
     QByteArray data;
@@ -71,8 +74,12 @@ void ApiClient::sendChange(
         data = QJsonDocument(body).toJson();
     }
     auto *reply = manager.sendCustomRequest(request, method, data);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, changed] {
-        if (requestSucceeded(reply)) {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, changed, finished = std::move(finished)] {
+        const bool success = requestSucceeded(reply);
+        if (finished) {
+            finished(success);
+        }
+        if (success) {
             emit (this->*changed)();
         }
         reply->deleteLater();

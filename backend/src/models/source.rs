@@ -9,7 +9,8 @@ pub struct Source {
     pub resource_type_id: i16,
     pub resource_type: String,
     pub title: Option<String>,
-    pub url: String,
+    pub url: Option<String>,
+    pub file_path: Option<String>,
     pub description: Option<String>,
     pub thumbnail_url: Option<String>,
     pub favicon: Option<Vec<u8>>,
@@ -22,6 +23,12 @@ pub struct Source {
 #[derive(Debug, Deserialize)]
 pub struct CreateSourceRequest {
     pub url: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateDocumentSourceRequest {
+    pub title: String,
+    pub file_path: String,
 }
 
 #[derive(Debug, Serialize)]

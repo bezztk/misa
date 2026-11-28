@@ -950,14 +950,16 @@ CREATE TABLE sources
     id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     resource_type_id smallint NOT NULL REFERENCES resource_types (id),
     title            text,
-    url              text NOT NULL,
+    url              text,
+    file_path        text,
     description      text,
     thumbnail_url    text,
     metadata         jsonb NOT NULL,
     created_at       timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
     favicon          bytea,
-    favicon_mime_type text
+    favicon_mime_type text,
+    CONSTRAINT sources_location_check CHECK ((url IS NULL) <> (file_path IS NULL))
 );
 
 CREATE TABLE domain_node_sources

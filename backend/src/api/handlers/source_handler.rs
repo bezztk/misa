@@ -6,7 +6,8 @@ use uuid::Uuid;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::source::{
-    CreateSourceRequest, CreateSourceResponse, Source, UpdateSourceTitleRequest,
+    CreateDocumentSourceRequest, CreateSourceRequest, CreateSourceResponse, Source,
+    UpdateSourceTitleRequest,
 };
 use crate::repositories::source_repository;
 use crate::services::{favicon_service, zotero_client};
@@ -63,6 +64,31 @@ pub async fn create_source(
         favicon.as_ref(),
     )
     .await?;
+    Ok((StatusCode::CREATED, Json(CreateSourceResponse { id })))
+}
+
+pub async fn create_document_source(
+    State(pool): State<PgPool>,
+    Json(payload): Json<CreateDocumentSourceRequest>,
+) -> ApiResult<(StatusCode, Json<CreateSourceResponse>)> {
+    let title = payload.title.trim();
+    let Some((folder, filename)) = payload
+        .file_path
+        .strip_prefix("sources/")
+        .and_then(|path| path.split_once('/'))
+    else {
+        return Err(ApiError::BadRequest);
+    };
+    if title.is_empty()
+        || folder.len() != 36
+        || Uuid::parse_str(folder).is_err()
+        || filename.trim_end_matches([' ', '.']).is_empty()
+        || filename.contains(['/', '\\', ':', '\0'])
+    {
+        return Err(ApiError::BadRequest);
+    }
+
+    let id = source_repository::create_document_source(&pool, title, &payload.file_path).await?;
     Ok((StatusCode::CREATED, Json(CreateSourceResponse { id })))
 }
 

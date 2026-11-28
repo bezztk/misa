@@ -502,9 +502,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(sourcesSection, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
                 QMenu menu(this);
-                QAction *addAction = menu.addAction("Quelle hinzufügen");
-                if (menu.exec(position) == addAction) {
-                    emit createSourceRequested();
+                const auto *addUrl = menu.addAction("URL-Quelle");
+                const auto *addDocument = menu.addAction("Dokumentquelle");
+                const auto *selected = menu.exec(position);
+                if (selected == addUrl) {
+                    emit createUrlSourceRequested();
+                } else if (selected == addDocument) {
+                    emit createDocumentSourceRequested();
                 }
             });
     connect(mediaSection, &MediaNavigationSection::openRequested,

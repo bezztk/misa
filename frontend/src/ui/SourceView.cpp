@@ -11,6 +11,9 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QFileDialog>
+#include <QFileIconProvider>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLineEdit>
@@ -27,7 +30,7 @@
 
 namespace {
 constexpr int ALL_TYPES = 0;
-constexpr int domainRole = Qt::UserRole + 1;
+constexpr int subtitleRole = Qt::UserRole + 1;
 constexpr int urlRole = Qt::UserRole + 2;
 constexpr auto openIconPath = ":/assets/icons/open.png";
 
@@ -42,13 +45,17 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const QRect row = option.rect;
         const QRect action = openButtonRect(row);
-        const int left = row.left() + 24;
+        const QIcon fileIcon = index.data(Qt::DecorationRole).value<QIcon>();
+        const int left = row.left() + 24 + (fileIcon.isNull() ? 0 : 44);
         const int width = qMax(0, action.left() - left - 8);
         const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
         const QColor foreground = option.palette.text().color();
         painter->save();
         painter->setClipRect(row);
         paintListItemState(*painter, row, option);
+        if (!fileIcon.isNull()) {
+            fileIcon.paint(painter, QRect(row.left() + 24, row.center().y() - 15, 32, 32));
+        }
 
         auto font = option.font;
         font.setPixelSize(Theme::metric("fontTitle"));
@@ -64,7 +71,7 @@ public:
         painter->setFont(font);
         painter->setPen(Theme::color("textSecondary"));
         painter->drawText(QRect(left, row.top() + 30, width, 18), textFlags,
-                          QFontMetrics(font).elidedText(index.data(domainRole).toString(), Qt::ElideRight, width));
+                          QFontMetrics(font).elidedText(index.data(subtitleRole).toString(), Qt::ElideRight, width));
 
         painter->setOpacity(hovered ? 0.95 : 0.65);
         openIcon.paint(painter, action.adjusted(6, 6, -6, -6));
@@ -88,7 +95,7 @@ public:
 
         const bool hit = openButtonRect(option.rect).contains(mouse->position().toPoint());
         if (type == QEvent::MouseButtonDblClick && !hit) {
-            QDesktopServices::openUrl(QUrl(index.data(urlRole).toString()));
+            QDesktopServices::openUrl(index.data(urlRole).toUrl());
             return true;
         }
         if (type != QEvent::MouseButtonRelease) {
@@ -99,7 +106,7 @@ public:
         const bool pressedHere = pressedItem == index;
         pressedItem = QModelIndex{};
         if (pressedHere && hit) {
-            QDesktopServices::openUrl(QUrl(index.data(urlRole).toString()));
+            QDesktopServices::openUrl(index.data(urlRole).toUrl());
         }
         return pressedHere || hit;
     }
@@ -158,10 +165,23 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     apiClient.getSources();
 }
 
-void SourceView::openCreateDialog() {
-    const auto url = showTextInputDialog(this, "Quelle hinzufügen", "URL", "Hinzufügen");
+void SourceView::openCreateUrlDialog() {
+    const auto url = showTextInputDialog(this, "URL-Quelle hinzufügen", "URL", "Hinzufügen");
     if (url) {
         apiClient.createSource(*url);
+    }
+}
+
+void SourceView::openCreateDocumentDialog() {
+    const QString file = QFileDialog::getOpenFileName(this, "Dokument auswählen");
+    if (file.isEmpty()) {
+        return;
+    }
+
+    const auto title = showTextInputDialog(this, "Dokumentquelle hinzufügen", "Titel", "Hinzufügen",
+                                           QFileInfo(file).completeBaseName());
+    if (title && !apiClient.createDocumentSource(file, *title)) {
+        QMessageBox::warning(this, "Dokumentquelle", "Die Datei konnte nicht kopiert werden.");
     }
 }
 
@@ -172,14 +192,19 @@ void SourceView::rebuildList() {
     typeFilter->addItem("Alle Ressourcentypen", ALL_TYPES);
 
     QMap<QString, int> resourceTypes;
+    const QFileIconProvider fileIcons;
     list->clear();
     for (const Source &source : sources) {
         resourceTypes.insert(source.resourceType, source.resourceTypeId);
         auto *item = new QListWidgetItem(source.title, list);
-        const QString domain = QUrl(source.url).host();
-        item->setData(domainRole, domain);
-        item->setData(urlRole, source.url);
-        item->setData(Qt::AccessibleDescriptionRole, domain);
+        const QUrl target = source.targetUrl();
+        const QString subtitle = source.filePath.isEmpty() ? target.host() : source.filePath;
+        item->setData(subtitleRole, subtitle);
+        item->setData(urlRole, target);
+        item->setData(Qt::AccessibleDescriptionRole, subtitle);
+        if (!source.filePath.isEmpty()) {
+            item->setIcon(fileIcons.icon(QFileInfo(target.toLocalFile())));
+        }
     }
     for (auto type = resourceTypes.cbegin(); type != resourceTypes.cend(); ++type) {
         typeFilter->addItem(type.key(), type.value());
@@ -195,7 +220,7 @@ void SourceView::applyFilters() {
         auto *item = list->item(row);
         const bool matchesType = typeId == ALL_TYPES || sources[row].resourceTypeId == typeId;
         const bool matchesSearch = item->text().contains(query, Qt::CaseInsensitive)
-            || item->data(domainRole).toString().contains(query, Qt::CaseInsensitive);
+            || item->data(subtitleRole).toString().contains(query, Qt::CaseInsensitive);
         item->setHidden(!matchesType || !matchesSearch);
     }
 }
@@ -207,14 +232,18 @@ void SourceView::showContextMenu(const QPoint &position) {
     }
     const Source source = sources[index.row()];
     QMenu menu(this);
-    const auto *open = menu.addAction(QIcon(openIconPath), "Website öffnen");
-    const auto *copy = menu.addAction(QIcon(":/assets/icons/copy.png"), "URL kopieren");
+    const bool isDocument = !source.filePath.isEmpty();
+    const auto *open = menu.addAction(QIcon(openIconPath), isDocument ? "Dokument öffnen" : "Website öffnen");
+    const auto *copy = isDocument ? nullptr : menu.addAction(QIcon(":/assets/icons/copy.png"), "URL kopieren");
     const auto *edit = menu.addAction(QIcon(":/assets/icons/edit.png"), "Bearbeiten");
     menu.addSeparator();
     const auto *remove = menu.addAction(contextMenuDeleteIcon(), "Quelle löschen");
     const auto *selected = menu.exec(list->viewport()->mapToGlobal(position));
+    if (!selected) {
+        return;
+    }
     if (selected == open) {
-        QDesktopServices::openUrl(QUrl(source.url));
+        QDesktopServices::openUrl(source.targetUrl());
     } else if (selected == copy) {
         QApplication::clipboard()->setText(source.url);
     } else if (selected == edit) {
@@ -225,6 +254,6 @@ void SourceView::showContextMenu(const QPoint &position) {
     } else if (selected == remove && QMessageBox::question(
                    this, "Quelle löschen", "Diese Quelle löschen?",
                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
-        apiClient.deleteSource(source.id);
+        apiClient.deleteSource(source);
     }
 }

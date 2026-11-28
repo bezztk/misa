@@ -181,8 +181,9 @@ public:
     void updateRssEntryRead(int id, bool isRead);
     void getSources();
     void createSource(const QString &url);
+    bool createDocumentSource(const QString &file, const QString &title);
     void updateSourceTitle(const QString &id, const QString &title);
-    void deleteSource(const QString &id);
+    void deleteSource(const Source &source);
     void getDueFlashcards();
     void getDueFlashcardCount(LoadFinished finished = {});
     void rateFlashcard(int id, ReviewFlashcard reviewFlashcard);
@@ -260,7 +261,8 @@ private:
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);
     void sendChange(const QString &path, const QByteArray &method,
-                    const QJsonObject &body, void (ApiClient::*changed)());
+                    const QJsonObject &body, void (ApiClient::*changed)(),
+                    std::function<void(bool)> finished = {});
     void changeNodeSource(int nodeId, const QString &sourceId, const QByteArray &method);
     void sendShortTermLearningChange(const QString &path, const QByteArray &method,
         const QJsonDocument &body, QObject &context, std::function<void(bool)> finished);

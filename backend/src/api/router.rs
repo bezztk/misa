@@ -16,6 +16,10 @@ pub fn create_router(pool: PgPool) -> Router {
             "/sources",
             get(source_handler::get_sources).post(source_handler::create_source),
         )
+        .route(
+            "/sources/documents",
+            post(source_handler::create_document_source),
+        )
         .route("/sources/{id}", delete(source_handler::delete_source))
         .route("/sources/{id}/title", patch(source_handler::update_title))
         .route("/media", get(media_handler::get_all))

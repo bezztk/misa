@@ -83,6 +83,22 @@ pub async fn create_source(
     .await
 }
 
+pub async fn create_document_source(
+    pool: &PgPool,
+    title: &str,
+    file_path: &str,
+) -> Result<Uuid, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO sources (resource_type_id, title, file_path, metadata)
+         VALUES ((SELECT id FROM resource_types WHERE name = 'document'), $1, $2, '[]'::jsonb)
+         RETURNING id",
+    )
+    .bind(title)
+    .bind(file_path)
+    .fetch_one(pool)
+    .await
+}
+
 pub async fn delete_source(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {
     let result = sqlx::query("DELETE FROM sources WHERE id = $1")
         .bind(id)

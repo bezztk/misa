@@ -1657,7 +1657,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
             });
     connect(sourceListView, &QListView::doubleClicked, this,
             [](const QModelIndex &index) {
-                QDesktopServices::openUrl(QUrl(index.data(SOURCE_URL_ROLE).toString()));
+                QDesktopServices::openUrl(index.data(SOURCE_URL_ROLE).toUrl());
             });
     connect(sourceListView, &QListView::customContextMenuRequested, this,
             [this](const QPoint &position) {
@@ -1968,7 +1968,7 @@ void DomainView::renderDomainTree(
     for (const MetadataItem &domain : domains) {
         auto *domainItem = new QStandardItem(domain.name);
         QFont font = treeView->font();
-        font.setPixelSize(Theme::metric(navigationMode ? "fontTitle" : "fontBody"));
+        font.setPixelSize(Theme::metric("fontBody"));
         if (!navigationMode) {
             font.setBold(true);
         }
@@ -2413,7 +2413,7 @@ void DomainView::renderSources(const std::vector<Source> &sources) {
     for (const Source &source : sources) {
         auto *item = new QStandardItem(source.title);
         item->setData(source.id, Qt::UserRole);
-        item->setData(source.url, SOURCE_URL_ROLE);
+        item->setData(source.targetUrl(), SOURCE_URL_ROLE);
         item->setToolTip(source.title);
         item->setSizeHint(QSize(0, 24));
         sourceModel->appendRow(item);
