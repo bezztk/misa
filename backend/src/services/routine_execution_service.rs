@@ -95,13 +95,17 @@ pub async fn update_routine(
     }
 
     routine_repository::update_routine(&mut transaction, &updated).await?;
-    entity_repository::create_field_version_group(
-        &mut transaction,
-        updated.entity_id,
-        EntityType::Routine,
-        changes,
-    )
-    .await?;
+    for (field, old, new) in changes {
+        entity_repository::create_field_version(
+            &mut transaction,
+            updated.entity_id,
+            EntityType::Routine,
+            field,
+            old,
+            new,
+        )
+        .await?;
+    }
     routine_repository::delete_future_executions(&mut transaction, id).await?;
     generate_routine_executions(&mut transaction, id).await?;
     transaction.commit().await?;
@@ -121,7 +125,7 @@ async fn generate_routine_executions(
     if starts.is_empty() {
         return Ok(0);
     }
-    routine_repository::create_scheduled_executions(transaction, id, &routine, &starts).await
+    routine_repository::create_scheduled_executions(transaction, id, &starts).await
 }
 
 fn scheduled_starts(

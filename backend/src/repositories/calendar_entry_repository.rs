@@ -7,11 +7,9 @@ pub async fn get_calendar_entries(pool: &PgPool) -> Result<Vec<CalendarEntry>, s
     sqlx::query_as::<_, CalendarEntry>(
         "SELECT entry.entity_id AS id, entry.systemtask_id,
                 COALESCE(entry.standalone_routine_execution_id, entry.routine_execution_id) AS routine_execution_id,
-                standalone.routine_entity_id, standalone.version_group_id AS routine_version_group_id,
                 routine.systemtask_id AS routine_systemtask_id, assignment.context_id,
                 entry.name, entry.note, entry.start_at, entry.end_at, entry.is_locked
          FROM calendar_entries entry
-         LEFT JOIN routine_executions standalone ON standalone.id = entry.standalone_routine_execution_id
          LEFT JOIN systemtask_routine_executions execution ON execution.id = entry.routine_execution_id
          LEFT JOIN systemtask_routines routine ON routine.id = execution.routine_id
          LEFT JOIN context_entities assignment ON assignment.entity_id = entry.entity_id

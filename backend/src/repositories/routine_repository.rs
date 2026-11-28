@@ -9,7 +9,6 @@ const PENDING_ROUTINE_EXECUTION_STATE_ID: i32 = 1;
 
 #[derive(sqlx::FromRow)]
 pub struct RoutineSchedule {
-    pub entity_id: i32,
     pub recurrence_rule: String,
     pub start_at: NaiveDateTime,
     pub end_on: Option<NaiveDate>,
@@ -59,16 +58,18 @@ pub async fn create_routine(
     let initial_fields = routine
         .field_values()
         .into_iter()
-        .filter(|(_, value)| !value.is_null())
-        .map(|(field, value)| (field, Value::Null, value))
-        .collect();
-    entity_repository::create_field_version_group(
-        &mut transaction,
-        routine.entity_id,
-        EntityType::Routine,
-        initial_fields,
-    )
-    .await?;
+        .filter(|(_, value)| !value.is_null());
+    for (field, value) in initial_fields {
+        entity_repository::create_field_version(
+            &mut transaction,
+            routine.entity_id,
+            EntityType::Routine,
+            field,
+            Value::Null,
+            value,
+        )
+        .await?;
+    }
     transaction.commit().await?;
     Ok(Some(routine.id))
 }
@@ -198,7 +199,7 @@ pub async fn lock_active_routine_schedule(
     id: i32,
 ) -> Result<Option<RoutineSchedule>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT entity_id, recurrence_rule, start_at, end_on, max_occurrences,
+        "SELECT recurrence_rule, start_at, end_on, max_occurrences,
                 (NOW() AT TIME ZONE 'Europe/Berlin')::date AS today
          FROM routines WHERE id = $1 AND is_active FOR UPDATE",
     )
@@ -210,7 +211,6 @@ pub async fn lock_active_routine_schedule(
 pub async fn create_scheduled_executions(
     transaction: &mut Transaction<'_, Postgres>,
     routine_id: i32,
-    schedule: &RoutineSchedule,
     starts: &[NaiveDateTime],
 ) -> Result<usize, sqlx::Error> {
     let missing: Vec<DateTime<Utc>> = sqlx::query_scalar(
@@ -225,23 +225,12 @@ pub async fn create_scheduled_executions(
     .bind(routine_id)
     .fetch_all(&mut **transaction)
     .await?;
-    if missing.is_empty() {
-        return Ok(0);
-    }
-    let version_group_id: i32 = sqlx::query_scalar(
-        "SELECT version_group_id FROM entity_field_versions
-         WHERE entity_id = $1 ORDER BY version DESC LIMIT 1",
-    )
-    .bind(schedule.entity_id)
-    .fetch_one(&mut **transaction)
-    .await?;
-
     let mut created = 0;
     for scheduled_at in missing {
         let result = sqlx::query(
             "WITH new_execution AS (
-                 INSERT INTO routine_executions (routine_id, scheduled_at, routine_entity_id, version_group_id)
-                 VALUES ($1, $2, $4, $5)
+                 INSERT INTO routine_executions (routine_id, scheduled_at)
+                 VALUES ($1, $2)
                  ON CONFLICT (routine_id, scheduled_at) DO NOTHING
                  RETURNING id, routine_id, scheduled_at
              ), new_entity AS (
@@ -261,8 +250,6 @@ pub async fn create_scheduled_executions(
         .bind(routine_id)
         .bind(scheduled_at)
         .bind(EntityType::CalendarEntry as i32)
-        .bind(schedule.entity_id)
-        .bind(version_group_id)
         .execute(&mut **transaction)
         .await?;
         created += result.rows_affected() as usize;

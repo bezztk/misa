@@ -509,8 +509,6 @@ void ApiClient::getEntityFieldVersions(const int entityId) {
             const QJsonObject object = value.toObject();
             versions.push_back({
                 .version = object["version"].toInt(),
-                .versionGroupId = object["version_group_id"].isDouble()
-                    ? std::optional(object["version_group_id"].toInt()) : std::nullopt,
                 .fieldName = object["field_name"].toString(),
                 .oldValue = object["old_value"],
                 .newValue = object["new_value"],

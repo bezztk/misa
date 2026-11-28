@@ -184,25 +184,9 @@ void showVersionHistoryDialog(
                 emptyItem->setFirstColumnSpanned(true);
                 return;
             }
-            QTreeWidgetItem *group = nullptr;
-            std::optional<int> groupId;
             for (const EntityFieldVersion &version : versions) {
-                const QString changedAt = version.changedAt.toLocalTime().toString("dd.MM.yyyy HH:mm:ss");
-                if (version.versionGroupId != groupId) {
-                    groupId = version.versionGroupId;
-                    group = nullptr;
-                    if (groupId) {
-                        tree->setRootIsDecorated(true);
-                        group = new QTreeWidgetItem(tree);
-                        group->setText(0, changedAt);
-                        group->setText(1, QString::number(*groupId));
-                        group->setText(2, "Speichervorgang");
-                    }
-                }
-                auto *item = group ? new QTreeWidgetItem(group) : new QTreeWidgetItem(tree);
-                if (!group) {
-                    item->setText(0, changedAt);
-                }
+                auto *item = new QTreeWidgetItem(tree);
+                item->setText(0, version.changedAt.toLocalTime().toString("dd.MM.yyyy HH:mm:ss"));
                 item->setText(1, QString::number(version.version));
                 item->setText(2, fieldName(version.fieldName, idea));
                 item->setText(
