@@ -13,8 +13,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let pool = database::connect().await?;
 
-    println!("Database connection established!");
-
     let app = create_router(pool.clone());
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;

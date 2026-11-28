@@ -1,4 +1,5 @@
 ﻿#include "ApiClient.h"
+#include "ApiJson.h"
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QJsonParseError>
@@ -145,11 +146,7 @@ static MetadataItem parseMetadataItem(const QJsonValue &value) {
         item.color = object["color"].toString();
     }
     if (!object["icon"].isNull()) {
-        QByteArray icon;
-        for (const QJsonValue &byte : object["icon"].toArray()) {
-            icon.append(static_cast<char>(byte.toInt()));
-        }
-        item.icon = icon;
+        item.icon = ApiJson::toBytes(object["icon"]);
     }
 
     return item;
@@ -217,7 +214,8 @@ void ApiClient::getNodeFlashcards(const int nodeId) {
         }
 
         std::vector<Flashcard> flashcards;
-        for (const QJsonValue &value : response.array()) {
+        const QJsonArray flashcardItems = response.array();
+        for (const QJsonValue &value : flashcardItems) {
             const QJsonObject object = value.toObject();
             flashcards.push_back({
                 .id = object["id"].toInt(),
@@ -305,7 +303,8 @@ void ApiClient::getNodeAttachments(const int nodeId) {
         }
 
         std::vector<Attachment> attachments;
-        for (const QJsonValue &value : response.array()) {
+        const QJsonArray attachmentItems = response.array();
+        for (const QJsonValue &value : attachmentItems) {
             const QJsonObject object = value.toObject();
             attachments.push_back({
                 .id = object["id"].toInt(),
@@ -420,7 +419,8 @@ void ApiClient::getMetadata() {
 
         metadata.personalRelevanceLevels = parseMetadataItems(object["personal_relevance_levels"].toArray());
         metadata.lastingImpacts = parseMetadataItems(object["lasting_impacts"].toArray());
-        for (const QJsonValue &value : object["knowledge_levels"].toArray()) {
+        const QJsonArray knowledgeLevels = object["knowledge_levels"].toArray();
+        for (const QJsonValue &value : knowledgeLevels) {
             const QJsonObject level = value.toObject();
             metadata.knowledgeLevels.push_back({
                 .id = level["id"].toInt(),
@@ -439,7 +439,8 @@ void ApiClient::getMetadata() {
         metadata.systemTaskStates = parseMetadataItems(object["systemtask_states"].toArray());
         metadata.systemTaskPriorities = parseMetadataItems(object["systemtask_priorities"].toArray());
 
-        for (const QJsonValue &value : object["flashcard_retention_classes"].toArray()) {
+        const QJsonArray retentionClasses = object["flashcard_retention_classes"].toArray();
+        for (const QJsonValue &value : retentionClasses) {
             const QJsonObject level = value.toObject();
             FlashcardRetentionClass retentionClass{
                 .id = level["id"].toInt(),
@@ -477,7 +478,8 @@ void ApiClient::getEntityFieldVersions(const int entityId) {
         }
 
         std::vector<EntityFieldVersion> versions;
-        for (const QJsonValue &value : response.array()) {
+        const QJsonArray versionItems = response.array();
+        for (const QJsonValue &value : versionItems) {
             const QJsonObject object = value.toObject();
             versions.push_back({
                 .version = object["version"].toInt(),
@@ -512,7 +514,8 @@ void ApiClient::getDomainTree() {
         const std::vector<MetadataItem> domains = parseMetadataItems(object["domains"].toArray());
         std::vector<DomainNode> nodes;
 
-        for (const QJsonValue &value : object["nodes"].toArray()) {
+        const QJsonArray nodeItems = object["nodes"].toArray();
+        for (const QJsonValue &value : nodeItems) {
             nodes.push_back(parseDomainNode(value.toObject()));
         }
 
@@ -531,15 +534,7 @@ void ApiClient::updateDomain(
 
     QJsonObject json;
     json["color"] = color ? QJsonValue(*color) : QJsonValue::Null;
-    if (icon) {
-        QJsonArray bytes;
-        for (const char byte : *icon) {
-            bytes.append(static_cast<unsigned char>(byte));
-        }
-        json["icon"] = bytes;
-    } else {
-        json["icon"] = QJsonValue::Null;
-    }
+    json["icon"] = icon ? QJsonValue(ApiJson::fromBytes(*icon)) : QJsonValue::Null;
 
     QNetworkReply *reply = manager.sendCustomRequest(
         request,
@@ -734,7 +729,8 @@ void ApiClient::getDocumentVersions(const int nodeId) {
         }
 
         std::vector<DocumentVersion> versions;
-        for (const QJsonValue &value : response.array()) {
+        const QJsonArray versionItems = response.array();
+        for (const QJsonValue &value : versionItems) {
             const QJsonObject object = value.toObject();
             versions.push_back({
                 .version = object["version"].toInt(),

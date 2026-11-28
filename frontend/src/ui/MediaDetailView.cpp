@@ -1,4 +1,5 @@
 #include "MediaDetailView.h"
+#include "Theme.h"
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
@@ -26,64 +27,8 @@
 #include <utility>
 
 namespace {
-const QColor BACKGROUND(30, 30, 30);
 constexpr int FADE_HEIGHT = 90;
 constexpr int KEYWORD_PREVIEW = 12;
-
-constexpr auto DETAIL_STYLE = R"(
-    QWidget#mediaDetailContent { background: #1E1E1E; }
-    QLabel#mediaDetailTitle { color: #F5F5F5; font-size: 34px; font-weight: 600; }
-    QLabel#mediaSectionTitle { color: #E5E5E5; font-size: 18px; font-weight: 600; }
-    QLabel#mediaSeasonTitle { color: #E5E5E5; font-size: 15px; font-weight: 600; }
-    QLabel#mediaEpisodeTitle { color: #E5E5E5; font-weight: 600; }
-    QLabel#mediaMutedText { color: #B8B8B8; }
-    QLabel#mediaTmdbRating { color: #E1BC84; font-weight: 600; }
-    QLabel#mediaWatchedAt { color: #9DCCAE; }
-    QLabel#mediaKeyword {
-        background: #303030;
-        color: #E5E5E5;
-        border-radius: 4px;
-        padding: 3px 8px;
-    }
-    QFrame#mediaSeason, QFrame#mediaEpisode { background: transparent; border: none; }
-    QFrame#mediaSeason[separated="true"] { border-top: 1px solid #737373; }
-    QFrame#mediaEpisode[separated="true"] { border-top: 1px solid #3E3E3E; }
-    QWidget#mediaDetailContent QPushButton,
-    QToolButton#mediaTechnicalToggle {
-        background: #262626;
-        color: #E5E5E5;
-        border: 1px solid #454545;
-        border-radius: 4px;
-        padding: 5px 8px;
-    }
-    QWidget#mediaDetailContent QPushButton:hover,
-    QToolButton#mediaTechnicalToggle:hover { background: #383838; }
-    QWidget#mediaDetailContent QPushButton:disabled { color: #888888; }
-    QWidget#mediaDetailContent QPushButton#mediaEpisodeWatchedButton:checked {
-        background: #293831;
-        color: #B8D9C1;
-        border-color: #3F5949;
-    }
-    QToolButton#mediaDetailBack, QToolButton#mediaSeasonToggle {
-        background: transparent;
-        border: none;
-        padding: 6px;
-    }
-    QToolButton#mediaDetailBack:hover, QToolButton#mediaDetailBack:focus,
-    QToolButton#mediaSeasonToggle:hover, QToolButton#mediaSeasonToggle:focus {
-        background: rgba(25, 25, 25, 110);
-        border-radius: 4px;
-    }
-    QProgressBar {
-        background: #1E1E1E;
-        color: #E5E5E5;
-        border: 1px solid #414141;
-        border-radius: 3px;
-        min-height: 15px;
-        text-align: center;
-    }
-    QProgressBar::chunk { background: #536D8D; border-radius: 2px; }
-)";
 
 QLabel *sectionTitle(const QString &text, QWidget *parent) {
     auto *label = mediaText(text, parent);
@@ -218,8 +163,8 @@ protected:
         const QRect bounds = rect();
         if (backdrop.isNull()) {
             QLinearGradient background(0, 0, 0, height());
-            background.setColorAt(0, QColor("#303030"));
-            background.setColorAt(1, BACKGROUND);
+            background.setColorAt(0, Theme::color("raisedSurface"));
+            background.setColorAt(1, Theme::color("mediaSurface"));
             painter.fillRect(bounds, background);
             return;
         }
@@ -239,8 +184,11 @@ protected:
 
         const int fadeStart = height() - FADE_HEIGHT;
         QLinearGradient fade(0, fadeStart, 0, height() - 1);
-        fade.setColorAt(0, QColor(30, 30, 30, 0));
-        fade.setColorAt(1, BACKGROUND);
+        const QColor background = Theme::color("mediaSurface");
+        QColor transparentBackground = background;
+        transparentBackground.setAlpha(0);
+        fade.setColorAt(0, transparentBackground);
+        fade.setColorAt(1, background);
         painter.fillRect(QRect(0, fadeStart, width(), FADE_HEIGHT), fade);
     }
 
@@ -257,7 +205,7 @@ private:
             softSource.moveCenter(softenedBackdrop.rect().center());
             painter.drawPixmap(rect().translated(-bounds.topLeft()), softenedBackdrop, softSource);
         }
-        painter.fillRect(overlay.rect(), QColor(0, 0, 0, 150));
+        painter.fillRect(overlay.rect(), Theme::color("mediaScrim"));
         painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
         QLinearGradient horizontal(0, 0, bounds.width(), 0);
         const qreal side = qMin(0.5, 30.0 / bounds.width());
@@ -288,7 +236,7 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     setFrameShape(QFrame::NoFrame);
     setWidgetResizable(true);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setStyleSheet(DETAIL_STYLE);
+    setStyleSheet(Theme::style(Theme::mediaDetail));
 
     auto *content = new QWidget();
     content->setObjectName("mediaDetailContent");

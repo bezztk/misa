@@ -1,4 +1,6 @@
 #include "CalendarView.h"
+#include "Theme.h"
+#include "UiLocale.h"
 
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
@@ -11,7 +13,6 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
-#include <QLocale>
 #include <QMenu>
 #include <QPainter>
 #include <QScrollArea>
@@ -36,20 +37,6 @@ constexpr int weekdayHeaderHeight = 28;
 constexpr auto taskIconPath = ":/assets/icons/task-white.png";
 constexpr auto nodeIconPath = ":/assets/icons/node.png";
 
-const QLocale german(QLocale::German, QLocale::Germany);
-
-constexpr auto toolButtonStyle = R"(
-    QToolButton {
-        background: #242424;
-        color: #E5E5E5;
-        border: 1px solid #414141;
-        border-radius: 0;
-        padding: 0 6px;
-    }
-    QToolButton:hover, QToolButton:pressed { background: #333333; }
-    QToolButton:checked { background: #344553; border-color: #526B7D; }
-    QToolButton:focus { border-color: #777777; }
-)";
 
 QDate mondayOf(const QDate date) {
     return date.addDays(1 - date.dayOfWeek());
@@ -72,18 +59,20 @@ public:
           contextImage(context ? contextIcon(context->icon) : QIcon()),
           typeIcon(entry.routineExecutionId ? ":/assets/icons/infinity.png" : entry.systemTaskId ? taskIconPath
                    : entry.isReminder() ? ":/assets/icons/clock.png" : ":/assets/icons/calendar.png"),
-          fill(entry.routineExecutionId ? "#344934" : entry.systemTaskId ? "#354C60" : "#30485B"),
+          fill(Theme::color(entry.routineExecutionId ? "calendarRoutineSurface"
+              : entry.systemTaskId ? "calendarTaskSurface" : "calendarEntrySurface")),
           accent(context && context->color.isValid() ? context->color
-                 : QColor(entry.isReminder() ? "#D39A55" : entry.routineExecutionId ? "#819D78" : "#7799B3")),
+              : Theme::color(entry.isReminder() ? "calendarReminder"
+                  : entry.routineExecutionId ? "calendarRoutineAccent" : "calendarEntryAccent")),
           important(important),
           taskIsTypeIcon(entry.systemTaskId.has_value()),
           taskAction(task ? createLink(taskIconPath, "Aufgabe öffnen · " + task->name) : nullptr),
           nodeAction(task && task->domainNodeId ? createLink(nodeIconPath, "Aufschrieb öffnen · " + nodeName) : nullptr) {
         const auto dateFormat = "dd.MM.yyyy, HH:mm";
-        QString details = german.toString(entry.startAt.toLocalTime(), dateFormat);
+        QString details = germanUiLocale().toString(entry.startAt.toLocalTime(), dateFormat);
         if (entry.endAt) {
             time += " – " + entry.endAt->toLocalTime().toString("HH:mm");
-            details += " – " + german.toString(entry.endAt->toLocalTime(), dateFormat);
+            details += " – " + germanUiLocale().toString(entry.endAt->toLocalTime(), dateFormat);
         }
         if (important) {
             details += " · Hohe Priorität";
@@ -133,7 +122,7 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         painter.setBrush(underMouse() || isDown() ? fill.lighter(115) : fill);
-        painter.setPen(hasFocus() ? QColor("#C8D8E2") : fill.lighter(140));
+        painter.setPen(hasFocus() ? Theme::color("calendarEntryFocus") : fill.lighter(140));
         painter.drawRect(rect().adjusted(0, 0, -1, -1));
         painter.fillRect(1, 1, 3, height() - 2, accent);
 
@@ -154,7 +143,7 @@ protected:
             painter.save();
             painter.setRenderHint(QPainter::Antialiasing);
             painter.setPen(Qt::NoPen);
-            painter.setBrush(QColor(importantTaskPriorityColor));
+            painter.setBrush(Theme::color("taskPriority"));
             painter.drawEllipse(QRect(label.left(), row.center().y() - 3, 6, 6));
             painter.restore();
             label.adjust(9, 0, 0, 0);
@@ -168,12 +157,12 @@ protected:
             }
         };
 
-        painter.setPen(QColor("#F1F4F6"));
+        painter.setPen(Theme::color("calendarEntryText"));
         const bool showStartTime = compact() && label.width() >= metrics.horizontalAdvance(startTime) + 34;
         drawLabel(label, showStartTime ? startTime + "  " + title : title);
 
         if (!compact()) {
-            painter.setPen(QColor("#CAD5DC"));
+            painter.setPen(Theme::color("calendarEntryTextSecondary"));
             QRect detail = row.translated(0, row.height());
             drawLabel(detail, time);
             if (!nodeName.isEmpty() && detail.bottom() + row.height() < height() - 1) {
@@ -210,15 +199,11 @@ private:
     QToolButton *createLink(const char *iconPath, const QString &name) {
         auto *button = new QToolButton(this);
         button->setIcon(QIcon(iconPath));
-        button->setIconSize(QSize(13, 13));
+        button->setIconSize(Theme::iconSize("iconTiny"));
         button->setAccessibleName(name);
         button->setFocusPolicy(Qt::StrongFocus);
         button->setCursor(Qt::PointingHandCursor);
-        button->setStyleSheet(R"(
-            QToolButton { background: transparent; border: 1px solid transparent; padding: 0; }
-            QToolButton:hover { background: rgba(255, 255, 255, 38); }
-            QToolButton:focus { border-color: #C8D8E2; }
-        )");
+        button->setStyleSheet(Theme::style(Theme::calendarEntryLink));
         return button;
     }
 
@@ -245,19 +230,17 @@ public:
         : QWidget(&scroll), calendar(calendar), weekHeader(new QWidget(scroll.viewport())),
           currentTimeLine(new QWidget(this)), currentTimeLabel(new QLabel(this)) {
         weekHeader->setAttribute(Qt::WA_StyledBackground);
-        weekHeader->setStyleSheet("background: #222222;");
+        weekHeader->setStyleSheet(Theme::style(Theme::calendarWeekSurface));
         weekHeader->hide();
         for (QLabel *&day : weekDays) {
             day = new QLabel(weekHeader);
             day->setAlignment(Qt::AlignCenter);
         }
         currentTimeLine->setAttribute(Qt::WA_StyledBackground);
-        currentTimeLine->setStyleSheet("background: #D27B5E;");
+        currentTimeLine->setStyleSheet(Theme::style(Theme::calendarCurrentTimeLine));
         currentTimeLine->setAttribute(Qt::WA_TransparentForMouseEvents);
         currentTimeLine->hide();
-        currentTimeLabel->setStyleSheet(R"(
-            background: #D27B5E; color: #1C1C1C; padding: 1px 4px; font-size: 11px; font-weight: 600;
-        )");
+        currentTimeLabel->setStyleSheet(Theme::style(Theme::calendarCurrentTimeLabel));
         currentTimeLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
         currentTimeLabel->hide();
     }
@@ -299,10 +282,10 @@ public:
 
             if (isWeek()) {
                 QLabel *label = weekDays[column];
-                label->setText(german.toString(date, "ddd, d.M."));
+                label->setText(germanUiLocale().toString(date, "ddd, d.M."));
                 label->setStyleSheet(date == calendar.today
-                    ? "background: #2B3740; color: #DBE6EE; border-left: 1px solid #373737;"
-                    : "background: #222222; color: #ABABAB; border-left: 1px solid #373737;");
+                    ? Theme::style(Theme::calendarTodayHeading)
+                    : Theme::style(Theme::calendarWeekdayHeading));
             }
         }
 
@@ -343,34 +326,34 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        painter.fillRect(rect(), QColor("#1C1C1C"));
-        painter.fillRect(0, 0, timeGutterWidth, height(), QColor("#222222"));
+        painter.fillRect(rect(), Theme::color("workspaceSurface"));
+        painter.fillRect(0, 0, timeGutterWidth, height(), Theme::color("sectionSurface"));
 
         if (isWeek()) {
             const qint64 currentColumn = firstDate.daysTo(calendar.today);
             if (currentColumn >= 0 && currentColumn < daysPerWeek) {
                 const int column = static_cast<int>(currentColumn);
                 const int x = dayBoundary(column);
-                painter.fillRect(x, 0, dayBoundary(column + 1) - x, height(), QColor("#20272D"));
+                painter.fillRect(x, 0, dayBoundary(column + 1) - x, height(), Theme::color("calendarTodayWeek"));
             }
         }
 
         for (int hour = 0, y = gridTop(); y < gridBottom; ++hour, y += hourHeight) {
             const int halfHour = y + hourHeight / 2;
-            painter.setPen(QColor("#373737"));
+            painter.setPen(Theme::color("gridBorder"));
             painter.drawLine(timeGutterWidth, y, width(), y);
             if (halfHour < gridBottom) {
-                painter.setPen(QColor("#2A2A2A"));
+                painter.setPen(Theme::color("calendarMinorGrid"));
                 painter.drawLine(timeGutterWidth, halfHour, width(), halfHour);
             }
 
             const QTime time = isWeek() ? QTime(hour, 0) : firstDayStart.addSecs(hour * 3600).time();
-            painter.setPen(QColor("#ABABAB"));
+            painter.setPen(Theme::color("calendarTextMuted"));
             painter.drawText(0, y - gridPadding, timeGutterWidth - 10, 2 * gridPadding,
                              Qt::AlignRight | Qt::AlignVCenter, time.toString("HH:mm"));
         }
 
-        painter.setPen(QColor("#373737"));
+        painter.setPen(Theme::color("gridBorder"));
         painter.drawLine(timeGutterWidth, gridBottom, width(), gridBottom);
         for (int day = 0; day < static_cast<int>(positionedDays.size()); ++day) {
             const int x = dayBoundary(day);
@@ -485,7 +468,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
 
     auto *header = new QHBoxLayout;
     header->setSpacing(4);
-    dateLabel->setStyleSheet("color: #E5E5E5; font-size: 15px; font-weight: 600;");
+    dateLabel->setStyleSheet(Theme::style(Theme::calendarDateLabel));
     dateLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     header->addWidget(dateLabel, 1);
 
@@ -502,7 +485,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
 
     for (auto *button : {previous, todayButton, next}) {
         button->setMinimumSize(28, 28);
-        button->setStyleSheet(toolButtonStyle);
+        button->setStyleSheet(Theme::style(Theme::calendarToolButton));
         header->addWidget(button);
     }
     header->addSpacing(8);
@@ -512,7 +495,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         button->setText(modeNames[index]);
         button->setCheckable(true);
         button->setMinimumHeight(28);
-        button->setStyleSheet(toolButtonStyle);
+        button->setStyleSheet(Theme::style(Theme::calendarToolButton));
         viewButtons->addButton(button, index);
         header->addWidget(button);
     }
@@ -605,19 +588,19 @@ void CalendarView::navigate(const int step) {
 void CalendarView::renderCalendar() {
     switch (viewMode) {
         case ViewMode::Day:
-            dateLabel->setText(german.toString(selectedDate, "dddd, d. MMMM yyyy"));
+            dateLabel->setText(germanUiLocale().toString(selectedDate, "dddd, d. MMMM yyyy"));
             grid->setRange(selectedDate, 1, entries);
             break;
         case ViewMode::Week: {
             const QDate monday = mondayOf(selectedDate);
             const QDate sunday = monday.addDays(daysPerWeek - 1);
-            dateLabel->setText(german.toString(monday, monday.year() == sunday.year() ? "dd.MM." : "dd.MM.yyyy")
-                               + " – " + german.toString(sunday, "dd.MM.yyyy"));
+            dateLabel->setText(germanUiLocale().toString(monday, monday.year() == sunday.year() ? "dd.MM." : "dd.MM.yyyy")
+                               + " – " + germanUiLocale().toString(sunday, "dd.MM.yyyy"));
             grid->setRange(monday, daysPerWeek, entries);
             break;
         }
         case ViewMode::Month:
-            dateLabel->setText(german.toString(selectedDate, "MMMM yyyy"));
+            dateLabel->setText(germanUiLocale().toString(selectedDate, "MMMM yyyy"));
             renderMonth();
             break;
     }
@@ -632,18 +615,18 @@ void CalendarView::renderMonth() {
 
     auto *month = new QWidget;
     QPalette monthPalette = month->palette();
-    monthPalette.setColor(QPalette::Window, QColor("#373737"));
+    monthPalette.setColor(QPalette::Window, Theme::color("gridBorder"));
     month->setPalette(monthPalette);
 
     auto *tiles = new QGridLayout(month);
     tiles->setContentsMargins(1, 1, 1, 1);
     tiles->setSpacing(1);
     for (int column = 0; column < daysPerWeek; ++column) {
-        auto *label = new QLabel(german.dayName(column + 1, QLocale::ShortFormat), month);
+        auto *label = new QLabel(germanUiLocale().dayName(column + 1, QLocale::ShortFormat), month);
         label->setAlignment(Qt::AlignCenter);
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         label->setFixedHeight(weekdayHeaderHeight);
-        label->setStyleSheet("background: #222222; color: #ABABAB;");
+        label->setStyleSheet(Theme::style(Theme::calendarMonthHeading));
         tiles->addWidget(label, 0, column);
         tiles->setColumnStretch(column, 1);
     }
@@ -657,8 +640,8 @@ void CalendarView::renderMonth() {
             cell->setMinimumHeight(74);
             cell->setAutoFillBackground(true);
             QPalette cellPalette = cell->palette();
-            cellPalette.setColor(QPalette::Window, QColor(date == today
-                ? "#252E35" : inMonth ? "#1C1C1C" : "#202020"));
+            cellPalette.setColor(QPalette::Window, Theme::color(date == today
+                ? "calendarTodayMonth" : inMonth ? "workspaceSurface" : "panelSurface"));
             cell->setPalette(cellPalette);
             tiles->addWidget(cell, week + 1, column);
 
@@ -668,13 +651,9 @@ void CalendarView::renderMonth() {
 
             auto *dateButton = new QToolButton(cell);
             dateButton->setText(QString::number(date.day()));
-            dateButton->setAccessibleName(german.toString(date, "dddd, d. MMMM yyyy"));
+            dateButton->setAccessibleName(germanUiLocale().toString(date, "dddd, d. MMMM yyyy"));
             dateButton->setFixedSize(26, 23);
-            dateButton->setStyleSheet(QString(R"(
-                QToolButton { color: %1; background: transparent; border: 1px solid transparent; }
-                QToolButton:hover { background: #333333; }
-                QToolButton:focus { border-color: #777777; }
-            )").arg(inMonth ? "#E5E5E5" : "#A0A0A0"));
+            dateButton->setStyleSheet(Theme::style(Theme::calendarMonthDay).arg(inMonth ? Theme::value("textSoft") : Theme::value("textMutedDim")));
             connect(dateButton, &QToolButton::clicked, this, [this, date] {
                 showDate(date, ViewMode::Day);
             });

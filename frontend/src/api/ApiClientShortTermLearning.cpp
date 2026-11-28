@@ -47,7 +47,8 @@ void ApiClient::getShortTermLearningSets(
             return;
         }
         std::vector<ShortTermLearningSet> sets;
-        for (const QJsonValue &value : response.array()) {
+        const QJsonArray setItems = response.array();
+        for (const QJsonValue &value : setItems) {
             const auto object = value.toObject();
             sets.push_back({
                 .id = object["id"].toInt(),
@@ -104,7 +105,8 @@ void ApiClient::getShortTermLearningCards(
             received(std::nullopt);
             return;
         }
-        for (const QJsonValue &value : data.value("cards").toArray()) {
+        const QJsonArray cardItems = data.value("cards").toArray();
+        for (const QJsonValue &value : cardItems) {
             const auto object = value.toObject();
             result.cards.push_back({
                 .id = object["id"].toInt(),

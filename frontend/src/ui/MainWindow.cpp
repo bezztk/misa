@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Theme.h"
 
 #include "CalendarView.h"
 #include "ContextView.h"
@@ -31,21 +32,6 @@
 
 #include <memory>
 
-static constexpr auto SIDEBAR_TOGGLE_STYLE = R"(
-    QWidget#sidebarToggleRail {
-        background: #202020;
-        border: none;
-        border-right: 1px solid #414141;
-    }
-    QWidget#sidebarToggleRail QToolButton {
-        background: transparent;
-        border: none;
-    }
-    QWidget#sidebarToggleRail QToolButton:hover {
-        background: #303030;
-    }
-)";
-
 class LearningArea final : public QWidget {
 public:
     explicit LearningArea(ApiClient &apiClient) {
@@ -57,21 +43,7 @@ public:
         auto *segmentLayout = new QHBoxLayout(segments);
         segmentLayout->setContentsMargins(0, 0, 0, 0);
         segmentLayout->setSpacing(0);
-        segments->setStyleSheet(R"(
-            QPushButton {
-                background: #222222;
-                color: #AAAAAA;
-                border: 1px solid #404040;
-                border-radius: 0;
-            }
-            QPushButton:hover { background: #292929; }
-            QPushButton:checked {
-                background: #333333;
-                color: #E5E5E5;
-            }
-            QPushButton:focus { border-color: #666666; }
-            QPushButton#longTermMode { border-right: none; }
-        )");
+        segments->setStyleSheet(Theme::style(Theme::navigationSegments));
         auto *longTermButton = new QPushButton("Langzeitlernen", segments);
         longTermButton->setObjectName("longTermMode");
         auto *shortTermButton = new QPushButton("Kurzzeitlernen", segments);
@@ -130,7 +102,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     auto *chromeSeparator = new QFrame(central);
     chromeSeparator->setFixedHeight(1);
     chromeSeparator->setStyleSheet(
-        "background: rgba(255, 255, 255, 0.20); border: none;"
+        Theme::style(Theme::chromeSeparator)
     );
     mainLayout->addWidget(chromeSeparator);
 
@@ -142,7 +114,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     auto *sidebarToggleRail = new QWidget(body);
     sidebarToggleRail->setObjectName("sidebarToggleRail");
     sidebarToggleRail->setFixedWidth(28);
-    sidebarToggleRail->setStyleSheet(SIDEBAR_TOGGLE_STYLE);
+    sidebarToggleRail->setStyleSheet(Theme::style(Theme::sidebarRail));
     auto *sidebarToggleLayout = new QVBoxLayout(sidebarToggleRail);
     sidebarToggleLayout->setContentsMargins(0, 0, 1, 0);
     auto *sidebarToggle = new QToolButton(sidebarToggleRail);
@@ -224,15 +196,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     toastLabel = new QLabel(this);
     toastLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     toastLabel->setAlignment(Qt::AlignCenter);
-    toastLabel->setStyleSheet(R"(
-        QLabel {
-            color: white;
-            background: rgba(32, 32, 32, 0.94);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            border-radius: 7px;
-            padding: 9px 16px;
-        }
-    )");
+    toastLabel->setStyleSheet(Theme::style(Theme::toast));
     toastLabel->hide();
     toastTimer = new QTimer(this);
     toastTimer->setSingleShot(true);

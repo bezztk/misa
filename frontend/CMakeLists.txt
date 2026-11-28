@@ -3,8 +3,6 @@ project(frontend LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
-set(CMAKE_AUTOUIC ON)
 
 if (WIN32 AND NOT MSVC)
     message(FATAL_ERROR "The Misa frontend must be built with the MSVC toolchain.")
@@ -35,6 +33,12 @@ add_executable(frontend
         src/api/ApiClientSources.cpp
         src/api/ApiClientWork.cpp
         src/api/ApiClient.h
+        src/api/ApiJson.h
+        src/ui/Theme.cpp
+        src/ui/Theme.h
+        src/ui/UiLocale.h
+        src/ui/ListUi.cpp
+        src/ui/ListUi.h
         src/ui/MainWindow.cpp
         src/ui/MainWindow.h
         src/ui/ContextMenuStyle.cpp
@@ -92,6 +96,7 @@ add_executable(frontend
         src/models/Source.h
         src/models/DomainNode.h
         src/models/Document.h
+        src/ui/LearningUi.h
         src/ui/LearningView.cpp
         src/ui/LearningView.h
         src/ui/ShortTermLearningView.cpp
@@ -144,13 +149,10 @@ qt_add_resources(frontend "icons"
         FILES
         assets/icons/task-white.png
         assets/icons/attach-file.png
-        assets/icons/incubator.png
         assets/icons/pursuit.png
         assets/icons/flashcards-white.png
         assets/icons/calendar.png
-        assets/icons/folder.png
         assets/icons/category.png
-        assets/icons/filter.png
         assets/icons/option.png
         assets/icons/file.png
         assets/icons/rss.png
@@ -166,8 +168,6 @@ qt_add_resources(frontend "icons"
         assets/icons/knowledge.png
         assets/icons/version_history.png
         assets/icons/speech-bubble.png
-        assets/icons/books.png
-        assets/icons/text-analytics.png
         assets/icons/quill-pen.png
         assets/icons/idea.png
         assets/icons/bookmark.png

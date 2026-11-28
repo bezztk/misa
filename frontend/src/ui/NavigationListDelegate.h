@@ -1,6 +1,8 @@
 #ifndef FRONTEND_NAVIGATIONLISTDELEGATE_H
 #define FRONTEND_NAVIGATIONLISTDELEGATE_H
 
+#include "Theme.h"
+
 #include <QIcon>
 #include <QPainter>
 #include <QStyledItemDelegate>
@@ -19,14 +21,15 @@ public:
         painter->save();
         painter->fillRect(row, index.data(Qt::BackgroundRole).value<QBrush>());
         if (option.state.testFlag(QStyle::State_MouseOver)) {
-            painter->fillRect(row, QColor(255, 255, 255, 26));
+            painter->fillRect(row, Theme::color("navigationRowHover"));
         }
         if (option.state.testFlag(QStyle::State_Selected)) {
-            painter->fillRect(QRect(row.topLeft(), QSize(3, row.height())), QColor("#B8B8B8"));
+            painter->fillRect(QRect(row.topLeft(), QSize(Theme::metric("selectionMarkerWidth"), row.height())),
+                              Theme::color("controlSelected"));
         }
 
         QRect textRect = row.adjusted(18, 0, -18, 0);
-        constexpr int iconSize = 22;
+        const int iconSize = Theme::metric("iconNavigation");
         const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
         if (!icon.isNull()) {
             const QRect iconRect(
@@ -39,7 +42,7 @@ public:
 
         const QString count = index.data(CountRole).toString();
         auto countFont = option.font;
-        countFont.setPixelSize(12);
+        countFont.setPixelSize(Theme::metric("fontSmall"));
         const int countWidth = QFontMetrics(countFont).horizontalAdvance(count);
         const QRect countRect(textRect.right() + 1 - countWidth, row.top(), countWidth, row.height());
         QColor countColor = option.palette.text().color();

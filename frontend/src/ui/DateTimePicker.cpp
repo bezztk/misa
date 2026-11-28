@@ -1,4 +1,6 @@
 #include "DateTimePicker.h"
+#include "Theme.h"
+#include "UiLocale.h"
 
 #include "DialogUtils.h"
 
@@ -13,7 +15,6 @@
 #include <QIntValidator>
 #include <QLabel>
 #include <QLineEdit>
-#include <QLocale>
 #include <QPalette>
 #include <QStackedWidget>
 #include <QTextCharFormat>
@@ -25,10 +26,9 @@
 
 namespace {
 
-const QLocale german(QLocale::German, QLocale::Germany);
 
 QString formatDateTime(const QDateTime &dateTime) {
-    return german.toString(dateTime, "d. MMMM yyyy, HH:mm");
+    return germanUiLocale().toString(dateTime, "d. MMMM yyyy, HH:mm");
 }
 
 QString timeLabel(const int value) {
@@ -71,18 +71,18 @@ std::optional<QDateTime> selectDateTime(
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
     dialog.setWindowModality(Qt::WindowModal);
-    dialog.setLocale(german);
+    dialog.setLocale(germanUiLocale());
 
     QPalette palette = dialog.palette();
-    palette.setColor(QPalette::Window, QColor("#242424"));
-    palette.setColor(QPalette::WindowText, QColor("#F4F4F4"));
-    palette.setColor(QPalette::Base, QColor("#242424"));
-    palette.setColor(QPalette::Text, QColor("#F4F4F4"));
-    palette.setColor(QPalette::Button, QColor("#303030"));
-    palette.setColor(QPalette::ButtonText, QColor("#F4F4F4"));
-    palette.setColor(QPalette::Highlight, QColor("#505050"));
-    palette.setColor(QPalette::HighlightedText, QColor("#F4F4F4"));
-    palette.setColor(QPalette::Disabled, QPalette::ButtonText, QColor("#999999"));
+    palette.setColor(QPalette::Window, Theme::color("navigationSurface"));
+    palette.setColor(QPalette::WindowText, Theme::color("text"));
+    palette.setColor(QPalette::Base, Theme::color("navigationSurface"));
+    palette.setColor(QPalette::Text, Theme::color("text"));
+    palette.setColor(QPalette::Button, Theme::color("raisedSurface"));
+    palette.setColor(QPalette::ButtonText, Theme::color("text"));
+    palette.setColor(QPalette::Highlight, Theme::color("separatorStrong"));
+    palette.setColor(QPalette::HighlightedText, Theme::color("text"));
+    palette.setColor(QPalette::Disabled, QPalette::ButtonText, Theme::color("textDisabled"));
     dialog.setPalette(palette);
 
     auto *layout = new QVBoxLayout(&dialog);
@@ -98,53 +98,15 @@ std::optional<QDateTime> selectDateTime(
         calendar->setMinimumDate(minimum.date());
     }
     calendar->setSelectedDate(initial.date());
-    calendar->setStyleSheet(R"(
-        QCalendarWidget QWidget#qt_calendar_navigationbar {
-            background: #303030;
-        }
-        QCalendarWidget QToolButton {
-            color: #F4F4F4;
-            background: transparent;
-        }
-        QCalendarWidget QToolButton:hover {
-            background: #414141;
-        }
-        QCalendarWidget QAbstractItemView {
-            background: #242424;
-            selection-background-color: #505050;
-            selection-color: #F4F4F4;
-        }
-    )");
+    calendar->setStyleSheet(Theme::style(Theme::datePicker));
     QTextCharFormat weekend;
-    weekend.setForeground(QColor("#B8B8B8"));
+    weekend.setForeground(Theme::color("textMuted"));
     calendar->setWeekdayTextFormat(Qt::Saturday, weekend);
     calendar->setWeekdayTextFormat(Qt::Sunday, weekend);
     selection->addWidget(calendar, 1);
 
     auto *timePanel = new QWidget(&dialog);
-    timePanel->setStyleSheet(R"(
-        QToolButton, QLineEdit {
-            color: #F4F4F4;
-            background: #303030;
-            border: 1px solid #505050;
-            border-radius: 4px;
-        }
-        QToolButton:hover {
-            background: #414141;
-        }
-        QToolButton:checked {
-            color: #242424;
-            background: #B8B8B8;
-            border-color: #B8B8B8;
-        }
-        QToolButton:focus, QLineEdit:focus {
-            border-color: #F4F4F4;
-        }
-        QToolButton#timeHour, QLineEdit, QLabel#timeSeparator {
-            font-size: 19px;
-            font-weight: 600;
-        }
-    )");
+    timePanel->setStyleSheet(Theme::style(Theme::timePicker));
     selection->addWidget(timePanel, 0, Qt::AlignTop);
 
     auto *timeLayout = new QVBoxLayout(timePanel);
@@ -191,7 +153,8 @@ std::optional<QDateTime> selectDateTime(
         bool valid = false;
         const int minute = text.toInt(&valid);
         minuteButtons->setExclusive(false);
-        for (auto *button : minuteButtons->buttons()) {
+        const auto buttons = minuteButtons->buttons();
+        for (auto *button : buttons) {
             button->setChecked(valid && minuteButtons->id(button) == minute);
         }
         minuteButtons->setExclusive(true);
@@ -219,7 +182,7 @@ std::optional<QDateTime> selectDateTime(
 
     auto *preview = new QLabel(&dialog);
     preview->setWordWrap(true);
-    preview->setStyleSheet("color: #F4F4F4; background: #303030; padding: 8px 12px;");
+    preview->setStyleSheet(Theme::style(Theme::dateTimePreview));
     layout->addWidget(preview);
 
     auto *buttons = new QDialogButtonBox(
@@ -253,7 +216,7 @@ std::optional<QDateTime> selectDateTime(
         if (!validTime) {
             preview->setText("Diese Uhrzeit ist an diesem Datum nicht verfügbar.");
         } else if (!accept->isEnabled()) {
-            preview->setText("Frühester Zeitpunkt: " + german.toString(minimum, "d. MMMM yyyy, HH:mm:ss"));
+            preview->setText("Frühester Zeitpunkt: " + germanUiLocale().toString(minimum, "d. MMMM yyyy, HH:mm:ss"));
         } else {
             preview->setText(formatDateTime(selected));
         }
@@ -289,30 +252,8 @@ DateTimeButton::DateTimeButton(
     setObjectName("dateTimeField");
     setCursor(Qt::PointingHandCursor);
     setIcon(QIcon(":/assets/icons/calendar.png"));
-    setIconSize(QSize(16, 16));
-    setStyleSheet(R"(
-        QPushButton#dateTimeField {
-            min-height: 36px;
-            padding: 0 12px;
-            text-align: left;
-            font-family: "Bahnschrift";
-            font-size: 14px;
-            font-weight: 500;
-            color: #F4F4F4;
-            background: #2B2B2B;
-            border: 1px solid #5E5E5E;
-            border-radius: 0;
-        }
-        QPushButton#dateTimeField:hover {
-            background: #353535;
-        }
-        QPushButton#dateTimeField:pressed {
-            background: #414141;
-        }
-        QPushButton#dateTimeField:focus {
-            border-color: #B8B8B8;
-        }
-    )");
+    setIconSize(Theme::iconSize("iconStandard"));
+    setStyleSheet(Theme::style(Theme::dateTimeButton));
     setDateTime(dateTime);
     setAutoDefault(false);
     connect(this, &QPushButton::clicked, this, [this, title] {
@@ -332,8 +273,8 @@ QDateTime DateTimeButton::dateTime() const {
 void DateTimeButton::setDateTime(const QDateTime &dateTime) {
     const bool changed = value != dateTime;
     value = dateTime;
-    setText(value.isValid() ? german.toString(value, "ddd, dd.MM.yyyy   │   HH:mm") : "Datum und Uhrzeit auswählen");
-    setAccessibleDescription(value.isValid() ? german.toString(value, "dddd, dd.MM.yyyy, HH:mm") : QString());
+    setText(value.isValid() ? germanUiLocale().toString(value, "ddd, dd.MM.yyyy   │   HH:mm") : "Datum und Uhrzeit auswählen");
+    setAccessibleDescription(value.isValid() ? germanUiLocale().toString(value, "dddd, dd.MM.yyyy, HH:mm") : QString());
     if (changed) {
         emit dateTimeChanged();
     }

@@ -1,4 +1,5 @@
 #include "DomainView.h"
+#include "Theme.h"
 #include "DialogUtils.h"
 #include "CommentUi.h"
 #include "ContextMenuStyle.h"
@@ -134,7 +135,7 @@ public:
         };
         std::vector<Indicator> indicators;
         const QFontMetrics metrics(option.font);
-        constexpr int iconSize = 14;
+        const int iconSize = Theme::metric("iconSmall");
         constexpr int iconTextGap = 3;
         auto addIconIndicator = [&](const int role, const QString &iconPath,
                                     const QColor &color) {
@@ -149,37 +150,24 @@ public:
                 });
             }
         };
-        auto addTextIndicator = [&](const int role, const QString &symbol,
-                                    const QColor &color) {
-            const int count = index.data(role).toInt();
-            if (count > 0) {
-                const QString text = symbol + " " + QString::number(count);
-                indicators.push_back({
-                    text,
-                    color,
-                    {},
-                    metrics.horizontalAdvance(text)
-                });
-            }
-        };
         addIconIndicator(
-            TASK_COUNT_ROLE, ":/assets/icons/task-white.png", QColor("#E0E0E0")
+            TASK_COUNT_ROLE, ":/assets/icons/task-white.png", Theme::color("textSecondary")
         );
         addIconIndicator(
-            PURSUIT_COUNT_ROLE, ":/assets/icons/pursuit.png", QColor("#81C784")
+            PURSUIT_COUNT_ROLE, ":/assets/icons/pursuit.png", Theme::color("pursuitIndicator")
         );
         addIconIndicator(
-            FLASHCARD_COUNT_ROLE, ":/assets/icons/flashcards-white.png", QColor("#64B5F6")
+            FLASHCARD_COUNT_ROLE, ":/assets/icons/flashcards-white.png", Theme::color("info")
         );
         addIconIndicator(
             ATTACHMENT_COUNT_ROLE,
             ":/assets/icons/attach-file.png",
-            QColor("#BDBDBD")
+            Theme::color("attachmentIndicator")
         );
         addIconIndicator(
             COMMENT_COUNT_ROLE,
             ":/assets/icons/speech-bubble.png",
-            QColor("#E0E0E0")
+            Theme::color("textSecondary")
         );
         if (indicators.empty()) {
             QStyledItemDelegate::paint(painter, option, index);
@@ -191,9 +179,7 @@ public:
         for (const Indicator &indicator : indicators) {
             indicatorWidth += indicator.width;
         }
-        if (!indicators.empty()) {
-            indicatorWidth += gap * (static_cast<int>(indicators.size()) - 1);
-        }
+        indicatorWidth += gap * (static_cast<int>(indicators.size()) - 1);
 
         QStyleOptionViewItem backgroundOption(option);
         initStyleOption(&backgroundOption, index);
@@ -209,9 +195,7 @@ public:
             option.widget
         );
 
-        const int indicatorLeft = indicators.empty()
-            ? option.rect.right() + 1
-            : option.rect.right() - indicatorWidth - 5;
+        const int indicatorLeft = option.rect.right() - indicatorWidth - 5;
         painter->save();
         painter->setFont(option.font);
         int contentX = option.rect.left() + 4;
@@ -228,9 +212,7 @@ public:
             );
             contentX += iconSize + 5;
         }
-        const int contentRight = indicators.empty()
-            ? option.rect.right() - 4
-            : indicatorLeft - 7;
+        const int contentRight = indicatorLeft - 7;
         const QString name = metrics.elidedText(
             index.data(Qt::DisplayRole).toString(),
             Qt::ElideRight,
@@ -822,65 +804,14 @@ static bool showPursuitDialog(
 DomainView::DomainView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
     setObjectName("domainView");
-    setStyleSheet(R"(
-        QWidget#domainView {
-            background: palette(base);
-        }
-        QWidget#domainView[navigationMode="true"] {
-            background: transparent;
-        }
-        QTreeView#domainTree, QTreeView#pursuitTree {
-            background: palette(base);
-            border: none;
-            outline: none;
-        }
-        QTreeView::item {
-            padding: 2px 4px;
-        }
-        QTreeView::item:hover {
-            background: rgba(255, 255, 255, 0.05);
-        }
-        QTreeView::item:selected {
-            background: rgba(100, 181, 246, 0.18);
-        }
-        QTreeView#domainTree[navigationMode="true"] {
-            background: transparent;
-        }
-        QTreeView#domainTree[navigationMode="true"]::item:hover {
-            background: #303030;
-        }
-        QTreeView#domainTree[navigationMode="true"]::item:selected {
-            background: #3D3D3D;
-        }
-        QWidget#editorHeader {
-            background: rgba(255, 255, 255, 0.025);
-        }
-        QWidget#documentMetadataBar {
-            background: #222222;
-            border-top: 1px solid #383838;
-        }
-        QPushButton#compactButton {
-            padding: 4px 10px;
-        }
-        QPushButton#squareButton {
-            padding: 0;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 4px;
-            background: rgba(255, 255, 255, 0.04);
-        }
-        QPushButton#squareButton:hover {
-            background: rgba(255, 255, 255, 0.10);
-        }
-    )");
+    setStyleSheet(Theme::style(Theme::domainView));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
     auto *splitter = new QSplitter(Qt::Horizontal, this);
-    splitter->setHandleWidth(1);
-    splitter->setStyleSheet(
-        "QSplitter::handle { background: rgba(255, 255, 255, 0.25); }"
-    );
+    splitter->setHandleWidth(Theme::metric("borderWidth"));
+    splitter->setStyleSheet(Theme::style(Theme::splitter));
 
     treeView = new QTreeView(splitter);
     treeView->setObjectName("domainTree");
@@ -904,15 +835,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
     editorWidget = new QWidget(splitter);
     editorWidget->setObjectName("documentEditorPanel");
-    editorWidget->setStyleSheet(R"(
-        QWidget#documentEditorPanel {
-            background: palette(base);
-        }
-        QWidget#documentEditor {
-            background: palette(base);
-            border: none;
-        }
-    )");
+    editorWidget->setStyleSheet(Theme::style(Theme::documentPanel));
     editorLayout = new QVBoxLayout(editorWidget);
     editorLayout->setContentsMargins(0, 0, 0, 0);
     editorLayout->setSpacing(0);
@@ -941,7 +864,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     completenessLabel = new QLabel(documentMetadataWidget);
     completenessLabel->setTextFormat(Qt::RichText);
     completenessLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    completenessLabel->setStyleSheet("color: #A0A0A0; font-size: 11px;");
+    completenessLabel->setStyleSheet(Theme::style(Theme::documentCompleteness));
     saveStatus = new SaveStatus(documentMetadataWidget);
     documentMetadataLayout->addWidget(completenessLabel, 1);
     documentMetadataLayout->addWidget(saveStatus, 0, Qt::AlignRight | Qt::AlignVCenter);
@@ -953,109 +876,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sidebarWidget = new QWidget(splitter);
     sidebarWidget->setObjectName("sidebarPanel");
     sidebarWidget->setFixedWidth(300);
-    sidebarWidget->setStyleSheet(R"(
-        QWidget#sidebarPanel, QWidget#sidebarContent,
-        QWidget#taskPanel, QWidget#pursuitPanel, QWidget#flashcardsPanel,
-        QWidget#attachmentsPanel,
-        QScrollArea#sidebarScrollArea {
-            background: #1C1C1C;
-            border: none;
-        }
-        QWidget#sidebarList {
-            background: #1C1C1C;
-            border-left: 1px solid #383838;
-        }
-        QPushButton#taskSectionButton,
-        QPushButton#pursuitSectionButton,
-        QPushButton#flashcardSectionButton,
-        QPushButton#attachmentSectionButton {
-            min-height: 31px;
-            padding: 0 10px;
-            color: #E5E5E5;
-            background: #262626;
-            border: none;
-            border-bottom: 1px solid #383838;
-            border-radius: 0;
-            text-align: left;
-            font-size: 12px;
-            font-weight: 600;
-        }
-        QWidget#flashcardSectionHeader {
-            min-height: 31px;
-            background: #262626;
-            border-bottom: 1px solid #383838;
-        }
-        QPushButton#flashcardSectionButton {
-            background: transparent;
-            border-bottom: none;
-        }
-        QLabel#flashcardSectionStatus {
-            background: transparent;
-            padding-right: 10px;
-            font-size: 10px;
-        }
-        QPushButton#taskSectionButton:hover,
-        QPushButton#pursuitSectionButton:hover,
-        QPushButton#attachmentSectionButton:hover,
-        QPushButton#flashcardSectionButton:hover {
-            background: #303030;
-        }
-        QPushButton#taskSectionButton:focus,
-        QPushButton#pursuitSectionButton:focus,
-        QPushButton#attachmentSectionButton:focus,
-        QPushButton#flashcardSectionButton:focus {
-            border-left: 2px solid #708FA6;
-        }
-        QTreeView#pursuitTree {
-            background: #1C1C1C;
-            border: none;
-            outline: none;
-        }
-        QTreeView#pursuitTree::item {
-            border: none;
-            padding: 2px 3px;
-        }
-        QListView#taskList, QListView#flashcardList, QListView#attachmentList {
-            background: #1C1C1C;
-            border: none;
-            outline: none;
-        }
-        QListView#taskList::item, QListView#flashcardList::item,
-        QListView#attachmentList::item {
-            border: none;
-            padding: 2px 3px;
-        }
-        QTreeView#pursuitTree::item:hover,
-        QListView#taskList::item:hover, QListView#flashcardList::item:hover,
-        QListView#attachmentList::item:hover {
-            background: #303030;
-        }
-        QTreeView#pursuitTree::item:selected,
-        QListView#taskList::item:selected, QListView#flashcardList::item:selected,
-        QListView#attachmentList::item:selected {
-            background: #394650;
-            color: #E5E5E5;
-        }
-        QScrollBar:vertical {
-            width: 10px;
-            background: #1C1C1C;
-            margin: 0;
-        }
-        QScrollBar::handle:vertical {
-            min-height: 28px;
-            margin: 2px;
-            background: #484848;
-            border-radius: 3px;
-        }
-        QScrollBar::handle:vertical:hover {
-            background: #5A5A5A;
-        }
-        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
-        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-            height: 0;
-            background: transparent;
-        }
-    )");
+    sidebarWidget->setStyleSheet(Theme::style(Theme::domainSidebar));
     auto *sidebarLayout = new QVBoxLayout(sidebarWidget);
     sidebarLayout->setContentsMargins(0, 0, 0, 0);
     sidebarLayout->setSpacing(0);
@@ -1066,7 +887,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sidebarScrollArea->setFrameShape(QFrame::NoFrame);
     sidebarScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     sidebarScrollArea->viewport()->setStyleSheet(
-        "QWidget#qt_scrollarea_viewport { background: #1C1C1C; }"
+        Theme::style(Theme::domainSidebarViewport)
     );
     auto *sidebarContent = new QWidget(sidebarScrollArea);
     sidebarContent->setObjectName("sidebarContent");
@@ -1725,11 +1546,11 @@ void DomainView::setNodeOpenHandler(NodeOpenHandler handler) {
     treeView->style()->unpolish(treeView);
     treeView->style()->polish(treeView);
 
-    QFont treeFont(QStringLiteral("Segoe UI"));
-    treeFont.setPixelSize(13);
+    QFont treeFont(Theme::value("navigationFontFamily"));
+    treeFont.setPixelSize(Theme::metric("fontCompact"));
     treeView->setFont(treeFont);
     QPalette treePalette = treeView->palette();
-    const QColor textColor("#F4F4F4");
+    const QColor textColor = Theme::color("text");
     treePalette.setColor(QPalette::Text, textColor);
     treePalette.setColor(QPalette::HighlightedText, textColor);
     treeView->setPalette(treePalette);
@@ -1737,7 +1558,7 @@ void DomainView::setNodeOpenHandler(NodeOpenHandler handler) {
     treeView->setMinimumWidth(0);
     treeView->setMaximumWidth(QWIDGETSIZE_MAX);
     treeView->setIndentation(18);
-    treeView->setIconSize(QSize(14, 14));
+    treeView->setIconSize(Theme::iconSize("iconSmall"));
     treeView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     treeView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     treeView->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -2545,11 +2366,11 @@ void DomainView::updateFlashcardStatus(const std::optional<int> statusId) {
         return;
     }
 
-    QString color = "#9E9E9E";
+    QString color = Theme::value("statusIdle");
     if (status->name == "partially_completed") {
-        color = "#FBC02D";
+        color = Theme::value("warning");
     } else if (status->name == "completed") {
-        color = "#66BB6A";
+        color = Theme::value("success");
     }
 
     flashcardSectionStatusLabel->setText(metadataName(*status));
@@ -2571,21 +2392,21 @@ void DomainView::updateDocumentStatus(
         QString color;
         if (completeness->name == "none") {
             phrase = "noch nicht ausgearbeitet";
-            color = "#9E9E9E";
+            color = Theme::value("statusIdle");
         } else if (completeness->name == "partial") {
             phrase = "teilweise vollständig";
-            color = "#FBC02D";
+            color = Theme::value("warning");
         } else if (completeness->name == "substantial") {
             phrase = "weitgehend vollständig";
-            color = "#9CCC65";
+            color = Theme::value("partialSuccess");
         } else {
             phrase = "vollständig";
-            color = "#66BB6A";
+            color = Theme::value("success");
         }
         completenessText = "Der Aufschrieb ist " + highlighted(phrase, color) + ".";
     } else {
         completenessText = "Die Vollständigkeit des Aufschriebs wurde "
-            + highlighted("noch nicht bewertet", "#9E9E9E") + ".";
+            + highlighted("noch nicht bewertet", Theme::value("statusIdle")) + ".";
     }
 
     const MetadataItem *verificationStatus = findMetadataItem(
@@ -2598,13 +2419,13 @@ void DomainView::updateDocumentStatus(
         QString statusColor;
         if (verificationStatus->name == "unverified") {
             statusPhrase = "nicht verifiziert";
-            statusColor = "#9E9E9E";
+            statusColor = Theme::value("statusIdle");
         } else if (verificationStatus->name == "partially_verified") {
             statusPhrase = "teilweise verifiziert";
-            statusColor = "#FBC02D";
+            statusColor = Theme::value("warning");
         } else {
             statusPhrase = "verifiziert";
-            statusColor = "#66BB6A";
+            statusColor = Theme::value("success");
         }
 
         verificationText = "Der Aufschrieb ist "
@@ -2618,20 +2439,20 @@ void DomainView::updateDocumentStatus(
             QString levelColor;
             if (verificationLevel->name == "self_reviewed") {
                 levelPhrase = "selbst überprüft";
-                levelColor = "#B8B8B8";
+                levelColor = Theme::value("textMuted");
             } else if (verificationLevel->name == "cross_checked") {
                 levelPhrase = "mit Quellen abgeglichen";
-                levelColor = "#64B5F6";
+                levelColor = Theme::value("info");
             } else {
                 levelPhrase = "validiert";
-                levelColor = "#66BB6A";
+                levelColor = Theme::value("success");
             }
             verificationText += " und wurde " + highlighted(levelPhrase, levelColor);
         }
         verificationText += ".";
     } else {
         verificationText = "Die Verifizierung des Aufschriebs wurde "
-            + highlighted("noch nicht bewertet", "#9E9E9E") + ".";
+            + highlighted("noch nicht bewertet", Theme::value("statusIdle")) + ".";
     }
 
     completenessLabel->setText(completenessText + " " + verificationText);

@@ -5,8 +5,6 @@
 
 #include <algorithm>
 
-inline constexpr auto importantTaskPriorityColor = "#DEA760";
-
 inline const MetadataItem *importantTaskPriority(const Metadata &metadata, const int id) {
     const auto &priorities = metadata.systemTaskPriorities;
     const auto priority = std::ranges::find(priorities, id, &MetadataItem::id);

@@ -17,7 +17,8 @@ void ApiClient::getRssFeeds() {
         }
 
         std::vector<RssFeed> feeds;
-        for (const QJsonValue &value : response.array()) {
+        const QJsonArray feedItems = response.array();
+        for (const QJsonValue &value : feedItems) {
             const QJsonObject object = value.toObject();
             RssFeed feed{
                 .id = object["id"].toInt(),
@@ -142,7 +143,8 @@ void ApiClient::getRssEntries() {
         }
 
         std::vector<RssEntry> entries;
-        for (const QJsonValue &value : response.array()) {
+        const QJsonArray entryItems = response.array();
+        for (const QJsonValue &value : entryItems) {
             const QJsonObject object = value.toObject();
             RssEntry entry{
                 .id = object["id"].toInt(),

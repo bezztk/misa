@@ -1,4 +1,5 @@
 #include "LearningView.h"
+#include "LearningUi.h"
 
 #include "CommentUi.h"
 
@@ -11,7 +12,6 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
-#include <QPalette>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
@@ -25,7 +25,6 @@
 
 namespace {
 
-constexpr int cardWidth = 760;
 constexpr int pageMargin = 24;
 constexpr int actionHeight = 56;
 constexpr int ratingWidth = 170;
@@ -47,38 +46,6 @@ constexpr std::array<RatingOption, 4> ratingOptions{{
 constexpr std::array<const char *, 5> metadataCaptions{
     "Zustand", "Retention", "Stabilität", "Schwierigkeit", "Lernschritt"
 };
-
-constexpr const char *learningStyles = R"(
-    QLabel#learningDueCount { font-size: 54px; font-weight: 600; }
-    QLabel#learningDueBreakdown { font-size: 15px; color: %1; }
-    QLabel#learningMutedText { color: %1; }
-    QPushButton#learningStart { font-size: 16px; }
-    QLabel#learningState {
-        color: %1;
-        background: rgba(127, 127, 127, 32);
-        padding: 3px 6px;
-    }
-    QLabel#learningQuestion { font-size: 34px; font-weight: 600; }
-    QLabel#learningHint { font-size: 18px; color: %1; }
-    QLabel#learningAnswer { font-size: 26px; }
-    QScrollArea#learningCardScroll { background: transparent; }
-    QProgressBar#learningProgress {
-        background: rgba(127, 127, 127, 50);
-        border: none;
-        border-radius: 2px;
-    }
-    QProgressBar#learningProgress::chunk {
-        background: rgba(127, 127, 127, 160);
-        border-radius: 2px;
-    }
-    QToolButton#learningInfo::menu-indicator { image: none; width: 0; }
-)";
-
-void retainHiddenSpace(QWidget &widget) {
-    auto policy = widget.sizePolicy();
-    policy.setRetainSizeWhenHidden(true);
-    widget.setSizePolicy(policy);
-}
 
 QString formatInterval(const float days) {
     const double minutes = days * 24 * 60;
@@ -124,8 +91,7 @@ QString metricText(const std::optional<float> value) {
 
 LearningView::LearningView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
-    const bool darkBackground = palette().color(QPalette::Window).lightness() < 128;
-    setStyleSheet(QString(learningStyles).arg(darkBackground ? "#a7a7a7" : "#626262"));
+    setStyleSheet(Theme::style(Theme::learningSession).arg(learningMutedText(palette())));
 
     auto *outerLayout = new QVBoxLayout(this);
     outerLayout->setContentsMargins(0, 0, 0, 0);
@@ -220,12 +186,7 @@ QWidget *LearningView::createSessionScreen() {
     header->addLayout(status, 0, 0);
 
     progress = new QProgressBar(screen);
-    progress->setObjectName("learningProgress");
-    progress->setAccessibleName("Sitzungsfortschritt");
-    progress->setTextVisible(false);
-    progress->setFixedHeight(4);
-    progress->setMinimumWidth(48);
-    progress->setMaximumWidth(144);
+    configureLearningProgress(*progress);
     header->addWidget(progress, 0, 1, Qt::AlignVCenter);
 
     auto *headerActions = new QHBoxLayout();
@@ -274,7 +235,7 @@ QWidget *LearningView::createSessionScreen() {
     cardScrollArea->setObjectName("learningCardScroll");
     cardScrollArea->setFrameShape(QFrame::NoFrame);
     cardScrollArea->setWidgetResizable(true);
-    cardScrollArea->setMaximumWidth(cardWidth);
+    cardScrollArea->setMaximumWidth(Theme::metric("learningCardWidth"));
 
     learningCard = new QWidget();
     auto *cardLayout = new QVBoxLayout(learningCard);

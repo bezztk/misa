@@ -1,8 +1,10 @@
 #include "SourceView.h"
+#include "Theme.h"
 
 #include "ContextMenuStyle.h"
 
 #include "DialogUtils.h"
+#include "ListUi.h"
 #include "../api/ApiClient.h"
 
 #include <QApplication>
@@ -52,20 +54,20 @@ public:
             painter->fillRect(row, selection);
         }
         if (hovered) {
-            painter->fillRect(row, QColor(255, 255, 255, 18));
+            painter->fillRect(row, Theme::color("listRowHover"));
         }
 
         auto font = option.font;
-        font.setPixelSize(15);
-        font.setWeight(QFont::DemiBold);
+        font.setPixelSize(Theme::metric("fontRowTitle"));
+        font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         painter->setFont(font);
         painter->setPen(foreground);
         constexpr int textFlags = Qt::AlignVCenter | Qt::TextSingleLine;
         painter->drawText(QRect(left, row.top() + 8, width, 22), textFlags,
                           QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, width));
 
-        font.setPixelSize(13);
-        font.setWeight(QFont::Normal);
+        font.setPixelSize(Theme::metric("fontCompact"));
+        font.setWeight(Theme::fontWeight("fontWeightNormal"));
         painter->setFont(font);
         QColor secondary = foreground;
         secondary.setAlpha(175);
@@ -130,21 +132,9 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     layout->setSpacing(8);
 
     auto *searchBar = new QWidget(this);
-    searchBar->setObjectName("sourceSearchBar");
-    searchBar->setStyleSheet(R"(
-        QWidget#sourceSearchBar { border-bottom: 1px solid palette(midlight); }
-        QLineEdit { background: transparent; border: 0; border-radius: 0; padding: 0; font-size: 14px; }
-    )");
     auto *toolbar = new QHBoxLayout(searchBar);
-    toolbar->setContentsMargins(24, 8, 24, 8);
-    search = new QLineEdit(searchBar);
-    search->setFrame(false);
-    search->setMinimumHeight(42);
-    search->setPlaceholderText("Quellen suchen");
-    search->setAccessibleName("Quellen suchen");
-    search->setClearButtonEnabled(true);
+    search = addSearchField(*toolbar, "Quellen suchen");
     typeFilter = new QComboBox(searchBar);
-    toolbar->addWidget(search, 1);
     toolbar->addWidget(typeFilter);
     layout->addWidget(searchBar);
 
@@ -157,7 +147,7 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     list->setMouseTracking(true);
     list->viewport()->setAttribute(Qt::WA_Hover);
     list->setItemDelegate(new SourceCardDelegate(list));
-    list->setStyleSheet("QListWidget { background: transparent; border: 0; outline: 0; }");
+    list->setStyleSheet(Theme::style(Theme::flatList));
     layout->addWidget(list);
 
     connect(search, &QLineEdit::textChanged, this, &SourceView::applyFilters);

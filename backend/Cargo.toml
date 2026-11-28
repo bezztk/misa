@@ -8,15 +8,13 @@ dotenvy = "0.15.7"
 sqlx = { version = "0.9", default-features = false, features = [
     "runtime-tokio",
     "postgres",
-    "macros",
     "derive",
-    "migrate",
     "chrono",
     "uuid",
     "json",
 ] }
 
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "sync"] }
 chrono = { version = "0.4.45", features = ["serde"] }
 axum = "0.8.9"
 serde = { version = "1.0.229", features = ["derive"] }

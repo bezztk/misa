@@ -1,8 +1,10 @@
 #include "TaskView.h"
+#include "Theme.h"
 
 #include "CalendarEntryDialog.h"
 #include "CommentUi.h"
 #include "ContextMenuStyle.h"
+#include "ListUi.h"
 #include "NavigationListDelegate.h"
 #include "TaskEditDialog.h"
 #include "TaskPriority.h"
@@ -51,9 +53,9 @@ struct TaskCardLine {
     TaskCardLine(const QStyleOptionViewItem &option, const QModelIndex &index)
         : titleFont(option.font), detailFont(option.font),
           details(index.data(TASK_DETAILS_ROLE).toStringList()), status(index.data(TASK_STATUS_ROLE).toString()) {
-        titleFont.setPixelSize(14);
-        titleFont.setWeight(QFont::DemiBold);
-        detailFont.setPixelSize(12);
+        titleFont.setPixelSize(Theme::metric("fontBody"));
+        titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        detailFont.setPixelSize(Theme::metric("fontSmall"));
         const QFontMetrics titleMetrics(titleFont);
         const QFontMetrics detailMetrics(detailFont);
 
@@ -121,7 +123,7 @@ public:
             painter->fillRect(option.rect, selection);
         }
         if (option.state & QStyle::State_MouseOver) {
-            painter->fillRect(option.rect, QColor(255, 255, 255, 18));
+            painter->fillRect(option.rect, Theme::color("listRowHover"));
         }
 
         const QColor textColor = option.palette.text().color();
@@ -141,7 +143,7 @@ public:
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing);
             painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(importantTaskPriorityColor));
+            painter->setBrush(Theme::color("taskPriority"));
             painter->drawEllipse(QRect(line.bounds.left(), line.bounds.top() + (taskLineHeight - priorityDotSize) / 2,
                 priorityDotSize, priorityDotSize));
             painter->restore();
@@ -240,9 +242,9 @@ private:
 };
 
 QColor taskStatusColor(const QString &name) {
-    if (name == "in_progress") return QColor("#84B7EC");
-    if (name == "completed") return QColor("#83C795");
-    if (name == "cancelled") return QColor("#E68484");
+    if (name == "in_progress") return Theme::color("statusInProgress");
+    if (name == "completed") return Theme::color("statusCompleted");
+    if (name == "cancelled") return Theme::color("statusCancelled");
     return {};
 }
 }
@@ -255,23 +257,7 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
 
     navigation = new QListWidget(this);
     navigation->setFixedWidth(300);
-    QFont contextFont(QStringLiteral("Segoe UI"));
-    contextFont.setPixelSize(15);
-    contextFont.setWeight(QFont::Medium);
-    navigation->setFont(contextFont);
-    navigation->setMouseTracking(true);
-    navigation->viewport()->setAttribute(Qt::WA_Hover);
-    navigation->setItemDelegate(new NavigationListDelegate(navigation));
-    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    navigation->setStyleSheet(R"(
-        QListWidget {
-            background: transparent;
-            border: 0;
-            border-right: 1px solid palette(midlight);
-            outline: 0;
-            padding: 8px 0;
-        }
-    )");
+    prepareNavigationList(*navigation);
     layout->addWidget(navigation);
 
     auto *content = new QWidget(this);
@@ -281,20 +267,8 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     layout->addWidget(content, 1);
 
     auto *searchBar = new QWidget(content);
-    searchBar->setObjectName("taskSearchBar");
-    searchBar->setStyleSheet(R"(
-        QWidget#taskSearchBar { border-bottom: 1px solid palette(midlight); }
-        QLineEdit { background: transparent; border: 0; border-radius: 0; padding: 0; font-size: 14px; }
-    )");
     auto *searchLayout = new QHBoxLayout(searchBar);
-    searchLayout->setContentsMargins(24, 8, 24, 8);
-    search = new QLineEdit(searchBar);
-    search->setFrame(false);
-    search->setMinimumHeight(42);
-    search->setPlaceholderText("Aufgaben suchen");
-    search->setAccessibleName("Aufgaben suchen");
-    search->setClearButtonEnabled(true);
-    searchLayout->addWidget(search, 1);
+    search = addSearchField(*searchLayout, "Aufgaben suchen");
     statusFilter = new QComboBox(searchBar);
     statusFilter->setAccessibleName("Status");
     statusFilter->setSizeAdjustPolicy(QComboBox::AdjustToContents);
@@ -309,7 +283,7 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     taskList = new QListWidget(content);
     taskList->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     taskList->setFrameShape(QFrame::NoFrame);
-    taskList->setStyleSheet("QListWidget { background: transparent; border: 0; }");
+    taskList->setStyleSheet(Theme::style(Theme::flatList));
     taskList->setMouseTracking(true);
     taskList->viewport()->setAttribute(Qt::WA_Hover);
     taskList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);

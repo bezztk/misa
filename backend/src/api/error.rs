@@ -14,6 +14,12 @@ pub enum ApiError {
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
+impl ApiError {
+    pub fn internal(error: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self::Internal(Box::new(error))
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match &self {
@@ -33,13 +39,13 @@ impl IntoResponse for ApiError {
 
 impl From<sqlx::Error> for ApiError {
     fn from(error: sqlx::Error) -> Self {
-        Self::Internal(Box::new(error))
+        Self::internal(error)
     }
 }
 
 impl From<fsrs::FSRSError> for ApiError {
     fn from(error: fsrs::FSRSError) -> Self {
-        Self::Internal(Box::new(error))
+        Self::internal(error)
     }
 }
 
@@ -59,7 +65,7 @@ impl From<TmdbError> for ApiError {
             TmdbError::NotFound => Self::NotFound,
             TmdbError::Upstream => Self::BadGateway,
             TmdbError::MissingCredentials => {
-                Self::Internal(Box::new(std::io::Error::other("TMDB credentials missing")))
+                Self::internal(std::io::Error::other("TMDB credentials missing"))
             }
         }
     }

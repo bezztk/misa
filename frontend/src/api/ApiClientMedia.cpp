@@ -25,7 +25,8 @@ std::optional<MediaRating> parseMediaRating(const QString &key) {
 
 QStringList parseMediaStrings(const QJsonValue &value) {
     QStringList strings;
-    for (const QJsonValue &item : value.toArray()) {
+    const QJsonArray items = value.toArray();
+    for (const QJsonValue &item : items) {
         strings.append(item.toString());
     }
     return strings;
@@ -49,7 +50,8 @@ int ApiClient::getMedia() {
         QJsonDocument response;
         if (readJson(reply, "Medien laden", response) && response.isArray()) {
             std::vector<Media> media;
-            for (const QJsonValue &value : response.array()) {
+            const QJsonArray mediaItems = response.array();
+            for (const QJsonValue &value : mediaItems) {
                 const QJsonObject object = value.toObject();
                 const QJsonValue runtime = object["runtime_minutes"];
                 const QJsonValue voteAverage = object["tmdb_vote_average"];
@@ -123,7 +125,8 @@ int ApiClient::getMediaSeasons(const int entityId) {
                 return false;
             }
             std::vector<MediaSeason> seasons;
-            for (const QJsonValue &value : response.array()) {
+            const QJsonArray seasonItems = response.array();
+            for (const QJsonValue &value : seasonItems) {
                 const QJsonObject object = value.toObject();
                 seasons.push_back({
                     .id = object["id"].toInt(),
@@ -148,7 +151,8 @@ int ApiClient::getMediaEpisodes(const int entityId, const int seasonId) {
                 return false;
             }
             std::vector<MediaEpisode> episodes;
-            for (const QJsonValue &value : response.array()) {
+            const QJsonArray episodeItems = response.array();
+            for (const QJsonValue &value : episodeItems) {
                 const QJsonObject object = value.toObject();
                 const QJsonValue runtime = object["runtime_minutes"];
                 episodes.push_back({

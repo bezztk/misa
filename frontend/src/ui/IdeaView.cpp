@@ -1,4 +1,5 @@
 #include "IdeaView.h"
+#include "Theme.h"
 
 #include "CommentUi.h"
 #include "ContextMenuStyle.h"
@@ -74,37 +75,11 @@ IdeaView::IdeaView(ApiClient &client, QWidget *parent)
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setStyleSheet("QScrollArea { background: transparent; }");
+    scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     outerLayout->addWidget(scroll);
 
     auto *phaseContent = new QWidget;
-    phaseContent->setStyleSheet(R"(
-        QLabel#ideaPhaseName[phaseId="1"] { color: #AAB8CC; }
-        QLabel#ideaPhaseName[phaseId="2"] { color: #C3AED8; }
-        QLabel#ideaPhaseName[phaseId="3"] { color: #D8BE91; }
-        QLabel#ideaPhaseName[phaseId="5"] { color: #A8C5B0; }
-        QFrame#ideaSeparator {
-            background: rgba(255, 255, 255, 34);
-        }
-        QAbstractButton#ideaCard:hover {
-            background: rgba(255, 255, 255, 18);
-        }
-        QLabel#ideaDescription, QLabel#ideaDate, QLabel#ideaCommentCount, QLabel#ideaContext,
-        QLabel#ideaPhaseEmpty {
-            color: #B8B8B8;
-        }
-        QToolButton#ideaActions {
-            background: transparent;
-            border: none;
-            border-radius: 4px;
-        }
-        QToolButton#ideaActions:hover, QToolButton#ideaActions:focus {
-            background: #414141;
-        }
-        QToolButton#ideaActions::menu-indicator {
-            image: none;
-        }
-    )");
+    phaseContent->setStyleSheet(Theme::style(Theme::ideaPhases));
     phaseLayout = new QVBoxLayout(phaseContent);
     phaseLayout->setContentsMargins(0, 32, 0, 20);
     phaseLayout->setSpacing(28);
@@ -159,8 +134,8 @@ void IdeaView::renderIdeas() {
     }
 
     auto phaseFont = font();
-    phaseFont.setPixelSize(20);
-    phaseFont.setWeight(QFont::DemiBold);
+    phaseFont.setPixelSize(Theme::metric("fontHeading"));
+    phaseFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
     for (const MetadataItem &phase : apiClient.metadata().ideaPhases) {
         auto *section = new QWidget;
         auto *sectionLayout = new QVBoxLayout(section);
@@ -219,8 +194,8 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
     lines->addLayout(topLine);
     auto *title = new ElidedLabel(idea.title, content);
     auto titleFont = title->font();
-    titleFont.setPixelSize(14);
-    titleFont.setWeight(QFont::Normal);
+    titleFont.setPixelSize(Theme::metric("fontBody"));
+    titleFont.setWeight(Theme::fontWeight("fontWeightNormal"));
     title->setFont(titleFont);
     topLine->addWidget(title, 1);
 
@@ -267,7 +242,7 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
     auto *actions = new QToolButton(card);
     actions->setObjectName("ideaActions");
     actions->setIcon(QIcon(":/assets/icons/option.png"));
-    actions->setIconSize(QSize(18, 18));
+    actions->setIconSize(Theme::iconSize("iconAction"));
     actions->setFixedSize(28, 28);
     actions->setAccessibleName("Aktionen für " + idea.title);
     actions->setPopupMode(QToolButton::InstantPopup);

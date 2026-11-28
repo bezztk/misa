@@ -1,12 +1,12 @@
 ﻿#include <QApplication>
-#include <QColor>
 #include <QIcon>
 #include <QPalette>
 #include "src/ui/ContextMenuStyle.h"
 #include "src/ui/MainWindow.h"
+#include "src/ui/Theme.h"
 
 #ifdef Q_OS_WIN
-#include <shobjidl.h>
+#include <shobjidl_core.h>
 #endif
 
 int main(int argc, char* argv[]) {
@@ -20,7 +20,7 @@ int main(int argc, char* argv[]) {
     app.setWindowIcon(QIcon(":/assets/icons/misa.png"));
 
     QPalette palette = app.palette();
-    palette.setColor(QPalette::Mid, QColor("#969696"));
+    palette.setColor(QPalette::Mid, Theme::color("paletteMidText"));
     app.setPalette(palette);
 
     MainWindow window;

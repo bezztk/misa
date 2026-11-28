@@ -1,7 +1,7 @@
 #ifndef FRONTEND_MEDIAUI_H
 #define FRONTEND_MEDIAUI_H
 
-#include <QColor>
+#include "Theme.h"
 #include <QComboBox>
 #include <QLabel>
 #include <QToolButton>
@@ -14,11 +14,11 @@ struct MediaWatchStatus {
 
 inline MediaWatchStatus mediaWatchStatus(const int id) {
     switch (id) {
-    case 1: return {"Geplant", QColor("#B8B8B8")};
-    case 2: return {"Wird angesehen", QColor("#9DBFF2")};
-    case 3: return {"Abgeschlossen", QColor("#9DCCAE")};
-    case 4: return {"Pausiert", QColor("#E1BC84")};
-    case 5: return {"Abgebrochen", QColor("#E0A29D")};
+    case 1: return {"Geplant", Theme::color("textMuted")};
+    case 2: return {"Wird angesehen", Theme::color("mediaInProgress")};
+    case 3: return {"Abgeschlossen", Theme::color("mediaCompleted")};
+    case 4: return {"Pausiert", Theme::color("mediaWarning")};
+    case 5: return {"Abgebrochen", Theme::color("mediaCancelled")};
     default: return {};
     }
 }

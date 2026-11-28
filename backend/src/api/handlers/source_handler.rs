@@ -10,6 +10,7 @@ use crate::models::source::{
 };
 use crate::repositories::source_repository;
 use crate::services::{favicon_service, zotero_client};
+use crate::validation::parse_http_url;
 
 pub async fn get_sources(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Source>>> {
     Ok(Json(source_repository::get_sources(&pool).await?))
@@ -20,10 +21,7 @@ pub async fn create_source(
     Json(payload): Json<CreateSourceRequest>,
 ) -> ApiResult<(StatusCode, Json<CreateSourceResponse>)> {
     let url = payload.url.trim();
-    let parsed_url = reqwest::Url::parse(url).map_err(|_| ApiError::BadRequest)?;
-    if !matches!(parsed_url.scheme(), "http" | "https") {
-        return Err(ApiError::BadRequest);
-    }
+    let parsed_url = parse_http_url(url).ok_or(ApiError::BadRequest)?;
 
     let metadata = zotero_client::translate_web(url).await?;
     // The first item describes the source. The response can also contain child items.

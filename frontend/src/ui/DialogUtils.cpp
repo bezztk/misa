@@ -1,7 +1,7 @@
 #include "DialogUtils.h"
+#include "Theme.h"
 
 #include <QApplication>
-#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -18,59 +18,6 @@
 #include <QWidget>
 
 namespace {
-constexpr auto formStyle = R"(
-    QLabel[formLabel="true"] {
-        color: #D2D2D2;
-        font-family: "Bahnschrift";
-        font-size: 13px;
-        font-weight: 500;
-    }
-    QLineEdit[formField="true"], QPlainTextEdit[formField="true"], QTextEdit[formField="true"] {
-        background: #2B2B2B;
-        color: #F4F4F4;
-        border: 1px solid #5E5E5E;
-        border-radius: 0;
-        padding: 8px 12px;
-        font-family: "Bahnschrift";
-        font-size: 14px;
-        selection-background-color: #626262;
-        selection-color: #FFFFFF;
-    }
-    QLineEdit[formField="true"] { padding: 0 12px; }
-    QLineEdit[formField="true"]:focus, QPlainTextEdit[formField="true"]:focus,
-    QTextEdit[formField="true"]:focus { border-color: #B8B8B8; }
-    QFrame#formDialogFooter { border-top: 1px solid #414141; }
-    QDialogButtonBox#formDialogActions { button-layout: 3; }
-    QPushButton[formAction="true"] {
-        min-height: 36px;
-        min-width: 60px;
-        padding: 0 15px;
-        font-family: "Bahnschrift";
-        font-size: 14px;
-        font-weight: 500;
-        color: #F4F4F4;
-        background: transparent;
-        border: 1px solid #5E5E5E;
-        border-radius: 0;
-    }
-    QPushButton[formAction="true"]:hover { background: #353535; }
-    QPushButton[formAction="true"]:pressed { background: #414141; }
-    QPushButton[formPrimary="true"] {
-        min-width: 80px;
-        color: #202020;
-        background: #D2D2D2;
-        border-color: #D2D2D2;
-    }
-    QPushButton[formPrimary="true"]:hover { background: #E6E6E6; }
-    QPushButton[formPrimary="true"]:pressed { background: #B8B8B8; }
-    QPushButton[formAction="true"]:focus { border-color: #FFFFFF; }
-    QPushButton[formAction="true"]:disabled {
-        color: #929292;
-        background: transparent;
-        border-color: #414141;
-    }
-)";
-
 class OutsideClickFilter final : public QObject {
 public:
     OutsideClickFilter(QDialog &dialog, const bool acceptOnOutsideClick)
@@ -111,30 +58,37 @@ void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int min
     dialog.setMinimumWidth(minimumWidth);
     auto *content = new QWidget(&dialog);
     content->setLayout(dialog.layout());
-    content->layout()->setContentsMargins(20, 20, 20, 16);
-    content->layout()->setSpacing(14);
+    const int margin = Theme::metric("spaceSection");
+    const int bottomMargin = Theme::metric("spaceLarge");
+    content->layout()->setContentsMargins(margin, margin, margin, bottomMargin);
+    content->layout()->setSpacing(Theme::metric("spaceForm"));
 
-    for (auto *form : content->findChildren<QFormLayout *>()) {
+    const auto forms = content->findChildren<QFormLayout *>();
+    for (auto *form : forms) {
         form->setRowWrapPolicy(QFormLayout::WrapAllRows);
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-        form->setVerticalSpacing(8);
+        form->setVerticalSpacing(Theme::metric("spaceSmall"));
         for (int row = 0; row < form->rowCount(); ++row) {
             if (auto *label = form->itemAt(row, QFormLayout::LabelRole)) {
                 label->widget()->setProperty("formLabel", true);
             }
         }
     }
-    for (auto *field : content->findChildren<QLineEdit *>()) {
+    const auto lineEdits = content->findChildren<QLineEdit *>();
+    for (auto *field : lineEdits) {
         field->setProperty("formField", true);
-        field->setMinimumHeight(38);
+        field->setMinimumHeight(Theme::metric("formFieldHeight"));
     }
-    for (auto *field : content->findChildren<QPlainTextEdit *>()) {
+    const auto plainTextEdits = content->findChildren<QPlainTextEdit *>();
+    for (auto *field : plainTextEdits) {
         field->setProperty("formField", true);
     }
-    for (auto *field : content->findChildren<QTextEdit *>()) {
+    const auto textEdits = content->findChildren<QTextEdit *>();
+    for (auto *field : textEdits) {
         field->setProperty("formField", true);
     }
-    for (auto *button : content->findChildren<QPushButton *>()) {
+    const auto contentButtons = content->findChildren<QPushButton *>();
+    for (auto *button : contentButtons) {
         button->setProperty("formAction", true);
     }
 
@@ -146,9 +100,10 @@ void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int min
     auto *footer = new QFrame(&dialog);
     footer->setObjectName("formDialogFooter");
     auto *footerLayout = new QVBoxLayout(footer);
-    footerLayout->setContentsMargins(20, 12, 20, 16);
+    footerLayout->setContentsMargins(margin, Theme::metric("spaceMedium"), margin, bottomMargin);
     buttons.setObjectName("formDialogActions");
-    for (auto *button : buttons.buttons()) {
+    const auto footerButtons = buttons.buttons();
+    for (auto *button : footerButtons) {
         button->setProperty("formAction", true);
         if (buttons.buttonRole(button) == QDialogButtonBox::AcceptRole) {
             button->setProperty("formPrimary", true);
@@ -156,7 +111,7 @@ void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int min
     }
     footerLayout->addWidget(&buttons);
     layout->addWidget(footer);
-    dialog.setStyleSheet(formStyle);
+    dialog.setStyleSheet(Theme::style(Theme::formDialog));
     layout->activate();
     dialog.resize(dialog.size().expandedTo(dialog.minimumSizeHint()));
 }
@@ -164,8 +119,9 @@ void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int min
 void prepareDialog(QDialog &dialog, const int minimumWidth) {
     dialog.setMinimumWidth(minimumWidth);
     if (dialog.layout()) {
-        dialog.layout()->setContentsMargins(20, 20, 20, 20);
-        dialog.layout()->setSpacing(14);
+        const int margin = Theme::metric("spaceSection");
+        dialog.layout()->setContentsMargins(margin, margin, margin, margin);
+        dialog.layout()->setSpacing(Theme::metric("spaceForm"));
     }
 
     const auto forms = dialog.findChildren<QFormLayout *>();
@@ -231,31 +187,4 @@ std::optional<QString> showTextInputDialog(
         return std::nullopt;
     }
     return field->text();
-}
-
-std::optional<QString> showItemInputDialog(
-    QWidget *parent,
-    const QString &title,
-    const QString &label,
-    const QStringList &items,
-    const QString &acceptText
-) {
-    QDialog dialog(parent);
-    dialog.setWindowTitle(title);
-    auto *form = new QFormLayout(&dialog);
-    auto *field = new QComboBox(&dialog);
-    field->addItems(items);
-    form->addRow(label, field);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText(acceptText);
-    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    prepareFormDialog(dialog, *buttons);
-    field->setFocus();
-
-    if (execDialog(dialog) != QDialog::Accepted) {
-        return std::nullopt;
-    }
-    return field->currentText();
 }

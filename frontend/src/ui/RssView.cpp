@@ -1,7 +1,10 @@
 #include "RssView.h"
+#include "Theme.h"
+#include "UiLocale.h"
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
+#include "ListUi.h"
 #include "NavigationListDelegate.h"
 
 #include <QCheckBox>
@@ -15,7 +18,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QLocale>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainterPath>
@@ -84,10 +86,11 @@ QStringList wrappedLines(const QString &text, const QFont &font, const int width
 struct ArticleText {
     ArticleText(const QFont &font, const QModelIndex &index, const int width)
         : titleFont(font), metadataFont(font), summaryFont(font) {
-        titleFont.setPixelSize(15);
-        titleFont.setWeight(index.data(ReadRole).toBool() ? QFont::Normal : QFont::DemiBold);
-        metadataFont.setPixelSize(12);
-        summaryFont.setPixelSize(14);
+        titleFont.setPixelSize(Theme::metric("fontRowTitle"));
+        titleFont.setWeight(Theme::fontWeight(index.data(ReadRole).toBool()
+            ? "fontWeightNormal" : "fontWeightEmphasis"));
+        metadataFont.setPixelSize(Theme::metric("fontSmall"));
+        summaryFont.setPixelSize(Theme::metric("fontBody"));
 
         title = wrappedLines(index.data().toString(), titleFont, width - 2 * articleInset - 2 * actionSize - 8, 2);
         summary = wrappedLines(index.data(SummaryRole).toString(), summaryFont, width - 2 * articleInset, 4);
@@ -137,11 +140,13 @@ public:
         painter->save();
         painter->setClipRect(bounds);
         if (!read) {
-            painter->fillRect(bounds, QColor(127, 167, 226, 16));
-            painter->fillRect(bounds.left(), bounds.top(), 2, bounds.height(), QColor("#7FA7E2"));
+            QColor unreadBackground = Theme::color("accent");
+            unreadBackground.setAlpha(16);
+            painter->fillRect(bounds, unreadBackground);
+            painter->fillRect(bounds.left(), bounds.top(), 2, bounds.height(), Theme::color("accent"));
         }
         if (hovered || text.summaryHeight) {
-            painter->fillRect(bounds, QColor(255, 255, 255, hovered ? 14 : 8));
+            painter->fillRect(bounds, Theme::color(hovered ? "rssItemHover" : "rssItemExpanded"));
         }
         if (option.state.testFlag(QStyle::State_HasFocus)) {
             QColor focus = foreground;
@@ -262,7 +267,7 @@ private:
         painter.save();
         painter.setRenderHint(QPainter::Antialiasing);
         painter.translate(bounds.center());
-        painter.setPen(QPen(QColor("#B8B8B8"), 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setPen(QPen(Theme::color("textMuted"), 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.setBrush(Qt::NoBrush);
 
         QPainterPath eye;
@@ -301,7 +306,7 @@ public:
         button->setAccessibleName(text);
         button->setCursor(Qt::PointingHandCursor);
         button->setFixedSize(16, 16);
-        button->setStyleSheet("QToolButton { border: none; padding: 0; margin: 0; }");
+        button->setStyleSheet(Theme::style(Theme::flatToolButton));
         layout->addWidget(button);
         auto *label = new QLabel(text, this);
         QFont font = label->font();
@@ -310,7 +315,7 @@ public:
         layout->addWidget(label);
         auto *separator = new QFrame(this);
         separator->setFixedHeight(1);
-        separator->setStyleSheet("background: #505050; border: none;");
+        separator->setStyleSheet(Theme::style(Theme::rssSeparator));
         layout->addWidget(separator, 1);
         connect(button, &QToolButton::clicked, this, [this] {
             this->collapsed = !this->collapsed;
@@ -335,27 +340,10 @@ RssView::RssView(ApiClient &client, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    QFont navigationFont(QStringLiteral("Segoe UI"));
-    navigationFont.setPixelSize(15);
-    navigationFont.setWeight(QFont::Medium);
-    navigation->setFont(navigationFont);
-    navigation->setFixedWidth(300);
+    prepareNavigationList(*navigation);
     navigation->setAccessibleName("Feeds");
-    navigation->setMouseTracking(true);
-    navigation->viewport()->setAttribute(Qt::WA_Hover);
-    navigation->setItemDelegate(new NavigationListDelegate(navigation));
-    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     navigation->setContextMenuPolicy(Qt::CustomContextMenu);
-    navigation->setStyleSheet(R"(
-        QListWidget {
-            background: transparent;
-            border: 0;
-            border-right: 1px solid palette(midlight);
-            outline: 0;
-            padding: 8px 0;
-        }
-    )");
     layout->addWidget(navigation);
 
     articleList->setAccessibleName("Beiträge");
@@ -367,7 +355,7 @@ RssView::RssView(ApiClient &client, QWidget *parent)
     articleList->setMouseTracking(true);
     articleList->viewport()->setAttribute(Qt::WA_Hover);
     articleList->setItemDelegate(new ArticleDelegate(*articleList, apiClient));
-    articleList->setStyleSheet("QListWidget { background: transparent; border: 0; outline: 0; }");
+    articleList->setStyleSheet(Theme::style(Theme::flatList));
     layout->addWidget(articleList, 1);
 
     connect(navigation, &QListWidget::currentItemChanged, this, [this] {
@@ -447,7 +435,6 @@ void RssView::renderArticles() {
     articleList->clear();
 
     QString currentGroup;
-    const QLocale german(QLocale::German, QLocale::Germany);
     for (const RssEntry &entry : entries) {
         if ((feedId != allFeedsId && entry.feedId != feedId)
             || std::ranges::find(feeds, entry.feedId, &RssFeed::id) == feeds.end()) {
@@ -459,7 +446,7 @@ void RssView::renderArticles() {
         const QString group = date.isValid() ? date.toString(Qt::ISODate) : QString("without-date");
         if (group != currentGroup) {
             currentGroup = group;
-            const QString groupTitle = date.isValid() ? german.toString(date, "dddd, d. MMMM") : QString("Ohne Datum");
+            const QString groupTitle = date.isValid() ? germanUiLocale().toString(date, "dddd, d. MMMM") : QString("Ohne Datum");
             auto *header = new QListWidgetItem(articleList);
             header->setFlags(header->flags() & ~Qt::ItemIsSelectable);
             header->setSizeHint(QSize(0, 36));

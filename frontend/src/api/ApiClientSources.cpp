@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -11,14 +12,9 @@ void ApiClient::getSources() {
         QJsonDocument response;
         if (readJson(reply, "Quellen laden", response) && response.isArray()) {
             std::vector<Source> sources;
-            for (const QJsonValue &value : response.array()) {
+            const QJsonArray sourceItems = response.array();
+            for (const QJsonValue &value : sourceItems) {
                 const QJsonObject source = value.toObject();
-                const QJsonArray bytes = source["favicon"].toArray();
-                QByteArray favicon;
-                favicon.reserve(bytes.size());
-                for (const QJsonValue &byte : bytes) {
-                    favicon.append(static_cast<char>(byte.toInt()));
-                }
                 sources.push_back({
                     .id = source["id"].toString(),
                     .title = source["title"].toString(),
@@ -26,7 +22,7 @@ void ApiClient::getSources() {
                     .resourceType = source["resource_type"].toString(),
                     .description = source["description"].toString(),
                     .resourceTypeId = source["resource_type_id"].toInt(),
-                    .favicon = std::move(favicon)
+                    .favicon = ApiJson::toBytes(source["favicon"])
                 });
             }
             emit sourcesReceived(sources);

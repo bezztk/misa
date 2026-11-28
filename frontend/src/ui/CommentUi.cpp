@@ -1,4 +1,6 @@
 #include "CommentUi.h"
+#include "Theme.h"
+#include "UiLocale.h"
 
 #include "ContextMenuStyle.h"
 
@@ -14,7 +16,6 @@
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -117,82 +118,6 @@ bool CommentIndicatorDelegate::editorEvent(
 }
 
 namespace {
-
-constexpr auto commentStyle = R"(
-    QDialog#commentsDialog, QWidget#commentFeed {
-        background: #202020;
-    }
-    QWidget#commentRow {
-        background: #2B2B2B;
-        border-radius: 7px;
-    }
-    QLabel#commentBody {
-        color: #F1F1F1;
-        font-size: 14px;
-    }
-    QLabel#commentTime, QLabel#commentDate, QLabel#commentEmpty {
-        color: #B3B3B3;
-    }
-    QLabel#commentTime {
-        font-size: 11px;
-    }
-    QLabel#commentDate {
-        font-size: 12px;
-    }
-    QFrame#commentDivider {
-        background: #3D3D3D;
-    }
-    QToolButton#commentMenu {
-        color: transparent;
-        background: transparent;
-        border: 1px solid transparent;
-        border-radius: 4px;
-        font-size: 17px;
-        font-weight: 600;
-    }
-    QToolButton#commentMenu[hovered="true"], QToolButton#commentMenu:focus {
-        color: #E0E0E0;
-    }
-    QToolButton#commentMenu:hover {
-        background: #3D3D3D;
-    }
-    QToolButton#commentMenu:focus {
-        border-color: #929292;
-    }
-    QToolButton#commentMenu::menu-indicator {
-        image: none;
-    }
-    QPlainTextEdit#commentInput {
-        background: #292929;
-        color: #F1F1F1;
-        selection-background-color: #626262;
-        selection-color: #FFFFFF;
-        border: 1px solid #484848;
-        border-radius: 6px;
-        font-size: 14px;
-    }
-    QPlainTextEdit#commentInput:focus {
-        border-color: #929292;
-    }
-    QPushButton#commentSubmit {
-        background: #CBCBCB;
-        color: #202020;
-        border: 1px solid transparent;
-        border-radius: 5px;
-        padding: 7px 12px;
-        font-weight: 600;
-    }
-    QPushButton#commentSubmit:hover {
-        background: #E0E0E0;
-    }
-    QPushButton#commentSubmit:focus {
-        border-color: #FFFFFF;
-    }
-    QPushButton#commentSubmit:disabled {
-        background: #333333;
-        color: #999999;
-    }
-)";
 
 class CommentInput final : public QPlainTextEdit {
 public:
@@ -425,7 +350,7 @@ public:
         QWidget *parent
     ) : QDialog(parent), apiClient(apiClient), entityId(entityId), values(initialComments) {
         setObjectName("commentsDialog");
-        setStyleSheet(commentStyle);
+        setStyleSheet(Theme::style(Theme::comments));
         setWindowTitle(title);
         resize(560, 520);
         auto *layout = new QVBoxLayout(this);
@@ -519,9 +444,8 @@ private:
         auto *heading = new QHBoxLayout;
         heading->setSpacing(10);
         const QDate today = QDate::currentDate();
-        const QLocale german(QLocale::German, QLocale::Germany);
         const QString title = date == today ? "Heute"
-            : german.toString(date, date.year() == today.year() ? "d. MMMM" : "d. MMMM yyyy");
+            : germanUiLocale().toString(date, date.year() == today.year() ? "d. MMMM" : "d. MMMM yyyy");
         auto *label = new QLabel(title, day);
         label->setObjectName("commentDate");
         heading->addWidget(commentDivider(day), 1);

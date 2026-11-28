@@ -23,7 +23,8 @@ static Pursuit parsePursuit(const QJsonObject &object) {
     };
     pursuit.comments = parseComments(object["comments"].toArray());
 
-    for (const QJsonValue &value : object["requirements"].toArray()) {
+    const QJsonArray requirements = object["requirements"].toArray();
+    for (const QJsonValue &value : requirements) {
         const QJsonObject requirement = value.toObject();
         pursuit.requirements.push_back({
             .id = requirement["id"].toInt(),
@@ -54,7 +55,8 @@ void ApiClient::getNodePursuits(const int nodeId) {
             return;
         }
         std::vector<Pursuit> pursuits;
-        for (const QJsonValue &value : response.array()) {
+        const QJsonArray pursuitItems = response.array();
+        for (const QJsonValue &value : pursuitItems) {
             pursuits.push_back(parsePursuit(value.toObject()));
         }
         emit nodePursuitsReceived(nodeId, pursuits);
@@ -119,7 +121,8 @@ void ApiClient::getProgressions() {
         if (readJson(reply, "Progressionen laden", response) && response.isObject()) {
             const QJsonObject object = response.object();
             std::vector<ProgressionPursuit> pursuits;
-            for (const QJsonValue &value : object["pursuits"].toArray()) {
+            const QJsonArray pursuitItems = object["pursuits"].toArray();
+            for (const QJsonValue &value : pursuitItems) {
                 const QJsonObject pursuit = value.toObject();
                 ProgressionPursuit item{
                     .id = pursuit["id"].toInt(),
@@ -132,7 +135,8 @@ void ApiClient::getProgressions() {
             }
 
             std::vector<Progression> progressions;
-            for (const QJsonValue &value : object["progressions"].toArray()) {
+            const QJsonArray progressionItems = object["progressions"].toArray();
+            for (const QJsonValue &value : progressionItems) {
                 const QJsonObject progression = value.toObject();
                 Progression item{
                     .id = progression["id"].toInt(),
@@ -144,14 +148,16 @@ void ApiClient::getProgressions() {
                 if (!progression["lasting_impact_id"].isNull()) {
                     item.lastingImpactId = progression["lasting_impact_id"].toInt();
                 }
-                for (const QJsonValue &stageValue : progression["stages"].toArray()) {
+                const QJsonArray stageItems = progression["stages"].toArray();
+                for (const QJsonValue &stageValue : stageItems) {
                     const QJsonObject stage = stageValue.toObject();
                     ProgressionStage stageItem{
                         .id = stage["id"].toInt(),
                         .stage = stage["stage"].toInt(),
                         .name = stage["name"].toString()
                     };
-                    for (const QJsonValue &pursuitValue : stage["pursuits"].toArray()) {
+                    const QJsonArray stagePursuitItems = stage["pursuits"].toArray();
+                    for (const QJsonValue &pursuitValue : stagePursuitItems) {
                         const QJsonObject pursuit = pursuitValue.toObject();
                         stageItem.pursuits.push_back({
                             .id = pursuit["id"].toInt(),
@@ -177,7 +183,8 @@ void ApiClient::getAvailableProgressionPursuits(const int stageId) {
         QJsonDocument response;
         if (readJson(reply, "Verfügbare Vorhaben laden", response) && response.isArray()) {
             std::vector<ProgressionPursuit> pursuits;
-            for (const QJsonValue &value : response.array()) {
+            const QJsonArray pursuitItems = response.array();
+            for (const QJsonValue &value : pursuitItems) {
                 const QJsonObject pursuit = value.toObject();
                 pursuits.push_back({
                     .id = pursuit["id"].toInt(),

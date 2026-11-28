@@ -1,4 +1,6 @@
 #include "CalendarEntryDialog.h"
+#include "Theme.h"
+#include "UiLocale.h"
 #include "ContextMenuStyle.h"
 #include "DateTimePicker.h"
 #include "DialogUtils.h"
@@ -13,7 +15,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QLocale>
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
@@ -176,15 +177,15 @@ void editCalendarEntry(QWidget *parent, ApiClient &apiClient, const CalendarEntr
 }
 
 static QString planningHeading(const CalendarEntry &entry, const bool past) {
-    const QLocale german(QLocale::German, QLocale::Germany);
     const auto accent = [past](const QString &text, const QString &color) {
-        return past ? text : QString("<span style=\"color:%1; font-weight:600;\">%2</span>").arg(color, text);
+        return past ? text : QString("<span style=\"color:%1; font-weight:%2;\">%3</span>")
+            .arg(color, Theme::value("fontWeightEmphasis"), text);
     };
-    const auto date = [&german, &accent](const QDateTime &value) {
-        return accent(german.toString(value.date(), "dddd dd.MM.yyyy"), "#84B7EC");
+    const auto date = [&accent](const QDateTime &value) {
+        return accent(germanUiLocale().toString(value.date(), "dddd dd.MM.yyyy"), Theme::value("statusInProgress"));
     };
     const auto time = [&accent](const QDateTime &value) {
-        return accent(value.time().toString("HH:mm"), "#83C795");
+        return accent(value.time().toString("HH:mm"), Theme::value("statusCompleted"));
     };
 
     const QString type = entry.isReminder() ? "Erinnerung" : "Termin";
@@ -225,7 +226,7 @@ void showTaskPlanningDialog(QWidget *parent, ApiClient &apiClient, const Task &t
                 if (rows->count() > 0) {
                     auto *separator = new QFrame(list);
                     separator->setFixedHeight(1);
-                    separator->setStyleSheet("background: rgba(128, 128, 128, 55);");
+                    separator->setStyleSheet(Theme::style(Theme::calendarEntrySeparator));
                     rows->addWidget(separator);
                 }
 
@@ -243,13 +244,14 @@ void showTaskPlanningDialog(QWidget *parent, ApiClient &apiClient, const Task &t
                 auto *heading = new QLabel(planningHeading(entry, past), rowWidget);
                 heading->setTextFormat(Qt::RichText);
                 heading->setWordWrap(true);
-                heading->setStyleSheet(past ? "font-size: 14px; color: #B5B5B5;" : "font-size: 16px;");
+                heading->setStyleSheet(Theme::style(past
+                    ? Theme::calendarPastHeading : Theme::calendarUpcomingHeading));
                 text->addWidget(heading);
                 auto *title = new QLabel(entry.name, rowWidget);
                 title->setTextFormat(Qt::PlainText);
                 title->setWordWrap(true);
                 title->setForegroundRole(QPalette::PlaceholderText);
-                title->setStyleSheet("font-size: 12px;");
+                title->setStyleSheet(Theme::style(Theme::calendarEntryTitle));
                 text->addWidget(title);
                 row->addLayout(text, 1);
 
@@ -257,7 +259,7 @@ void showTaskPlanningDialog(QWidget *parent, ApiClient &apiClient, const Task &t
                 actions->setIcon(QIcon(":/assets/icons/option.png"));
                 actions->setAccessibleName("Aktionen für " + entry.name);
                 actions->setAutoRaise(true);
-                actions->setStyleSheet("QToolButton::menu-indicator { image: none; }");
+                actions->setStyleSheet(Theme::style(Theme::toolButtonWithoutMenuIndicator));
                 actions->setPopupMode(QToolButton::InstantPopup);
                 auto *menu = new QMenu(actions);
                 actions->setMenu(menu);

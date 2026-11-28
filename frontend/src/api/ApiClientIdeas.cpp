@@ -20,7 +20,8 @@ void ApiClient::getIdeas() {
         }
 
         std::vector<Idea> ideas;
-        for (const QJsonValue &value : response.array()) {
+        const QJsonArray ideaItems = response.array();
+        for (const QJsonValue &value : ideaItems) {
             const QJsonObject object = value.toObject();
             Idea idea{
                 .id = object["id"].toInt(),

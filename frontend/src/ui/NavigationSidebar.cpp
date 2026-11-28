@@ -1,4 +1,5 @@
 #include "NavigationSidebar.h"
+#include "Theme.h"
 
 #include "DomainView.h"
 
@@ -20,59 +21,6 @@
 #include <algorithm>
 #include <utility>
 
-static constexpr auto NAVIGATION_STYLE = R"(
-    NavigationSidebar {
-        background: #242424;
-        border: none;
-        border-right: 1px solid #5E5E5E;
-    }
-    QScrollArea#navigationScrollArea,
-    QWidget#navigationCardContainer {
-        background: #242424;
-    }
-    QFrame#navigationSectionDivider {
-        background: #414141;
-        border: none;
-    }
-    QWidget#navigationCardHeader {
-        background: transparent;
-        border: none;
-        border-left: 2px solid transparent;
-    }
-    QWidget#navigationCardHeader:hover {
-        background: #303030;
-    }
-    QWidget#navigationCardHeader[active="true"] {
-        background: #3D3D3D;
-        border-left-color: #AAAAAA;
-    }
-    QWidget#navigationCardText,
-    QLabel#navigationCardIcon,
-    QLabel#navigationCardTitle,
-    QLabel#navigationCardSubtext,
-    QToolButton#navigationCardExpand {
-        background: transparent;
-        border: none;
-    }
-    QLabel#navigationCardTitle {
-        color: #F4F4F4;
-        font-family: "Bahnschrift";
-        font-size: 17px;
-        font-weight: 500;
-    }
-    QLabel#navigationCardSubtext {
-        color: #B8B8B8;
-        font-size: 11px;
-    }
-    QToolButton#navigationCardExpand {
-        padding: 0;
-    }
-    QToolButton#navigationCardExpand:hover {
-        background: rgba(255, 255, 255, 0.07);
-        border-radius: 2px;
-    }
-)";
-
 static QPixmap navigationIcon(const QIcon &icon, const int size, const QColor &color) {
     QPixmap pixmap = icon.pixmap(size, size);
     QPainter painter(&pixmap);
@@ -82,7 +30,7 @@ static QPixmap navigationIcon(const QIcon &icon, const int size, const QColor &c
 }
 
 QIcon NavigationIcons::tabIcon(const QString &path) {
-    return QIcon(navigationIcon(QIcon(path), 32, QColor("#B5B5B5")));
+    return QIcon(navigationIcon(QIcon(path), Theme::metric("tabIconSourceSize"), Theme::color("iconMuted")));
 }
 
 NavigationCard::NavigationCard(
@@ -106,19 +54,21 @@ NavigationCard::NavigationCard(
 
     header = new QWidget(this);
     header->setObjectName("navigationCardHeader");
-    header->setFixedHeight(54);
+    header->setFixedHeight(Theme::metric("navigationCardHeight"));
     header->setAttribute(Qt::WA_Hover);
     header->setCursor(Qt::PointingHandCursor);
     header->installEventFilter(this);
     auto *headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(16, 0, 16, 0);
-    headerLayout->setSpacing(12);
+    const int inset = Theme::metric("spaceLarge");
+    headerLayout->setContentsMargins(inset, 0, inset, 0);
+    headerLayout->setSpacing(Theme::metric("spaceMedium"));
 
     auto *icon = new QLabel(header);
     icon->setObjectName("navigationCardIcon");
-    icon->setFixedSize(26, 22);
+    const int iconSize = Theme::metric("iconNavigation");
+    icon->setFixedSize(Theme::metric("sidebarIconWidth"), iconSize);
     icon->setAlignment(Qt::AlignCenter);
-    icon->setPixmap(navigationIcon(cardIcon, 22, QColor("#CCCCCC")));
+    icon->setPixmap(navigationIcon(cardIcon, iconSize, Theme::color("iconSecondary")));
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
     headerLayout->addWidget(icon, 0, Qt::AlignVCenter);
 
@@ -157,7 +107,7 @@ NavigationCard::NavigationCard(
     content = new QWidget(this);
     content->installEventFilter(this);
     moduleContentLayout = new QVBoxLayout(content);
-    moduleContentLayout->setContentsMargins(16, 0, 16, 0);
+    moduleContentLayout->setContentsMargins(inset, 0, inset, 0);
     layout->addWidget(content);
     content->hide();
 
@@ -305,16 +255,16 @@ IdeasNavigationSection::IdeasNavigationSection(
     ApiClient &apiClient,
     QWidget *parent
 ) : NavigationCard(
-        "Ideen", NavigationIcons::ideas, false, parent
+        "Gedanken", NavigationIcons::ideas, false, parent
     ) {
-    setSubtext("Ideen werden geladen …");
+    setSubtext("Gedanken werden geladen …");
     connect(&apiClient, &ApiClient::ideasReceived, this,
             [this](const std::vector<Idea> &ideas) {
                 const int count = static_cast<int>(std::count_if(
                     ideas.begin(), ideas.end(),
                     [](const Idea &idea) { return idea.stateId == 1; }
                 ));
-                setSubtext(QString::number(count) + " aktive Ideen");
+                setSubtext(QString::number(count) + " aktive Gedanken");
             });
     connect(this, &NavigationCard::activated,
             this, &IdeasNavigationSection::openRequested);
@@ -323,7 +273,7 @@ IdeasNavigationSection::IdeasNavigationSection(
                 QMenu menu(this);
                 QAction *createAction = menu.addAction(
                     QIcon(":/assets/icons/add.png"),
-                    "Neue Idee erstellen"
+                    "Neuen Gedanken erstellen"
                 );
                 if (menu.exec(position) == createAction) {
                     emit createRequested();
@@ -436,7 +386,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent) {
     setFixedWidth(400);
     setAttribute(Qt::WA_StyledBackground);
-    setStyleSheet(NAVIGATION_STYLE);
+    setStyleSheet(Theme::style(Theme::mainNavigation));
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 1, 0);

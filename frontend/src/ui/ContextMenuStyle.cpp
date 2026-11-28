@@ -1,4 +1,5 @@
 #include "ContextMenuStyle.h"
+#include "Theme.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -13,37 +14,10 @@
 #include <QStyleOptionMenuItem>
 
 #ifdef Q_OS_WIN
-#include <qt_windows.h>
 #include <dwmapi.h>
 #endif
 
 namespace {
-
-constexpr int menuWidth = 300;
-constexpr int frameWidth = 1;
-constexpr int verticalPadding = 4;
-constexpr int rowHeight = 36;
-constexpr int separatorHeight = 1;
-constexpr int separatorPadding = 4;
-constexpr int iconSize = 16;
-constexpr int sidePadding = 16 - frameWidth;
-constexpr int iconGap = 12;
-constexpr int comboHeight = 38;
-constexpr int comboInset = 12;
-constexpr int comboArrowWidth = 32;
-constexpr int comboPreferredWidthLimit = 320;
-
-const QColor background("#242424");
-const QColor frame("#5E5E5E");
-const QColor separator("#505050");
-const QColor highlight("#414141");
-const QColor textColor("#F4F4F4");
-const QColor secondaryColor("#CCCCCC");
-const QColor disabledColor("#999999");
-const QColor deleteIconColor("#FF9F99");
-const QColor comboSurface("#2B2B2B");
-const QColor comboSelection("#353535");
-const QColor comboFocus("#B8B8B8");
 
 bool isActionMenu(const QWidget *widget) {
     return qobject_cast<const QMenu *>(widget) && widget->objectName() != "learningMetadataPopup";
@@ -56,7 +30,8 @@ public:
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const QSize size = QStyledItemDelegate::sizeHint(option, index);
-        return {size.width() + 2 * comboInset, qMax(comboHeight, size.height() + 12)};
+        const int inset = Theme::metric("spaceMedium");
+        return {size.width() + 2 * inset, qMax(Theme::metric("formFieldHeight"), size.height() + inset)};
     }
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
@@ -70,16 +45,17 @@ public:
         const bool active = enabled && item.state.testAnyFlags(QStyle::State_Selected | QStyle::State_MouseOver);
         const bool current = index.row() == combo.currentIndex();
 
-        painter->fillRect(item.rect, active ? highlight : (current ? comboSelection : background));
+        painter->fillRect(item.rect, Theme::color(active ? "hoverStrong" : current ? "fieldHover" : "navigationSurface"));
         if (current) {
-            const QRect marker(item.rect.topLeft(), QSize(2, item.rect.height()));
-            painter->fillRect(QStyle::visualRect(item.direction, item.rect, marker), comboFocus);
+            const QRect marker(item.rect.topLeft(), QSize(Theme::metric("accentBorderWidth"), item.rect.height()));
+            painter->fillRect(QStyle::visualRect(item.direction, item.rect, marker), Theme::color("focusBorder"));
         }
 
-        item.rect.adjust(comboInset, 0, -comboInset, 0);
+        const int inset = Theme::metric("spaceMedium");
+        item.rect.adjust(inset, 0, -inset, 0);
         item.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver | QStyle::State_HasFocus);
         item.backgroundBrush = Qt::NoBrush;
-        item.palette.setColor(QPalette::Text, enabled ? textColor : disabledColor);
+        item.palette.setColor(QPalette::Text, Theme::color(enabled ? "text" : "textDisabled"));
         combo.view()->style()->drawControl(QStyle::CE_ItemViewItem, &item, painter, item.widget);
     }
 
@@ -94,15 +70,15 @@ public:
     void polish(QWidget *widget) override {
         QProxyStyle::polish(widget);
         if (auto *combo = qobject_cast<QComboBox *>(widget)) {
-            QFont font(QStringLiteral("Bahnschrift"));
-            font.setPixelSize(14);
-            font.setWeight(QFont::Medium);
+            QFont font(Theme::value("uiFontFamily"));
+            font.setPixelSize(Theme::metric("fontBody"));
+            font.setWeight(Theme::fontWeight("fontWeightMedium"));
             combo->setFont(font);
             combo->setAttribute(Qt::WA_Hover);
             auto *view = combo->view();
             view->setFont(font);
             view->setTextElideMode(Qt::ElideRight);
-            view->setStyleSheet("QAbstractItemView { background: #242424; border: 1px solid #5E5E5E; border-radius: 0; }");
+            view->setStyleSheet(Theme::style(Theme::comboPopup));
 #ifdef Q_OS_WIN
             view->window()->installEventFilter(this);
 #endif
@@ -111,20 +87,20 @@ public:
             }
         } else if (isActionMenu(widget)) {
             widget->setWindowFlag(Qt::FramelessWindowHint);
-            QFont font(QStringLiteral("Bahnschrift"));
-            font.setPixelSize(14);
+            QFont font(Theme::value("uiFontFamily"));
+            font.setPixelSize(Theme::metric("fontBody"));
             widget->setFont(font);
-            widget->setMinimumWidth(menuWidth);
+            widget->setMinimumWidth(Theme::metric("actionMenuWidth"));
         }
     }
 
     int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override {
         if (isActionMenu(widget)) {
             switch (metric) {
-                case PM_MenuPanelWidth: return frameWidth;
+                case PM_MenuPanelWidth: return Theme::metric("borderWidth");
                 case PM_MenuHMargin: return 0;
-                case PM_MenuVMargin: return verticalPadding;
-                case PM_SmallIconSize: return iconSize;
+                case PM_MenuVMargin: return Theme::metric("spaceXSmall");
+                case PM_SmallIconSize: return Theme::metric("iconStandard");
                 default: break;
             }
         }
@@ -155,8 +131,10 @@ public:
     QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size,
                            const QWidget *widget) const override {
         if (type == CT_ComboBox) {
-            const int width = size.width() + 2 * comboInset + comboArrowWidth + 2;
-            return {qMin(width, comboPreferredWidthLimit), qMax(comboHeight, size.height() + 14)};
+            const int width = size.width() + 2 * Theme::metric("spaceMedium")
+                + Theme::metric("comboArrowWidth") + 2 * Theme::metric("borderWidth");
+            return {qMin(width, Theme::metric("comboMaxWidth")),
+                    qMax(Theme::metric("formFieldHeight"), size.height() + Theme::metric("spaceForm"))};
         }
         if (isActionMenu(widget)) {
             if (type == CT_Menu) {
@@ -165,7 +143,8 @@ public:
             if (type == CT_MenuItem) {
                 const auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
                 const int height = item->menuItemType == QStyleOptionMenuItem::Separator
-                    ? 2 * separatorPadding + separatorHeight : rowHeight;
+                    ? 2 * Theme::metric("spaceXSmall") + Theme::metric("borderWidth")
+                    : Theme::metric("menuRowHeight");
                 // QMenu adds the shortcut column and expands the rows to the menu's minimum width.
                 return {1, height};
             }
@@ -179,13 +158,16 @@ public:
             if (subControl == SC_ComboBoxListBoxPopup) {
                 return option->rect;
             }
-            const QRect bounds = option->rect.adjusted(1, 1, -1, -1);
+            const int border = Theme::metric("borderWidth");
+            const int comboArrowWidth = Theme::metric("comboArrowWidth");
+            const QRect bounds = option->rect.adjusted(border, border, -border, -border);
             if (subControl == SC_ComboBoxArrow) {
                 const QRect arrow(bounds.right() - comboArrowWidth + 1, bounds.top(), comboArrowWidth, bounds.height());
                 return visualRect(option->direction, option->rect, arrow);
             }
             if (subControl == SC_ComboBoxEditField) {
-                const QRect label = bounds.adjusted(comboInset - 1, 0, -comboArrowWidth - comboInset, 0);
+                const int inset = Theme::metric("spaceMedium");
+                const QRect label = bounds.adjusted(inset - border, 0, -comboArrowWidth - inset, 0);
                 return visualRect(option->direction, option->rect, label);
             }
         }
@@ -208,17 +190,18 @@ public:
         const int separatorX = option->direction == Qt::RightToLeft ? arrow.right() : arrow.left();
 
         painter->save();
-        painter->fillRect(rect, hovered || open ? comboSelection : comboSurface);
-        painter->setPen(focused ? comboFocus : frame);
+        painter->fillRect(rect, Theme::color(hovered || open ? "fieldHover" : "fieldSurface"));
+        painter->setPen(Theme::color(focused ? "focusBorder" : "fieldBorder"));
         painter->setBrush(Qt::NoBrush);
         painter->drawRect(rect.adjusted(0, 0, -1, -1));
-        painter->setPen(separator);
+        painter->setPen(Theme::color("separatorStrong"));
         painter->drawLine(separatorX, arrow.top(), separatorX, arrow.bottom());
 
         const QPoint center = arrow.center();
         const int direction = open ? -1 : 1;
         painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(QPen(enabled ? secondaryColor : disabledColor, 1.5, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+        painter->setPen(QPen(Theme::color(enabled ? "iconSecondary" : "textDisabled"),
+                            1.5, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
         painter->drawPolyline(QPolygonF{center + QPoint(-5, -2 * direction), center + QPoint(0, 3 * direction),
                                        center + QPoint(5, -2 * direction)});
         painter->restore();
@@ -228,14 +211,15 @@ public:
                        const QWidget *widget) const override {
         if (isActionMenu(widget)) {
             if (element == PE_PanelMenu) {
-                painter->fillRect(option->rect, background);
+                painter->fillRect(option->rect, Theme::color("navigationSurface"));
                 return;
             }
             if (element == PE_FrameMenu) {
                 painter->save();
-                painter->setPen(frame);
+                painter->setPen(Theme::color("fieldBorder"));
                 painter->setBrush(Qt::NoBrush);
-                painter->drawRect(option->rect.adjusted(0, 0, -frameWidth, -frameWidth));
+                const int border = Theme::metric("borderWidth");
+                painter->drawRect(option->rect.adjusted(0, 0, -border, -border));
                 painter->restore();
                 return;
             }
@@ -251,7 +235,7 @@ public:
             const int iconWidth = label.currentIcon.isNull() ? 0 : label.iconSize.width() + 4;
             const int textWidth = qMax(0, field.width() - iconWidth - 4);
             label.currentText = label.fontMetrics.elidedText(label.currentText, Qt::ElideRight, textWidth);
-            const auto color = label.state.testFlag(State_Enabled) ? textColor : disabledColor;
+            const auto color = Theme::color(label.state.testFlag(State_Enabled) ? "text" : "textDisabled");
             label.palette.setColor(QPalette::Text, color);
             label.palette.setColor(QPalette::ButtonText, color);
             QProxyStyle::drawControl(element, &label, painter, widget);
@@ -265,16 +249,18 @@ public:
         const auto &item = *qstyleoption_cast<const QStyleOptionMenuItem *>(option);
         const QRect rect = item.rect;
         if (item.menuItemType == QStyleOptionMenuItem::Separator) {
-            painter->fillRect(rect.x(), rect.y() + separatorPadding, rect.width(), separatorHeight, separator);
+            painter->fillRect(rect.x(), rect.y() + Theme::metric("spaceXSmall"),
+                              rect.width(), Theme::metric("borderWidth"), Theme::color("separatorStrong"));
             return;
         }
 
         const bool enabled = item.state.testFlag(State_Enabled);
         const bool selected = enabled && item.state.testFlag(State_Selected);
-        painter->fillRect(rect, selected ? highlight : background);
+        painter->fillRect(rect, Theme::color(selected ? "hoverStrong" : "navigationSurface"));
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(QPen(enabled ? secondaryColor : disabledColor, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter->setPen(QPen(Theme::color(enabled ? "iconSecondary" : "textDisabled"),
+                            1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
 
         if (element == CE_MenuScroller) {
             const QPoint center = rect.center();
@@ -285,6 +271,9 @@ public:
             return;
         }
 
+        const int iconSize = Theme::metric("iconStandard");
+        const int iconGap = Theme::metric("spaceMedium");
+        const int sidePadding = Theme::metric("spaceLarge") - Theme::metric("borderWidth");
         const QRect iconRect(rect.x() + sidePadding, rect.y() + (rect.height() - iconSize) / 2, iconSize, iconSize);
         if (item.checked) {
             const QPoint origin = iconRect.topLeft();
@@ -305,7 +294,7 @@ public:
         const QStringView text(item.text);
         const qsizetype tab = text.indexOf(u'\t');
         if (tab >= 0) {
-            painter->setPen(enabled ? secondaryColor : disabledColor);
+            painter->setPen(Theme::color(enabled ? "iconSecondary" : "textDisabled"));
             painter->drawText(labelRect, textFlags | Qt::AlignRight, text.sliced(tab + 1).toString());
         }
         if (item.reservedShortcutWidth > 0) {
@@ -317,7 +306,7 @@ public:
             mnemonic |= Qt::TextHideMnemonic;
         }
         const QString label = (tab < 0 ? text : text.first(tab)).toString();
-        painter->setPen(enabled ? textColor : disabledColor);
+        painter->setPen(Theme::color(enabled ? "text" : "textDisabled"));
         painter->drawText(labelRect, textFlags | Qt::AlignLeft | mnemonic,
                           item.fontMetrics.elidedText(label, Qt::ElideRight, labelRect.width(), mnemonic));
         painter->restore();
@@ -347,7 +336,7 @@ QIcon contextMenuDeleteIcon() {
     QPixmap icon(":/assets/icons/delete.png");
     QPainter painter(&icon);
     painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    painter.fillRect(icon.rect(), deleteIconColor);
+    painter.fillRect(icon.rect(), Theme::color("destructiveIcon"));
     painter.end();
     return QIcon(icon);
 }

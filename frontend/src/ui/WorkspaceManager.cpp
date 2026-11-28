@@ -9,6 +9,7 @@
 #include <QVBoxLayout>
 
 #include <memory>
+#include <utility>
 
 WorkspaceManager::WorkspaceManager(QWidget *parent) : QWidget(parent) {
     workspaceLayout = new QVBoxLayout(this);
@@ -129,7 +130,7 @@ TabGroup *WorkspaceManager::targetGroup() {
     if (focusedGroup) {
         return focusedGroup;
     }
-    for (const QPointer<TabGroup> &group : groups) {
+    for (const QPointer<TabGroup> &group : std::as_const(groups)) {
         if (group) {
             focusedGroup = group;
             return group;
@@ -275,7 +276,7 @@ void WorkspaceManager::showTabContextMenu(
     QMenu *moveMenu = menu.addMenu("In Tabgruppe verschieben");
     int groupNumber = 1;
     QHash<QAction *, TabGroup *> moveTargets;
-    for (const QPointer<TabGroup> &target : groups) {
+    for (const QPointer<TabGroup> &target : std::as_const(groups)) {
         if (!target || target == group) {
             ++groupNumber;
             continue;

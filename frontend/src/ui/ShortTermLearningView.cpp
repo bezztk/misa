@@ -1,4 +1,5 @@
 #include "ShortTermLearningView.h"
+#include "LearningUi.h"
 
 #include "ContextMenuStyle.h"
 
@@ -26,7 +27,6 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
-#include <QPalette>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
@@ -73,19 +73,7 @@ QTableWidget *makeTable(const QStringList &columns, QWidget *parent) {
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setAlternatingRowColors(true);
     table->setShowGrid(false);
-    table->setStyleSheet(R"(
-        QTableWidget {
-            outline: 0;
-            selection-background-color: #373737;
-            selection-color: #EAEAEA;
-        }
-        QTableWidget::item:selected {
-            background: #373737;
-            color: #EAEAEA;
-            border: none;
-            border-radius: 0;
-        }
-    )");
+    table->setStyleSheet(Theme::style(Theme::learningTable));
     table->verticalHeader()->hide();
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     return table;
@@ -102,12 +90,6 @@ QLabel *plainLabel(QWidget *parent) {
     label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
     return label;
-}
-
-void retainHiddenSpace(QWidget &widget) {
-    auto policy = widget.sizePolicy();
-    policy.setRetainSizeWhenHidden(true);
-    widget.setSizePolicy(policy);
 }
 
 QPushButton *prepareLearningForm(QDialog &dialog, const QString &acceptText) {
@@ -134,7 +116,7 @@ QWidget *makeSetCard(const ShortTermLearningSet &set, QWidget *parent) {
     auto *title = plainLabel(card);
     title->setWordWrap(false);
     auto font = title->font();
-    font.setPixelSize(17);
+    font.setPixelSize(Theme::metric("fontCardTitle"));
     font.setBold(true);
     title->setFont(font);
     title->setText(QFontMetrics(font).elidedText(set.title, Qt::ElideRight,
@@ -142,9 +124,9 @@ QWidget *makeSetCard(const ShortTermLearningSet &set, QWidget *parent) {
     layout->addWidget(title);
 
     auto *description = new QLabel(card);
-    description->setText(QString("%1 · %2")
-        .arg(set.cardCount == 1 ? "1 Karte" : QString("%1 Karten").arg(set.cardCount))
-        .arg(set.bidirectional ? "Beide Richtungen" : "Vorne → Hinten"));
+    const QString cardCount = set.cardCount == 1 ? "1 Karte" : QString("%1 Karten").arg(set.cardCount);
+    description->setText(QString("%1 · %2").arg(cardCount,
+        set.bidirectional ? "Beide Richtungen" : "Vorne → Hinten"));
     layout->addWidget(description);
 
     auto *counts = new QGridLayout;
@@ -169,7 +151,7 @@ QWidget *makeSetCard(const ShortTermLearningSet &set, QWidget *parent) {
     progress->setRange(0, 100);
     progress->setValue(percentage);
     progress->setTextVisible(false);
-    progress->setFixedHeight(4);
+    progress->setFixedHeight(Theme::metric("learningProgressHeight"));
     progressRow->addWidget(progress, 1);
     progressRow->addWidget(new QLabel(QString("%1 %").arg(percentage), card));
     layout->addLayout(progressRow);
@@ -245,23 +227,7 @@ QWidget *ShortTermLearningView::createOverview() {
     setsGrid->setEditTriggers(QAbstractItemView::NoEditTriggers);
     setsGrid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setsGrid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    setsGrid->setStyleSheet(R"(
-        QListWidget#shortTermSetsGrid { background: palette(window); }
-        QFrame#shortTermSetCard {
-            background: transparent;
-            border: 1px solid #424242;
-            border-radius: 0;
-        }
-        QProgressBar#shortTermSetProgress {
-            background: #353535;
-            border: none;
-            border-radius: 0;
-        }
-        QProgressBar#shortTermSetProgress::chunk {
-            background: #737373;
-            border-radius: 0;
-        }
-    )");
+    setsGrid->setStyleSheet(Theme::style(Theme::learningSets));
     auto *gridRow = new QHBoxLayout;
     gridRow->addStretch();
     gridRow->addWidget(setsGrid, 1);
@@ -297,22 +263,11 @@ QWidget *ShortTermLearningView::createDetails() {
     back->setAutoRaise(true);
     back->setFixedSize(32, 32);
     setTitle = plainLabel(page);
-    setTitle->setStyleSheet("font-size: 20px; font-weight: 600;");
+    setTitle->setStyleSheet(Theme::style(Theme::learningSetTitle));
     setTitle->setContextMenuPolicy(Qt::CustomContextMenu);
     startButton = new QPushButton("Lernsession starten", page);
     startButton->setMinimumSize(178, 42);
-    startButton->setStyleSheet(R"(
-        QPushButton { font-size: 15px; }
-        QPushButton:enabled {
-            background: palette(highlight);
-            color: palette(highlighted-text);
-            border: 1px solid transparent;
-            border-radius: 6px;
-        }
-        QPushButton:hover:enabled, QPushButton:focus:enabled {
-            border-color: palette(highlighted-text);
-        }
-    )");
+    startButton->setStyleSheet(Theme::style(Theme::startLearning));
     startButton->setEnabled(false);
     header->addWidget(back);
     header->addWidget(setTitle, 1);
@@ -366,22 +321,7 @@ QWidget *ShortTermLearningView::createSession() {
     header->setHorizontalSpacing(12);
     remaining = new QLabel(page);
     sessionProgress = new QProgressBar(page);
-    sessionProgress->setAccessibleName("Sitzungsfortschritt");
-    sessionProgress->setTextVisible(false);
-    sessionProgress->setFixedHeight(4);
-    sessionProgress->setMinimumWidth(48);
-    sessionProgress->setMaximumWidth(144);
-    sessionProgress->setStyleSheet(R"(
-        QProgressBar {
-            background: rgba(127, 127, 127, 50);
-            border: none;
-            border-radius: 2px;
-        }
-        QProgressBar::chunk {
-            background: rgba(127, 127, 127, 160);
-            border-radius: 2px;
-        }
-    )");
+    configureLearningProgress(*sessionProgress);
     auto *end = new QPushButton("Lernsession beenden", page);
     header->addWidget(remaining, 0, 0, Qt::AlignLeft);
     header->addWidget(sessionProgress, 0, 1, Qt::AlignVCenter);
@@ -389,7 +329,7 @@ QWidget *ShortTermLearningView::createSession() {
     layout->addLayout(header);
 
     sessionContent = new QStackedWidget(page);
-    sessionContent->setMaximumWidth(760);
+    sessionContent->setMaximumWidth(Theme::metric("learningCardWidth"));
     cardScroll = new QScrollArea(sessionContent);
     cardScroll->setFrameShape(QFrame::NoFrame);
     cardScroll->setWidgetResizable(true);
@@ -402,13 +342,12 @@ QWidget *ShortTermLearningView::createSession() {
     fields->setRowMinimumHeight(1, 76);
     fields->setRowMinimumHeight(2, 112);
     question = plainLabel(card);
-    question->setStyleSheet("font-size: 34px; font-weight: 600;");
+    question->setStyleSheet(Theme::style(Theme::learningQuestion));
     hint = plainLabel(card);
-    const bool darkBackground = card->palette().color(QPalette::Window).lightness() < 128;
-    hint->setStyleSheet(QString("font-size: 18px; color: %1;")
-        .arg(darkBackground ? "#a7a7a7" : "#626262"));
+    hint->setStyleSheet(Theme::style(Theme::learningHint)
+        .arg(learningMutedText(card->palette())));
     answer = plainLabel(card);
-    answer->setStyleSheet("font-size: 26px;");
+    answer->setStyleSheet(Theme::style(Theme::learningAnswer));
     for (auto *label : {question, hint, answer}) {
         label->setAlignment(Qt::AlignCenter);
     }
@@ -435,7 +374,7 @@ QWidget *ShortTermLearningView::createSession() {
 
     countdown = plainLabel(sessionContent);
     countdown->setAlignment(Qt::AlignCenter);
-    countdown->setStyleSheet("font-size: 22px;");
+    countdown->setStyleSheet(Theme::style(Theme::learningCountdown));
     sessionContent->addWidget(countdown);
     countdownTimer = new QTimer(page);
     countdownTimer->setSingleShot(true);

@@ -31,7 +31,7 @@ pub async fn sync_media(
         metadata.additional_backdrop_paths.len(),
     )
     .await
-    .map_err(|error| ApiError::Internal(Box::new(error)))?;
+    .map_err(ApiError::internal)?;
     transaction.commit().await?;
     Ok(saved)
 }

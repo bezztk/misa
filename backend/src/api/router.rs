@@ -4,7 +4,10 @@ use crate::api::handlers::{
     metadata_handler, progression_handler, pursuit_handler, routine_handler, rss_handler,
     short_term_learning_handler, source_handler, task_handler,
 };
-use axum::{Router, routing::get};
+use axum::{
+    Router,
+    routing::{delete, get, patch, post, put},
+};
 use sqlx::PgPool;
 
 pub fn create_router(pool: PgPool) -> Router {
@@ -13,29 +16,17 @@ pub fn create_router(pool: PgPool) -> Router {
             "/sources",
             get(source_handler::get_sources).post(source_handler::create_source),
         )
-        .route(
-            "/sources/{id}",
-            axum::routing::delete(source_handler::delete_source),
-        )
-        .route(
-            "/sources/{id}/title",
-            axum::routing::patch(source_handler::update_title),
-        )
+        .route("/sources/{id}", delete(source_handler::delete_source))
+        .route("/sources/{id}/title", patch(source_handler::update_title))
         .route("/media", get(media_handler::get_all))
-        .route(
-            "/media/import",
-            axum::routing::post(media_handler::import_media),
-        )
+        .route("/media/import", post(media_handler::import_media))
         .route(
             "/media/{id}",
             get(media_handler::get_media)
                 .patch(media_handler::update_media)
                 .delete(media_handler::delete_media),
         )
-        .route(
-            "/media/{id}/sync",
-            axum::routing::post(media_handler::sync_media),
-        )
+        .route("/media/{id}/sync", post(media_handler::sync_media))
         .route("/media/{id}/seasons", get(media_handler::get_seasons))
         .route(
             "/media/{id}/progress",
@@ -51,7 +42,7 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/media/{id}/seasons/{season_id}/episodes/{episode_id}",
-            axum::routing::patch(media_handler::update_episode_watched),
+            patch(media_handler::update_episode_watched),
         )
         .route(
             "/rss/feeds",
@@ -59,28 +50,16 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/rss/feeds/{id}",
-            axum::routing::patch(rss_handler::update_feed).delete(rss_handler::delete_feed),
+            patch(rss_handler::update_feed).delete(rss_handler::delete_feed),
         )
-        .route(
-            "/rss/feeds/refresh",
-            axum::routing::post(rss_handler::refresh_all_feeds),
-        )
-        .route(
-            "/rss/feeds/{id}/refresh",
-            axum::routing::post(rss_handler::refresh_feed),
-        )
-        .route(
-            "/rss/feeds/{id}/read",
-            axum::routing::post(rss_handler::mark_feed_read),
-        )
+        .route("/rss/feeds/refresh", post(rss_handler::refresh_all_feeds))
+        .route("/rss/feeds/{id}/refresh", post(rss_handler::refresh_feed))
+        .route("/rss/feeds/{id}/read", post(rss_handler::mark_feed_read))
         .route("/rss/entries", get(rss_handler::get_entries))
-        .route(
-            "/rss/entries/{id}",
-            axum::routing::patch(rss_handler::update_entry),
-        )
+        .route("/rss/entries/{id}", patch(rss_handler::update_entry))
         .route(
             "/routines/generate-executions",
-            axum::routing::post(routine_handler::generate_executions),
+            post(routine_handler::generate_executions),
         )
         .route(
             "/calendar-entries",
@@ -89,28 +68,25 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/calendar-entries/{id}",
-            axum::routing::patch(calendar_entry_handler::update_calendar_entry)
+            patch(calendar_entry_handler::update_calendar_entry)
                 .delete(calendar_entry_handler::delete_calendar_entry),
         )
         .route(
             "/ideas",
             get(idea_handler::get_ideas).post(idea_handler::create_idea),
         )
-        .route(
-            "/ideas/{id}",
-            axum::routing::delete(idea_handler::delete_idea),
-        )
+        .route("/ideas/{id}", delete(idea_handler::delete_idea))
         .route(
             "/ideas/{id}/fields/{field_id}",
-            axum::routing::patch(idea_handler::update_idea_field),
+            patch(idea_handler::update_idea_field),
         )
         .route(
             "/ideas/{id}/context",
-            axum::routing::put(idea_handler::update_idea_context),
+            put(idea_handler::update_idea_context),
         )
         .route(
             "/entities/{entity_id}/comments",
-            axum::routing::post(comment_handler::create_comment),
+            post(comment_handler::create_comment),
         )
         .route(
             "/entities/{entity_id}/versions",
@@ -118,29 +94,25 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/comments/{id}",
-            axum::routing::patch(comment_handler::update_comment)
-                .delete(comment_handler::delete_comment),
+            patch(comment_handler::update_comment).delete(comment_handler::delete_comment),
         )
         .route("/domain-tree", get(domain_handler::get_domain_tree))
-        .route(
-            "/domains/{id}",
-            axum::routing::patch(domain_handler::update_domain),
-        )
+        .route("/domains/{id}", patch(domain_handler::update_domain))
         .route(
             "/domain-nodes/{parent_id}/children",
-            axum::routing::post(domain_handler::create_domain_node),
+            post(domain_handler::create_domain_node),
         )
         .route(
             "/domains/{domain_id}/nodes",
-            axum::routing::post(domain_handler::create_root_domain_node),
+            post(domain_handler::create_root_domain_node),
         )
         .route(
             "/domain-nodes/{id}",
-            axum::routing::delete(domain_handler::delete_domain_node),
+            delete(domain_handler::delete_domain_node),
         )
         .route(
             "/domain-nodes/{id}/fields/{field_id}",
-            axum::routing::patch(domain_handler::update_domain_node_field),
+            patch(domain_handler::update_domain_node_field),
         )
         .route(
             "/domain-nodes/{node_id}/document",
@@ -155,7 +127,7 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/domain-nodes/{node_id}/document/versions/{version}/restore",
-            axum::routing::post(document_handler::restore_document_version),
+            post(document_handler::restore_document_version),
         )
         .route(
             "/flashcards/due",
@@ -163,15 +135,15 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/flashcards/{id}",
-            axum::routing::delete(flashcard_handler::delete_flashcard),
+            delete(flashcard_handler::delete_flashcard),
         )
         .route(
             "/flashcards/{id}/fields/{field_id}",
-            axum::routing::patch(flashcard_handler::update_flashcard_field),
+            patch(flashcard_handler::update_flashcard_field),
         )
         .route(
             "/flashcards/{id}/reviews",
-            axum::routing::post(flashcard_handler::review_flashcard),
+            post(flashcard_handler::review_flashcard),
         )
         .route(
             "/domain-nodes/{node_id}/flashcards",
@@ -184,11 +156,11 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/short-term-learning/sets/{id}",
-            axum::routing::delete(short_term_learning_handler::delete_set),
+            delete(short_term_learning_handler::delete_set),
         )
         .route(
             "/short-term-learning/sets/{id}/reset",
-            axum::routing::post(short_term_learning_handler::reset_set),
+            post(short_term_learning_handler::reset_set),
         )
         .route(
             "/short-term-learning/sets/{id}/cards",
@@ -197,12 +169,12 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/short-term-learning/cards/{id}",
-            axum::routing::patch(short_term_learning_handler::update_card)
+            patch(short_term_learning_handler::update_card)
                 .delete(short_term_learning_handler::delete_card),
         )
         .route(
             "/short-term-learning/cards/{id}/rating",
-            axum::routing::post(short_term_learning_handler::rate_card),
+            post(short_term_learning_handler::rate_card),
         )
         .route(
             "/domain-nodes/{node_id}/attachments",
@@ -210,7 +182,7 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/attachments/{id}",
-            axum::routing::delete(attachment_handler::delete_attachment),
+            delete(attachment_handler::delete_attachment),
         )
         .route(
             "/domain-nodes/{node_id}/pursuits",
@@ -218,7 +190,7 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/pursuits/{id}/requirements",
-            axum::routing::put(pursuit_handler::update_requirements),
+            put(pursuit_handler::update_requirements),
         )
         .route(
             "/progressions",
@@ -227,11 +199,11 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/progressions/{id}/fields/{field_id}",
-            axum::routing::patch(progression_handler::update_progression_field),
+            patch(progression_handler::update_progression_field),
         )
         .route(
             "/progressions/{id}/stages",
-            axum::routing::post(progression_handler::create_stage),
+            post(progression_handler::create_stage),
         )
         .route(
             "/pursuits/available",
@@ -239,7 +211,7 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/progression-stages/{id}/pursuits",
-            axum::routing::post(progression_handler::assign_pursuit),
+            post(progression_handler::assign_pursuit),
         )
         .route("/metadata", get(metadata_handler::get_metadata))
         .route(
@@ -248,20 +220,16 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route(
             "/contexts/{id}",
-            axum::routing::put(context_handler::update_context)
-                .delete(context_handler::delete_context),
+            put(context_handler::update_context).delete(context_handler::delete_context),
         )
-        .route(
-            "/tasks/{id}",
-            axum::routing::delete(task_handler::delete_task),
-        )
+        .route("/tasks/{id}", delete(task_handler::delete_task))
         .route(
             "/tasks/{id}/fields/{field_id}",
-            axum::routing::patch(task_handler::update_task_field),
+            patch(task_handler::update_task_field),
         )
         .route(
             "/tasks/{id}/contexts",
-            axum::routing::put(task_handler::update_task_contexts),
+            put(task_handler::update_task_contexts),
         )
         .route(
             "/tasks",

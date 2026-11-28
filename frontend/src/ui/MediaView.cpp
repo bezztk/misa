@@ -1,4 +1,5 @@
 #include "MediaView.h"
+#include "Theme.h"
 
 #include "../api/ApiClient.h"
 #include "MediaDetailView.h"
@@ -43,26 +44,6 @@ enum MediaRole {
     RatingRole
 };
 
-constexpr auto MEDIA_STYLE = R"(
-    QWidget#mediaView, QListWidget#mediaGrid {
-        background: #1E1E1E;
-        border: none;
-    }
-    QLineEdit#mediaSearch {
-        background: #262626;
-        color: #E5E5E5;
-        border: 1px solid #3A3A3A;
-        border-radius: 4px;
-        padding: 5px 9px;
-    }
-    QLineEdit#mediaSearch:focus {
-        border-color: #7FA7E2;
-    }
-    QLabel#mediaNotice {
-        color: #A8A8A8;
-    }
-)";
-
 class MediaCardDelegate final : public QStyledItemDelegate {
 public:
     MediaCardDelegate(QListWidget *grid, const std::vector<MetadataItem> &ratingOptions)
@@ -90,8 +71,8 @@ public:
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setRenderHint(QPainter::SmoothPixmapTransform);
         painter->setClipPath(outline, Qt::IntersectClip);
-        painter->fillRect(card, QColor("#262626"));
-        painter->fillRect(cover, QColor("#303030"));
+        painter->fillRect(card, Theme::color("cardSurface"));
+        painter->fillRect(cover, Theme::color("raisedSurface"));
 
         const QPixmap poster = loadPoster(
             index.data(PosterFileRole).toString(), painter->device()->devicePixelRatioF()
@@ -111,19 +92,19 @@ public:
         constexpr int textFlags = Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine;
 
         QFont titleFont = option.font;
-        titleFont.setPixelSize(15);
-        titleFont.setWeight(QFont::DemiBold);
+        titleFont.setPixelSize(Theme::metric("fontRowTitle"));
+        titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         painter->setFont(titleFont);
-        painter->setPen(QColor("#E5E5E5"));
+        painter->setPen(Theme::color("textSoft"));
         const QString title = QFontMetrics(titleFont).elidedText(
             index.data(Qt::DisplayRole).toString().simplified(), Qt::ElideRight, width
         );
         painter->drawText(QRect(left, top + 7, width, 21), textFlags, title);
 
         QFont metaFont = option.font;
-        metaFont.setPixelSize(13);
+        metaFont.setPixelSize(Theme::metric("fontCompact"));
         painter->setFont(metaFont);
-        painter->setPen(QColor("#A8A8A8"));
+        painter->setPen(Theme::color("mediaTextMuted"));
         painter->drawText(
             QRect(left, top + 29, width, 17), textFlags, index.data(YearRole).toString()
         );
@@ -142,7 +123,7 @@ public:
         const auto rating = std::find_if(ratingOptions.begin(), ratingOptions.end(),
             [ratingId](const MetadataItem &option) { return option.id == ratingId; });
         if (rating != ratingOptions.end()) {
-            painter->setPen(QColor("#E1BC84"));
+            painter->setPen(Theme::color("mediaWarning"));
             painter->drawText(
                 QRect(left, top + 72, width, 17), textFlags, rating->displayName.value()
             );
@@ -183,7 +164,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
     setObjectName("mediaView");
     setAttribute(Qt::WA_StyledBackground);
-    setStyleSheet(MEDIA_STYLE);
+    setStyleSheet(Theme::style(Theme::mediaLibrary));
 
     auto *pageLayout = new QVBoxLayout(this);
     pageLayout->setContentsMargins(0, 0, 0, 0);

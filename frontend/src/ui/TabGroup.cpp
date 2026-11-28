@@ -1,4 +1,5 @@
 #include "TabGroup.h"
+#include "Theme.h"
 
 #include <QColor>
 #include <QCursor>
@@ -19,67 +20,6 @@ constexpr int tabCloseInset = 4;
 constexpr int minimumTabWidth = 120;
 constexpr int maximumTabWidth = 240;
 
-static constexpr auto WORKSPACE_TABS_STYLE = R"(
-    QTabWidget#workspaceTabs {
-        background: #242424;
-        border: none;
-    }
-    QTabWidget#workspaceTabs::pane {
-        background: #1C1C1C;
-        border: none;
-    }
-    QTabBar#workspaceTabBar {
-        background: #242424;
-        border: none;
-        font-family: "Bahnschrift";
-        font-size: 15px;
-        font-weight: 500;
-        qproperty-drawBase: 0;
-    }
-    QTabBar#workspaceTabBar::tab {
-        height: 37px;
-        margin: 0;
-        padding: 0 8px 0 12px;
-        color: #B8B8B8;
-        background: #242424;
-        border: none;
-        border-bottom: 2px solid transparent;
-        border-radius: 0;
-    }
-    QTabBar#workspaceTabBar::tab:hover {
-        color: #F4F4F4;
-        background: #303030;
-    }
-    QTabBar#workspaceTabBar::tab:selected {
-        color: #F4F4F4;
-        background: #3D3D3D;
-        border-bottom-color: #AAAAAA;
-    }
-    QTabBar#workspaceTabBar > QToolButton {
-        color: #F4F4F4;
-        background: #242424;
-        border: none;
-    }
-    QTabBar#workspaceTabBar > QToolButton:hover {
-        background: #303030;
-    }
-)";
-
-static constexpr auto TAB_CLOSE_BUTTON_STYLE = R"(
-    QToolButton {
-        background: transparent;
-        border: none;
-        border-radius: 0;
-        padding: 5px;
-    }
-    QToolButton:hover {
-        background: #414141;
-    }
-    QToolButton:pressed {
-        background: #505050;
-    }
-)";
-
 QString tabLabel(QString title) {
     return title.replace("&", "&&");
 }
@@ -93,11 +33,11 @@ public:
     explicit TabCloseSlot(QWidget *parent) : QWidget(parent), button(new QToolButton(this)) {
         button->setFixedSize(24, 24);
         button->setIcon(QIcon(":/assets/icons/close.png"));
-        button->setIconSize(QSize(14, 14));
+        button->setIconSize(Theme::iconSize("iconSmall"));
         button->setCursor(Qt::PointingHandCursor);
         button->setFocusPolicy(Qt::NoFocus);
         button->setAccessibleName("Tab schließen");
-        button->setStyleSheet(TAB_CLOSE_BUTTON_STYLE);
+        button->setStyleSheet(Theme::style(Theme::tabCloseButton));
         button->hide();
 
         setFixedSize(button->width() + tabCloseInset, button->height());
@@ -178,7 +118,7 @@ private:
         if (next == hoveredCloseButton.data()) {
             return;
         }
-        const auto previous = hoveredCloseButton;
+        auto *previous = hoveredCloseButton.data();
         hoveredCloseButton = next;
         if (previous) {
             previous->hide();
@@ -211,11 +151,11 @@ TabGroup::TabGroup(QWidget *parent) : QWidget(parent) {
     tabs->setMovable(true);
     tabs->setElideMode(Qt::ElideRight);
     tabs->setUsesScrollButtons(true);
-    tabs->setIconSize(QSize(16, 16));
+    tabs->setIconSize(Theme::iconSize("iconStandard"));
     auto *bar = tabs->tabBar();
     bar->setObjectName("workspaceTabBar");
     bar->setExpanding(false);
-    tabs->setStyleSheet(WORKSPACE_TABS_STYLE);
+    tabs->setStyleSheet(Theme::style(Theme::workspaceTabs));
     bar->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(tabs);
 
@@ -244,8 +184,8 @@ TabGroup::TabGroup(QWidget *parent) : QWidget(parent) {
 
 void TabGroup::addView(QWidget *view, const QString &title, const QIcon &icon) {
     QPalette workspacePalette = view->palette();
-    workspacePalette.setColor(QPalette::Window, QColor("#1C1C1C"));
-    workspacePalette.setColor(QPalette::Base, QColor("#1C1C1C"));
+    workspacePalette.setColor(QPalette::Window, Theme::color("workspaceSurface"));
+    workspacePalette.setColor(QPalette::Base, Theme::color("workspaceSurface"));
     view->setPalette(workspacePalette);
     view->setAutoFillBackground(true);
 

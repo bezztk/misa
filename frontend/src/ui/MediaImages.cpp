@@ -1,4 +1,5 @@
 #include "MediaImages.h"
+#include "Theme.h"
 
 #include "../models/Media.h"
 #include "DialogUtils.h"
@@ -103,7 +104,7 @@ void MediaImage::paintEvent(QPaintEvent *) {
     QPainterPath outline;
     outline.addRoundedRect(rect(), 4, 4);
     painter.setClipPath(outline);
-    painter.fillRect(rect(), QColor("#303030"));
+    painter.fillRect(rect(), Theme::color("raisedSurface"));
     if (image.isNull()) {
         const QRect icon(rect().center() - QPoint(14, 14), QSize(28, 28));
         style()->standardIcon(QStyle::SP_MediaPlay).paint(&painter, icon, Qt::AlignCenter, QIcon::Disabled);

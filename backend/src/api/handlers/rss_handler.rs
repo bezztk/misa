@@ -11,6 +11,7 @@ use crate::models::rss::{
 };
 use crate::repositories::rss_repository;
 use crate::services::rss_service;
+use crate::validation::parse_http_url;
 
 pub async fn get_feeds(State(pool): State<PgPool>) -> ApiResult<Json<Vec<RssFeed>>> {
     Ok(Json(rss_repository::get_feeds(&pool).await?))
@@ -21,15 +22,11 @@ pub async fn create_feed(
     Json(payload): Json<CreateRssFeedRequest>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
     let url = payload.url.trim();
-    let parsed_url = reqwest::Url::parse(url).map_err(|_| ApiError::BadRequest)?;
-    if parsed_url.scheme() != "http" && parsed_url.scheme() != "https" {
-        return Err(ApiError::BadRequest);
-    }
+    parse_http_url(url).ok_or(ApiError::BadRequest)?;
 
     let feed = rss_repository::create_or_reactivate_feed(&pool, url).await?;
     if feed.enabled {
-        let client = rss_service::create_http_client()
-            .map_err(|error| ApiError::Internal(Box::new(error)))?;
+        let client = rss_service::create_http_client().map_err(ApiError::internal)?;
         if let Err(error) = rss_service::fetch_feed(&pool, &client, &feed).await {
             eprintln!("Initial RSS fetch for {} failed: {error}", feed.url);
         }
@@ -44,10 +41,7 @@ pub async fn update_feed(
     Json(payload): Json<UpdateRssFeedRequest>,
 ) -> ApiResult<StatusCode> {
     let url = payload.url.trim();
-    let parsed_url = reqwest::Url::parse(url).map_err(|_| ApiError::BadRequest)?;
-    if parsed_url.scheme() != "http" && parsed_url.scheme() != "https" {
-        return Err(ApiError::BadRequest);
-    }
+    parse_http_url(url).ok_or(ApiError::BadRequest)?;
 
     if !rss_repository::update_feed(&pool, id, url, payload.enabled).await? {
         return Err(ApiError::NotFound);
@@ -62,18 +56,16 @@ pub async fn refresh_feed(
     let feed = rss_repository::get_active_feed(&pool, id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let client =
-        rss_service::create_http_client().map_err(|error| ApiError::Internal(Box::new(error)))?;
+    let client = rss_service::create_http_client().map_err(ApiError::internal)?;
     match rss_service::fetch_feed(&pool, &client, &feed).await {
         Ok(()) | Err(rss_service::RssFetchError::AlreadyFetching) => {}
-        Err(error) => return Err(ApiError::Internal(Box::new(error))),
+        Err(error) => return Err(ApiError::internal(error)),
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn refresh_all_feeds(State(pool): State<PgPool>) -> ApiResult<StatusCode> {
-    let client =
-        rss_service::create_http_client().map_err(|error| ApiError::Internal(Box::new(error)))?;
+    let client = rss_service::create_http_client().map_err(ApiError::internal)?;
     rss_service::refresh_active_feeds(&pool, &client).await?;
     Ok(StatusCode::NO_CONTENT)
 }

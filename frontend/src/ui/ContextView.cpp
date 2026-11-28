@@ -1,4 +1,5 @@
 #include "ContextView.h"
+#include "Theme.h"
 
 #include "ContextMenuStyle.h"
 
@@ -37,8 +38,8 @@ public:
         setTextFormat(Qt::PlainText);
         setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         auto titleFont = font();
-        titleFont.setPixelSize(17);
-        titleFont.setWeight(QFont::DemiBold);
+        titleFont.setPixelSize(Theme::metric("fontCardTitle"));
+        titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         setFont(titleFont);
         setText(this->title);
         setToolTip(this->title);
@@ -56,7 +57,7 @@ private:
 
 QString cardBackground(const QColor &color) {
     if (!color.isValid()) {
-        return "rgba(128, 128, 128, 18)";
+        return Theme::value("contextCardNeutral");
     }
     const QColor tint = contextTint(color);
     return QString("rgba(%1, %2, %3, %4)")
@@ -77,7 +78,7 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     list->setSelectionMode(QAbstractItemView::NoSelection);
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    list->setStyleSheet("QListWidget { background: transparent; }");
+    list->setStyleSheet(Theme::style(Theme::transparentListBackground));
     layout->addStretch();
     layout->addWidget(list, 1);
     layout->addStretch();
@@ -113,22 +114,7 @@ void ContextView::renderContexts(const std::vector<Context> &contexts) {
         card->setObjectName("contextCard");
         card->setFixedHeight(CARD_HEIGHT);
         card->setAttribute(Qt::WA_StyledBackground);
-        card->setStyleSheet(QString(R"(
-            QFrame#contextCard {
-                background-color: %1;
-                border: 1px solid rgba(128, 128, 128, 70);
-                border-radius: 8px;
-            }
-            QToolButton {
-                background: transparent;
-                border: 0;
-                border-radius: 4px;
-            }
-            QToolButton:hover, QToolButton:focus {
-                background: rgba(128, 128, 128, 45);
-            }
-            QToolButton::menu-indicator { image: none; }
-        )").arg(cardBackground(context.color)));
+        card->setStyleSheet(Theme::style(Theme::contextCard).arg(cardBackground(context.color)));
 
         auto *cardLayout = new QHBoxLayout(card);
         cardLayout->setContentsMargins(CARD_MARGIN, 0, CARD_MARGIN, 0);
@@ -146,7 +132,7 @@ void ContextView::renderContexts(const std::vector<Context> &contexts) {
 
         auto *actions = new QToolButton(card);
         actions->setIcon(QIcon(":/assets/icons/option.png"));
-        actions->setIconSize(QSize(18, 18));
+        actions->setIconSize(Theme::iconSize("iconAction"));
         actions->setAccessibleName("Aktionen für " + context.title);
         actions->setToolTip("Kontextaktionen");
         actions->setFixedSize(MENU_SIZE, MENU_SIZE);

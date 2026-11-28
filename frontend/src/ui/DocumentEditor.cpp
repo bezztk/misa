@@ -1,4 +1,5 @@
 #include "DocumentEditor.h"
+#include "Theme.h"
 #include "WorkspaceSplitter.h"
 
 #include <QFontDatabase>
@@ -13,7 +14,7 @@ SaveStatus::SaveStatus(QWidget *parent) : QWidget(parent) {
     setFixedHeight(22);
     setMinimumWidth(188);
     QFont statusFont = font();
-    statusFont.setPixelSize(11);
+    statusFont.setPixelSize(Theme::metric("fontCaption"));
     setFont(statusFont);
     connect(&animationTimer, &QTimer::timeout, this, [this] {
         angle = (angle + 30) % 360;
@@ -46,7 +47,7 @@ void SaveStatus::paintEvent(QPaintEvent *) {
     }
 
     if (state == Saving) {
-        const QColor color("#91ADC2");
+        const QColor color = Theme::color("documentDirty");
         QPen pen(color, 2);
         pen.setCapStyle(Qt::RoundCap);
         painter.setPen(pen);
@@ -64,10 +65,10 @@ void SaveStatus::paintEvent(QPaintEvent *) {
             text
         );
     } else if (state == Saved) {
-        painter.setPen(QColor("#66BB6A"));
+        painter.setPen(Theme::color("success"));
         painter.drawText(rect(), Qt::AlignRight | Qt::AlignVCenter, "Synchronisiert");
     } else if (state == Error) {
-        painter.setPen(QColor("#DC503C"));
+        painter.setPen(Theme::color("error"));
         painter.drawText(
             rect(),
             Qt::AlignRight | Qt::AlignVCenter,
