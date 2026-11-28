@@ -1,6 +1,5 @@
 #include "RoutineDialog.h"
 #include "DialogUtils.h"
-#include "VersionHistoryDialog.h"
 #include "../api/ApiClient.h"
 
 #include <QCheckBox>
@@ -10,32 +9,27 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
-#include <QHeaderView>
 #include <QHBoxLayout>
-#include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
-#include <QTableWidget>
 #include <QTimeZone>
-#include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 
 struct FrequencyOption {
     const char *key;
     const char *label;
-    const char *plural;
 };
 
 constexpr FrequencyOption frequencies[]{
-    {"DAILY", "Täglich", "Tage"},
-    {"WEEKLY", "Wöchentlich", "Wochen"},
-    {"MONTHLY", "Monatlich", "Monate"},
-    {"YEARLY", "Jährlich", "Jahre"},
+    {"DAILY", "Täglich"},
+    {"WEEKLY", "Wöchentlich"},
+    {"MONTHLY", "Monatlich"},
+    {"YEARLY", "Jährlich"},
 };
 
 QString recurrenceFrequency(const QString &rule) {
@@ -46,14 +40,19 @@ uint recurrenceInterval(const QString &rule) {
     return rule.contains(';') ? rule.section('=', 2, 2).toUInt() : 1;
 }
 
-QString recurrenceLabel(const QString &rule) {
-    const auto key = recurrenceFrequency(rule);
-    const auto &frequency = *std::ranges::find_if(frequencies, [&key](const FrequencyOption &option) {
-        return key == option.key;
-    });
-    const uint interval = recurrenceInterval(rule);
-    return interval == 1 ? QString::fromUtf8(frequency.label)
-                         : QString("Alle %1 %2").arg(interval).arg(frequency.plural);
+using RoutineEdits = std::vector<std::pair<RoutineField, QJsonValue>>;
+
+void saveRoutineFields(ApiClient &apiClient, const int id, RoutineEdits edits, const std::size_t index = 0) {
+    if (index == edits.size()) {
+        return;
+    }
+    const auto [field, value] = edits[index];
+    apiClient.updateRoutineField(id, field, value,
+        [&apiClient, id, edits = std::move(edits), index](const bool saved) mutable {
+            if (saved) {
+                saveRoutineFields(apiClient, id, std::move(edits), index + 1);
+            }
+        });
 }
 
 std::optional<RoutineSettings> showRoutineForm(
@@ -168,82 +167,37 @@ std::optional<RoutineSettings> showRoutineDialog(
     });
 }
 
-void showRoutineManagementDialog(QWidget *parent, ApiClient &apiClient) {
-    std::vector<Routine> routines;
-    QDialog dialog(parent);
-    dialog.setWindowTitle("Routinen verwalten");
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *status = new QLabel("Routinen werden geladen …", &dialog);
-    layout->addWidget(status);
+void showRoutineEditDialog(QWidget *parent, ApiClient &apiClient, const Routine &routine) {
+    const auto &before = routine.settings;
+    const auto after = showRoutineForm(parent, "Routine bearbeiten", "Speichern", before);
+    if (!after) {
+        return;
+    }
 
-    auto *table = new QTableWidget(0, 3, &dialog);
-    table->setHorizontalHeaderLabels({"Name", "Typ", "Wiederholung"});
-    table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    table->verticalHeader()->hide();
-    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setSelectionMode(QAbstractItemView::SingleSelection);
-    layout->addWidget(table, 1);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-    buttons->button(QDialogButtonBox::Close)->setText("Schließen");
-    auto *edit = buttons->addButton("Bearbeiten", QDialogButtonBox::ActionRole);
-    auto *history = buttons->addButton("Versionshistorie", QDialogButtonBox::ActionRole);
-    auto *remove = buttons->addButton("Löschen", QDialogButtonBox::ActionRole);
-    edit->setEnabled(false);
-    history->setEnabled(false);
-    remove->setEnabled(false);
-    layout->addWidget(buttons);
-
-    QObject::connect(table, &QTableWidget::itemSelectionChanged, &dialog, [table, edit, history, remove] {
-        const bool selected = !table->selectedItems().isEmpty();
-        edit->setEnabled(selected);
-        history->setEnabled(selected);
-        remove->setEnabled(selected);
-    });
-    QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
-        const auto routine = routines[table->currentRow()];
-        if (const auto settings = showRoutineForm(&dialog, "Routine bearbeiten", "Speichern", routine.settings)) {
-            apiClient.updateRoutine(routine.id, *settings);
-        }
-    });
-    QObject::connect(history, &QPushButton::clicked, &dialog, [&] {
-        const auto &routine = routines[table->currentRow()];
-        showVersionHistoryDialog(&dialog, apiClient, routine.entityId, "Versionshistorie · " + routine.settings.name);
-    });
-    QObject::connect(remove, &QPushButton::clicked, &dialog, [&] {
-        const auto routine = routines[table->currentRow()];
-        QMessageBox confirmation(QMessageBox::Warning, "Routine löschen",
-            QString("„%1“ und alle zugehörigen Kalendereinträge einschließlich vergangener Termine löschen?")
-                .arg(routine.settings.name), QMessageBox::NoButton, &dialog);
-        auto *confirm = confirmation.addButton("Löschen", QMessageBox::DestructiveRole);
-        auto *cancel = confirmation.addButton("Abbrechen", QMessageBox::RejectRole);
-        confirmation.setDefaultButton(cancel);
-        confirmation.exec();
-        if (confirmation.clickedButton() == confirm) {
-            apiClient.deleteRoutine(routine.id);
-        }
-    });
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    QObject::connect(&apiClient, &ApiClient::routinesChanged, &dialog, [&apiClient] { apiClient.getRoutines(); });
-    QObject::connect(&apiClient, &ApiClient::routinesReceived, &dialog, [&](const std::vector<Routine> &received) {
-        table->clearSelection();
-        routines = received;
-        status->setText("Keine Routinen vorhanden.");
-        status->setVisible(routines.empty());
-        table->setRowCount(static_cast<int>(routines.size()));
-        for (int row = 0; row < table->rowCount(); ++row) {
-            const auto &settings = routines[row].settings;
-            table->setItem(row, 0, new QTableWidgetItem(settings.name));
-            table->setItem(row, 1, new QTableWidgetItem(settings.systemRoutineTypeKey.isEmpty()
-                ? "Standardroutine" : "Systemroutine"));
-            table->setItem(row, 2, new QTableWidgetItem(recurrenceLabel(settings.recurrenceRule)));
-        }
-    });
-
-    prepareDialog(dialog, 550);
-    dialog.resize(580, 360);
-    apiClient.getRoutines();
-    dialog.exec();
+    RoutineEdits edits;
+    if (after->startAt != before.startAt) {
+        edits.emplace_back(RoutineField::StartAt, after->startAt.toString("yyyy-MM-dd'T'HH:mm:ss"));
+    }
+    if (after->endOn != before.endOn) {
+        edits.emplace_back(RoutineField::EndOn,
+            after->endOn ? QJsonValue(after->endOn->toString(Qt::ISODate)) : QJsonValue(QJsonValue::Null));
+    }
+    if (edits.size() == 2 && before.endOn && after->startAt.date() > *before.endOn) {
+        std::swap(edits[0], edits[1]);
+    }
+    if (after->name != before.name) {
+        edits.emplace_back(RoutineField::Name, after->name);
+    }
+    if (recurrenceFrequency(after->recurrenceRule) != recurrenceFrequency(before.recurrenceRule)
+        || recurrenceInterval(after->recurrenceRule) != recurrenceInterval(before.recurrenceRule)) {
+        edits.emplace_back(RoutineField::RecurrenceRule, after->recurrenceRule);
+    }
+    if (after->maxOccurrences != before.maxOccurrences) {
+        edits.emplace_back(RoutineField::MaxOccurrences,
+            after->maxOccurrences ? QJsonValue(*after->maxOccurrences) : QJsonValue(QJsonValue::Null));
+    }
+    if (after->estimatedDurationMinutes != before.estimatedDurationMinutes) {
+        edits.emplace_back(RoutineField::EstimatedDurationMinutes, after->estimatedDurationMinutes);
+    }
+    saveRoutineFields(apiClient, routine.id, std::move(edits));
 }

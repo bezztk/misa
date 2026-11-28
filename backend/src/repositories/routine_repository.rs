@@ -1,8 +1,9 @@
 use crate::models::entity::EntityType;
-use crate::models::routine::{Routine, SaveRoutineRequest, SystemRoutineType};
-use crate::repositories::entity_repository;
+use crate::models::routine::{
+    CreateRoutineRequest, Routine, RoutineFieldUpdate, SystemRoutineType,
+};
+use crate::repositories::{comment_repository, entity_repository};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
-use serde_json::Value;
 use sqlx::{PgPool, Postgres, Transaction};
 
 const PENDING_ROUTINE_EXECUTION_STATE_ID: i32 = 1;
@@ -17,30 +18,42 @@ pub struct RoutineSchedule {
 }
 
 pub async fn get_routines(pool: &PgPool) -> Result<Vec<Routine>, sqlx::Error> {
-    sqlx::query_as(
+    let mut routines = sqlx::query_as::<_, Routine>(
         "SELECT id, entity_id, name, system_routine_type_key, recurrence_rule, start_at, end_on,
                 max_occurrences, estimated_duration_minutes, is_active
          FROM routines ORDER BY name, id",
     )
     .fetch_all(pool)
-    .await
+    .await?;
+    let entity_ids = routines
+        .iter()
+        .map(|routine| routine.entity_id)
+        .collect::<Vec<_>>();
+    let comments = comment_repository::get_comments_for_entities(pool, &entity_ids).await?;
+    for routine in &mut routines {
+        routine.comments = comments
+            .iter()
+            .filter(|comment| comment.entity_id == routine.entity_id)
+            .cloned()
+            .collect();
+    }
+    Ok(routines)
 }
 
 pub async fn create_routine(
     pool: &PgPool,
-    routine: &SaveRoutineRequest,
+    routine: &CreateRoutineRequest,
     name: &str,
 ) -> Result<Option<i32>, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let entity_id = entity_repository::create_entity(&mut transaction, EntityType::Routine).await?;
-    let routine: Option<Routine> = sqlx::query_as(
+    let id = sqlx::query_scalar(
         "INSERT INTO routines
             (name, recurrence_rule, start_at, end_on, max_occurrences, estimated_duration_minutes,
              system_routine_type_key, entity_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (system_routine_type_key) DO NOTHING
-         RETURNING id, entity_id, name, system_routine_type_key, recurrence_rule, start_at, end_on,
-                   max_occurrences, estimated_duration_minutes, is_active",
+         RETURNING id",
     )
     .bind(name)
     .bind(&routine.recurrence_rule)
@@ -52,26 +65,10 @@ pub async fn create_routine(
     .bind(entity_id)
     .fetch_optional(&mut *transaction)
     .await?;
-    let Some(routine) = routine else {
-        return Ok(None);
-    };
-    let initial_fields = routine
-        .field_values()
-        .into_iter()
-        .filter(|(_, value)| !value.is_null());
-    for (field, value) in initial_fields {
-        entity_repository::create_field_version(
-            &mut transaction,
-            routine.entity_id,
-            EntityType::Routine,
-            field,
-            Value::Null,
-            value,
-        )
-        .await?;
+    if id.is_some() {
+        transaction.commit().await?;
     }
-    transaction.commit().await?;
-    Ok(Some(routine.id))
+    Ok(id)
 }
 
 pub async fn lock_routine(
@@ -88,26 +85,33 @@ pub async fn lock_routine(
     .await
 }
 
-pub async fn update_routine(
+pub async fn update_routine_field(
     transaction: &mut Transaction<'_, Postgres>,
-    routine: &Routine,
+    id: i32,
+    update: &RoutineFieldUpdate,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE routines
-         SET name = $2,
-             recurrence_rule = $3, start_at = $4, end_on = $5,
-             max_occurrences = $6, estimated_duration_minutes = $7
-         WHERE id = $1",
-    )
-    .bind(routine.id)
-    .bind(&routine.name)
-    .bind(&routine.recurrence_rule)
-    .bind(routine.start_at)
-    .bind(routine.end_on)
-    .bind(routine.max_occurrences)
-    .bind(routine.estimated_duration_minutes)
-    .execute(&mut **transaction)
-    .await?;
+    let query = match update {
+        RoutineFieldUpdate::Name(value) => {
+            sqlx::query("UPDATE routines SET name = $1 WHERE id = $2").bind(value)
+        }
+        RoutineFieldUpdate::RecurrenceRule(value) => {
+            sqlx::query("UPDATE routines SET recurrence_rule = $1 WHERE id = $2").bind(value)
+        }
+        RoutineFieldUpdate::StartAt(value) => {
+            sqlx::query("UPDATE routines SET start_at = $1 WHERE id = $2").bind(value)
+        }
+        RoutineFieldUpdate::EndOn(value) => {
+            sqlx::query("UPDATE routines SET end_on = $1 WHERE id = $2").bind(value)
+        }
+        RoutineFieldUpdate::MaxOccurrences(value) => {
+            sqlx::query("UPDATE routines SET max_occurrences = $1 WHERE id = $2").bind(value)
+        }
+        RoutineFieldUpdate::EstimatedDurationMinutes(value) => {
+            sqlx::query("UPDATE routines SET estimated_duration_minutes = $1 WHERE id = $2")
+                .bind(value)
+        }
+    };
+    query.bind(id).execute(&mut **transaction).await?;
     Ok(())
 }
 

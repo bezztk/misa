@@ -1,6 +1,8 @@
 #ifndef FRONTEND_NAVIGATIONSIDEBAR_H
 #define FRONTEND_NAVIGATIONSIDEBAR_H
 
+#include "../models/Routine.h"
+
 #include <QFrame>
 #include <QHash>
 
@@ -20,6 +22,7 @@ namespace NavigationIcons {
 inline constexpr auto tasks = ":/assets/icons/checklist.png";
 inline constexpr auto contexts = ":/assets/icons/category.png";
 inline constexpr auto calendar = ":/assets/icons/calendar.png";
+inline constexpr auto routines = ":/assets/icons/infinity.png";
 inline constexpr auto ideas = ":/assets/icons/idea.png";
 inline constexpr auto learning = ":/assets/icons/layers.png";
 inline constexpr auto rss = ":/assets/icons/rss.png";
@@ -178,6 +181,8 @@ signals:
     void openContextsRequested();
     void createContextRequested();
     void openCalendarRequested();
+    void openRoutinesRequested();
+    void createRoutineRequested(const std::optional<SystemRoutineType> &type);
     void openIdeasRequested();
     void openLearningRequested();
     void createLearningSetRequested();

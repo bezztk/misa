@@ -1,10 +1,12 @@
+use crate::api::error::{ApiError, ApiResult};
 use crate::models::entity::EntityType;
-use crate::models::routine::{Routine, SaveRoutineRequest};
+use crate::models::routine::{RoutineField, RoutineFieldUpdate};
 use crate::repositories::entity_repository;
 use crate::repositories::routine_repository::{self, NewRoutineExecution, RoutineSchedule};
 use chrono::{
     DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc, Weekday,
 };
+use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 use std::collections::HashMap;
 
@@ -55,61 +57,66 @@ pub async fn generate_executions(pool: &PgPool) -> Result<usize, sqlx::Error> {
     Ok(created)
 }
 
-pub async fn update_routine(
+pub async fn update_routine_field(
     pool: &PgPool,
     id: i32,
-    routine: &SaveRoutineRequest,
-    name: &str,
-) -> Result<bool, sqlx::Error> {
+    field: RoutineField,
+    update: RoutineFieldUpdate,
+) -> ApiResult<()> {
     let mut transaction = pool.begin().await?;
-    let Some(previous) = routine_repository::lock_routine(&mut transaction, id).await? else {
-        return Ok(false);
+    let routine = routine_repository::lock_routine(&mut transaction, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let (old, new) = match &update {
+        RoutineFieldUpdate::Name(value) => {
+            if routine.system_routine_type_key.is_some() && routine.name != *value {
+                return Err(ApiError::BadRequest);
+            }
+            (json!(routine.name), json!(value))
+        }
+        RoutineFieldUpdate::RecurrenceRule(value) => {
+            if parse_frequency_and_interval(&routine.recurrence_rule)
+                == parse_frequency_and_interval(value)
+            {
+                return Ok(());
+            }
+            (json!(routine.recurrence_rule), json!(value))
+        }
+        RoutineFieldUpdate::StartAt(value) => {
+            if routine.end_on.is_some_and(|end| end < value.date()) {
+                return Err(ApiError::BadRequest);
+            }
+            (json!(routine.start_at), json!(value))
+        }
+        RoutineFieldUpdate::EndOn(value) => {
+            if value.is_some_and(|end| end < routine.start_at.date()) {
+                return Err(ApiError::BadRequest);
+            }
+            (json!(routine.end_on), json!(value))
+        }
+        RoutineFieldUpdate::MaxOccurrences(value) => (json!(routine.max_occurrences), json!(value)),
+        RoutineFieldUpdate::EstimatedDurationMinutes(value) => {
+            (json!(routine.estimated_duration_minutes), json!(value))
+        }
     };
-    let previous_values = previous.field_values();
-    let updated = Routine {
-        name: if previous.system_routine_type_key.is_some() {
-            previous.name
-        } else {
-            name.to_owned()
-        },
-        recurrence_rule: if parse_frequency_and_interval(&previous.recurrence_rule)
-            == parse_frequency_and_interval(&routine.recurrence_rule)
-        {
-            previous.recurrence_rule
-        } else {
-            routine.recurrence_rule.clone()
-        },
-        start_at: routine.start_at,
-        end_on: routine.end_on,
-        max_occurrences: routine.max_occurrences,
-        estimated_duration_minutes: routine.estimated_duration_minutes,
-        ..previous
-    };
-    let changes: Vec<_> = previous_values
-        .into_iter()
-        .zip(updated.field_values())
-        .filter_map(|((field, old), (_, new))| (old != new).then_some((field, old, new)))
-        .collect();
-    if changes.is_empty() {
-        return Ok(true);
+    if old == new {
+        return Ok(());
     }
 
-    routine_repository::update_routine(&mut transaction, &updated).await?;
-    for (field, old, new) in changes {
-        entity_repository::create_field_version(
-            &mut transaction,
-            updated.entity_id,
-            EntityType::Routine,
-            field,
-            old,
-            new,
-        )
-        .await?;
-    }
+    routine_repository::update_routine_field(&mut transaction, id, &update).await?;
+    entity_repository::create_field_version(
+        &mut transaction,
+        routine.entity_id,
+        EntityType::Routine,
+        field as i32,
+        old,
+        new,
+    )
+    .await?;
     routine_repository::delete_future_executions(&mut transaction, id).await?;
     generate_routine_executions(&mut transaction, id).await?;
     transaction.commit().await?;
-    Ok(true)
+    Ok(())
 }
 
 async fn generate_routine_executions(

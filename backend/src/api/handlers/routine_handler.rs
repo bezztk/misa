@@ -1,6 +1,9 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::routine::{Routine, SaveRoutineRequest, SystemRoutineType};
+use crate::models::routine::{
+    CreateRoutineRequest, Routine, RoutineField, RoutineFieldUpdate, RoutineFieldUpdateRequest,
+    SystemRoutineType,
+};
 use crate::repositories::routine_repository;
 use crate::services::routine_execution_service;
 use crate::validation::valid_name;
@@ -8,6 +11,8 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
 use sqlx::PgPool;
 
 #[derive(Serialize)]
@@ -21,7 +26,7 @@ pub async fn get_routines(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Rout
 
 pub async fn create_routine(
     State(pool): State<PgPool>,
-    Json(payload): Json<SaveRoutineRequest>,
+    Json(payload): Json<CreateRoutineRequest>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
     validate_schedule(&payload)?;
     let name = if let Some(key) = &payload.system_routine_type_key {
@@ -37,18 +42,50 @@ pub async fn create_routine(
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
 }
 
-pub async fn update_routine(
+pub async fn update_routine_field(
     State(pool): State<PgPool>,
-    Path(id): Path<i32>,
-    Json(payload): Json<SaveRoutineRequest>,
+    Path((id, field_id)): Path<(i32, i32)>,
+    Json(payload): Json<RoutineFieldUpdateRequest>,
 ) -> ApiResult<StatusCode> {
-    validate_schedule(&payload)?;
-    if !routine_execution_service::update_routine(&pool, id, &payload, requested_name(&payload)?)
-        .await?
-    {
-        return Err(ApiError::NotFound);
-    }
+    let field = RoutineField::try_from(field_id).map_err(|_| ApiError::BadRequest)?;
+    let update = match field {
+        RoutineField::Name => {
+            let name: String = parse_value(payload.value)?;
+            if !valid_name(&name, 150) {
+                return Err(ApiError::BadRequest);
+            }
+            RoutineFieldUpdate::Name(name.trim().to_owned())
+        }
+        RoutineField::RecurrenceRule => {
+            let rule: String = parse_value(payload.value)?;
+            if !routine_execution_service::valid_recurrence_rule(&rule) {
+                return Err(ApiError::BadRequest);
+            }
+            RoutineFieldUpdate::RecurrenceRule(rule)
+        }
+        RoutineField::StartAt => RoutineFieldUpdate::StartAt(parse_value(payload.value)?),
+        RoutineField::EndOn => RoutineFieldUpdate::EndOn(parse_value(payload.value)?),
+        RoutineField::MaxOccurrences => {
+            let count: Option<i32> = parse_value(payload.value)?;
+            if count.is_some_and(|count| count <= 0) {
+                return Err(ApiError::BadRequest);
+            }
+            RoutineFieldUpdate::MaxOccurrences(count)
+        }
+        RoutineField::EstimatedDurationMinutes => {
+            let duration: i32 = parse_value(payload.value)?;
+            if duration <= 0 {
+                return Err(ApiError::BadRequest);
+            }
+            RoutineFieldUpdate::EstimatedDurationMinutes(duration)
+        }
+    };
+    routine_execution_service::update_routine_field(&pool, id, field, update).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn parse_value<T: DeserializeOwned>(value: Value) -> ApiResult<T> {
+    serde_json::from_value(value).map_err(|_| ApiError::BadRequest)
 }
 
 pub async fn delete_routine(
@@ -77,7 +114,7 @@ pub async fn generate_executions(
     }))
 }
 
-fn validate_schedule(payload: &SaveRoutineRequest) -> ApiResult<()> {
+fn validate_schedule(payload: &CreateRoutineRequest) -> ApiResult<()> {
     if !routine_execution_service::valid_recurrence_rule(&payload.recurrence_rule)
         || payload.estimated_duration_minutes <= 0
         || payload.max_occurrences.is_some_and(|count| count <= 0)
@@ -90,7 +127,7 @@ fn validate_schedule(payload: &SaveRoutineRequest) -> ApiResult<()> {
     Ok(())
 }
 
-fn requested_name(payload: &SaveRoutineRequest) -> ApiResult<&str> {
+fn requested_name(payload: &CreateRoutineRequest) -> ApiResult<&str> {
     payload
         .name
         .as_deref()

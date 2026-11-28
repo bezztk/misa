@@ -2,6 +2,7 @@
 #include "Theme.h"
 
 #include "DomainView.h"
+#include "../api/ApiClient.h"
 
 #include <QApplication>
 #include <QColor>
@@ -409,6 +410,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         "Kontexte", NavigationIcons::contexts, false, cardContainer
     );
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
+    auto *routinesSection = new NavigationCard("Routinen", NavigationIcons::routines, false, cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *learningSection = new LearningNavigationSection(apiClient, cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
@@ -421,7 +423,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     sections = {
         {"tasks", tasksSection}, {"contexts", contextsSection},
-        {"calendar", calendarSection}, {"ideas", ideasSection},
+        {"calendar", calendarSection}, {"routines", routinesSection}, {"ideas", ideasSection},
         {"learning", learningSection}, {"rss", rssSection},
         {"sources", sourcesSection}, {"media", mediaSection}
     };
@@ -429,6 +431,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     cardLayout->addWidget(tasksSection);
     cardLayout->addWidget(contextsSection);
     cardLayout->addWidget(calendarSection);
+    cardLayout->addWidget(routinesSection);
     cardLayout->addWidget(ideasSection);
     cardLayout->addWidget(learningSection);
     cardLayout->addWidget(rssSection);
@@ -460,6 +463,32 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             });
     connect(calendarSection, &CalendarNavigationSection::openRequested,
             this, &NavigationSidebar::openCalendarRequested);
+    connect(routinesSection, &NavigationCard::activated, this, &NavigationSidebar::openRoutinesRequested);
+    auto *routineMenu = new QMenu(routinesSection);
+    routineMenu->addAction(QIcon(":/assets/icons/add.png"), "Standardroutine erstellen", this, [this] {
+        emit createRoutineRequested(std::nullopt);
+    });
+    auto *systemRoutineMenu = routineMenu->addMenu("Systemroutine erstellen");
+    systemRoutineMenu->addAction("Systemroutinen werden geladen …")->setEnabled(false);
+    connect(routinesSection, &NavigationCard::contextMenuRequested, this,
+            [&apiClient, routineMenu](const QPoint &position) {
+                apiClient.getSystemRoutineTypes();
+                routineMenu->popup(position);
+            });
+    connect(&apiClient, &ApiClient::systemRoutineTypesReceived, this,
+            [this, systemRoutineMenu](const std::vector<SystemRoutineType> &types) {
+                systemRoutineMenu->clear();
+                for (const auto &type : types) {
+                    const QString label = type.isCreated ? type.name + " · Bereits eingerichtet" : type.name;
+                    auto *action = systemRoutineMenu->addAction(label, this, [this, type] {
+                        emit createRoutineRequested(type);
+                    });
+                    action->setEnabled(!type.isCreated);
+                }
+                if (systemRoutineMenu->isEmpty()) {
+                    systemRoutineMenu->addAction("Keine Systemroutine verfügbar")->setEnabled(false);
+                }
+            });
     connect(ideasSection, &IdeasNavigationSection::openRequested,
             this, &NavigationSidebar::openIdeasRequested);
     connect(learningSection, &LearningNavigationSection::openRequested,

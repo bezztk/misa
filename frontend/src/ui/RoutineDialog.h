@@ -9,6 +9,6 @@ class ApiClient;
 std::optional<RoutineSettings> showRoutineDialog(
     QWidget *parent, QDate selectedDate, std::optional<SystemRoutineType> systemType = {}
 );
-void showRoutineManagementDialog(QWidget *parent, ApiClient &apiClient);
+void showRoutineEditDialog(QWidget *parent, ApiClient &apiClient, const Routine &routine);
 
 #endif // FRONTEND_ROUTINEDIALOG_H

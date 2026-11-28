@@ -9,6 +9,7 @@
 #include "MediaView.h"
 #include "NavigationSidebar.h"
 #include "RssView.h"
+#include "RoutineView.h"
 #include "ShortTermLearningView.h"
 #include "SourceView.h"
 #include "TaskView.h"
@@ -174,6 +175,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, &MainWindow::openContexts);
     connect(navigation, &NavigationSidebar::openCalendarRequested,
             this, &MainWindow::openCalendar);
+    connect(navigation, &NavigationSidebar::openRoutinesRequested, this, &MainWindow::openRoutines);
+    connect(navigation, &NavigationSidebar::createRoutineRequested, this,
+            [this](const std::optional<SystemRoutineType> &type) { openRoutines()->openCreateDialog(type); });
     connect(navigation, &NavigationSidebar::openIdeasRequested,
             this, &MainWindow::openIdeas);
     connect(navigation, &NavigationSidebar::openLearningRequested,
@@ -461,6 +465,13 @@ CalendarView *MainWindow::openCalendar() {
                     });
             return view;
         }
+    ));
+}
+
+RoutineView *MainWindow::openRoutines() {
+    return static_cast<RoutineView *>(workspaceManager->openView(
+        "routines", "Routinen", NavigationIcons::tabIcon(NavigationIcons::routines),
+        [this] { return new RoutineView(apiClient); }
     ));
 }
 

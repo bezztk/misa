@@ -16,6 +16,7 @@ class WorkspaceManager;
 class TaskView;
 class ContextView;
 class CalendarView;
+class RoutineView;
 class DomainView;
 class IdeaView;
 class LearningArea;
@@ -42,6 +43,7 @@ private:
     TaskView *openTasks();
     ContextView *openContexts();
     CalendarView *openCalendar();
+    RoutineView *openRoutines();
     IdeaView *openIdeas();
     LearningArea *openLearning();
     RssView *openRss();

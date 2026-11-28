@@ -1,9 +1,10 @@
+use crate::models::comment::Comment;
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 #[derive(Deserialize)]
-pub struct SaveRoutineRequest {
+pub struct CreateRoutineRequest {
     pub name: Option<String>,
     pub system_routine_type_key: Option<String>,
     pub recurrence_rule: String,
@@ -25,21 +26,49 @@ pub struct Routine {
     pub max_occurrences: Option<i32>,
     pub estimated_duration_minutes: i32,
     pub is_active: bool,
+    #[sqlx(skip)]
+    pub comments: Vec<Comment>,
 }
 
-impl Routine {
-    pub fn field_values(&self) -> [(i32, Value); 8] {
-        [
-            (1, json!(self.name)),
-            (2, json!(self.recurrence_rule)),
-            (3, json!(self.start_at)),
-            (4, json!(self.end_on)),
-            (5, json!(self.max_occurrences)),
-            (6, json!(self.estimated_duration_minutes)),
-            (7, json!(self.is_active)),
-            (8, json!(self.system_routine_type_key)),
-        ]
+#[derive(Deserialize)]
+pub struct RoutineFieldUpdateRequest {
+    pub value: Value,
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy)]
+pub enum RoutineField {
+    Name = 1,
+    RecurrenceRule = 2,
+    StartAt = 3,
+    EndOn = 4,
+    MaxOccurrences = 5,
+    EstimatedDurationMinutes = 6,
+}
+
+impl TryFrom<i32> for RoutineField {
+    type Error = ();
+
+    fn try_from(value: i32) -> Result<Self, Self::Error> {
+        match value {
+            1 => Ok(Self::Name),
+            2 => Ok(Self::RecurrenceRule),
+            3 => Ok(Self::StartAt),
+            4 => Ok(Self::EndOn),
+            5 => Ok(Self::MaxOccurrences),
+            6 => Ok(Self::EstimatedDurationMinutes),
+            _ => Err(()),
+        }
     }
+}
+
+pub enum RoutineFieldUpdate {
+    Name(String),
+    RecurrenceRule(String),
+    StartAt(NaiveDateTime),
+    EndOn(Option<NaiveDate>),
+    MaxOccurrences(Option<i32>),
+    EstimatedDurationMinutes(i32),
 }
 
 #[derive(Serialize, sqlx::FromRow)]

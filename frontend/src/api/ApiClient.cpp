@@ -906,7 +906,8 @@ void ApiClient::getRoutines() {
                         .startAt = QDateTime(QDate::fromString(start.section('T', 0, 0), Qt::ISODate),
                                              QTime::fromString(start.section('T', 1), Qt::ISODate), zone),
                         .estimatedDurationMinutes = object["estimated_duration_minutes"].toInt()
-                    }
+                    },
+                    .comments = parseComments(object["comments"].toArray())
                 };
                 if (object["end_on"].isString()) {
                     routine.settings.endOn = QDate::fromString(object["end_on"].toString(), Qt::ISODate);
@@ -970,6 +971,7 @@ void ApiClient::createRoutine(const RoutineSettings &routine) {
     auto *reply = manager.post(request, QJsonDocument(json).toJson());
     connect(reply, &QNetworkReply::finished, this, [this, reply, isSystemRoutine] {
         if (requestSucceeded(reply)) {
+            emit routineCreated();
             if (isSystemRoutine) {
                 getSystemRoutineTypes();
             }
@@ -979,8 +981,19 @@ void ApiClient::createRoutine(const RoutineSettings &routine) {
     });
 }
 
-void ApiClient::updateRoutine(const int id, const RoutineSettings &routine) {
-    sendChange("/routines/" + QString::number(id), "PUT", routineJson(routine), &ApiClient::routinesChanged);
+void ApiClient::updateRoutineField(const int id, const RoutineField field, const QJsonValue &value, LoadFinished finished) {
+    QNetworkRequest request(buildUrl("/routines/" + QString::number(id)
+        + "/fields/" + QString::number(static_cast<int>(field))));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    auto *reply = manager.sendCustomRequest(request, "PATCH", QJsonDocument(QJsonObject{{"value", value}}).toJson());
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
+        const bool saved = requestSucceeded(reply);
+        reply->deleteLater();
+        if (saved) {
+            emit routinesChanged();
+        }
+        finished(saved);
+    });
 }
 
 void ApiClient::deleteRoutine(const int id) {

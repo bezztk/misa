@@ -58,6 +58,8 @@ add_executable(frontend
         src/ui/CalendarEntryDialog.h
         src/ui/RoutineDialog.cpp
         src/ui/RoutineDialog.h
+        src/ui/RoutineView.cpp
+        src/ui/RoutineView.h
         src/ui/DateTimePicker.cpp
         src/ui/DateTimePicker.h
         src/ui/DialogUtils.cpp

@@ -47,6 +47,7 @@ signals:
     void calendarEntryUpdated();
     void calendarEntryDeleted();
     void routinesReceived(const std::vector<Routine> &routines);
+    void routineCreated();
     void routinesChanged();
     void systemRoutineTypesReceived(const std::vector<SystemRoutineType> &types);
     void routineExecutionsGenerated();
@@ -153,7 +154,7 @@ public:
     void getRoutines();
     void getSystemRoutineTypes();
     void createRoutine(const RoutineSettings &routine);
-    void updateRoutine(int id, const RoutineSettings &routine);
+    void updateRoutineField(int id, RoutineField field, const QJsonValue &value, LoadFinished finished);
     void deleteRoutine(int id);
     void generateRoutineExecutions(LoadFinished finished = {});
     void getIdeas(LoadFinished finished = {});
