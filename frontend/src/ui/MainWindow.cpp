@@ -48,6 +48,7 @@ constexpr std::array startupRequests{
     StartupRequest{"Lernkarten", &ApiClient::getDueFlashcardCount},
     StartupRequest{"RSS-Feeds", &ApiClient::getRssFeeds},
     StartupRequest{"RSS-Einträge", &ApiClient::getRssEntries},
+    StartupRequest{"Routine-Ausführungen", &ApiClient::generateRoutineExecutions},
 };
 }
 

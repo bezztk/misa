@@ -5,7 +5,8 @@ use sqlx::PgPool;
 
 pub async fn get_calendar_entries(pool: &PgPool) -> Result<Vec<CalendarEntry>, sqlx::Error> {
     sqlx::query_as::<_, CalendarEntry>(
-        "SELECT entry.entity_id AS id, entry.systemtask_id, entry.routine_execution_id,
+        "SELECT entry.entity_id AS id, entry.systemtask_id,
+                COALESCE(entry.standalone_routine_execution_id, entry.routine_execution_id) AS routine_execution_id,
                 routine.systemtask_id AS routine_systemtask_id, assignment.context_id,
                 entry.name, entry.note, entry.start_at, entry.end_at, entry.is_locked
          FROM calendar_entries entry
@@ -50,7 +51,7 @@ pub async fn update_calendar_entry(
     let result = sqlx::query(
         "UPDATE calendar_entries
          SET systemtask_id = $1, name = $2, start_at = $3, end_at = $4, is_locked = $5
-         WHERE entity_id = $6",
+         WHERE entity_id = $6 AND standalone_routine_execution_id IS NULL",
     )
     .bind(entry.systemtask_id)
     .bind(&entry.name)
@@ -73,10 +74,14 @@ pub async fn update_calendar_entry(
 }
 
 pub async fn delete_calendar_entry(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("DELETE FROM entities WHERE id = $1")
-        .bind(id)
-        .execute(pool)
-        .await?;
+    let result = sqlx::query(
+        "DELETE FROM entities USING calendar_entries
+         WHERE entities.id = $1 AND calendar_entries.entity_id = entities.id
+           AND calendar_entries.standalone_routine_execution_id IS NULL",
+    )
+    .bind(id)
+    .execute(pool)
+    .await?;
 
     Ok(result.rows_affected() > 0)
 }

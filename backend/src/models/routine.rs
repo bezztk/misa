@@ -1,5 +1,15 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize)]
+pub struct CreateRoutineRequest {
+    pub name: String,
+    pub recurrence_rule: String,
+    pub start_at: NaiveDateTime,
+    pub end_on: Option<NaiveDate>,
+    pub max_occurrences: Option<i32>,
+    pub estimated_duration_minutes: i32,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 #[expect(

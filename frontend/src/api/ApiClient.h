@@ -27,6 +27,7 @@ class QJsonArray;
 class QJsonDocument;
 class QJsonObject;
 class QNetworkReply;
+struct CreateRoutine;
 
 class ApiClient : public QObject {
     Q_OBJECT
@@ -146,7 +147,8 @@ public:
     void createCalendarEntry(const CreateCalendarEntry& entry);
     void updateCalendarEntry(int id, const CreateCalendarEntry& entry);
     void deleteCalendarEntry(int id);
-    void generateRoutineExecutions();
+    void createRoutine(const CreateRoutine &routine);
+    void generateRoutineExecutions(LoadFinished finished = {});
     void getIdeas(LoadFinished finished = {});
     void createIdea(const CreateIdea& idea);
     void updateIdeaField(int id, IdeaField field, const QJsonValue& value);

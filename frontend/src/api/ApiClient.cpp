@@ -1,5 +1,6 @@
 ﻿#include "ApiClient.h"
 #include "ApiJson.h"
+#include "../models/Routine.h"
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QJsonParseError>
@@ -885,15 +886,46 @@ void ApiClient::rateFlashcard(const int id, const ReviewFlashcard reviewFlashcar
     });
 }
 
-void ApiClient::generateRoutineExecutions() {
-    QNetworkRequest request(buildUrl("/routines/generate-executions"));
+void ApiClient::createRoutine(const CreateRoutine &routine) {
+    QNetworkRequest request(buildUrl("/routines"));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QNetworkReply *reply = manager.post(request, QByteArray());
+    QJsonObject json{
+        {"name", routine.name},
+        {"recurrence_rule", routine.recurrenceRule},
+        {"start_at", routine.startAt.toString("yyyy-MM-dd'T'HH:mm:ss")},
+        {"estimated_duration_minutes", routine.estimatedDurationMinutes}
+    };
+    if (routine.endOn) {
+        json["end_on"] = routine.endOn->toString(Qt::ISODate);
+    }
+    if (routine.maxOccurrences) {
+        json["max_occurrences"] = *routine.maxOccurrences;
+    }
 
+    auto *reply = manager.post(request, QJsonDocument(json).toJson());
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         if (requestSucceeded(reply)) {
-            emit routineExecutionsGenerated();
+            generateRoutineExecutions();
         }
         reply->deleteLater();
+    });
+}
+
+void ApiClient::generateRoutineExecutions(LoadFinished finished) {
+    QNetworkRequest request(buildUrl("/routines/generate-executions"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    if (finished) {
+        request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+    }
+    QNetworkReply *reply = manager.post(request, QByteArray());
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
+        const bool generated = requestSucceeded(reply);
+        reply->deleteLater();
+        if (finished) {
+            finished(generated);
+        } else if (generated) {
+            emit routineExecutionsGenerated();
+        }
     });
 }

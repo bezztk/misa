@@ -1,4 +1,4 @@
-use crate::repositories::routine_repository::{self, NewRoutineExecution};
+use crate::repositories::routine_repository::{self, NewRoutineExecution, RoutineSchedule};
 use chrono::{
     DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc, Weekday,
 };
@@ -9,6 +9,7 @@ const DAYS_IN_GREGORIAN_CYCLE: u32 = 146_097;
 const WEEKS_IN_GREGORIAN_CYCLE: u32 = 20_871;
 const MONTHS_IN_GREGORIAN_CYCLE: u32 = 4_800;
 const YEARS_IN_GREGORIAN_CYCLE: u32 = 400;
+const PLANNING_HORIZON_DAYS: i64 = 90;
 
 #[derive(Clone, Copy)]
 enum Frequency {
@@ -37,7 +38,72 @@ struct Occurrence {
     until_utc: Option<DateTime<Utc>>,
 }
 
-pub async fn generate_next_executions(pool: &PgPool) -> Result<usize, sqlx::Error> {
+pub fn valid_recurrence_rule(value: &str) -> bool {
+    parse_frequency_and_interval(value).is_some()
+}
+
+pub async fn generate_executions(pool: &PgPool) -> Result<usize, sqlx::Error> {
+    let today: NaiveDate = sqlx::query_scalar("SELECT (NOW() AT TIME ZONE 'Europe/Berlin')::date")
+        .fetch_one(pool)
+        .await?;
+    let horizon = today + Duration::days(PLANNING_HORIZON_DAYS);
+    let mut created = generate_next_executions(pool).await?;
+
+    for routine in routine_repository::get_routine_schedules(pool).await? {
+        let starts = scheduled_starts(&routine, today, horizon);
+        if !starts.is_empty() {
+            created +=
+                routine_repository::create_scheduled_executions(pool, routine.id, &starts).await?;
+        }
+    }
+    Ok(created)
+}
+
+fn scheduled_starts(
+    routine: &RoutineSchedule,
+    today: NaiveDate,
+    horizon: NaiveDate,
+) -> Vec<NaiveDateTime> {
+    let Some((frequency, interval)) = parse_frequency_and_interval(&routine.recurrence_rule) else {
+        return Vec::new();
+    };
+    let start_date = routine.start_at.date();
+    let end = routine.end_on.map_or(horizon, |end| end.min(horizon));
+    let rule = Rule {
+        start_date,
+        time: Some(routine.start_at.time()),
+        frequency,
+        interval,
+        by_day: Vec::new(),
+        by_month_day: Vec::new(),
+        by_month: Vec::new(),
+        count: None,
+        until_date: Some(end),
+        until_utc: None,
+    };
+    let mut date = if routine.max_occurrences.is_some() || start_date >= today {
+        Some(start_date)
+    } else {
+        next_matching_date(&rule, today)
+    };
+    let mut remaining = routine.max_occurrences.unwrap_or(i32::MAX);
+    let mut starts = Vec::new();
+    while let Some(occurrence) = date {
+        if occurrence > end || remaining == 0 {
+            break;
+        }
+        if occurrence >= today {
+            starts.push(occurrence.and_time(routine.start_at.time()));
+        }
+        remaining -= 1;
+        date = occurrence
+            .succ_opt()
+            .and_then(|next| next_matching_date(&rule, next));
+    }
+    starts
+}
+
+async fn generate_next_executions(pool: &PgPool) -> Result<usize, sqlx::Error> {
     let routines = routine_repository::get_active_routine_execution_sources(pool).await?;
     let mut executions = Vec::new();
 
@@ -311,6 +377,25 @@ fn greatest_common_divisor(mut left: u32, mut right: u32) -> u32 {
     left
 }
 
+fn parse_frequency(value: &str) -> Option<Frequency> {
+    match value {
+        "DAILY" => Some(Frequency::Daily),
+        "WEEKLY" => Some(Frequency::Weekly),
+        "MONTHLY" => Some(Frequency::Monthly),
+        "YEARLY" => Some(Frequency::Yearly),
+        _ => None,
+    }
+}
+
+fn parse_frequency_and_interval(value: &str) -> Option<(Frequency, u32)> {
+    let value = value.strip_prefix("FREQ=")?;
+    let (frequency, interval) = match value.split_once(";INTERVAL=") {
+        Some((frequency, interval)) => (frequency, interval.parse::<u32>().ok()?),
+        None => (value, 1),
+    };
+    (interval > 0).then_some((parse_frequency(frequency)?, interval))
+}
+
 fn parse_rule(value: &str) -> Option<Rule> {
     let lines: Vec<&str> = value
         .lines()
@@ -353,13 +438,7 @@ fn parse_rule(value: &str) -> Option<Rule> {
         return None;
     }
 
-    let frequency = match *parts.get("FREQ")? {
-        "DAILY" => Frequency::Daily,
-        "WEEKLY" => Frequency::Weekly,
-        "MONTHLY" => Frequency::Monthly,
-        "YEARLY" => Frequency::Yearly,
-        _ => return None,
-    };
+    let frequency = parse_frequency(parts.get("FREQ")?)?;
     let interval = parts
         .get("INTERVAL")
         .map_or(Some(1), |value| value.parse().ok())?;

@@ -5,6 +5,7 @@
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
 #include "ContextMenuStyle.h"
+#include "RoutineDialog.h"
 #include "TaskPriority.h"
 
 #include <QAbstractButton>
@@ -473,6 +474,16 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     dateLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     header->addWidget(dateLabel, 1);
 
+    auto *createRoutineButton = new QToolButton(this);
+    createRoutineButton->setText("Routine erstellen");
+    createRoutineButton->setStyleSheet(Theme::style(Theme::calendarToolButton));
+    header->addWidget(createRoutineButton);
+    connect(createRoutineButton, &QToolButton::clicked, this, [this] {
+        if (const auto routine = showRoutineDialog(this, selectedDate)) {
+            apiClient.createRoutine(*routine);
+        }
+    });
+
     auto *previous = new QToolButton(this);
     previous->setArrowType(Qt::LeftArrow);
     previous->setAccessibleName("Zurück");
@@ -704,13 +715,18 @@ QAbstractButton *CalendarView::createEntryButton(const CalendarEntry &entry, QWi
                     });
         }
     }
-    connect(button, &QAbstractButton::clicked, this, [this, id = entry.id] {
-        openEditDialog(id);
-    });
-    connect(button, &QWidget::customContextMenuRequested, this,
-            [this, button, id = entry.id](const QPoint &point) {
-                showEntryContextMenu(id, button->mapToGlobal(point));
-            });
+    if (entry.routineExecutionId && !entry.routineSystemTaskId) {
+        button->setCursor(Qt::ArrowCursor);
+        button->setContextMenuPolicy(Qt::NoContextMenu);
+    } else {
+        connect(button, &QAbstractButton::clicked, this, [this, id = entry.id] {
+            openEditDialog(id);
+        });
+        connect(button, &QWidget::customContextMenuRequested, this,
+                [this, button, id = entry.id](const QPoint &point) {
+                    showEntryContextMenu(id, button->mapToGlobal(point));
+                });
+    }
     return button;
 }
 

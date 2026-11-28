@@ -1,8 +1,99 @@
 use crate::models::entity::EntityType;
+use crate::models::routine::CreateRoutineRequest;
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use sqlx::PgPool;
 
 const PENDING_ROUTINE_EXECUTION_STATE_ID: i32 = 1;
+
+#[derive(sqlx::FromRow)]
+pub struct RoutineSchedule {
+    pub id: i32,
+    pub recurrence_rule: String,
+    pub start_at: NaiveDateTime,
+    pub end_on: Option<NaiveDate>,
+    pub max_occurrences: Option<i32>,
+}
+
+pub async fn create_routine(
+    pool: &PgPool,
+    routine: &CreateRoutineRequest,
+) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO routines
+            (name, recurrence_rule, start_at, end_on, max_occurrences, estimated_duration_minutes)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id",
+    )
+    .bind(routine.name.trim())
+    .bind(&routine.recurrence_rule)
+    .bind(routine.start_at)
+    .bind(routine.end_on)
+    .bind(routine.max_occurrences)
+    .bind(routine.estimated_duration_minutes)
+    .fetch_one(pool)
+    .await
+}
+
+pub async fn get_routine_schedules(pool: &PgPool) -> Result<Vec<RoutineSchedule>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, recurrence_rule, start_at, end_on, max_occurrences
+         FROM routines WHERE is_active",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn create_scheduled_executions(
+    pool: &PgPool,
+    routine_id: i32,
+    starts: &[NaiveDateTime],
+) -> Result<usize, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let missing: Vec<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT start_at AT TIME ZONE 'Europe/Berlin'
+         FROM unnest($1::timestamp[]) AS candidate(start_at)
+         WHERE start_at AT TIME ZONE 'Europe/Berlin' >= NOW()
+         EXCEPT
+         SELECT scheduled_at FROM routine_executions WHERE routine_id = $2
+         ORDER BY 1",
+    )
+    .bind(starts)
+    .bind(routine_id)
+    .fetch_all(&mut *transaction)
+    .await?;
+
+    let mut created = 0;
+    for scheduled_at in missing {
+        let result = sqlx::query(
+            "WITH new_execution AS (
+                 INSERT INTO routine_executions (routine_id, scheduled_at)
+                 VALUES ($1, $2)
+                 ON CONFLICT (routine_id, scheduled_at) DO NOTHING
+                 RETURNING id, routine_id, scheduled_at
+             ), new_entity AS (
+                 INSERT INTO entities (type_id)
+                 SELECT $3 FROM new_execution
+                 RETURNING id
+             )
+             INSERT INTO calendar_entries
+                 (entity_id, standalone_routine_execution_id, name, start_at, end_at, is_locked)
+             SELECT new_entity.id, new_execution.id, routine.name, new_execution.scheduled_at,
+                    new_execution.scheduled_at + routine.estimated_duration_minutes * INTERVAL '1 minute',
+                    false
+             FROM new_execution
+             JOIN routines routine ON routine.id = new_execution.routine_id
+             CROSS JOIN new_entity",
+        )
+        .bind(routine_id)
+        .bind(scheduled_at)
+        .bind(EntityType::CalendarEntry as i32)
+        .execute(&mut *transaction)
+        .await?;
+        created += result.rows_affected() as usize;
+    }
+    transaction.commit().await?;
+    Ok(created)
+}
 
 #[derive(sqlx::FromRow)]
 pub struct RoutineExecutionSource {
