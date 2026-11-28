@@ -533,6 +533,37 @@ const char flatList[] = "QListWidget { background: transparent; border: 0; outli
 
 const char flatToolButton[] = "QToolButton { border: none; padding: 0; margin: 0; }";
 
+const char numberPicker[] = R"(
+    QWidget#numberPicker {
+        background: ${surfaceInput};
+        border: ${borderWidth}px solid ${borderControl};
+        border-radius: 0;
+    }
+    QLineEdit#numberPickerInput {
+        background: transparent;
+        color: ${textPrimary};
+        border: ${borderWidth}px solid transparent;
+        border-radius: 0;
+        padding: 0;
+        font-family: "${fontFamily}";
+        font-size: ${fontBody}px;
+        selection-background-color: ${stateSelected};
+    }
+    QLineEdit#numberPickerInput:focus { border-color: ${borderFocus}; }
+    QWidget#numberPicker QToolButton {
+        color: ${textSecondary};
+        background: transparent;
+        border: 0;
+        border-left: ${borderWidth}px solid ${borderControl};
+        border-radius: 0;
+        padding: 0;
+    }
+    QWidget#numberPicker QToolButton[lowerStep="true"] { border-top: ${borderWidth}px solid ${borderControl}; }
+    QWidget#numberPicker QToolButton:enabled:hover { background: ${stateHover}; color: ${textPrimary}; }
+    QWidget#numberPicker QToolButton:enabled:pressed { background: ${statePressed}; }
+    QLineEdit#numberPickerInput:disabled, QWidget#numberPicker QToolButton:disabled { color: ${textDisabled}; }
+)";
+
 const char formDialog[] = R"(
     QLabel[formLabel="true"] {
         color: ${textSecondary};

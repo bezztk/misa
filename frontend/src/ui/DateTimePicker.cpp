@@ -3,6 +3,7 @@
 #include "UiLocale.h"
 
 #include "DialogUtils.h"
+#include "NumberPicker.h"
 
 #include <QApplication>
 #include <QButtonGroup>
@@ -12,9 +13,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
-#include <QIntValidator>
 #include <QLabel>
-#include <QLineEdit>
 #include <QPalette>
 #include <QStackedWidget>
 #include <QTextCharFormat>
@@ -66,7 +65,8 @@ std::optional<QDateTime> selectDateTime(
     QWidget *parent,
     const QString &title,
     const QDateTime &initial,
-    const QDateTime &minimum
+    const QDateTime &minimum,
+    const DateTimeButton::Mode mode
 ) {
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
@@ -97,6 +97,33 @@ std::optional<QDateTime> selectDateTime(
     calendar->setWeekdayTextFormat(Qt::Sunday, weekend);
     selection->addWidget(calendar, 1);
 
+    auto *preview = new QLabel(&dialog);
+    preview->setWordWrap(true);
+    preview->setStyleSheet(Theme::style(Theme::dateTimePreview));
+    layout->addWidget(preview);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto *accept = buttons->button(QDialogButtonBox::Ok);
+    accept->setText("Übernehmen");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    if (mode == DateTimeButton::Mode::Date) {
+        const auto updatePreview = [calendar, preview] {
+            preview->setText(germanUiLocale().toString(calendar->selectedDate(), "d. MMMM yyyy"));
+        };
+        QObject::connect(calendar, &QCalendarWidget::selectionChanged, &dialog, updatePreview);
+        updatePreview();
+        prepareDialog(dialog, 360);
+        calendar->setFocus();
+        if (dialog.exec() == QDialog::Accepted) {
+            return calendar->selectedDate().startOfDay(initial.timeZone());
+        }
+        return std::nullopt;
+    }
+
     auto *timePanel = new QWidget(&dialog);
     timePanel->setStyleSheet(Theme::style(Theme::timePicker));
     selection->addWidget(timePanel, 0, Qt::AlignTop);
@@ -114,19 +141,18 @@ std::optional<QDateTime> selectDateTime(
     hours->setAccessibleName("Stunde auswählen");
     hours->setText(timeLabel(initial.time().hour()));
     hours->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    hours->setFixedSize(48, 34);
+    hours->setFixedSize(48, Theme::metric("formFieldHeight"));
     timeValue->addWidget(hours);
 
     auto *separator = new QLabel(":", timePanel);
     separator->setObjectName("timeSeparator");
     timeValue->addWidget(separator);
 
-    auto *minutes = new QLineEdit(timeLabel(initial.time().minute()), timePanel);
-    minutes->setAccessibleName("Minuten");
-    minutes->setValidator(new QIntValidator(0, 59, minutes));
-    minutes->setMaxLength(2);
-    minutes->setAlignment(Qt::AlignCenter);
-    minutes->setFixedSize(48, 34);
+    auto *minutes = new NumberPicker(timePanel, 2);
+    minutes->focusProxy()->setAccessibleName("Minuten");
+    minutes->setRange(0, 59);
+    minutes->setValue(initial.time().minute());
+    minutes->setFixedWidth(88);
     timeValue->addWidget(minutes);
     timeValue->addStretch();
 
@@ -141,9 +167,9 @@ std::optional<QDateTime> selectDateTime(
     auto *minuteButtons = createTimeGrid(minutePage, "Minute wählen", 12, 5);
     timePages->addWidget(minutePage);
 
-    const auto markMinute = [minuteButtons](const QString &text) {
-        bool valid = false;
-        const int minute = text.toInt(&valid);
+    const auto markMinute = [minuteButtons, minutes] {
+        const bool valid = minutes->hasAcceptableInput();
+        const int minute = static_cast<int>(minutes->value());
         minuteButtons->setExclusive(false);
         const auto buttons = minuteButtons->buttons();
         for (auto *button : buttons) {
@@ -151,15 +177,12 @@ std::optional<QDateTime> selectDateTime(
         }
         minuteButtons->setExclusive(true);
     };
-    QObject::connect(minutes, &QLineEdit::textChanged, &dialog, markMinute);
-    markMinute(minutes->text());
-    QObject::connect(minutes, &QLineEdit::editingFinished, &dialog, [minutes] {
-        minutes->setText(timeLabel(minutes->text().toInt()));
-    });
+    QObject::connect(minutes, &NumberPicker::inputChanged, &dialog, markMinute);
+    markMinute();
     QObject::connect(
         qApp, &QApplication::focusChanged, &dialog,
         [minutes, timePages, minutePage](QWidget *, QWidget *current) {
-            if (current == minutes) {
+            if (current && (current == minutes || minutes->isAncestorOf(current))) {
                 timePages->setCurrentWidget(minutePage);
             }
         }
@@ -169,23 +192,8 @@ std::optional<QDateTime> selectDateTime(
         hourButtons->checkedButton()->setFocus();
     });
     QObject::connect(minuteButtons, &QButtonGroup::idClicked, &dialog, [minutes](const int minute) {
-        minutes->setText(timeLabel(minute));
+        minutes->setValue(minute);
     });
-
-    auto *preview = new QLabel(&dialog);
-    preview->setWordWrap(true);
-    preview->setStyleSheet(Theme::style(Theme::dateTimePreview));
-    layout->addWidget(preview);
-
-    auto *buttons = new QDialogButtonBox(
-        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog
-    );
-    auto *accept = buttons->button(QDialogButtonBox::Ok);
-    accept->setText("Übernehmen");
-    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
 
     QDateTime selected;
     const auto updatePreview = [&] {
@@ -196,7 +204,7 @@ std::optional<QDateTime> selectDateTime(
         }
 
         const QDate date = calendar->selectedDate();
-        const QTime time(hourButtons->checkedId(), minutes->text().toInt());
+        const QTime time(hourButtons->checkedId(), static_cast<int>(minutes->value()));
         const QTime initialTime = initial.time();
         const bool unchanged = date == initial.date()
             && time == QTime(initialTime.hour(), initialTime.minute());
@@ -224,7 +232,7 @@ std::optional<QDateTime> selectDateTime(
             updatePreview();
         }
     );
-    QObject::connect(minutes, &QLineEdit::textChanged, &dialog, updatePreview);
+    QObject::connect(minutes, &NumberPicker::inputChanged, &dialog, updatePreview);
     updatePreview();
     prepareDialog(dialog, 620);
     calendar->setFocus();
@@ -238,8 +246,8 @@ std::optional<QDateTime> selectDateTime(
 } // namespace
 
 DateTimeButton::DateTimeButton(
-    const QString &title, const QDateTime &dateTime, QWidget *parent
-) : QPushButton(parent) {
+    const QString &title, const QDateTime &dateTime, QWidget *parent, const Mode mode
+) : QPushButton(parent), mode(mode) {
     setAccessibleName(title);
     setObjectName("dateTimeField");
     setCursor(Qt::PointingHandCursor);
@@ -252,7 +260,7 @@ DateTimeButton::DateTimeButton(
         const QDateTime now = QDateTime::currentDateTime();
         const QDateTime currentMinute = now.addMSecs(-(now.time().msecsSinceStartOfDay() % 60000));
         const QDateTime initial = value.isValid() ? value : qMax(currentMinute, minimumDateTime);
-        if (const auto selected = selectDateTime(this, title, initial, minimumDateTime)) {
+        if (const auto selected = selectDateTime(this, title, initial, minimumDateTime, this->mode)) {
             setDateTime(*selected);
         }
     });
@@ -265,8 +273,13 @@ QDateTime DateTimeButton::dateTime() const {
 void DateTimeButton::setDateTime(const QDateTime &dateTime) {
     const bool changed = value != dateTime;
     value = dateTime;
-    setText(value.isValid() ? germanUiLocale().toString(value, "ddd, dd.MM.yyyy   │   HH:mm") : "Datum und Uhrzeit auswählen");
-    setAccessibleDescription(value.isValid() ? germanUiLocale().toString(value, "dddd, dd.MM.yyyy, HH:mm") : QString());
+    const bool dateOnly = mode == Mode::Date;
+    setText(value.isValid()
+        ? germanUiLocale().toString(value, dateOnly ? "ddd, dd.MM.yyyy" : "ddd, dd.MM.yyyy   │   HH:mm")
+        : (dateOnly ? "Datum auswählen" : "Datum und Uhrzeit auswählen"));
+    setAccessibleDescription(value.isValid()
+        ? germanUiLocale().toString(value, dateOnly ? "dddd, dd.MM.yyyy" : "dddd, dd.MM.yyyy, HH:mm")
+        : QString());
     if (changed) {
         emit dateTimeChanged();
     }

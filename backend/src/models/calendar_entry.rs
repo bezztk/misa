@@ -7,6 +7,7 @@ pub struct CalendarEntry {
     pub systemtask_id: Option<i32>,
     pub routine_execution_id: Option<i32>,
     pub routine_systemtask_id: Option<i32>,
+    pub routine_system_type_key: Option<String>,
     pub context_id: Option<i32>,
     pub name: String,
     pub note: Option<String>,

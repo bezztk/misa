@@ -5,6 +5,7 @@
 #include "ListUi.h"
 #include "RoutineDialog.h"
 #include "Theme.h"
+#include "UiLocale.h"
 #include "VersionHistoryDialog.h"
 #include "../api/ApiClient.h"
 
@@ -20,7 +21,10 @@
 
 namespace {
 
-class RoutineTitleDelegate final : public QStyledItemDelegate {
+constexpr int routineDetailsRole = Qt::UserRole;
+constexpr int routinePastCountRole = Qt::UserRole + 1;
+
+class RoutineListDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
@@ -34,14 +38,32 @@ public:
         paintListItemState(*painter, option.rect, option);
 
         const int padding = Theme::metric("spaceXl");
-        const QRect textRect = option.rect.adjusted(padding, 0, -padding, 0);
+        const QRect bounds = option.rect.adjusted(padding, 0, -padding, 0);
+        const QString count = index.data(routinePastCountRole).toString();
         QFont font = option.font;
         font.setPixelSize(Theme::metric("fontTitle"));
         font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         painter->setFont(font);
         painter->setPen(option.palette.text().color());
-        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
-            QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, textRect.width()));
+        const QFontMetrics titleMetrics(font);
+        const int countWidth = titleMetrics.horizontalAdvance(count);
+        painter->drawText(bounds, Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine, count);
+
+        const int textWidth = qMax(0, bounds.width() - countWidth - Theme::metric("spaceLg"));
+        QFont detailFont = option.font;
+        detailFont.setPixelSize(Theme::metric("fontCaption"));
+        const QFontMetrics detailMetrics(detailFont);
+        const int gap = Theme::metric("spaceXs");
+        const int top = bounds.y() + (bounds.height() - titleMetrics.height() - detailMetrics.height() - gap) / 2;
+        const QRect titleRect(bounds.x(), top, textWidth, titleMetrics.height());
+        const QRect detailsRect(bounds.x(), top + titleMetrics.height() + gap, textWidth, detailMetrics.height());
+        const int textFlags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine;
+        painter->drawText(titleRect, textFlags,
+            titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, textWidth));
+        painter->setFont(detailFont);
+        painter->setPen(Theme::color("textSecondary"));
+        painter->drawText(detailsRect, textFlags,
+            detailMetrics.elidedText(index.data(routineDetailsRole).toString(), Qt::ElideRight, textWidth));
         if (index.row() + 1 < index.model()->rowCount()) {
             painter->setPen(Theme::color("borderSubtle"));
             painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
@@ -64,7 +86,7 @@ RoutineView::RoutineView(ApiClient &client, QWidget *parent)
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
-    list->setItemDelegate(new RoutineTitleDelegate(list));
+    list->setItemDelegate(new RoutineListDelegate(list));
     layout->addWidget(list);
 
     connect(list, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
@@ -76,11 +98,25 @@ RoutineView::RoutineView(ApiClient &client, QWidget *parent)
         routines = received;
         list->clear();
         for (const auto &routine : routines) {
-            new QListWidgetItem(routine.settings.name, list);
+            const QString type = routine.settings.systemRoutineTypeKey.isEmpty() ? "Standardroutine" : "Systemroutine";
+            const QString next = routine.nextScheduledAt.isValid()
+                ? "Nächste Ausführung " + germanUiLocale().toString(routine.nextScheduledAt.toLocalTime(), "ddd, dd.MM.yyyy, HH:mm")
+                : "Keine geplante Ausführung";
+            const QString details = type + " · " + next;
+            const QString count = QString::number(routine.pastExecutionCount);
+            auto *item = new QListWidgetItem(routine.settings.name, list);
+            item->setData(routineDetailsRole, details);
+            item->setData(routinePastCountRole, count);
+            item->setData(Qt::AccessibleDescriptionRole, details + " · Bisherige Ausführungen " + count);
         }
     });
     connect(&apiClient, &ApiClient::routineCreated, this, [this] { apiClient.getRoutines(); });
     connect(&apiClient, &ApiClient::routinesChanged, this, [this] { apiClient.getRoutines(); });
+    connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, [this] { apiClient.getRoutines(); });
+}
+
+void RoutineView::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
     apiClient.getRoutines();
 }
 

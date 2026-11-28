@@ -1,8 +1,8 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::routine::{
-    CreateRoutineRequest, Routine, RoutineField, RoutineFieldUpdate, RoutineFieldUpdateRequest,
-    SystemRoutineType,
+    CreateRoutineRequest, RoutineField, RoutineFieldUpdate, RoutineFieldUpdateRequest,
+    RoutineListItem, SystemRoutineType,
 };
 use crate::repositories::routine_repository;
 use crate::services::routine_execution_service;
@@ -20,7 +20,7 @@ pub struct GenerateExecutionsResponse {
     pub generated: usize,
 }
 
-pub async fn get_routines(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Routine>>> {
+pub async fn get_routines(State(pool): State<PgPool>) -> ApiResult<Json<Vec<RoutineListItem>>> {
     Ok(Json(routine_repository::get_routines(&pool).await?))
 }
 
@@ -73,8 +73,8 @@ pub async fn update_routine_field(
             RoutineFieldUpdate::MaxOccurrences(count)
         }
         RoutineField::EstimatedDurationMinutes => {
-            let duration: i32 = parse_value(payload.value)?;
-            if duration <= 0 {
+            let duration: Option<i32> = parse_value(payload.value)?;
+            if duration.is_some_and(|minutes| minutes <= 0) {
                 return Err(ApiError::BadRequest);
             }
             RoutineFieldUpdate::EstimatedDurationMinutes(duration)
@@ -116,7 +116,9 @@ pub async fn generate_executions(
 
 fn validate_schedule(payload: &CreateRoutineRequest) -> ApiResult<()> {
     if !routine_execution_service::valid_recurrence_rule(&payload.recurrence_rule)
-        || payload.estimated_duration_minutes <= 0
+        || payload
+            .estimated_duration_minutes
+            .is_some_and(|minutes| minutes <= 0)
         || payload.max_occurrences.is_some_and(|count| count <= 0)
         || payload
             .end_on

@@ -904,9 +904,10 @@ void ApiClient::getRoutines() {
                         .systemRoutineTypeKey = object["system_routine_type_key"].toString(),
                         .recurrenceRule = object["recurrence_rule"].toString(),
                         .startAt = QDateTime(QDate::fromString(start.section('T', 0, 0), Qt::ISODate),
-                                             QTime::fromString(start.section('T', 1), Qt::ISODate), zone),
-                        .estimatedDurationMinutes = object["estimated_duration_minutes"].toInt()
+                                             QTime::fromString(start.section('T', 1), Qt::ISODate), zone)
                     },
+                    .nextScheduledAt = QDateTime::fromString(object["next_scheduled_at"].toString(), Qt::ISODate),
+                    .pastExecutionCount = object["past_execution_count"].toInteger(),
                     .comments = parseComments(object["comments"].toArray())
                 };
                 if (object["end_on"].isString()) {
@@ -914,6 +915,9 @@ void ApiClient::getRoutines() {
                 }
                 if (object["max_occurrences"].isDouble()) {
                     routine.settings.maxOccurrences = object["max_occurrences"].toInt();
+                }
+                if (object["estimated_duration_minutes"].isDouble()) {
+                    routine.settings.estimatedDurationMinutes = object["estimated_duration_minutes"].toInt();
                 }
                 routines.push_back(std::move(routine));
             }
@@ -948,7 +952,8 @@ static QJsonObject routineJson(const RoutineSettings &routine) {
         {"name", routine.name},
         {"recurrence_rule", routine.recurrenceRule},
         {"start_at", routine.startAt.toString("yyyy-MM-dd'T'HH:mm:ss")},
-        {"estimated_duration_minutes", routine.estimatedDurationMinutes}
+        {"estimated_duration_minutes", routine.estimatedDurationMinutes
+            ? QJsonValue(*routine.estimatedDurationMinutes) : QJsonValue(QJsonValue::Null)}
     };
     if (routine.endOn) {
         json["end_on"] = routine.endOn->toString(Qt::ISODate);

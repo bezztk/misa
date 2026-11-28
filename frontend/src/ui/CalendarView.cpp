@@ -5,6 +5,7 @@
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
 #include "ContextMenuStyle.h"
+#include "NavigationSidebar.h"
 #include "TaskPriority.h"
 
 #include <QAbstractButton>
@@ -46,6 +47,19 @@ bool occursOnDay(const CalendarEntry &entry, const QDateTime &start, const QDate
     return entry.startAt < end && (entry.endAt ? *entry.endAt > start : entry.startAt >= start);
 }
 
+const char *calendarEntryIcon(const CalendarEntry &entry) {
+    if (entry.routineExecutionId) {
+        const auto &key = entry.routineSystemTypeKey;
+        if (key == "rss") return NavigationIcons::rss;
+        if (key == "ideas") return NavigationIcons::ideas;
+        if (key == "learning") return NavigationIcons::learning;
+        if (key == "media") return NavigationIcons::media;
+        return NavigationIcons::routines;
+    }
+    if (entry.systemTaskId) return taskIconPath;
+    return entry.isReminder() ? ":/assets/icons/clock.png" : NavigationIcons::calendar;
+}
+
 class CalendarEntryButton final : public QAbstractButton {
 public:
     CalendarEntryButton(const CalendarEntry &entry, const Task *task, const Context *context,
@@ -57,14 +71,14 @@ public:
           nodeName(task ? task->domainNodeName : QString()),
           contextName(context ? context->title : QString()),
           contextImage(context ? contextIcon(context->icon) : QIcon()),
-          typeIcon(entry.routineExecutionId ? ":/assets/icons/infinity.png" : entry.systemTaskId ? taskIconPath
-                   : entry.isReminder() ? ":/assets/icons/clock.png" : ":/assets/icons/calendar.png"),
+          typeIcon(calendarEntryIcon(entry)),
           fill(Theme::color(entry.routineExecutionId ? "calendarRoutineSurface"
               : entry.systemTaskId ? "calendarTaskSurface" : "calendarEntrySurface")),
           accent(context && context->color.isValid() ? context->color
               : Theme::color(entry.isReminder() ? "calendarReminder"
                   : entry.routineExecutionId ? "calendarRoutineAccent" : "calendarEntryAccent")),
           important(important),
+          showCompactRange(entry.routineExecutionId.has_value() && entry.endAt.has_value()),
           taskIsTypeIcon(entry.systemTaskId.has_value()),
           taskAction(task ? createLink(taskIconPath, "Aufgabe öffnen · " + task->name) : nullptr),
           nodeAction(task && task->domainNodeId ? createLink(nodeIconPath, "Aufschrieb öffnen · " + nodeName) : nullptr) {
@@ -89,6 +103,9 @@ public:
 
         setAccessibleName(title);
         setAccessibleDescription(details);
+        if (showCompactRange) {
+            setToolTip(title + "\n" + time);
+        }
         setAttribute(Qt::WA_Hover);
         setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::PointingHandCursor);
@@ -158,8 +175,15 @@ protected:
         };
 
         painter.setPen(Theme::color("textPrimary"));
-        const bool showStartTime = compact() && label.width() >= metrics.horizontalAdvance(startTime) + 34;
-        drawLabel(label, showStartTime ? startTime + "  " + title : title);
+        if (compact()) {
+            const QString &compactTime = showCompactRange ? time : startTime;
+            const int timeWidth = metrics.horizontalAdvance(compactTime);
+            if (label.width() >= timeWidth + (showCompactRange ? 0 : 34)) {
+                drawLabel(QRect(label.left(), label.top(), timeWidth, label.height()), compactTime);
+                label.adjust(timeWidth + metrics.horizontalAdvance("  "), 0, 0, 0);
+            }
+        }
+        drawLabel(label, title);
 
         if (!compact()) {
             painter.setPen(Theme::color("textSecondary"));
@@ -217,6 +241,7 @@ private:
     QColor fill;
     QColor accent;
     bool important;
+    bool showCompactRange;
     bool taskIsTypeIcon;
     QToolButton *taskAction;
     QToolButton *nodeAction;

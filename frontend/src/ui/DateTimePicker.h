@@ -8,7 +8,9 @@ class DateTimeButton final : public QPushButton {
     Q_OBJECT
 
 public:
-    DateTimeButton(const QString &title, const QDateTime &dateTime, QWidget *parent);
+    enum class Mode { DateTime, Date };
+
+    DateTimeButton(const QString &title, const QDateTime &dateTime, QWidget *parent, Mode mode = Mode::DateTime);
 
     QDateTime dateTime() const;
     void setDateTime(const QDateTime &dateTime);
@@ -18,6 +20,7 @@ signals:
     void dateTimeChanged();
 
 private:
+    Mode mode;
     QDateTime value;
     QDateTime minimumDateTime;
 };

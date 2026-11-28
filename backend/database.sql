@@ -635,7 +635,10 @@ CREATE TABLE system_routine_types
 );
 
 INSERT INTO system_routine_types (key, name)
-VALUES ('rss', 'RSS-Feeds lesen');
+VALUES ('rss', 'RSS-Feeds lesen'),
+       ('ideas', 'Gedanken prüfen'),
+       ('learning', 'Mit Lernkarten lernen'),
+       ('media', 'Filme und Serien schauen');
 
 CREATE TABLE routines
 (
@@ -645,7 +648,7 @@ CREATE TABLE routines
     start_at                   timestamp NOT NULL,
     end_on                     date,
     max_occurrences            integer CHECK (max_occurrences > 0),
-    estimated_duration_minutes integer NOT NULL CHECK (estimated_duration_minutes > 0),
+    estimated_duration_minutes integer CHECK (estimated_duration_minutes > 0),
     is_active                  boolean NOT NULL DEFAULT true,
     system_routine_type_key    text UNIQUE REFERENCES system_routine_types (key),
     entity_id                  integer UNIQUE NOT NULL REFERENCES entities (id) ON DELETE CASCADE,

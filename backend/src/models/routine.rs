@@ -11,7 +11,7 @@ pub struct CreateRoutineRequest {
     pub start_at: NaiveDateTime,
     pub end_on: Option<NaiveDate>,
     pub max_occurrences: Option<i32>,
-    pub estimated_duration_minutes: i32,
+    pub estimated_duration_minutes: Option<i32>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -24,10 +24,19 @@ pub struct Routine {
     pub start_at: NaiveDateTime,
     pub end_on: Option<NaiveDate>,
     pub max_occurrences: Option<i32>,
-    pub estimated_duration_minutes: i32,
+    pub estimated_duration_minutes: Option<i32>,
     pub is_active: bool,
     #[sqlx(skip)]
     pub comments: Vec<Comment>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct RoutineListItem {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub routine: Routine,
+    pub next_scheduled_at: Option<DateTime<Utc>>,
+    pub past_execution_count: i64,
 }
 
 #[derive(Deserialize)]
@@ -68,7 +77,7 @@ pub enum RoutineFieldUpdate {
     StartAt(NaiveDateTime),
     EndOn(Option<NaiveDate>),
     MaxOccurrences(Option<i32>),
-    EstimatedDurationMinutes(i32),
+    EstimatedDurationMinutes(Option<i32>),
 }
 
 #[derive(Serialize, sqlx::FromRow)]

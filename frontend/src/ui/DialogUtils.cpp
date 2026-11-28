@@ -2,6 +2,7 @@
 #include "ContextMenuStyle.h"
 #include "Theme.h"
 
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -90,6 +91,9 @@ void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int min
     }
     const auto lineEdits = content->findChildren<QLineEdit *>();
     for (auto *field : lineEdits) {
+        if (qobject_cast<QAbstractSpinBox *>(field->parentWidget())) {
+            continue;
+        }
         field->setProperty("formField", true);
         field->setMinimumHeight(Theme::metric("formFieldHeight"));
     }

@@ -176,6 +176,7 @@ void ApiClient::getCalendarEntries() {
             if (const auto id = object["routine_systemtask_id"]; id.isDouble()) {
                 entry.routineSystemTaskId = id.toInt();
             }
+            entry.routineSystemTypeKey = object["routine_system_type_key"].toString();
             if (const auto id = object["context_id"]; id.isDouble()) {
                 entry.contextId = id.toInt();
             }

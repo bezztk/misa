@@ -62,6 +62,8 @@ add_executable(frontend
         src/ui/RoutineView.h
         src/ui/DateTimePicker.cpp
         src/ui/DateTimePicker.h
+        src/ui/NumberPicker.cpp
+        src/ui/NumberPicker.h
         src/ui/DialogUtils.cpp
         src/ui/DialogUtils.h
         src/ui/TaskEditDialog.cpp
@@ -178,6 +180,7 @@ qt_add_resources(frontend "icons"
         assets/icons/movie-clapper.png
         assets/icons/layers.png
         assets/icons/checklist.png
+        assets/icons/routine.png
         assets/icons/close.png
         assets/icons/split-right.png
         assets/icons/split-down.png

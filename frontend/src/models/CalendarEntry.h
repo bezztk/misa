@@ -14,6 +14,7 @@ struct CalendarEntry {
     std::optional<int> systemTaskId{};
     std::optional<int> routineExecutionId{};
     std::optional<int> routineSystemTaskId{};
+    QString routineSystemTypeKey{};
     std::optional<int> contextId{};
     bool isLocked = false;
 

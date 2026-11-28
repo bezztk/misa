@@ -1,6 +1,6 @@
 use crate::models::entity::EntityType;
 use crate::models::routine::{
-    CreateRoutineRequest, Routine, RoutineFieldUpdate, SystemRoutineType,
+    CreateRoutineRequest, Routine, RoutineFieldUpdate, RoutineListItem, SystemRoutineType,
 };
 use crate::repositories::{comment_repository, entity_repository};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
@@ -17,23 +17,28 @@ pub struct RoutineSchedule {
     pub today: NaiveDate,
 }
 
-pub async fn get_routines(pool: &PgPool) -> Result<Vec<Routine>, sqlx::Error> {
-    let mut routines = sqlx::query_as::<_, Routine>(
-        "SELECT id, entity_id, name, system_routine_type_key, recurrence_rule, start_at, end_on,
-                max_occurrences, estimated_duration_minutes, is_active
-         FROM routines ORDER BY name, id",
+pub async fn get_routines(pool: &PgPool) -> Result<Vec<RoutineListItem>, sqlx::Error> {
+    let mut routines = sqlx::query_as::<_, RoutineListItem>(
+        "SELECT routine.*, schedule.next_scheduled_at, schedule.past_execution_count
+         FROM routines routine
+         CROSS JOIN LATERAL (
+             SELECT min(scheduled_at) FILTER (WHERE scheduled_at >= NOW()) AS next_scheduled_at,
+                    count(*) FILTER (WHERE scheduled_at < NOW()) AS past_execution_count
+             FROM routine_executions WHERE routine_id = routine.id
+         ) schedule
+         ORDER BY routine.name, routine.id",
     )
     .fetch_all(pool)
     .await?;
     let entity_ids = routines
         .iter()
-        .map(|routine| routine.entity_id)
+        .map(|item| item.routine.entity_id)
         .collect::<Vec<_>>();
     let comments = comment_repository::get_comments_for_entities(pool, &entity_ids).await?;
-    for routine in &mut routines {
-        routine.comments = comments
+    for item in &mut routines {
+        item.routine.comments = comments
             .iter()
-            .filter(|comment| comment.entity_id == routine.entity_id)
+            .filter(|comment| comment.entity_id == item.routine.entity_id)
             .cloned()
             .collect();
     }

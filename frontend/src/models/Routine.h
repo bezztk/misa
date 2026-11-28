@@ -25,13 +25,15 @@ struct RoutineSettings {
     QDateTime startAt;
     std::optional<QDate> endOn;
     std::optional<int> maxOccurrences;
-    int estimatedDurationMinutes;
+    std::optional<int> estimatedDurationMinutes;
 };
 
 struct Routine {
     int id;
     int entityId;
     RoutineSettings settings;
+    QDateTime nextScheduledAt;
+    qint64 pastExecutionCount;
     std::vector<Comment> comments;
 };
 

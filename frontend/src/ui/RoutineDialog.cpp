@@ -1,18 +1,17 @@
 #include "RoutineDialog.h"
+#include "DateTimePicker.h"
 #include "DialogUtils.h"
+#include "NumberPicker.h"
 #include "../api/ApiClient.h"
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QDateTimeEdit>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QSpinBox>
 #include <QTimeZone>
 
 #include <algorithm>
@@ -67,18 +66,25 @@ std::optional<RoutineSettings> showRoutineForm(
     name->setReadOnly(!initial.systemRoutineTypeKey.isEmpty());
     layout->addRow("Name", name);
 
-    auto *start = new QDateTimeEdit(&dialog);
-    start->setTimeZone(initial.startAt.timeZone());
-    start->setDateTime(initial.startAt);
-    start->setDisplayFormat("dd.MM.yyyy HH:mm");
-    start->setCalendarPopup(true);
+    auto *type = new QComboBox(&dialog);
+    type->addItem("Erinnerung", false);
+    type->addItem("Termin", true);
+    type->setCurrentIndex(initial.estimatedDurationMinutes ? 1 : 0);
+    layout->addRow("Art", type);
+
+    auto *start = new DateTimeButton("Start auswählen", initial.startAt, &dialog);
     layout->addRow("Start", start);
 
-    auto *duration = new QSpinBox(&dialog);
-    duration->setRange(1, std::max(1440, initial.estimatedDurationMinutes));
-    duration->setValue(initial.estimatedDurationMinutes);
+    auto *duration = new NumberPicker(&dialog);
+    duration->setRange(1, std::max(1440, initial.estimatedDurationMinutes.value_or(30)));
+    duration->setValue(initial.estimatedDurationMinutes.value_or(30));
     duration->setSuffix(" Minuten");
     layout->addRow("Dauer", duration);
+    const auto updateType = [layout, type, duration] {
+        layout->setRowVisible(duration, type->currentData().toBool());
+    };
+    QObject::connect(type, &QComboBox::currentIndexChanged, &dialog, updateType);
+    updateType();
 
     auto *frequency = new QComboBox(&dialog);
     for (const auto &option : frequencies) {
@@ -88,35 +94,38 @@ std::optional<RoutineSettings> showRoutineForm(
     layout->addRow("Wiederholung", frequency);
 
     const uint initialInterval = recurrenceInterval(initial.recurrenceRule);
-    auto *interval = new QDoubleSpinBox(&dialog);
-    interval->setDecimals(0);
+    auto *interval = new NumberPicker(&dialog);
     interval->setRange(1, std::max(999u, initialInterval));
     interval->setValue(initialInterval);
     layout->addRow("Intervall", interval);
 
     auto *useEnd = new QCheckBox("Begrenzen", &dialog);
     useEnd->setChecked(initial.endOn.has_value());
-    auto *end = new QDateEdit(initial.endOn.value_or(start->date()), &dialog);
-    end->setDisplayFormat("dd.MM.yyyy");
-    end->setCalendarPopup(true);
-    end->setMinimumDate(start->date());
+    auto *end = new DateTimeButton("Enddatum auswählen",
+        initial.endOn.value_or(initial.startAt.date()).startOfDay(initial.startAt.timeZone()),
+        &dialog, DateTimeButton::Mode::Date);
     end->setEnabled(useEnd->isChecked());
     auto *endRow = new QHBoxLayout;
     endRow->addWidget(useEnd);
-    endRow->addWidget(end);
+    endRow->addWidget(end, 1);
     layout->addRow("Enddatum", endRow);
     QObject::connect(useEnd, &QCheckBox::toggled, end, &QWidget::setEnabled);
-    QObject::connect(start, &QDateTimeEdit::dateChanged, end, &QDateEdit::setMinimumDate);
+    const auto updateEndRange = [start, end] {
+        const QDateTime startAt = start->dateTime();
+        end->setMinimumDateTime(startAt.date().startOfDay(startAt.timeZone()));
+    };
+    QObject::connect(start, &DateTimeButton::dateTimeChanged, &dialog, updateEndRange);
+    updateEndRange();
 
     auto *useCount = new QCheckBox("Begrenzen", &dialog);
     useCount->setChecked(initial.maxOccurrences.has_value());
-    auto *count = new QSpinBox(&dialog);
+    auto *count = new NumberPicker(&dialog);
     count->setRange(1, std::max(100000, initial.maxOccurrences.value_or(0)));
     count->setValue(initial.maxOccurrences.value_or(10));
     count->setEnabled(useCount->isChecked());
     auto *countRow = new QHBoxLayout;
     countRow->addWidget(useCount);
-    countRow->addWidget(count);
+    countRow->addWidget(count, 1);
     layout->addRow("Maximale Anzahl", countRow);
     QObject::connect(useCount, &QCheckBox::toggled, count, &QWidget::setEnabled);
 
@@ -142,9 +151,10 @@ std::optional<RoutineSettings> showRoutineForm(
         .recurrenceRule = QString("FREQ=%1;INTERVAL=%2")
             .arg(frequency->currentData().toString()).arg(static_cast<uint>(interval->value())),
         .startAt = start->dateTime(),
-        .endOn = useEnd->isChecked() ? std::optional(end->date()) : std::nullopt,
-        .maxOccurrences = useCount->isChecked() ? std::optional(count->value()) : std::nullopt,
-        .estimatedDurationMinutes = duration->value()
+        .endOn = useEnd->isChecked() ? std::optional(end->dateTime().date()) : std::nullopt,
+        .maxOccurrences = useCount->isChecked() ? std::optional(static_cast<int>(count->value())) : std::nullopt,
+        .estimatedDurationMinutes = type->currentData().toBool()
+            ? std::optional(static_cast<int>(duration->value())) : std::nullopt
     };
 }
 
@@ -197,7 +207,8 @@ void showRoutineEditDialog(QWidget *parent, ApiClient &apiClient, const Routine 
             after->maxOccurrences ? QJsonValue(*after->maxOccurrences) : QJsonValue(QJsonValue::Null));
     }
     if (after->estimatedDurationMinutes != before.estimatedDurationMinutes) {
-        edits.emplace_back(RoutineField::EstimatedDurationMinutes, after->estimatedDurationMinutes);
+        edits.emplace_back(RoutineField::EstimatedDurationMinutes, after->estimatedDurationMinutes
+            ? QJsonValue(*after->estimatedDurationMinutes) : QJsonValue(QJsonValue::Null));
     }
     saveRoutineFields(apiClient, routine.id, std::move(edits));
 }
