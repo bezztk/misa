@@ -74,9 +74,7 @@ static constexpr int DOMAIN_ICON_ROLE = Qt::UserRole + 16;
 static constexpr int FLASHCARD_BACK_ROLE = Qt::UserRole + 1;
 static constexpr int ATTACHMENT_STORAGE_NAME_ROLE = Qt::UserRole + 1;
 
-static void setDomainItemAppearance(
-    QStandardItem *item, const MetadataItem &domain, const bool navigationMode
-) {
+static void setDomainItemAppearance(QStandardItem *item, const MetadataItem &domain) {
     item->setData(domain.color ? QVariant(*domain.color) : QVariant(), DOMAIN_COLOR_ROLE);
     item->setData(domain.icon ? QVariant(*domain.icon) : QVariant(), DOMAIN_ICON_ROLE);
     if (domain.color) {
@@ -92,11 +90,6 @@ static void setDomainItemAppearance(
 
     QPixmap pixmap;
     pixmap.loadFromData(*domain.icon, "PNG");
-    if (navigationMode && domain.color) {
-        QPainter painter(&pixmap);
-        painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        painter.fillRect(pixmap.rect(), QColor(*domain.color));
-    }
     item->setIcon(QIcon(pixmap));
 }
 
@@ -1123,7 +1116,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 if (!item) {
                     return;
                 }
-                setDomainItemAppearance(item, domain, property("navigationMode").toBool());
+                setDomainItemAppearance(item, domain);
             });
     connect(&apiClient, &ApiClient::domainNodeCreated, this,
             [this](const DomainNode &node) {
@@ -1738,13 +1731,14 @@ void DomainView::renderDomainTree(
     QModelIndexList itemsToExpand;
     for (const MetadataItem &domain : domains) {
         auto *domainItem = new QStandardItem(domain.name);
+        QFont font = treeView->font();
+        font.setPixelSize(Theme::metric("fontBody"));
         if (!navigationMode) {
-            QFont font = domainItem->font();
             font.setBold(true);
-            domainItem->setFont(font);
         }
+        domainItem->setFont(font);
         domainItem->setData(domain.id, DOMAIN_ID_ROLE);
-        setDomainItemAppearance(domainItem, domain, navigationMode);
+        setDomainItemAppearance(domainItem, domain);
         model->appendRow(domainItem);
         if (expandedDomains.contains(domain.id)) {
             itemsToExpand.append(domainItem->index());

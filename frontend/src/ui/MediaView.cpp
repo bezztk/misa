@@ -1,5 +1,6 @@
 #include "MediaView.h"
 #include "Theme.h"
+#include "ListUi.h"
 
 #include "../api/ApiClient.h"
 #include "MediaDetailView.h"
@@ -187,32 +188,23 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     setMinimumWidth(CARD_WIDTH + CARD_SPACING + margins.left() + margins.right()
                     + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
 
-    auto *toolbar = new QHBoxLayout();
+    auto *toolbar = new QHBoxLayout;
+    layout->addLayout(toolbar);
     toolbar->setContentsMargins(0, 0, Theme::metric("spaceLg"), 0);
     toolbar->setSpacing(Theme::metric("spaceSm"));
-    search = new QLineEdit(overview);
-    search->setObjectName("mediaSearch");
-    search->setPlaceholderText("Medienbestand durchsuchen");
-    search->setAccessibleName("Medienbestand durchsuchen");
-    search->setClearButtonEnabled(true);
-    toolbar->addWidget(search, 1);
+    search = addSearchField(*toolbar, "Medienbestand durchsuchen");
 
-    typeFilter = new QComboBox(overview);
+    typeFilter = addFilterComboBox(*toolbar, "Medientyp");
     typeFilter->setObjectName("mediaFilter");
-    typeFilter->setAccessibleName("Medientyp");
     typeFilter->addItem("Alle", QString());
     typeFilter->addItem("Filme", "movie");
     typeFilter->addItem("Serien", "tv");
     typeFilter->setMinimumWidth(100);
-    toolbar->addWidget(typeFilter);
 
-    watchStatusFilter = new QComboBox(overview);
+    watchStatusFilter = addFilterComboBox(*toolbar, "Sichtungsstatus");
     watchStatusFilter->setObjectName("mediaWatchStatusFilter");
-    watchStatusFilter->setAccessibleName("Sichtungsstatus");
     watchStatusFilter->addItem("Alle Status", 0);
     addMediaWatchStatuses(*watchStatusFilter);
-    toolbar->addWidget(watchStatusFilter);
-    layout->addLayout(toolbar);
     setMinimumWidth(qMax(minimumWidth(), layout->minimumSize().width()));
 
     content = new QStackedWidget(overview);

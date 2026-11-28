@@ -3,6 +3,7 @@
 #include "NavigationListDelegate.h"
 #include "Theme.h"
 
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListWidget>
@@ -39,19 +40,22 @@ void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOpti
 }
 
 QLineEdit *addSearchField(QHBoxLayout &layout, const QString &label) {
-    auto *bar = layout.parentWidget();
-    bar->setObjectName("listSearchBar");
-    bar->setStyleSheet(Theme::style(Theme::searchBar));
-    const int horizontal = Theme::metric("spaceXl");
-    const int vertical = Theme::metric("spaceSm");
-    layout.setContentsMargins(horizontal, vertical, horizontal, vertical);
-
-    auto *field = new QLineEdit(bar);
-    field->setFrame(false);
-    field->setMinimumHeight(Theme::metric("searchFieldHeight"));
+    auto *field = new QLineEdit(layout.parentWidget());
+    field->setStyleSheet(Theme::style(Theme::searchField));
+    field->setFixedHeight(Theme::metric("formFieldHeight"));
     field->setPlaceholderText(label);
     field->setAccessibleName(label);
     field->setClearButtonEnabled(true);
     layout.addWidget(field, 1);
     return field;
+}
+
+QComboBox *addFilterComboBox(QHBoxLayout &layout, const QString &label) {
+    auto *filter = new QComboBox(layout.parentWidget());
+    filter->setFixedHeight(Theme::metric("formFieldHeight"));
+    filter->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    filter->setMinimumContentsLength(1);
+    filter->setAccessibleName(label);
+    layout.addWidget(filter);
+    return filter;
 }

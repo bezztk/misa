@@ -120,12 +120,14 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(Theme::metric("spaceSm"));
 
-    auto *searchBar = new QWidget(this);
-    auto *toolbar = new QHBoxLayout(searchBar);
+    auto *toolbar = new QHBoxLayout;
+    layout->addLayout(toolbar);
+    const int horizontal = Theme::metric("spaceXl");
+    const int vertical = Theme::metric("spaceSm");
+    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
+    toolbar->setSpacing(vertical);
     search = addSearchField(*toolbar, "Quellen suchen");
-    typeFilter = new QComboBox(searchBar);
-    toolbar->addWidget(typeFilter);
-    layout->addWidget(searchBar);
+    typeFilter = addFilterComboBox(*toolbar, "Ressourcentyp");
 
     list = new QListWidget(this);
     list->setAccessibleName("Quellen");

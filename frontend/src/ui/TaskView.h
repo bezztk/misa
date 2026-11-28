@@ -8,6 +8,7 @@
 
 class ApiClient;
 class QComboBox;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 
@@ -18,9 +19,9 @@ public:
     void showTask(int id);
 
 private:
-    void renderNavigation();
+    void renderContextFilter();
     void renderFilters();
-    void updateNavigationCounts();
+    void updateContextCounts();
     void renderTasks();
     int selectedContextId() const;
     const Task &taskById(int id) const;
@@ -29,10 +30,11 @@ private:
     void showTaskMenu(const QPoint &position);
 
     ApiClient &apiClient;
-    QListWidget *navigation;
+    QComboBox *contextFilter;
     QLineEdit *search;
     QComboBox *statusFilter;
     QComboBox *priorityFilter;
+    QLabel *taskCount;
     QListWidget *taskList;
     std::vector<Context> contexts;
     std::vector<Task> tasks;

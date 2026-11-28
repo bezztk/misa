@@ -65,7 +65,7 @@ extern const char mediaLibrary[];
 extern const char navigationList[];
 extern const char navigationSegments[];
 extern const char rssSeparator[];
-extern const char searchBar[];
+extern const char searchField[];
 extern const char sidebarRail[];
 extern const char splitter[];
 extern const char startLearning[];

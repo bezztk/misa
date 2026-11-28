@@ -1,4 +1,5 @@
 #include "DialogUtils.h"
+#include "ContextMenuStyle.h"
 #include "Theme.h"
 
 #include <QApplication>
@@ -14,6 +15,7 @@
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QTextEdit>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -52,6 +54,18 @@ private:
     QDialog &dialog;
     bool acceptOnOutsideClick;
 };
+}
+
+QToolButton *createRemoveButton(QWidget *parent, const QString &label) {
+    auto *button = new QToolButton(parent);
+    button->setProperty("formRemove", true);
+    button->setIcon(contextMenuDeleteIcon());
+    button->setIconSize(Theme::iconSize("iconStandard"));
+    button->setAccessibleName(label);
+    button->setToolTip(label);
+    const int size = Theme::metric("formFieldHeight");
+    button->setFixedSize(size, size);
+    return button;
 }
 
 void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int minimumWidth) {

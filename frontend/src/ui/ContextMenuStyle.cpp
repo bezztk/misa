@@ -31,7 +31,11 @@ public:
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const QSize size = QStyledItemDelegate::sizeHint(option, index);
         const int inset = Theme::metric("spaceMd");
-        return {size.width() + 2 * inset, qMax(Theme::metric("formFieldHeight"), size.height() + inset)};
+        const QVariant count = index.data(comboBoxCountRole);
+        const int countWidth = count.isValid()
+            ? option.fontMetrics.horizontalAdvance(count.toString()) + Theme::metric("spaceSm") : 0;
+        return {size.width() + 2 * inset + countWidth,
+                qMax(Theme::metric("formFieldHeight"), size.height() + inset)};
     }
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
@@ -49,8 +53,27 @@ public:
         painter->fillRect(item.rect, Theme::color(selected ? "stateSelected"
             : current || hovered ? "stateHover" : "surfaceRaised"));
 
+        const auto count = index.data(comboBoxCountRole);
+        if (count.isValid() && !selected && !current) {
+            painter->fillRect(item.rect, item.backgroundBrush);
+        }
         const int inset = Theme::metric("spaceMd");
         item.rect.adjust(inset, 0, -inset, 0);
+        if (count.isValid()) {
+            const QString countText = count.toString();
+            const int countWidth = item.fontMetrics.horizontalAdvance(countText);
+            const QRect countRect(item.rect.right() - countWidth + 1, item.rect.top(),
+                                  countWidth, item.rect.height());
+            painter->save();
+            painter->setFont(item.font);
+            painter->setPen(Theme::color(enabled ? "textSecondary" : "textDisabled"));
+            painter->drawText(QStyle::visualRect(item.direction, item.rect, countRect),
+                              Qt::AlignCenter | Qt::TextSingleLine, countText);
+            painter->restore();
+
+            const QRect labelRect = item.rect.adjusted(0, 0, -countWidth - Theme::metric("spaceSm"), 0);
+            item.rect = QStyle::visualRect(item.direction, item.rect, labelRect);
+        }
         item.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver | QStyle::State_HasFocus);
         item.backgroundBrush = Qt::NoBrush;
         item.palette.setColor(QPalette::Text, Theme::color(enabled ? "textPrimary" : "textDisabled"));
@@ -130,8 +153,9 @@ public:
                            const QWidget *widget) const override {
         if (type == CT_ComboBox) {
             const int width = size.width() + 2 * Theme::metric("spaceMd")
-                + Theme::metric("comboArrowWidth") + 2 * Theme::metric("borderWidth");
-            return {qMin(width, Theme::metric("comboMaxWidth")),
+                + Theme::metric("comboArrowWidth") + 2 * Theme::metric("borderWidth")
+                + 2 * Theme::metric("spaceXs");
+            return {width,
                     qMax(Theme::metric("formFieldHeight"), size.height() + Theme::metric("spaceLg"))};
         }
         if (isActionMenu(widget)) {
@@ -154,7 +178,17 @@ public:
                          SubControl subControl, const QWidget *widget) const override {
         if (control == CC_ComboBox) {
             if (subControl == SC_ComboBoxListBoxPopup) {
-                return option->rect;
+                QRect popup = option->rect;
+                if (const auto *combo = qobject_cast<const QComboBox *>(widget)) {
+                    const auto *view = combo->view();
+                    int width = view->sizeHintForColumn(combo->modelColumn())
+                        + 2 * Theme::metric("borderWidth");
+                    if (combo->count() > combo->maxVisibleItems()) {
+                        width += view->style()->pixelMetric(PM_ScrollBarExtent, nullptr, view);
+                    }
+                    popup.setWidth(qMax(popup.width(), width));
+                }
+                return visualRect(option->direction, option->rect, popup);
             }
             const int border = Theme::metric("borderWidth");
             const int comboArrowWidth = Theme::metric("comboArrowWidth");
@@ -165,7 +199,7 @@ public:
             }
             if (subControl == SC_ComboBoxEditField) {
                 const int inset = Theme::metric("spaceMd");
-                const QRect label = bounds.adjusted(inset - border, 0, -comboArrowWidth - inset, 0);
+                const QRect label = bounds.adjusted(inset, 0, -comboArrowWidth - inset, 0);
                 return visualRect(option->direction, option->rect, label);
             }
         }

@@ -11,6 +11,7 @@
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QToolButton>
 
 static constexpr int WITHOUT_CONTEXT = 0;
 
@@ -39,11 +40,9 @@ static DateTimeButton *createDueDate(QWidget *row, const QDateTime &dueAt = {}) 
     rowLayout->setSpacing(8);
 
     auto *dueDate = new DateTimeButton("Fälligkeit auswählen", dueAt, row);
-    auto *clear = new QPushButton("Entfernen", row);
-    clear->setAccessibleName("Fälligkeit entfernen");
-    clear->setAutoDefault(false);
+    auto *clear = createRemoveButton(row, "Fälligkeit entfernen");
     clear->setEnabled(dueAt.isValid());
-    QObject::connect(clear, &QPushButton::clicked, dueDate, [dueDate] {
+    QObject::connect(clear, &QToolButton::clicked, dueDate, [dueDate] {
         dueDate->setDateTime({});
     });
     QObject::connect(dueDate, &DateTimeButton::dateTimeChanged, clear, [dueDate, clear] {

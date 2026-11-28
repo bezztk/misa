@@ -164,7 +164,7 @@ void ContextView::openContextDialog(std::optional<Context> context) {
     QByteArray icon = context ? context->icon : QByteArray();
     auto *iconRow = new QHBoxLayout;
     auto *selectIcon = new QPushButton(&dialog);
-    auto *removeIcon = new QPushButton("Entfernen", &dialog);
+    auto *removeIcon = createRemoveButton(&dialog, "Icon entfernen");
     iconRow->addWidget(selectIcon, 1);
     iconRow->addWidget(removeIcon);
     form->addRow("Icon", iconRow);
@@ -190,7 +190,7 @@ void ContextView::openContextDialog(std::optional<Context> context) {
             updateIcon();
         }
     });
-    connect(removeIcon, &QPushButton::clicked, &dialog, [&] {
+    connect(removeIcon, &QToolButton::clicked, &dialog, [&] {
         icon.clear();
         updateIcon();
     });
@@ -199,7 +199,7 @@ void ContextView::openContextDialog(std::optional<Context> context) {
     QColor color = context ? context->color : QColor();
     auto *colorRow = new QHBoxLayout;
     auto *selectColor = new QPushButton(&dialog);
-    auto *removeColor = new QPushButton("Entfernen", &dialog);
+    auto *removeColor = createRemoveButton(&dialog, "Hintergrundfarbe entfernen");
     colorRow->addWidget(selectColor, 1);
     colorRow->addWidget(removeColor);
     form->addRow("Hintergrund", colorRow);
@@ -222,7 +222,7 @@ void ContextView::openContextDialog(std::optional<Context> context) {
             updateColor();
         }
     });
-    connect(removeColor, &QPushButton::clicked, &dialog, [&] {
+    connect(removeColor, &QToolButton::clicked, &dialog, [&] {
         color = QColor();
         updateColor();
     });

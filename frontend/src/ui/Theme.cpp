@@ -88,7 +88,6 @@ const QHash<QString, QString> &tokens() {
         {"actionMenuWidth", "300"},
         {"menuRowHeight", "36"},
         {"comboArrowWidth", "32"},
-        {"comboMaxWidth", "320"},
         {"navigationCardHeight", "54"},
         {"tabHeight", "37"},
         {"sidebarIconWidth", "26"},
@@ -98,7 +97,6 @@ const QHash<QString, QString> &tokens() {
         {"scrollbarWidth", "10"},
         {"scrollbarHandleMinHeight", "28"},
         {"mediaProgressHeight", "15"},
-        {"searchFieldHeight", "42"},
         {"learningCardWidth", "760"},
         {"learningProgressHeight", "4"},
         {"learningProgressMinWidth", "48"},
@@ -321,12 +319,12 @@ const char contextCard[] = R"(
     QFrame#contextCard {
         background-color: %1;
         border: ${borderWidth}px solid ${borderSubtle};
-        border-radius: ${radiusLg}px;
+        border-radius: 0;
     }
     QToolButton {
         background: transparent;
         border: ${borderWidth}px solid transparent;
-        border-radius: ${radiusMd}px;
+        border-radius: 0;
     }
     QToolButton:hover { background: ${stateHover}; }
     QToolButton:focus { border-color: ${borderFocus}; }
@@ -362,7 +360,7 @@ const char dateTimeButton[] = R"(
         color: ${textPrimary};
         background: ${surfaceInput};
         border: ${borderWidth}px solid ${borderControl};
-        border-radius: ${radiusMd}px;
+        border-radius: 0;
     }
     QPushButton#dateTimeField:hover {
         background: ${stateHover};
@@ -546,7 +544,7 @@ const char formDialog[] = R"(
         background: ${surfaceInput};
         color: ${textPrimary};
         border: ${borderWidth}px solid ${borderControl};
-        border-radius: ${radiusMd}px;
+        border-radius: 0;
         padding: ${spaceSm}px ${spaceMd}px;
         font-family: "${fontFamily}";
         font-size: ${fontBody}px;
@@ -568,7 +566,7 @@ const char formDialog[] = R"(
         color: ${textPrimary};
         background: transparent;
         border: ${borderWidth}px solid ${borderControl};
-        border-radius: ${radiusMd}px;
+        border-radius: 0;
     }
     QPushButton[formAction="true"]:hover { background: ${stateHover}; }
     QPushButton[formAction="true"]:pressed { background: ${statePressed}; }
@@ -586,6 +584,15 @@ const char formDialog[] = R"(
         background: transparent;
         border-color: ${borderSubtle};
     }
+    QToolButton[formRemove="true"] {
+        background: transparent;
+        border: ${borderWidth}px solid ${borderControl};
+        border-radius: 0;
+    }
+    QToolButton[formRemove="true"]:enabled:hover { background: ${stateHover}; }
+    QToolButton[formRemove="true"]:enabled:pressed { background: ${statePressed}; }
+    QToolButton[formRemove="true"]:focus { border-color: ${borderFocus}; }
+    QToolButton[formRemove="true"]:disabled { border-color: ${borderSubtle}; }
 )";
 
 const char ideaPhases[] = R"(
@@ -798,17 +805,6 @@ const char mediaLibrary[] = R"(
         background: ${surfaceBase};
         border: none;
     }
-    QLineEdit#mediaSearch {
-        background: ${surfaceInput};
-        color: ${textPrimary};
-        border: ${borderWidth}px solid ${borderControl};
-        border-radius: ${radiusMd}px;
-        padding: ${spaceXs}px ${spaceSm}px;
-        font-size: ${fontBody}px;
-    }
-    QLineEdit#mediaSearch:focus {
-        border-color: ${borderFocus};
-    }
     QLabel#mediaNotice {
         color: ${textSecondary};
     }
@@ -842,13 +838,12 @@ const char navigationSegments[] = R"(
 
 const char rssSeparator[] = "background: ${borderControl}; border: none;";
 
-const char searchBar[] = R"(
-    QWidget#listSearchBar { border-bottom: ${borderWidth}px solid ${borderSubtle}; }
+const char searchField[] = R"(
     QLineEdit {
         background: ${surfaceInput};
         color: ${textPrimary};
         border: ${borderWidth}px solid ${borderControl};
-        border-radius: ${radiusMd}px;
+        border-radius: 0;
         padding: 0 ${spaceSm}px;
         font-size: ${fontBody}px;
     }
@@ -905,7 +900,7 @@ const char timePicker[] = R"(
         color: ${textPrimary};
         background: ${surfaceRaised};
         border: ${borderWidth}px solid ${borderControl};
-        border-radius: ${radiusMd}px;
+        border-radius: 0;
     }
     QToolButton:hover {
         background: ${stateHover};

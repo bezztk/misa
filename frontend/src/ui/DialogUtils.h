@@ -9,8 +9,10 @@
 
 class QDialog;
 class QDialogButtonBox;
+class QToolButton;
 class QWidget;
 
+QToolButton *createRemoveButton(QWidget *parent, const QString &label);
 void prepareDialog(QDialog &dialog, int minimumWidth = Theme::metric("dialogMinWidth"));
 void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, int minimumWidth = Theme::metric("dialogMinWidth"));
 int execDialog(QDialog &dialog, bool acceptOnOutsideClick = false);
