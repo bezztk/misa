@@ -477,11 +477,37 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     auto *createRoutineButton = new QToolButton(this);
     createRoutineButton->setText("Routine erstellen");
     createRoutineButton->setStyleSheet(Theme::style(Theme::calendarToolButton));
+    createRoutineButton->setPopupMode(QToolButton::InstantPopup);
+    auto *createRoutineMenu = new QMenu(createRoutineButton);
+    createRoutineButton->setMenu(createRoutineMenu);
     header->addWidget(createRoutineButton);
-    connect(createRoutineButton, &QToolButton::clicked, this, [this] {
+    createRoutineMenu->addAction("Standardroutine", this, [this] {
         if (const auto routine = showRoutineDialog(this, selectedDate)) {
             apiClient.createRoutine(*routine);
         }
+    });
+    auto *systemRoutineMenu = createRoutineMenu->addMenu("Systemroutine");
+    systemRoutineMenu->addAction("Systemroutinen werden geladen …")->setEnabled(false);
+    connect(createRoutineMenu, &QMenu::aboutToShow, &apiClient, &ApiClient::getSystemRoutineTypes);
+    connect(&apiClient, &ApiClient::systemRoutineTypesReceived, this,
+            [this, systemRoutineMenu](const std::vector<SystemRoutineType> &types) {
+                systemRoutineMenu->clear();
+                for (const auto &type : types) {
+                    const QString label = type.isCreated ? type.name + " · Bereits eingerichtet" : type.name;
+                    auto *action = systemRoutineMenu->addAction(label, this, [this, type] {
+                        if (const auto routine = showRoutineDialog(this, selectedDate, type)) {
+                            apiClient.createRoutine(*routine);
+                        }
+                    });
+                    action->setEnabled(!type.isCreated);
+                }
+                if (systemRoutineMenu->isEmpty()) {
+                    systemRoutineMenu->addAction("Keine Systemroutine verfügbar")->setEnabled(false);
+                }
+            });
+    createRoutineMenu->addSeparator();
+    createRoutineMenu->addAction("Routinen verwalten", this, [this] {
+        showRoutineManagementDialog(this, apiClient);
     });
 
     auto *previous = new QToolButton(this);
@@ -574,6 +600,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::taskDeleted, this, reloadEntries);
     connect(&apiClient, &ApiClient::domainNodeDeleted, this, reloadEntries);
     connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, reloadEntries);
+    connect(&apiClient, &ApiClient::routinesChanged, this, reloadEntries);
     reloadEntries();
     apiClient.getTasks();
     apiClient.getContexts();

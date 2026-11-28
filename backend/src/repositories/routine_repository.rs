@@ -1,54 +1,176 @@
 use crate::models::entity::EntityType;
-use crate::models::routine::CreateRoutineRequest;
+use crate::models::routine::{Routine, SaveRoutineRequest, SystemRoutineType};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 
 const PENDING_ROUTINE_EXECUTION_STATE_ID: i32 = 1;
 
 #[derive(sqlx::FromRow)]
 pub struct RoutineSchedule {
-    pub id: i32,
     pub recurrence_rule: String,
     pub start_at: NaiveDateTime,
     pub end_on: Option<NaiveDate>,
     pub max_occurrences: Option<i32>,
+    pub today: NaiveDate,
 }
 
-pub async fn create_routine(
-    pool: &PgPool,
-    routine: &CreateRoutineRequest,
-) -> Result<i32, sqlx::Error> {
-    sqlx::query_scalar(
-        "INSERT INTO routines
-            (name, recurrence_rule, start_at, end_on, max_occurrences, estimated_duration_minutes)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id",
-    )
-    .bind(routine.name.trim())
-    .bind(&routine.recurrence_rule)
-    .bind(routine.start_at)
-    .bind(routine.end_on)
-    .bind(routine.max_occurrences)
-    .bind(routine.estimated_duration_minutes)
-    .fetch_one(pool)
-    .await
-}
-
-pub async fn get_routine_schedules(pool: &PgPool) -> Result<Vec<RoutineSchedule>, sqlx::Error> {
+pub async fn get_routines(pool: &PgPool) -> Result<Vec<Routine>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, recurrence_rule, start_at, end_on, max_occurrences
-         FROM routines WHERE is_active",
+        "SELECT id, name, system_routine_type_key, recurrence_rule, start_at, end_on,
+                max_occurrences, estimated_duration_minutes
+         FROM routines ORDER BY name, id",
     )
     .fetch_all(pool)
     .await
 }
 
-pub async fn create_scheduled_executions(
+pub async fn create_routine(
     pool: &PgPool,
+    routine: &SaveRoutineRequest,
+    name: &str,
+) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO routines
+            (name, recurrence_rule, start_at, end_on, max_occurrences, estimated_duration_minutes,
+             system_routine_type_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (system_routine_type_key) DO NOTHING
+         RETURNING id",
+    )
+    .bind(name)
+    .bind(&routine.recurrence_rule)
+    .bind(routine.start_at)
+    .bind(routine.end_on)
+    .bind(routine.max_occurrences)
+    .bind(routine.estimated_duration_minutes)
+    .bind(routine.system_routine_type_key.as_deref())
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn update_routine(
+    transaction: &mut Transaction<'_, Postgres>,
+    id: i32,
+    routine: &SaveRoutineRequest,
+    name: &str,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE routines
+         SET name = CASE WHEN system_routine_type_key IS NULL THEN $2 ELSE name END,
+             recurrence_rule = $3, start_at = $4, end_on = $5,
+             max_occurrences = $6, estimated_duration_minutes = $7
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(name)
+    .bind(&routine.recurrence_rule)
+    .bind(routine.start_at)
+    .bind(routine.end_on)
+    .bind(routine.max_occurrences)
+    .bind(routine.estimated_duration_minutes)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(result.rows_affected() != 0)
+}
+
+pub async fn delete_routine(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let routine_id: Option<i32> =
+        sqlx::query_scalar("SELECT id FROM routines WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *transaction)
+            .await?;
+    if routine_id.is_none() {
+        return Ok(false);
+    }
+
+    delete_execution_calendar_entities(&mut transaction, id, false).await?;
+    sqlx::query("DELETE FROM routines WHERE id = $1")
+        .bind(id)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    Ok(true)
+}
+
+pub async fn delete_future_executions(
+    transaction: &mut Transaction<'_, Postgres>,
+    id: i32,
+) -> Result<(), sqlx::Error> {
+    delete_execution_calendar_entities(transaction, id, true).await?;
+    sqlx::query("DELETE FROM routine_executions WHERE routine_id = $1 AND scheduled_at >= NOW()")
+        .bind(id)
+        .execute(&mut **transaction)
+        .await?;
+    Ok(())
+}
+
+async fn delete_execution_calendar_entities(
+    transaction: &mut Transaction<'_, Postgres>,
+    id: i32,
+    future_only: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM entities
+         USING calendar_entries entry, routine_executions execution
+         WHERE execution.routine_id = $1 AND (NOT $2 OR execution.scheduled_at >= NOW())
+           AND entry.standalone_routine_execution_id = execution.id AND entities.id = entry.entity_id",
+    )
+    .bind(id)
+    .bind(future_only)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+pub async fn get_system_routine_types(
+    pool: &PgPool,
+) -> Result<Vec<SystemRoutineType>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT system_type.key, system_type.name, routine.id IS NOT NULL AS is_created
+         FROM system_routine_types system_type
+         LEFT JOIN routines routine ON routine.system_routine_type_key = system_type.key
+         ORDER BY system_type.name, system_type.key",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn get_system_routine_name(
+    pool: &PgPool,
+    key: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT name FROM system_routine_types WHERE key = $1")
+        .bind(key)
+        .fetch_optional(pool)
+        .await
+}
+
+pub async fn get_active_routine_ids(pool: &PgPool) -> Result<Vec<i32>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM routines WHERE is_active")
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn lock_active_routine_schedule(
+    transaction: &mut Transaction<'_, Postgres>,
+    id: i32,
+) -> Result<Option<RoutineSchedule>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT recurrence_rule, start_at, end_on, max_occurrences,
+                (NOW() AT TIME ZONE 'Europe/Berlin')::date AS today
+         FROM routines WHERE id = $1 AND is_active FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut **transaction)
+    .await
+}
+
+pub async fn create_scheduled_executions(
+    transaction: &mut Transaction<'_, Postgres>,
     routine_id: i32,
     starts: &[NaiveDateTime],
 ) -> Result<usize, sqlx::Error> {
-    let mut transaction = pool.begin().await?;
     let missing: Vec<DateTime<Utc>> = sqlx::query_scalar(
         "SELECT start_at AT TIME ZONE 'Europe/Berlin'
          FROM unnest($1::timestamp[]) AS candidate(start_at)
@@ -59,7 +181,7 @@ pub async fn create_scheduled_executions(
     )
     .bind(starts)
     .bind(routine_id)
-    .fetch_all(&mut *transaction)
+    .fetch_all(&mut **transaction)
     .await?;
 
     let mut created = 0;
@@ -87,11 +209,10 @@ pub async fn create_scheduled_executions(
         .bind(routine_id)
         .bind(scheduled_at)
         .bind(EntityType::CalendarEntry as i32)
-        .execute(&mut *transaction)
+        .execute(&mut **transaction)
         .await?;
         created += result.rows_affected() as usize;
     }
-    transaction.commit().await?;
     Ok(created)
 }
 

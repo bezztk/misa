@@ -1,12 +1,12 @@
 ﻿#include "ApiClient.h"
 #include "ApiJson.h"
-#include "../models/Routine.h"
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QJsonParseError>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QTimeZone>
 
 ApiClient::ApiClient(QObject *parent) : QObject(parent) {
     connect(&manager, &QNetworkAccessManager::finished, this,
@@ -886,9 +886,62 @@ void ApiClient::rateFlashcard(const int id, const ReviewFlashcard reviewFlashcar
     });
 }
 
-void ApiClient::createRoutine(const CreateRoutine &routine) {
-    QNetworkRequest request(buildUrl("/routines"));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+void ApiClient::getRoutines() {
+    auto *reply = manager.get(QNetworkRequest(buildUrl("/routines")));
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        QJsonDocument response;
+        if (readJson(reply, "Routinen laden", response) && response.isArray()) {
+            const QTimeZone zone("Europe/Berlin");
+            std::vector<Routine> routines;
+            for (const QJsonValue &value : response.array()) {
+                const QJsonObject object = value.toObject();
+                const QString start = object["start_at"].toString();
+                Routine routine{
+                    .id = object["id"].toInt(),
+                    .settings = {
+                        .name = object["name"].toString(),
+                        .systemRoutineTypeKey = object["system_routine_type_key"].toString(),
+                        .recurrenceRule = object["recurrence_rule"].toString(),
+                        .startAt = QDateTime(QDate::fromString(start.section('T', 0, 0), Qt::ISODate),
+                                             QTime::fromString(start.section('T', 1), Qt::ISODate), zone),
+                        .estimatedDurationMinutes = object["estimated_duration_minutes"].toInt()
+                    }
+                };
+                if (object["end_on"].isString()) {
+                    routine.settings.endOn = QDate::fromString(object["end_on"].toString(), Qt::ISODate);
+                }
+                if (object["max_occurrences"].isDouble()) {
+                    routine.settings.maxOccurrences = object["max_occurrences"].toInt();
+                }
+                routines.push_back(std::move(routine));
+            }
+            emit routinesReceived(routines);
+        }
+        reply->deleteLater();
+    });
+}
+
+void ApiClient::getSystemRoutineTypes() {
+    auto *reply = manager.get(QNetworkRequest(buildUrl("/routines/system-types")));
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        QJsonDocument response;
+        if (readJson(reply, "Systemroutinen laden", response) && response.isArray()) {
+            std::vector<SystemRoutineType> types;
+            for (const QJsonValue &value : response.array()) {
+                const QJsonObject type = value.toObject();
+                types.push_back({
+                    .key = type["key"].toString(),
+                    .name = type["name"].toString(),
+                    .isCreated = type["is_created"].toBool()
+                });
+            }
+            emit systemRoutineTypesReceived(types);
+        }
+        reply->deleteLater();
+    });
+}
+
+static QJsonObject routineJson(const RoutineSettings &routine) {
     QJsonObject json{
         {"name", routine.name},
         {"recurrence_rule", routine.recurrenceRule},
@@ -901,11 +954,40 @@ void ApiClient::createRoutine(const CreateRoutine &routine) {
     if (routine.maxOccurrences) {
         json["max_occurrences"] = *routine.maxOccurrences;
     }
+    return json;
+}
+
+void ApiClient::createRoutine(const RoutineSettings &routine) {
+    QNetworkRequest request(buildUrl("/routines"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    QJsonObject json = routineJson(routine);
+    const bool isSystemRoutine = !routine.systemRoutineTypeKey.isEmpty();
+    if (isSystemRoutine) {
+        json["system_routine_type_key"] = routine.systemRoutineTypeKey;
+    }
 
     auto *reply = manager.post(request, QJsonDocument(json).toJson());
+    connect(reply, &QNetworkReply::finished, this, [this, reply, isSystemRoutine] {
+        if (requestSucceeded(reply)) {
+            if (isSystemRoutine) {
+                getSystemRoutineTypes();
+            }
+            generateRoutineExecutions();
+        }
+        reply->deleteLater();
+    });
+}
+
+void ApiClient::updateRoutine(const int id, const RoutineSettings &routine) {
+    sendChange("/routines/" + QString::number(id), "PUT", routineJson(routine), &ApiClient::routinesChanged);
+}
+
+void ApiClient::deleteRoutine(const int id) {
+    auto *reply = manager.deleteResource(QNetworkRequest(buildUrl("/routines/" + QString::number(id))));
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         if (requestSucceeded(reply)) {
-            generateRoutineExecutions();
+            emit routinesChanged();
+            getSystemRoutineTypes();
         }
         reply->deleteLater();
     });

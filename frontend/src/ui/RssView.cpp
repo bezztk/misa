@@ -6,6 +6,7 @@
 #include "DialogUtils.h"
 #include "ListUi.h"
 #include "NavigationListDelegate.h"
+#include "RoutineDialog.h"
 
 #include <QCheckBox>
 #include <QDesktopServices>
@@ -29,6 +30,7 @@
 #include <QTextLayout>
 #include <QToolButton>
 #include <QUrl>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <functional>
@@ -36,6 +38,7 @@
 namespace {
 
 constexpr int allFeedsId = 0;
+constexpr auto rssRoutineKey = "rss";
 constexpr int feedIdRole = Qt::UserRole;
 enum ArticleRole { EntryIdRole = Qt::UserRole, GroupRole, SourceRole, TimeRole, UrlRole, ReadRole, SummaryRole };
 
@@ -338,6 +341,38 @@ RssView::RssView(ApiClient &client, QWidget *parent)
     navigation->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(navigation);
 
+    auto *articlesLayout = new QVBoxLayout;
+    articlesLayout->setSpacing(0);
+    layout->addLayout(articlesLayout, 1);
+
+    auto *routineBar = new QHBoxLayout;
+    routineBar->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
+                                   Theme::metric("spaceMd"), Theme::metric("spaceSm"));
+    auto *routineStatus = new QLabel("RSS-Systemroutine wird geladen …", this);
+    auto *addRoutine = new QPushButton("Routine hinzufügen", this);
+    addRoutine->hide();
+    routineBar->addWidget(routineStatus, 1);
+    routineBar->addWidget(addRoutine);
+    articlesLayout->addLayout(routineBar);
+
+    connect(&apiClient, &ApiClient::systemRoutineTypesReceived, this,
+            [this, routineStatus, addRoutine](const std::vector<SystemRoutineType> &types) {
+                const auto type = std::ranges::find_if(types, [](const SystemRoutineType &type) {
+                    return type.key == rssRoutineKey;
+                });
+                if (type != types.end()) {
+                    rssRoutineType = *type;
+                    routineStatus->setText(type->isCreated ? "RSS-Systemroutine eingerichtet"
+                                                           : "Keine RSS-Systemroutine eingerichtet");
+                    addRoutine->setVisible(!type->isCreated);
+                }
+            });
+    connect(addRoutine, &QPushButton::clicked, this, [this] {
+        if (const auto routine = showRoutineDialog(this, QDate::currentDate(), *rssRoutineType)) {
+            apiClient.createRoutine(*routine);
+        }
+    });
+
     articleList->setAccessibleName("Beiträge");
     articleList->setFrameShape(QFrame::NoFrame);
     articleList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -348,7 +383,7 @@ RssView::RssView(ApiClient &client, QWidget *parent)
     articleList->viewport()->setAttribute(Qt::WA_Hover);
     articleList->setItemDelegate(new ArticleDelegate(*articleList, apiClient));
     articleList->setStyleSheet(Theme::style(Theme::flatList));
-    layout->addWidget(articleList, 1);
+    articlesLayout->addWidget(articleList, 1);
 
     connect(navigation, &QListWidget::currentItemChanged, this, [this] {
         renderArticles();
@@ -373,6 +408,7 @@ RssView::RssView(ApiClient &client, QWidget *parent)
 void RssView::refresh() {
     apiClient.getRssFeeds();
     apiClient.getRssEntries();
+    apiClient.getSystemRoutineTypes();
 }
 
 void RssView::renderNavigation() {

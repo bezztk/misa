@@ -57,10 +57,18 @@ pub fn create_router(pool: PgPool) -> Router {
         .route("/rss/feeds/{id}/read", post(rss_handler::mark_feed_read))
         .route("/rss/entries", get(rss_handler::get_entries))
         .route("/rss/entries/{id}", patch(rss_handler::update_entry))
-        .route("/routines", post(routine_handler::create_routine))
+        .route("/routines", get(routine_handler::get_routines).post(routine_handler::create_routine))
+        .route(
+            "/routines/system-types",
+            get(routine_handler::get_system_routine_types),
+        )
         .route(
             "/routines/generate-executions",
             post(routine_handler::generate_executions),
+        )
+        .route(
+            "/routines/{id}",
+            put(routine_handler::update_routine).delete(routine_handler::delete_routine),
         )
         .route(
             "/calendar-entries",

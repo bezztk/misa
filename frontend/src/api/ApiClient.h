@@ -15,6 +15,7 @@
 #include "../models/Idea.h"
 #include "../models/Media.h"
 #include "../models/Rss.h"
+#include "../models/Routine.h"
 #include "../models/Source.h"
 #include "../models/ShortTermLearning.h"
 #include <QJsonValue>
@@ -27,7 +28,6 @@ class QJsonArray;
 class QJsonDocument;
 class QJsonObject;
 class QNetworkReply;
-struct CreateRoutine;
 
 class ApiClient : public QObject {
     Q_OBJECT
@@ -46,6 +46,9 @@ signals:
     void calendarEntryCreated();
     void calendarEntryUpdated();
     void calendarEntryDeleted();
+    void routinesReceived(const std::vector<Routine> &routines);
+    void routinesChanged();
+    void systemRoutineTypesReceived(const std::vector<SystemRoutineType> &types);
     void routineExecutionsGenerated();
     void ideasReceived(const std::vector<Idea>& ideas);
     void ideaCreated();
@@ -147,7 +150,11 @@ public:
     void createCalendarEntry(const CreateCalendarEntry& entry);
     void updateCalendarEntry(int id, const CreateCalendarEntry& entry);
     void deleteCalendarEntry(int id);
-    void createRoutine(const CreateRoutine &routine);
+    void getRoutines();
+    void getSystemRoutineTypes();
+    void createRoutine(const RoutineSettings &routine);
+    void updateRoutine(int id, const RoutineSettings &routine);
+    void deleteRoutine(int id);
     void generateRoutineExecutions(LoadFinished finished = {});
     void getIdeas(LoadFinished finished = {});
     void createIdea(const CreateIdea& idea);

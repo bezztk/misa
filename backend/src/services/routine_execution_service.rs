@@ -1,8 +1,9 @@
+use crate::models::routine::SaveRoutineRequest;
 use crate::repositories::routine_repository::{self, NewRoutineExecution, RoutineSchedule};
 use chrono::{
     DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc, Weekday,
 };
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use std::collections::HashMap;
 
 const DAYS_IN_GREGORIAN_CYCLE: u32 = 146_097;
@@ -43,20 +44,45 @@ pub fn valid_recurrence_rule(value: &str) -> bool {
 }
 
 pub async fn generate_executions(pool: &PgPool) -> Result<usize, sqlx::Error> {
-    let today: NaiveDate = sqlx::query_scalar("SELECT (NOW() AT TIME ZONE 'Europe/Berlin')::date")
-        .fetch_one(pool)
-        .await?;
-    let horizon = today + Duration::days(PLANNING_HORIZON_DAYS);
     let mut created = generate_next_executions(pool).await?;
-
-    for routine in routine_repository::get_routine_schedules(pool).await? {
-        let starts = scheduled_starts(&routine, today, horizon);
-        if !starts.is_empty() {
-            created +=
-                routine_repository::create_scheduled_executions(pool, routine.id, &starts).await?;
-        }
+    for id in routine_repository::get_active_routine_ids(pool).await? {
+        let mut transaction = pool.begin().await?;
+        created += generate_routine_executions(&mut transaction, id).await?;
+        transaction.commit().await?;
     }
     Ok(created)
+}
+
+pub async fn update_routine(
+    pool: &PgPool,
+    id: i32,
+    routine: &SaveRoutineRequest,
+    name: &str,
+) -> Result<bool, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    if !routine_repository::update_routine(&mut transaction, id, routine, name).await? {
+        return Ok(false);
+    }
+    routine_repository::delete_future_executions(&mut transaction, id).await?;
+    generate_routine_executions(&mut transaction, id).await?;
+    transaction.commit().await?;
+    Ok(true)
+}
+
+async fn generate_routine_executions(
+    transaction: &mut Transaction<'_, Postgres>,
+    id: i32,
+) -> Result<usize, sqlx::Error> {
+    let Some(routine) = routine_repository::lock_active_routine_schedule(transaction, id).await?
+    else {
+        return Ok(0);
+    };
+    let horizon = routine.today + Duration::days(PLANNING_HORIZON_DAYS);
+    let starts = scheduled_starts(&routine, routine.today, horizon);
+    if starts.is_empty() {
+        return Ok(0);
+    }
+    routine_repository::create_scheduled_executions(transaction, id, &starts).await
 }
 
 fn scheduled_starts(
