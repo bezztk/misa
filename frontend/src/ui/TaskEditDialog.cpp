@@ -57,7 +57,6 @@ static DateTimeButton *createDueDate(QWidget *row, const QDateTime &dueAt = {}) 
 void showTaskCreateDialog(
     QWidget *parent,
     ApiClient &apiClient,
-    const std::vector<Context> &contexts,
     const int selectedContextId,
     const std::optional<int> domainNodeId
 ) {
@@ -68,10 +67,8 @@ void showTaskCreateDialog(
     auto *nameEdit = new QLineEdit(&dialog);
     layout->addRow("&Name", nameEdit);
 
-    auto *contextSelection = domainNodeId ? nullptr : createContextSelection(&dialog, contexts, selectedContextId);
-    if (contextSelection) {
-        layout->addRow("&Kontext", contextSelection);
-    }
+    auto *contextSelection = createContextSelection(&dialog, apiClient.contexts(), selectedContextId);
+    layout->addRow("&Kontext", contextSelection);
 
     auto *priorityEdit = new QComboBox(&dialog);
     for (const MetadataItem &priority : apiClient.metadata().systemTaskPriorities) {
@@ -96,7 +93,7 @@ void showTaskCreateDialog(
 
     apiClient.createTask(CreateTask{
         .name = nameEdit->text().trimmed(),
-        .contextIds = contextSelection ? selectedContextIds(*contextSelection) : std::vector<int>{},
+        .contextIds = selectedContextIds(*contextSelection),
         .priorityId = priorityEdit->currentData().toInt(),
         .domainNodeId = domainNodeId,
         .dueAt = dueDate->dateTime()
@@ -106,8 +103,7 @@ void showTaskCreateDialog(
 void showTaskEditDialog(
     QWidget *parent,
     ApiClient &apiClient,
-    const Task task,
-    const std::vector<Context> &contexts
+    const Task task
 ) {
     QDialog dialog(parent);
     dialog.setWindowTitle("Aufgabe bearbeiten");
@@ -117,11 +113,8 @@ void showTaskEditDialog(
     layout->addRow("Name", nameEdit);
 
     const int contextId = task.contextIds.empty() ? WITHOUT_CONTEXT : task.contextIds.front();
-    auto *contextSelection = task.domainNodeId || contexts.empty()
-        ? nullptr : createContextSelection(&dialog, contexts, contextId);
-    if (contextSelection) {
-        layout->addRow("Kontext", contextSelection);
-    }
+    auto *contextSelection = createContextSelection(&dialog, apiClient.contexts(), contextId);
+    layout->addRow("Kontext", contextSelection);
 
     auto *stateEdit = new QComboBox(&dialog);
     for (const MetadataItem &state : apiClient.metadata().systemTaskStates) {
@@ -171,10 +164,8 @@ void showTaskEditDialog(
         apiClient.updateTaskField(task.id, TaskField::DueAt, value);
     }
 
-    if (contextSelection) {
-        const auto ids = selectedContextIds(*contextSelection);
-        if (ids != task.contextIds) {
-            apiClient.updateTaskContexts(task.id, ids);
-        }
+    const auto ids = selectedContextIds(*contextSelection);
+    if (ids != task.contextIds) {
+        apiClient.updateTaskContexts(task.id, ids);
     }
 }

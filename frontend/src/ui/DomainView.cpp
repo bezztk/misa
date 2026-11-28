@@ -15,14 +15,12 @@
 #include <QColor>
 #include <QColorDialog>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDesktopServices>
-#include <QDir>
 #include <QFile>
 #include <QFileDialog>
-#include <QFileIconProvider>
-#include <QFileInfo>
 #include <QFont>
 #include <QFormLayout>
 #include <QHeaderView>
@@ -50,9 +48,7 @@
 #include <QTimer>
 #include <QTreeView>
 #include <QUrl>
-#include <QUuid>
 #include <QVBoxLayout>
-#include <QStandardPaths>
 
 #include <functional>
 #include <algorithm>
@@ -68,11 +64,10 @@ static constexpr int VERIFICATION_LEVEL_ROLE = Qt::UserRole + 8;
 static constexpr int NODE_NAME_ROLE = Qt::UserRole + 9;
 static constexpr int PURSUIT_COUNT_ROLE = Qt::UserRole + 11;
 static constexpr int TASK_COUNT_ROLE = Qt::UserRole + 13;
-static constexpr int ATTACHMENT_COUNT_ROLE = Qt::UserRole + 14;
 static constexpr int DOMAIN_COLOR_ROLE = Qt::UserRole + 15;
 static constexpr int DOMAIN_ICON_ROLE = Qt::UserRole + 16;
 static constexpr int FLASHCARD_BACK_ROLE = Qt::UserRole + 1;
-static constexpr int ATTACHMENT_STORAGE_NAME_ROLE = Qt::UserRole + 1;
+static constexpr int SOURCE_URL_ROLE = Qt::UserRole + 1;
 
 static void setDomainItemAppearance(QStandardItem *item, const MetadataItem &domain) {
     item->setData(domain.color ? QVariant(*domain.color) : QVariant(), DOMAIN_COLOR_ROLE);
@@ -152,11 +147,6 @@ public:
         );
         addIconIndicator(
             FLASHCARD_COUNT_ROLE, ":/assets/icons/flashcards-white.png", Theme::color("info")
-        );
-        addIconIndicator(
-            ATTACHMENT_COUNT_ROLE,
-            ":/assets/icons/attach-file.png",
-            Theme::color("textSecondary")
         );
         addIconIndicator(
             COMMENT_COUNT_ROLE,
@@ -471,14 +461,6 @@ static QString highlighted(const QString &text, const QString &color) {
         + "; font-weight: 600;\">" + text + "</span>";
 }
 
-static QString attachmentDirectory() {
-    const QString path = QStandardPaths::writableLocation(
-        QStandardPaths::AppLocalDataLocation
-    ) + "/attachments";
-    QDir().mkpath(path);
-    return path;
-}
-
 static void setOptionalRole(
     QStandardItem *item,
     const int role,
@@ -496,7 +478,6 @@ static std::optional<int> optionalRole(const QModelIndex &index, const int role)
 static void setDomainNodeRoles(QStandardItem *item, const DomainNode &node) {
     item->setData(node.name, NODE_NAME_ROLE);
     item->setData(node.flashcardCount, FLASHCARD_COUNT_ROLE);
-    item->setData(node.attachmentCount, ATTACHMENT_COUNT_ROLE);
     item->setData(node.pursuitCount, PURSUIT_COUNT_ROLE);
     item->setData(node.taskCount, TASK_COUNT_ROLE);
     item->setData(static_cast<int>(node.comments.size()), COMMENT_COUNT_ROLE);
@@ -511,7 +492,6 @@ static void refreshDomainNodeText(QStandardItem *item) {
     const QString name = item->data(NODE_NAME_ROLE).toString();
     item->setText(name);
     const int flashcardCount = item->data(FLASHCARD_COUNT_ROLE).toInt();
-    const int attachmentCount = item->data(ATTACHMENT_COUNT_ROLE).toInt();
     const int pursuitCount = item->data(PURSUIT_COUNT_ROLE).toInt();
     const int taskCount = item->data(TASK_COUNT_ROLE).toInt();
 
@@ -524,9 +504,6 @@ static void refreshDomainNodeText(QStandardItem *item) {
     }
     if (flashcardCount > 0) {
         details.append("Flashcards: " + QString::number(flashcardCount));
-    }
-    if (attachmentCount > 0) {
-        details.append("Anhänge: " + QString::number(attachmentCount));
     }
     item->setToolTip(
         details.isEmpty() ? name : name + "\n" + details.join("\n")
@@ -1019,34 +996,34 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     ));
     flashcardPanelLayout->addWidget(flashcardListView);
 
-    auto *attachmentSectionButton = new QPushButton("▾  Anhänge", sidebarList);
-    attachmentSectionButton->setObjectName("attachmentSectionButton");
-    attachmentSectionButton->setCheckable(true);
-    attachmentSectionButton->setChecked(true);
+    auto *sourceSectionButton = new QPushButton("▾  Quellen", sidebarList);
+    sourceSectionButton->setObjectName("sourceSectionButton");
+    sourceSectionButton->setCheckable(true);
+    sourceSectionButton->setChecked(true);
 
-    auto *attachmentPanel = new QWidget(sidebarList);
-    attachmentPanel->setObjectName("attachmentsPanel");
-    attachmentPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    auto *attachmentPanelLayout = new QVBoxLayout(attachmentPanel);
-    attachmentPanelLayout->setContentsMargins(sectionMargins);
-    attachmentPanelLayout->setSpacing(sectionSpacing);
+    auto *sourcePanel = new QWidget(sidebarList);
+    sourcePanel->setObjectName("sourcesPanel");
+    sourcePanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto *sourcePanelLayout = new QVBoxLayout(sourcePanel);
+    sourcePanelLayout->setContentsMargins(sectionMargins);
+    sourcePanelLayout->setSpacing(sectionSpacing);
 
-    noAttachmentsLabel = new QLabel("Noch keine Anhänge angelegt.", attachmentPanel);
-    noAttachmentsLabel->setWordWrap(true);
-    noAttachmentsLabel->setForegroundRole(QPalette::PlaceholderText);
-    attachmentPanelLayout->addWidget(noAttachmentsLabel);
+    noSourcesLabel = new QLabel("Noch keine Quellen verknüpft.", sourcePanel);
+    noSourcesLabel->setWordWrap(true);
+    noSourcesLabel->setForegroundRole(QPalette::PlaceholderText);
+    sourcePanelLayout->addWidget(noSourcesLabel);
 
-    attachmentListView = new QListView(attachmentPanel);
-    attachmentListView->setObjectName("attachmentList");
-    attachmentListView->setFrameShape(QFrame::NoFrame);
-    attachmentListView->setTextElideMode(Qt::ElideRight);
-    attachmentListView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    attachmentListView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    attachmentListView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    attachmentListView->setContextMenuPolicy(Qt::CustomContextMenu);
-    attachmentModel = new QStandardItemModel(attachmentListView);
-    attachmentListView->setModel(attachmentModel);
-    attachmentPanelLayout->addWidget(attachmentListView);
+    sourceListView = new QListView(sourcePanel);
+    sourceListView->setObjectName("nodeSourceList");
+    sourceListView->setFrameShape(QFrame::NoFrame);
+    sourceListView->setTextElideMode(Qt::ElideRight);
+    sourceListView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sourceListView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sourceListView->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    sourceListView->setContextMenuPolicy(Qt::CustomContextMenu);
+    sourceModel = new QStandardItemModel(sourceListView);
+    sourceListView->setModel(sourceModel);
+    sourcePanelLayout->addWidget(sourceListView);
 
     sidebarListLayout->addWidget(taskSectionButton);
     sidebarListLayout->addWidget(taskPanel);
@@ -1054,8 +1031,8 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sidebarListLayout->addWidget(pursuitPanel);
     sidebarListLayout->addWidget(flashcardSectionHeader);
     sidebarListLayout->addWidget(flashcardPanel);
-    sidebarListLayout->addWidget(attachmentSectionButton);
-    sidebarListLayout->addWidget(attachmentPanel);
+    sidebarListLayout->addWidget(sourceSectionButton);
+    sidebarListLayout->addWidget(sourcePanel);
     sidebarContentLayout->addWidget(sidebarList);
     sidebarContentLayout->addStretch();
     sidebarScrollArea->setWidget(sidebarContent);
@@ -1083,12 +1060,10 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 );
                 flashcardPanel->setVisible(expanded);
             });
-    connect(attachmentSectionButton, &QPushButton::toggled, this,
-            [attachmentSectionButton, attachmentPanel](const bool expanded) {
-                attachmentSectionButton->setText(
-                    expanded ? "▾  Anhänge" : "▸  Anhänge"
-                );
-                attachmentPanel->setVisible(expanded);
+    connect(sourceSectionButton, &QPushButton::toggled, this,
+            [sourceSectionButton, sourcePanel](const bool expanded) {
+                sourceSectionButton->setText(expanded ? "▾  Quellen" : "▸  Quellen");
+                sourcePanel->setVisible(expanded);
             });
 
     splitter->addWidget(treeView);
@@ -1415,42 +1390,39 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 }
                 updateFlashcardView();
             });
-    connect(attachmentListView, &QListView::doubleClicked, this,
+    connect(sourceListView, &QListView::doubleClicked, this,
             [](const QModelIndex &index) {
-                const QString path = QDir(attachmentDirectory()).filePath(
-                    index.data(ATTACHMENT_STORAGE_NAME_ROLE).toString()
-                );
-                QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+                QDesktopServices::openUrl(QUrl(index.data(SOURCE_URL_ROLE).toString()));
             });
-    connect(attachmentListView, &QListView::customContextMenuRequested, this,
+    connect(sourceListView, &QListView::customContextMenuRequested, this,
             [this](const QPoint &position) {
-                const QModelIndex index = attachmentListView->indexAt(position);
+                const QModelIndex index = sourceListView->indexAt(position);
                 if (!index.isValid()) {
                     return;
                 }
 
-                QMenu menu(attachmentListView);
-                QAction *deleteAction = menu.addAction(
+                const int nodeId = currentNodeId;
+                const QString sourceId = index.data(Qt::UserRole).toString();
+                QMenu menu(sourceListView);
+                QAction *unlinkAction = menu.addAction(
                     contextMenuDeleteIcon(),
-                    "Löschen"
+                    "Verknüpfung entfernen"
                 );
-                if (menu.exec(attachmentListView->viewport()->mapToGlobal(position))
-                    == deleteAction) {
-                    apiClient.deleteAttachment(
-                        currentNodeId,
-                        index.data(Qt::UserRole).toInt()
-                    );
+                if (menu.exec(sourceListView->viewport()->mapToGlobal(position)) == unlinkAction) {
+                    apiClient.unlinkNodeSource(nodeId, sourceId);
                 }
             });
-    connect(&apiClient, &ApiClient::nodeAttachmentsChanged, this,
-            [this](const int nodeId) { apiClient.getNodeAttachments(nodeId); });
-    connect(&apiClient, &ApiClient::nodeAttachmentsReceived, this,
-            [this](const int nodeId, const std::vector<Attachment> &attachments) {
-                updateAttachmentCount(nodeId, static_cast<int>(attachments.size()));
+    connect(&apiClient, &ApiClient::nodeSourcesReceived, this,
+            [this](const int nodeId, const std::vector<Source> &sources) {
                 if (nodeId == currentNodeId) {
-                    renderAttachments(attachments);
+                    renderSources(sources);
                 }
             });
+    connect(&apiClient, &ApiClient::sourcesChanged, this, [this] {
+        if (currentNodeId != -1) {
+            apiClient.getNodeSources(currentNodeId);
+        }
+    });
     connect(pursuitTreeView, &QTreeView::clicked, this,
             [this](const QModelIndex &index) {
                 if (commentIndicatorPressed) {
@@ -1632,7 +1604,6 @@ void DomainView::continueDocumentChange() {
     savedContent.clear();
     documentLoadPending = nodeId != -1 && hasDocument;
     flashcardModel->removeRows(0, flashcardModel->rowCount());
-    attachmentModel->removeRows(0, attachmentModel->rowCount());
     taskModel->removeRows(0, taskModel->rowCount());
     pursuitModel->removeRows(0, pursuitModel->rowCount());
     currentPursuits.clear();
@@ -1645,7 +1616,7 @@ void DomainView::continueDocumentChange() {
     sidebarWidget->setVisible(nodeId != -1);
     documentWidget->setVisible(hasDocument);
     updateFlashcardView();
-    renderAttachments({});
+    renderSources({});
 
     if (nodeId != -1) {
         if (hasDocument) {
@@ -1655,7 +1626,7 @@ void DomainView::continueDocumentChange() {
             findDomainNodeItem(nodeId)->index(), FLASHCARD_STATUS_ROLE
         ));
         apiClient.getNodeFlashcards(nodeId);
-        apiClient.getNodeAttachments(nodeId);
+        apiClient.getNodeSources(nodeId);
         apiClient.getNodePursuits(nodeId);
     } else {
         updateFlashcardStatus(std::nullopt);
@@ -1732,7 +1703,7 @@ void DomainView::renderDomainTree(
     for (const MetadataItem &domain : domains) {
         auto *domainItem = new QStandardItem(domain.name);
         QFont font = treeView->font();
-        font.setPixelSize(Theme::metric("fontBody"));
+        font.setPixelSize(Theme::metric(navigationMode ? "fontTitle" : "fontBody"));
         if (!navigationMode) {
             font.setBold(true);
         }
@@ -1903,9 +1874,9 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         QIcon(":/assets/icons/flashcards-white.png"),
         "Lernkarte"
     );
-    QAction *createAttachmentAction = addMenu->addAction(
-        QIcon(":/assets/icons/attach-file.png"),
-        "Anhang"
+    QAction *addSourceAction = addMenu->addAction(
+        QIcon(":/assets/icons/bookmark.png"),
+        "Quelle"
     );
     QAction *editAction = menu.addAction(
         QIcon(":/assets/icons/edit.png"),
@@ -2003,8 +1974,8 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         createPursuit(nodeId);
     } else if (selectedAction == createFlashcardAction) {
         createFlashcard(nodeId);
-    } else if (selectedAction == createAttachmentAction) {
-        addAttachments(nodeId);
+    } else if (selectedAction == addSourceAction) {
+        addSource(nodeId);
     } else if (selectedAction == historyAction) {
         showVersionHistoryDialog(
             treeView,
@@ -2117,47 +2088,75 @@ void DomainView::showPursuitComments(const int pursuitId) {
     renderPursuits();
 }
 
-void DomainView::addAttachments(const int nodeId) {
-    const QStringList files = QFileDialog::getOpenFileNames(
-        this,
-        "Anhänge auswählen"
-    );
-    const QString directory = attachmentDirectory();
-    for (const QString &file : files) {
-        const QFileInfo source(file);
-        const QString storageName = QUuid::createUuid().toString(QUuid::WithoutBraces)
-            + "_" + source.fileName();
-        if (QFile::copy(file, QDir(directory).filePath(storageName))) {
-            apiClient.createAttachment(
-                nodeId,
-                source.fileName(),
-                storageName,
-                source.size()
-            );
+void DomainView::addSource(const int nodeId) {
+    class SourceSearchField final : public QLineEdit {
+    public:
+        using QLineEdit::QLineEdit;
+
+    protected:
+        void mousePressEvent(QMouseEvent *event) override {
+            QLineEdit::mousePressEvent(event);
+            if (event->button() == Qt::LeftButton) {
+                completer()->setCompletionPrefix(text());
+                completer()->complete();
+            }
         }
-    }
+    };
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Quelle hinzufügen");
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *search = new SourceSearchField(&dialog);
+    search->setPlaceholderText("Nach Titel suchen");
+    layout->addWidget(search);
+
+    auto *choices = new QStandardItemModel(&dialog);
+    auto *completer = new QCompleter(choices, &dialog);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    completer->setMaxVisibleItems(6);
+    search->setCompleter(completer);
+    connect(completer, qOverload<const QModelIndex &>(&QCompleter::activated), &dialog,
+            [this, &dialog, nodeId](const QModelIndex &index) {
+                apiClient.linkNodeSource(nodeId, index.data(Qt::UserRole).toString());
+                dialog.accept();
+            });
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(&apiClient, &ApiClient::sourcesReceived, &dialog,
+            [choices, search](const std::vector<Source> &sources) {
+                choices->clear();
+                for (const Source &source : sources) {
+                    auto *item = new QStandardItem(source.title);
+                    item->setData(source.id, Qt::UserRole);
+                    choices->appendRow(item);
+                }
+                search->setPlaceholderText(sources.empty()
+                    ? "Keine Quellen vorhanden" : "Nach Titel suchen");
+            });
+
+    prepareFormDialog(dialog, *buttons, 540);
+    search->setFocus();
+    apiClient.getSources();
+    execDialog(dialog);
 }
 
-void DomainView::renderAttachments(const std::vector<Attachment> &attachments) {
-    attachmentModel->clear();
-    QFileIconProvider iconProvider;
-    const QDir directory(attachmentDirectory());
-    for (const Attachment &attachment : attachments) {
-        auto *item = new QStandardItem(attachment.originalName);
-        item->setData(attachment.id, Qt::UserRole);
-        item->setData(attachment.storageName, ATTACHMENT_STORAGE_NAME_ROLE);
-        item->setIcon(iconProvider.icon(QFileInfo(
-            directory.filePath(attachment.storageName)
-        )));
+void DomainView::renderSources(const std::vector<Source> &sources) {
+    sourceModel->clear();
+    for (const Source &source : sources) {
+        auto *item = new QStandardItem(source.title);
+        item->setData(source.id, Qt::UserRole);
+        item->setData(source.url, SOURCE_URL_ROLE);
+        item->setToolTip(source.title);
         item->setSizeHint(QSize(0, 24));
-        attachmentModel->appendRow(item);
+        sourceModel->appendRow(item);
     }
 
-    noAttachmentsLabel->setVisible(attachments.empty());
-    attachmentListView->setVisible(!attachments.empty());
-    attachmentListView->setFixedHeight(
-        static_cast<int>(attachments.size()) * 28
-    );
+    noSourcesLabel->setVisible(sources.empty());
+    sourceListView->setVisible(!sources.empty());
+    sourceListView->setFixedHeight(static_cast<int>(sources.size()) * 28);
 }
 
 void DomainView::editFlashcard(const int row) {
@@ -2264,7 +2263,7 @@ void DomainView::renderPursuits() {
 }
 
 void DomainView::createTask(const int nodeId) {
-    showTaskCreateDialog(this, apiClient, {}, 0, nodeId);
+    showTaskCreateDialog(this, apiClient, 0, nodeId);
 }
 
 void DomainView::editTask(const int taskId) {
@@ -2340,12 +2339,6 @@ void DomainView::updateCurrentTaskCount() {
 void DomainView::updateFlashcardCount(const int nodeId, const int count) {
     QStandardItem *item = findDomainNodeItem(nodeId);
     item->setData(count, FLASHCARD_COUNT_ROLE);
-    refreshDomainNodeText(item);
-}
-
-void DomainView::updateAttachmentCount(const int nodeId, const int count) {
-    QStandardItem *item = findDomainNodeItem(nodeId);
-    item->setData(count, ATTACHMENT_COUNT_ROLE);
     refreshDomainNodeText(item);
 }
 

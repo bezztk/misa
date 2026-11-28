@@ -57,9 +57,8 @@ private:
     void showFlashcardComments(int flashcardId);
     void updateFlashcardCount(int nodeId, int count);
     void updateFlashcardView();
-    void addAttachments(int nodeId);
-    void renderAttachments(const std::vector<Attachment> &attachments);
-    void updateAttachmentCount(int nodeId, int count);
+    void addSource(int nodeId);
+    void renderSources(const std::vector<Source> &sources);
     void updateFlashcardStatus(std::optional<int> statusId);
     void updateDocumentStatus(
         std::optional<int> completenessId,
@@ -91,9 +90,9 @@ private:
     QLabel *noFlashcardsLabel;
     QListView *flashcardListView;
     QStandardItemModel *flashcardModel;
-    QLabel *noAttachmentsLabel;
-    QListView *attachmentListView;
-    QStandardItemModel *attachmentModel;
+    QLabel *noSourcesLabel;
+    QListView *sourceListView;
+    QStandardItemModel *sourceModel;
     QWidget *sidebarWidget;
     QLabel *noTasksLabel;
     QListView *taskListView;

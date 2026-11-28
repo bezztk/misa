@@ -11,7 +11,6 @@ VALUES (1, 'domain_node'),
        (4, 'pursuit'),
        (6, 'flashcard'),
        (7, 'calendar_entry'),
-       (8, 'attachment'),
        (9, 'ideas'),
        (10, 'media'),
        (11, 'routine');
@@ -283,14 +282,6 @@ CREATE TABLE domain_nodes
 );
 CREATE INDEX idx_domain_nodes_domain_parent
     ON domain_nodes (domain_id, parent_id);
-CREATE TABLE attachments
-(
-    entity_id      integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    domain_node_id integer NOT NULL REFERENCES domain_nodes (entity_id) ON DELETE CASCADE,
-    original_name  text   NOT NULL,
-    storage_name   text   NOT NULL,
-    size_bytes     bigint NOT NULL
-);
 CREATE TABLE documents
 (
     domain_node_id         integer PRIMARY KEY REFERENCES domain_nodes (entity_id) ON DELETE CASCADE,
@@ -967,5 +958,12 @@ CREATE TABLE sources
     updated_at       timestamptz NOT NULL DEFAULT now(),
     favicon          bytea,
     favicon_mime_type text
+);
+
+CREATE TABLE domain_node_sources
+(
+    domain_node_id integer NOT NULL REFERENCES domain_nodes (entity_id) ON DELETE CASCADE,
+    source_id      uuid    NOT NULL REFERENCES sources (id) ON DELETE CASCADE,
+    PRIMARY KEY (domain_node_id, source_id)
 );
 --endregion Sources

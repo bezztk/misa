@@ -287,7 +287,7 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(priorityFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(taskList, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
-        showTaskEditDialog(this, apiClient, taskById(item->data(Qt::UserRole).toInt()), contexts);
+        showTaskEditDialog(this, apiClient, taskById(item->data(Qt::UserRole).toInt()));
     });
     connect(taskList, &QListWidget::customContextMenuRequested, this, &TaskView::showTaskMenu);
     connect(&apiClient, &ApiClient::taskReceived, this,
@@ -462,7 +462,7 @@ const Task &TaskView::taskById(const int id) const {
 }
 
 void TaskView::openCreateDialog() {
-    showTaskCreateDialog(this, apiClient, contexts, selectedContextId());
+    showTaskCreateDialog(this, apiClient, selectedContextId());
 }
 
 void TaskView::showTask(const int id) {
@@ -519,7 +519,7 @@ void TaskView::showTaskMenu(const QPoint &position) {
 
     const auto *selected = menu.exec(taskList->viewport()->mapToGlobal(position));
     if (selected == edit) {
-        showTaskEditDialog(this, apiClient, task, contexts);
+        showTaskEditDialog(this, apiClient, task);
     } else if (selected == reminder || selected == appointment) {
         openScheduleDialog(task, selected == reminder);
     } else if (selected == planning) {

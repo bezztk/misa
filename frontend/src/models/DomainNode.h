@@ -25,7 +25,6 @@ struct DomainNode {
     QString name;
     bool hasDocument;
     int flashcardCount;
-    int attachmentCount;
     int pursuitCount;
     int taskCount;
     std::optional<int> completenessLevelId{};

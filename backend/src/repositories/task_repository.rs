@@ -95,7 +95,7 @@ pub async fn update_task_contexts(
     let mut transaction = pool.begin().await?;
     let task = sqlx::query_scalar::<_, i32>(
         "SELECT entity_id FROM systemtasks
-         WHERE entity_id = $1 AND domain_node_id IS NULL
+         WHERE entity_id = $1
          FOR UPDATE",
     )
     .bind(id)

@@ -19,9 +19,7 @@ pub async fn create_task(
     State(pool): State<PgPool>,
     Json(payload): Json<CreateTaskRequest>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    if !valid_name(&payload.name, 150)
-        || (payload.domain_node_id.is_some() && !payload.context_ids.is_empty())
-    {
+    if !valid_name(&payload.name, 150) {
         return Err(ApiError::BadRequest);
     }
 

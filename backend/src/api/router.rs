@@ -1,7 +1,7 @@
 use crate::api::handlers::{
-    attachment_handler, calendar_entry_handler, comment_handler, context_handler, document_handler,
-    domain_handler, entity_handler, flashcard_handler, idea_handler, media_handler,
-    metadata_handler, progression_handler, pursuit_handler, routine_handler, rss_handler,
+    calendar_entry_handler, comment_handler, context_handler, document_handler, domain_handler,
+    entity_handler, flashcard_handler, idea_handler, media_handler, metadata_handler,
+    progression_handler, pursuit_handler, routine_handler, rss_handler,
     short_term_learning_handler, source_handler, task_handler,
 };
 use axum::{
@@ -187,12 +187,12 @@ pub fn create_router(pool: PgPool) -> Router {
             post(short_term_learning_handler::rate_card),
         )
         .route(
-            "/domain-nodes/{node_id}/attachments",
-            get(attachment_handler::get_attachments).post(attachment_handler::create_attachment),
+            "/domain-nodes/{node_id}/sources",
+            get(source_handler::get_node_sources),
         )
         .route(
-            "/attachments/{id}",
-            delete(attachment_handler::delete_attachment),
+            "/domain-nodes/{node_id}/sources/{source_id}",
+            put(source_handler::link_node_source).delete(source_handler::unlink_node_source),
         )
         .route(
             "/domain-nodes/{node_id}/pursuits",

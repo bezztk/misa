@@ -3,7 +3,6 @@
 #include "../models/Task.h"
 #include "../models/Context.h"
 #include "../models/Flashcard.h"
-#include "../models/Attachment.h"
 #include "../models/Metadata.h"
 #include "../models/DomainNode.h"
 #include "../models/Document.h"
@@ -75,8 +74,7 @@ signals:
     void nodeFlashcardsChanged(int nodeId);
     void flashcardCreated();
     void flashcardUpdated();
-    void nodeAttachmentsReceived(int nodeId, const std::vector<Attachment>& attachments);
-    void nodeAttachmentsChanged(int nodeId);
+    void nodeSourcesReceived(int nodeId, const std::vector<Source> &sources);
     void nodePursuitsReceived(int nodeId, const std::vector<Pursuit>& pursuits);
     void nodePursuitsChanged(int nodeId);
     void pursuitCreated();
@@ -137,6 +135,7 @@ public:
     explicit ApiClient(QObject *parent = nullptr);
     void checkServer(LoadFinished finished);
     const Metadata& metadata() const;
+    const std::vector<Context> &contexts() const;
     void getMetadata(LoadFinished finished = {});
     void getTasks(LoadFinished finished = {});
     void createTask(const CreateTask& task);
@@ -207,10 +206,9 @@ public:
     void deleteShortTermLearningCard(int id, QObject &context, std::function<void(bool)> finished);
     void rateShortTermLearningCard(int id, bool reverse, ShortTermLearningRating rating,
         QObject &context, std::function<void(std::optional<ShortTermLearningProgress>)> received);
-    void getNodeAttachments(int nodeId);
-    void createAttachment(int nodeId, const QString& originalName,
-                          const QString& storageName, qint64 sizeBytes);
-    void deleteAttachment(int nodeId, int id);
+    void getNodeSources(int nodeId);
+    void linkNodeSource(int nodeId, const QString &sourceId);
+    void unlinkNodeSource(int nodeId, const QString &sourceId);
     void getNodePursuits(int nodeId);
     void createPursuit(int nodeId, const QString& name);
     void updatePursuitRequirements(int nodeId, int pursuitId,
@@ -263,6 +261,7 @@ private:
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);
     void sendChange(const QString &path, const QByteArray &method,
                     const QJsonObject &body, void (ApiClient::*changed)());
+    void changeNodeSource(int nodeId, const QString &sourceId, const QByteArray &method);
     void sendShortTermLearningChange(const QString &path, const QByteArray &method,
         const QJsonDocument &body, QObject &context, std::function<void(bool)> finished);
     int getMediaJson(const QString &path, const QString &operation,
@@ -272,6 +271,7 @@ private:
 
     QNetworkAccessManager manager;
     Metadata loadedMetadata;
+    std::vector<Context> loadedContexts;
     bool metadataLoaded = false;
     bool metadataLoading = false;
     int mediaRequestSequence = 0;

@@ -14,6 +14,10 @@ static QJsonObject contextJson(const QString &title, const QByteArray &icon, con
     };
 }
 
+const std::vector<Context> &ApiClient::contexts() const {
+    return loadedContexts;
+}
+
 void ApiClient::getContexts(LoadFinished finished) {
     auto *reply = getData(PATH_CONTEXTS, finished);
     connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
@@ -32,7 +36,8 @@ void ApiClient::getContexts(LoadFinished finished) {
                     .entityCount = context["entity_count"].toInteger()
                 });
             }
-            emit contextsReceived(contexts);
+            loadedContexts = std::move(contexts);
+            emit contextsReceived(loadedContexts);
         }
         reply->deleteLater();
         if (finished) finished(loaded);

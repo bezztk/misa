@@ -113,7 +113,6 @@ add_executable(frontend
         src/ui/DocumentEditor.h
         src/models/Flashcard.h
         src/models/ShortTermLearning.h
-        src/models/Attachment.h
         src/models/Metadata.h
         src/models/Pursuit.h
         src/models/Progression.h
@@ -154,7 +153,6 @@ qt_add_resources(frontend "icons"
         PREFIX "/"
         FILES
         assets/icons/task-white.png
-        assets/icons/attach-file.png
         assets/icons/pursuit.png
         assets/icons/flashcards-white.png
         assets/icons/calendar.png

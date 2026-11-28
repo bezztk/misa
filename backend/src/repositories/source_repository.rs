@@ -15,6 +15,49 @@ pub async fn get_sources(pool: &PgPool) -> Result<Vec<Source>, sqlx::Error> {
     .await
 }
 
+pub async fn get_node_sources(pool: &PgPool, node_id: i32) -> Result<Vec<Source>, sqlx::Error> {
+    sqlx::query_as::<_, Source>(
+        "SELECT sources.*, resource_types.display_name AS resource_type
+         FROM domain_node_sources
+         JOIN sources ON sources.id = domain_node_sources.source_id
+         JOIN resource_types ON resource_types.id = sources.resource_type_id
+         WHERE domain_node_sources.domain_node_id = $1
+         ORDER BY sources.created_at DESC, sources.id",
+    )
+    .bind(node_id)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn link_node_source(
+    pool: &PgPool,
+    node_id: i32,
+    source_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO domain_node_sources (domain_node_id, source_id)
+         VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(node_id)
+    .bind(source_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn unlink_node_source(
+    pool: &PgPool,
+    node_id: i32,
+    source_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM domain_node_sources WHERE domain_node_id = $1 AND source_id = $2")
+        .bind(node_id)
+        .bind(source_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn create_source(
     pool: &PgPool,
     resource_type: &str,

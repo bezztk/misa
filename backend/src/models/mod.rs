@@ -1,4 +1,3 @@
-pub mod attachment;
 pub mod calendar_entry;
 pub mod comment;
 pub mod context;

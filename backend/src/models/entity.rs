@@ -11,7 +11,6 @@ pub enum EntityType {
     Pursuit = 4,
     Flashcard = 6,
     CalendarEntry = 7,
-    Attachment = 8,
     Idea = 9,
     Media = 10,
     Routine = 11,

@@ -390,7 +390,7 @@ const char documentPanel[] = R"(
 const char domainSidebar[] = R"(
     QWidget#sidebarPanel, QWidget#sidebarContent,
     QWidget#taskPanel, QWidget#pursuitPanel, QWidget#flashcardsPanel,
-    QWidget#attachmentsPanel,
+    QWidget#sourcesPanel,
     QScrollArea#sidebarScrollArea {
         background: ${surfaceBase};
         border: none;
@@ -402,7 +402,7 @@ const char domainSidebar[] = R"(
     QPushButton#taskSectionButton,
     QPushButton#pursuitSectionButton,
     QPushButton#flashcardSectionButton,
-    QPushButton#attachmentSectionButton {
+    QPushButton#sourceSectionButton {
         min-height: ${sidebarRowHeight}px;
         padding: 0 ${spaceSm}px;
         color: ${textPrimary};
@@ -430,13 +430,13 @@ const char domainSidebar[] = R"(
     }
     QPushButton#taskSectionButton:hover,
     QPushButton#pursuitSectionButton:hover,
-    QPushButton#attachmentSectionButton:hover,
+    QPushButton#sourceSectionButton:hover,
     QPushButton#flashcardSectionButton:hover {
         background: ${stateHover};
     }
     QPushButton#taskSectionButton:focus,
     QPushButton#pursuitSectionButton:focus,
-    QPushButton#attachmentSectionButton:focus,
+    QPushButton#sourceSectionButton:focus,
     QPushButton#flashcardSectionButton:focus {
         border-left: ${accentBorderWidth}px solid ${borderFocus};
     }
@@ -449,24 +449,24 @@ const char domainSidebar[] = R"(
         border: none;
         padding: ${spaceTight}px ${spaceXs}px;
     }
-    QListView#taskList, QListView#flashcardList, QListView#attachmentList {
+    QListView#taskList, QListView#flashcardList, QListView#nodeSourceList {
         background: ${surfaceBase};
         border: none;
         outline: none;
     }
     QListView#taskList::item, QListView#flashcardList::item,
-    QListView#attachmentList::item {
+    QListView#nodeSourceList::item {
         border: none;
         padding: ${spaceTight}px ${spaceXs}px;
     }
     QTreeView#pursuitTree::item:hover,
     QListView#taskList::item:hover, QListView#flashcardList::item:hover,
-    QListView#attachmentList::item:hover {
+    QListView#nodeSourceList::item:hover {
         background: ${stateHover};
     }
     QTreeView#pursuitTree::item:selected,
     QListView#taskList::item:selected, QListView#flashcardList::item:selected,
-    QListView#attachmentList::item:selected {
+    QListView#nodeSourceList::item:selected {
         background: ${stateSelected};
         color: ${textPrimary};
     }

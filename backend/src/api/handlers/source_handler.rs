@@ -16,6 +16,31 @@ pub async fn get_sources(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Sourc
     Ok(Json(source_repository::get_sources(&pool).await?))
 }
 
+pub async fn get_node_sources(
+    State(pool): State<PgPool>,
+    Path(node_id): Path<i32>,
+) -> ApiResult<Json<Vec<Source>>> {
+    Ok(Json(
+        source_repository::get_node_sources(&pool, node_id).await?,
+    ))
+}
+
+pub async fn link_node_source(
+    State(pool): State<PgPool>,
+    Path((node_id, source_id)): Path<(i32, Uuid)>,
+) -> ApiResult<StatusCode> {
+    source_repository::link_node_source(&pool, node_id, source_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn unlink_node_source(
+    State(pool): State<PgPool>,
+    Path((node_id, source_id)): Path<(i32, Uuid)>,
+) -> ApiResult<StatusCode> {
+    source_repository::unlink_node_source(&pool, node_id, source_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn create_source(
     State(pool): State<PgPool>,
     Json(payload): Json<CreateSourceRequest>,
