@@ -7,6 +7,7 @@
 #include "TaskEditDialog.h"
 #include "VersionHistoryDialog.h"
 
+#include <QAbstractButton>
 #include <QAbstractItemModel>
 #include <QAbstractScrollArea>
 #include <QButtonGroup>
@@ -28,6 +29,7 @@
 #include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLinearGradient>
 #include <QListView>
 #include <QMargins>
 #include <QMenu>
@@ -41,6 +43,7 @@
 #include <QScrollArea>
 #include <QSet>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QSplitter>
 #include <QStandardItemModel>
 #include <QStyledItemDelegate>
@@ -48,10 +51,12 @@
 #include <QTimer>
 #include <QTreeView>
 #include <QUrl>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
-#include <functional>
 #include <algorithm>
+#include <cmath>
+#include <functional>
 
 static constexpr int DOMAIN_ID_ROLE = Qt::UserRole + 1;
 static constexpr int HAS_DOCUMENT_ROLE = Qt::UserRole + 2;
@@ -386,6 +391,259 @@ static QJsonValue jsonValue(const std::optional<int> value) {
         : QJsonValue(QJsonValue::Null);
 }
 
+class KnowledgeLevelRow final : public QAbstractButton {
+public:
+    using QAbstractButton::QAbstractButton;
+
+protected:
+    void paintEvent(QPaintEvent *) override {}
+};
+
+class KnowledgeLevelSlider final : public QSlider {
+public:
+    KnowledgeLevelSlider(
+        QWidget *parent,
+        QVBoxLayout &rows,
+        const std::vector<KnowledgeLevel> &levels,
+        const std::optional<int> selectedId
+    ) : QSlider(Qt::Vertical, parent) {
+        const auto selected = std::ranges::find(levels, selectedId.value_or(-1), &KnowledgeLevel::id);
+        const int selectedIndex = selected == levels.end() ? -1 : static_cast<int>(selected - levels.begin());
+        setRange(selectedIndex < 0 ? -1 : 0, static_cast<int>(levels.size()) - 1);
+        setValue(selectedIndex);
+        setVisible(!levels.empty());
+        setInvertedAppearance(true);
+        setInvertedControls(true);
+        setPageStep(1);
+        setFixedWidth(24);
+        setMinimumHeight(0);
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Ignored);
+        setCursor(Qt::PointingHandCursor);
+        setAccessibleName("Kenntnisstufe");
+
+        handlePosition = selectedIndex;
+        handleAnimation.setDuration(120);
+        handleAnimation.setEasingCurve(QEasingCurve::OutCubic);
+        connect(&handleAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &position) {
+            handlePosition = position.toReal();
+            update();
+        });
+        connect(this, &QSlider::valueChanged, this, [this] {
+            setMinimum(0);
+            animateHandle();
+        });
+
+        for (const auto &level : levels) {
+            const int index = static_cast<int>(stops.size());
+            auto *row = new KnowledgeLevelRow(parent);
+            row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+            row->setFocusPolicy(Qt::NoFocus);
+            row->setCursor(Qt::PointingHandCursor);
+            row->setAccessibleName(level.displayName);
+            auto *rowLayout = new QVBoxLayout(row);
+            const int padding = Theme::metric("spaceXs");
+            rowLayout->setContentsMargins(0, padding, 0, padding);
+            rowLayout->setSpacing(Theme::metric("spaceTight"));
+
+            auto *heading = new QLabel(level.displayName, row);
+            heading->setAttribute(Qt::WA_TransparentForMouseEvents);
+            heading->setForegroundRole(QPalette::WindowText);
+            QFont titleFont = heading->font();
+            titleFont.setPixelSize(Theme::metric("fontBody"));
+            titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+            heading->setFont(titleFont);
+            rowLayout->addWidget(heading);
+
+            auto *description = new QLabel(level.description, row);
+            description->setAttribute(Qt::WA_TransparentForMouseEvents);
+            description->setForegroundRole(QPalette::WindowText);
+            description->setWordWrap(true);
+            QFont descriptionFont = description->font();
+            descriptionFont.setPixelSize(Theme::metric("fontCaption"));
+            description->setFont(descriptionFont);
+            QColor descriptionColor = Theme::color("textSecondary");
+            descriptionColor.setAlphaF(0.8f);
+            QPalette descriptionPalette = description->palette();
+            descriptionPalette.setColor(QPalette::WindowText, descriptionColor);
+            description->setPalette(descriptionPalette);
+            rowLayout->addWidget(description);
+            rows.addWidget(row);
+
+            stops.push_back({level.id, heading});
+            row->installEventFilter(this);
+            heading->installEventFilter(this);
+            connect(row, &QAbstractButton::clicked, this, [this, index] {
+                setValue(index);
+                setFocus(Qt::MouseFocusReason);
+            });
+
+            const QColor active = accent(maximum());
+            const QColor neutral = Theme::color("textPrimary");
+            const auto colorHeading = [heading](const QColor &color) {
+                QPalette palette = heading->palette();
+                palette.setColor(QPalette::WindowText, color);
+                heading->setPalette(palette);
+            };
+            const QColor initialColor = index == value() ? active : neutral;
+            colorHeading(initialColor);
+            auto *transition = new QVariantAnimation(heading);
+            transition->setDuration(120);
+            transition->setEndValue(initialColor);
+            connect(transition, &QVariantAnimation::valueChanged, heading, [colorHeading](const QVariant &color) {
+                colorHeading(color.value<QColor>());
+            });
+            connect(this, &QSlider::valueChanged, heading, [=](const int selectedLevel) {
+                const QColor target = selectedLevel == index ? active : neutral;
+                if (transition->endValue().value<QColor>() != target) {
+                    transition->stop();
+                    transition->setStartValue(heading->palette().color(QPalette::WindowText));
+                    transition->setEndValue(target);
+                    transition->start();
+                }
+            });
+        }
+    }
+
+    std::optional<int> selectedId() const {
+        return value() < 0 ? std::nullopt : std::optional<int>(stops[value()].id);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() == QEvent::Move || event->type() == QEvent::Resize) {
+            update();
+        }
+        return QSlider::eventFilter(watched, event);
+    }
+
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+
+        const qreal x = width() / 2.0;
+        const qreal top = stopY(0);
+        const qreal bottom = stopY(maximum());
+        if (top < bottom) {
+            QLinearGradient gradient(0, top, 0, bottom);
+            for (int index = 0; index <= maximum(); ++index) {
+                gradient.setColorAt((stopY(index) - top) / (bottom - top), accent(index));
+            }
+            painter.setBrush(gradient);
+            painter.drawRoundedRect(QRectF(x - 2, top - 2, 4, bottom - top + 4), 2, 2);
+        }
+
+        for (int index = 0; index <= maximum(); ++index) {
+            painter.setBrush(accent(index));
+            painter.drawEllipse(QPointF(x, stopY(index)), 3.25, 3.25);
+        }
+
+        if (handlePosition >= 0) {
+            const QPointF center(x, handleY());
+            if (hasFocus()) {
+                painter.setBrush(Qt::NoBrush);
+                painter.setPen(Theme::color("borderFocus"));
+                painter.drawEllipse(center, 9.5, 9.5);
+            }
+            painter.setBrush(accent(handlePosition));
+            painter.setPen(QPen(Theme::color("textPrimary"), 1.5));
+            painter.drawEllipse(center, 6.5, 6.5);
+        }
+    }
+
+    void mousePressEvent(QMouseEvent *event) override {
+        if (event->button() != Qt::LeftButton) {
+            event->ignore();
+            return;
+        }
+        handleAnimation.stop();
+        const qreal y = event->position().y();
+        const bool onHandle = handlePosition >= 0 && std::abs(y - handleY()) <= 7;
+        dragOffset = onHandle ? y - handleY() : 0;
+        setSliderDown(true);
+        dragTo(y);
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override {
+        if (isSliderDown()) {
+            dragTo(event->position().y());
+        }
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override {
+        if (event->button() != Qt::LeftButton || !isSliderDown()) {
+            event->ignore();
+            return;
+        }
+        dragTo(event->position().y());
+        setSliderDown(false);
+        const int nearest = qRound(handlePosition);
+        if (nearest == value()) {
+            animateHandle();
+        } else {
+            setValue(nearest);
+        }
+    }
+
+private:
+    struct Stop {
+        int id;
+        QLabel *heading;
+    };
+
+    QColor accent(const qreal position) const {
+        const qreal intensity = position / std::max(1, maximum());
+        const QColor gray(166, 166, 166);
+        const QColor red(240, 82, 82);
+        return QColor::fromRgbF(
+            std::lerp(gray.redF(), red.redF(), intensity),
+            std::lerp(gray.greenF(), red.greenF(), intensity),
+            std::lerp(gray.blueF(), red.blueF(), intensity)
+        );
+    }
+
+    qreal stopY(const int index) const {
+        const QLabel *heading = stops[index].heading;
+        return heading->mapTo(parentWidget(), QPointF(0, heading->height() / 2.0)).y() - y();
+    }
+
+    qreal handleY() const {
+        const int index = static_cast<int>(handlePosition);
+        return std::lerp(stopY(index), stopY(std::min(index + 1, maximum())), handlePosition - index);
+    }
+
+    void dragTo(const qreal pointerY) {
+        const qreal y = pointerY - dragOffset;
+        handlePosition = maximum();
+        for (int index = 1; index <= maximum(); ++index) {
+            const qreal bottom = stopY(index);
+            if (y <= bottom) {
+                const qreal top = stopY(index - 1);
+                handlePosition = index - 1 + std::max(0.0, (y - top) / (bottom - top));
+                break;
+            }
+        }
+        update();
+    }
+
+    void animateHandle() {
+        handleAnimation.stop();
+        if (handlePosition < 0) {
+            handlePosition = value();
+            update();
+            return;
+        }
+        handleAnimation.setStartValue(handlePosition);
+        handleAnimation.setEndValue(static_cast<qreal>(value()));
+        handleAnimation.start();
+    }
+
+    std::vector<Stop> stops;
+    QVariantAnimation handleAnimation;
+    qreal handlePosition;
+    qreal dragOffset = 0;
+};
+
 static void showKnowledgeLevelDialog(
     QWidget *parent,
     ApiClient &apiClient,
@@ -404,12 +662,19 @@ static void showKnowledgeLevelDialog(
     scrollArea->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
     scrollArea->setFrameShape(QFrame::NoFrame);
     scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    const KnowledgeLevelSelection selection = createKnowledgeLevelSelection(
-        scrollArea,
-        metadata.knowledgeLevels,
-        knowledgeLevelId
-    );
-    scrollArea->setWidget(selection.widget);
+    auto *selection = new QWidget(scrollArea);
+    // Let the scroll area measure the wrapped rows at the viewport width.
+    selection->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+    auto *selectionLayout = new QHBoxLayout(selection);
+    selectionLayout->setContentsMargins(0, 0, 0, 0);
+    selectionLayout->setSpacing(Theme::metric("spaceSm"));
+    auto *rows = new QVBoxLayout;
+    rows->setSpacing(Theme::metric("spaceMd"));
+    auto *slider = new KnowledgeLevelSlider(selection, *rows, metadata.knowledgeLevels, knowledgeLevelId);
+    selectionLayout->addWidget(slider);
+    selectionLayout->addLayout(rows, 1);
+    rows->addStretch();
+    scrollArea->setWidget(selection);
     layout->addWidget(scrollArea, 1);
 
     auto *buttons = new QDialogButtonBox(
@@ -426,7 +691,7 @@ static void showKnowledgeLevelDialog(
         return;
     }
 
-    const std::optional<int> updatedLevelId = selectedKnowledgeLevel(selection.buttons);
+    const std::optional<int> updatedLevelId = slider->selectedId();
     if (updatedLevelId != knowledgeLevelId) {
         apiClient.updateDomainNodeField(
             nodeId,
