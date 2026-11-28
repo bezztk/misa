@@ -1,5 +1,6 @@
 #include "RoutineDialog.h"
 #include "DialogUtils.h"
+#include "VersionHistoryDialog.h"
 #include "../api/ApiClient.h"
 
 #include <QCheckBox>
@@ -188,14 +189,17 @@ void showRoutineManagementDialog(QWidget *parent, ApiClient &apiClient) {
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     buttons->button(QDialogButtonBox::Close)->setText("Schließen");
     auto *edit = buttons->addButton("Bearbeiten", QDialogButtonBox::ActionRole);
+    auto *history = buttons->addButton("Versionshistorie", QDialogButtonBox::ActionRole);
     auto *remove = buttons->addButton("Löschen", QDialogButtonBox::ActionRole);
     edit->setEnabled(false);
+    history->setEnabled(false);
     remove->setEnabled(false);
     layout->addWidget(buttons);
 
-    QObject::connect(table, &QTableWidget::itemSelectionChanged, &dialog, [table, edit, remove] {
+    QObject::connect(table, &QTableWidget::itemSelectionChanged, &dialog, [table, edit, history, remove] {
         const bool selected = !table->selectedItems().isEmpty();
         edit->setEnabled(selected);
+        history->setEnabled(selected);
         remove->setEnabled(selected);
     });
     QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
@@ -203,6 +207,10 @@ void showRoutineManagementDialog(QWidget *parent, ApiClient &apiClient) {
         if (const auto settings = showRoutineForm(&dialog, "Routine bearbeiten", "Speichern", routine.settings)) {
             apiClient.updateRoutine(routine.id, *settings);
         }
+    });
+    QObject::connect(history, &QPushButton::clicked, &dialog, [&] {
+        const auto &routine = routines[table->currentRow()];
+        showVersionHistoryDialog(&dialog, apiClient, routine.entityId, "Versionshistorie · " + routine.settings.name);
     });
     QObject::connect(remove, &QPushButton::clicked, &dialog, [&] {
         const auto routine = routines[table->currentRow()];

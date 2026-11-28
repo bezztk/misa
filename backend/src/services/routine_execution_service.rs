@@ -1,4 +1,6 @@
-use crate::models::routine::SaveRoutineRequest;
+use crate::models::entity::EntityType;
+use crate::models::routine::{Routine, SaveRoutineRequest};
+use crate::repositories::entity_repository;
 use crate::repositories::routine_repository::{self, NewRoutineExecution, RoutineSchedule};
 use chrono::{
     DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc, Weekday,
@@ -12,7 +14,7 @@ const MONTHS_IN_GREGORIAN_CYCLE: u32 = 4_800;
 const YEARS_IN_GREGORIAN_CYCLE: u32 = 400;
 const PLANNING_HORIZON_DAYS: i64 = 90;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Frequency {
     Daily,
     Weekly,
@@ -60,9 +62,46 @@ pub async fn update_routine(
     name: &str,
 ) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    if !routine_repository::update_routine(&mut transaction, id, routine, name).await? {
+    let Some(previous) = routine_repository::lock_routine(&mut transaction, id).await? else {
         return Ok(false);
+    };
+    let previous_values = previous.field_values();
+    let updated = Routine {
+        name: if previous.system_routine_type_key.is_some() {
+            previous.name
+        } else {
+            name.to_owned()
+        },
+        recurrence_rule: if parse_frequency_and_interval(&previous.recurrence_rule)
+            == parse_frequency_and_interval(&routine.recurrence_rule)
+        {
+            previous.recurrence_rule
+        } else {
+            routine.recurrence_rule.clone()
+        },
+        start_at: routine.start_at,
+        end_on: routine.end_on,
+        max_occurrences: routine.max_occurrences,
+        estimated_duration_minutes: routine.estimated_duration_minutes,
+        ..previous
+    };
+    let changes: Vec<_> = previous_values
+        .into_iter()
+        .zip(updated.field_values())
+        .filter_map(|((field, old), (_, new))| (old != new).then_some((field, old, new)))
+        .collect();
+    if changes.is_empty() {
+        return Ok(true);
     }
+
+    routine_repository::update_routine(&mut transaction, &updated).await?;
+    entity_repository::create_field_version_group(
+        &mut transaction,
+        updated.entity_id,
+        EntityType::Routine,
+        changes,
+    )
+    .await?;
     routine_repository::delete_future_executions(&mut transaction, id).await?;
     generate_routine_executions(&mut transaction, id).await?;
     transaction.commit().await?;
@@ -82,7 +121,7 @@ async fn generate_routine_executions(
     if starts.is_empty() {
         return Ok(0);
     }
-    routine_repository::create_scheduled_executions(transaction, id, &starts).await
+    routine_repository::create_scheduled_executions(transaction, id, &routine, &starts).await
 }
 
 fn scheduled_starts(

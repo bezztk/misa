@@ -1,5 +1,6 @@
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 #[derive(Deserialize)]
 pub struct SaveRoutineRequest {
@@ -15,6 +16,7 @@ pub struct SaveRoutineRequest {
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Routine {
     pub id: i32,
+    pub entity_id: i32,
     pub name: String,
     pub system_routine_type_key: Option<String>,
     pub recurrence_rule: String,
@@ -22,6 +24,22 @@ pub struct Routine {
     pub end_on: Option<NaiveDate>,
     pub max_occurrences: Option<i32>,
     pub estimated_duration_minutes: i32,
+    pub is_active: bool,
+}
+
+impl Routine {
+    pub fn field_values(&self) -> [(i32, Value); 8] {
+        [
+            (1, json!(self.name)),
+            (2, json!(self.recurrence_rule)),
+            (3, json!(self.start_at)),
+            (4, json!(self.end_on)),
+            (5, json!(self.max_occurrences)),
+            (6, json!(self.estimated_duration_minutes)),
+            (7, json!(self.is_active)),
+            (8, json!(self.system_routine_type_key)),
+        ]
+    }
 }
 
 #[derive(Serialize, sqlx::FromRow)]

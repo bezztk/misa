@@ -57,6 +57,13 @@ static QString fieldName(const QString &name, const bool idea) {
     if (name == "state_id") return idea ? "Ideenstatus" : "Status";
     if (name == "priority_id") return "Priorität";
     if (name == "due_at") return "Fälligkeit";
+    if (name == "recurrence_rule") return "Wiederholung";
+    if (name == "start_at") return "Start";
+    if (name == "end_on") return "Enddatum";
+    if (name == "max_occurrences") return "Maximale Anzahl";
+    if (name == "estimated_duration_minutes") return "Dauer";
+    if (name == "is_active") return "Aktiv";
+    if (name == "system_routine_type_key") return "Systemroutine";
     if (name == "front") return "Vorderseite";
     if (name == "back") return "Rückseite";
     if (name == "personal_relevance_id") return "Persönliche Relevanz";
@@ -109,6 +116,15 @@ static QString fieldValue(
     if (field == "due_at") {
         return QDateTime::fromString(value.toString(), Qt::ISODate)
             .toLocalTime().toString("dd.MM.yyyy HH:mm");
+    }
+    if (field == "start_at") {
+        return QDateTime::fromString(value.toString(), Qt::ISODate).toString("dd.MM.yyyy HH:mm");
+    }
+    if (field == "end_on") {
+        return QDate::fromString(value.toString(), Qt::ISODate).toString("dd.MM.yyyy");
+    }
+    if (field == "estimated_duration_minutes") {
+        return QString::number(value.toInt()) + " Minuten";
     }
     if (value.isString()) {
         return value.toString();
@@ -168,12 +184,25 @@ void showVersionHistoryDialog(
                 emptyItem->setFirstColumnSpanned(true);
                 return;
             }
+            QTreeWidgetItem *group = nullptr;
+            std::optional<int> groupId;
             for (const EntityFieldVersion &version : versions) {
-                auto *item = new QTreeWidgetItem(tree);
-                item->setText(
-                    0,
-                    version.changedAt.toLocalTime().toString("dd.MM.yyyy HH:mm:ss")
-                );
+                const QString changedAt = version.changedAt.toLocalTime().toString("dd.MM.yyyy HH:mm:ss");
+                if (version.versionGroupId != groupId) {
+                    groupId = version.versionGroupId;
+                    group = nullptr;
+                    if (groupId) {
+                        tree->setRootIsDecorated(true);
+                        group = new QTreeWidgetItem(tree);
+                        group->setText(0, changedAt);
+                        group->setText(1, QString::number(*groupId));
+                        group->setText(2, "Speichervorgang");
+                    }
+                }
+                auto *item = group ? new QTreeWidgetItem(group) : new QTreeWidgetItem(tree);
+                if (!group) {
+                    item->setText(0, changedAt);
+                }
                 item->setText(1, QString::number(version.version));
                 item->setText(2, fieldName(version.fieldName, idea));
                 item->setText(

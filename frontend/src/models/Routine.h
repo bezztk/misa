@@ -18,6 +18,7 @@ struct RoutineSettings {
 
 struct Routine {
     int id;
+    int entityId;
     RoutineSettings settings;
 };
 

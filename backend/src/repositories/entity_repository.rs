@@ -8,6 +8,7 @@ pub async fn get_field_versions(
 ) -> Result<Vec<EntityFieldVersion>, sqlx::Error> {
     sqlx::query_as::<_, EntityFieldVersion>(
         "SELECT version.version,
+                version.version_group_id,
                 field.name AS field_name,
                 version.old_value,
                 version.new_value,
@@ -39,7 +40,7 @@ pub async fn create_field_version(
     field_type_id: i32,
     old_value: Value,
     new_value: Value,
-) -> Result<(), sqlx::Error> {
+) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar::<_, i32>(
         "WITH updated_entity AS (
              UPDATE entities
@@ -62,7 +63,37 @@ pub async fn create_field_version(
     .bind(old_value)
     .bind(new_value)
     .fetch_one(&mut **transaction)
-    .await?;
+    .await
+}
 
+pub async fn create_field_version_group(
+    transaction: &mut Transaction<'_, Postgres>,
+    entity_id: i32,
+    entity_type: EntityType,
+    changes: Vec<(i32, Value, Value)>,
+) -> Result<(), sqlx::Error> {
+    let mut first_version = None;
+    for (field_type_id, old_value, new_value) in changes {
+        let version = create_field_version(
+            transaction,
+            entity_id,
+            entity_type,
+            field_type_id,
+            old_value,
+            new_value,
+        )
+        .await?;
+        first_version.get_or_insert(version);
+    }
+    if let Some(group_id) = first_version {
+        sqlx::query(
+            "UPDATE entity_field_versions SET version_group_id = $2
+             WHERE entity_id = $1 AND version >= $2",
+        )
+        .bind(entity_id)
+        .bind(group_id)
+        .execute(&mut **transaction)
+        .await?;
+    }
     Ok(())
 }

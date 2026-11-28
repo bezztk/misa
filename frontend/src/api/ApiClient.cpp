@@ -509,6 +509,8 @@ void ApiClient::getEntityFieldVersions(const int entityId) {
             const QJsonObject object = value.toObject();
             versions.push_back({
                 .version = object["version"].toInt(),
+                .versionGroupId = object["version_group_id"].isDouble()
+                    ? std::optional(object["version_group_id"].toInt()) : std::nullopt,
                 .fieldName = object["field_name"].toString(),
                 .oldValue = object["old_value"],
                 .newValue = object["new_value"],
@@ -898,6 +900,7 @@ void ApiClient::getRoutines() {
                 const QString start = object["start_at"].toString();
                 Routine routine{
                     .id = object["id"].toInt(),
+                    .entityId = object["entity_id"].toInt(),
                     .settings = {
                         .name = object["name"].toString(),
                         .systemRoutineTypeKey = object["system_routine_type_key"].toString(),
