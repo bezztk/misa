@@ -172,7 +172,7 @@ qt_add_resources(frontend "icons"
         assets/icons/version_history.png
         assets/icons/speech-bubble.png
         assets/icons/quill-pen.png
-        assets/icons/idea.png
+        assets/icons/thoughts.png
         assets/icons/bookmark.png
         assets/icons/movie-clapper.png
         assets/icons/layers.png
