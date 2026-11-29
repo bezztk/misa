@@ -11,6 +11,11 @@ class QComboBox;
 class QLineEdit;
 class QScrollArea;
 
+std::optional<LiteraryEntry> showLiteraryEntryDialog(
+    QWidget *parent, ApiClient &apiClient, LiteraryEntry entry,
+    const std::vector<LiteraryCategory> *categories = nullptr
+);
+
 class LiteraryView final : public QWidget {
 public:
     explicit LiteraryView(ApiClient &apiClient, QWidget *parent = nullptr);

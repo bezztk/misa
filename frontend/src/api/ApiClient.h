@@ -120,7 +120,9 @@ signals:
     void literaryEntriesReceived(const std::vector<LiteraryEntry> &entries,
                                  const std::vector<LiteraryCategory> &categories);
     void literaryEntriesChanged();
+    void literaryEntryDeleted();
     void bookCreated();
+    void bookAnnotationsChanged(const QString &bookId, int chapterIndex);
 
 public:
     using LoadFinished = std::function<void(bool)>;
@@ -178,6 +180,7 @@ public:
     void updateSourceTitle(const QString &id, const QString &title);
     void deleteSource(const Source &source);
     void getLiteraryEntries();
+    void getLiteraryCategories(QObject &context, std::function<void(std::vector<LiteraryCategory>)> received);
     void saveLiteraryEntry(const LiteraryEntry &entry);
     void deleteLiteraryEntry(int id);
     void saveLiteraryCategory(int id, const QString &name);
@@ -188,6 +191,11 @@ public:
     void createBook(const QString &id, const QString &title, const QString &author,
                     bool hasCover, std::function<void()> rejected);
     void updateBookChapter(const QString &id, int chapterIndex, LoadFinished finished);
+    void getBookAnnotations(const QString &bookId, int chapterIndex, QObject &context,
+                            std::function<void(QList<BookAnnotation>)> received);
+    void createBookAnnotation(const BookAnnotation &annotation,
+                              const std::optional<LiteraryEntry> &entry = std::nullopt);
+    void deleteBookAnnotation(const BookAnnotation &annotation);
     void getFileRoots(QObject &context, std::function<void(std::vector<FileRoot>)> received);
     void getFileEntries(const FileLocation &location, QObject &context,
                         std::function<void(std::vector<FileEntry>)> received);
@@ -268,6 +276,8 @@ private:
     static constexpr auto PATH_BOOKS = "/books";
 
     static QUrl buildUrl(const QString& path);
+    static QString bookChapterAnnotationsPath(const QString &bookId, int chapterIndex);
+    static QJsonObject literaryEntryJson(const LiteraryEntry &entry);
     QNetworkReply *getData(const QString &path, const LoadFinished &finished);
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     bool requestSucceeded(const QNetworkReply *reply) const;

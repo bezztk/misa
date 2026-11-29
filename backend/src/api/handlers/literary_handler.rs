@@ -1,5 +1,5 @@
 use crate::api::error::{ApiError, ApiResult};
-use crate::models::literary_entry::{SaveLiteraryCategory, SaveLiteraryEntry};
+use crate::models::literary_entry::{LiteraryCategory, SaveLiteraryCategory, SaveLiteraryEntry};
 use crate::repositories::literary_repository;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -11,22 +11,18 @@ pub async fn get_collection(State(pool): State<PgPool>) -> ApiResult<Json<Value>
     Ok(Json(literary_repository::get_collection(&pool).await?))
 }
 
-fn validate_entry(entry: &SaveLiteraryEntry) -> ApiResult<()> {
-    if entry.content.trim().is_empty()
-        || !matches!(entry.kind.as_str(), "quote" | "poem")
-        || (entry.kind == "quote" && entry.title.is_some())
-    {
-        return Err(ApiError::BadRequest);
-    }
-    Ok(())
+pub async fn get_categories(State(pool): State<PgPool>) -> ApiResult<Json<Vec<LiteraryCategory>>> {
+    Ok(Json(literary_repository::get_categories(&pool).await?))
 }
 
 pub async fn create_entry(
     State(pool): State<PgPool>,
     Json(entry): Json<SaveLiteraryEntry>,
 ) -> ApiResult<StatusCode> {
-    validate_entry(&entry)?;
-    literary_repository::save_entry(&pool, None, &entry).await?;
+    if !entry.is_valid() {
+        return Err(ApiError::BadRequest);
+    }
+    literary_repository::create_entry(&pool, &entry, None).await?;
     Ok(StatusCode::CREATED)
 }
 
@@ -35,8 +31,10 @@ pub async fn update_entry(
     Path(id): Path<i32>,
     Json(entry): Json<SaveLiteraryEntry>,
 ) -> ApiResult<StatusCode> {
-    validate_entry(&entry)?;
-    if !literary_repository::save_entry(&pool, Some(id), &entry).await? {
+    if !entry.is_valid() {
+        return Err(ApiError::BadRequest);
+    }
+    if !literary_repository::update_entry(&pool, id, &entry).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

@@ -1,7 +1,7 @@
-use crate::models::literary_entry::SaveLiteraryEntry;
+use crate::models::literary_entry::{LiteraryCategory, SaveLiteraryEntry};
 use serde_json::Value;
-use sqlx::PgPool;
 use sqlx::types::Json;
+use sqlx::{PgExecutor, PgPool};
 
 pub async fn get_collection(pool: &PgPool) -> Result<Value, sqlx::Error> {
     let Json(collection) = sqlx::query_scalar(
@@ -17,48 +17,51 @@ pub async fn get_collection(pool: &PgPool) -> Result<Value, sqlx::Error> {
     Ok(collection)
 }
 
-pub async fn save_entry(
+fn optional_text(value: &Option<String>) -> Option<&str> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+pub async fn create_entry<'e>(
+    executor: impl PgExecutor<'e>,
+    entry: &SaveLiteraryEntry,
+    book_annotation_id: Option<i32>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO literary_entries (kind, content, title, source, category_id, book_annotation_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(&entry.kind)
+    .bind(&entry.content)
+    .bind(optional_text(&entry.title))
+    .bind(optional_text(&entry.source))
+    .bind(entry.category_id)
+    .bind(book_annotation_id)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn update_entry(
     pool: &PgPool,
-    id: Option<i32>,
+    id: i32,
     entry: &SaveLiteraryEntry,
 ) -> Result<bool, sqlx::Error> {
-    let title = entry
-        .title
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let source = entry
-        .source
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let result = if let Some(id) = id {
-        sqlx::query(
-            "UPDATE literary_entries
-             SET content = $1, title = $2, source = $3, category_id = $4
-             WHERE id = $5 AND kind = $6",
-        )
-        .bind(&entry.content)
-        .bind(title)
-        .bind(source)
-        .bind(entry.category_id)
-        .bind(id)
-        .bind(&entry.kind)
-        .execute(pool)
-        .await?
-    } else {
-        sqlx::query(
-            "INSERT INTO literary_entries (kind, content, title, source, category_id)
-             VALUES ($1, $2, $3, $4, $5)",
-        )
-        .bind(&entry.kind)
-        .bind(&entry.content)
-        .bind(title)
-        .bind(source)
-        .bind(entry.category_id)
-        .execute(pool)
-        .await?
-    };
+    let result = sqlx::query(
+        "UPDATE literary_entries
+         SET content = $1, title = $2, source = $3, category_id = $4
+         WHERE id = $5 AND kind = $6",
+    )
+    .bind(&entry.content)
+    .bind(optional_text(&entry.title))
+    .bind(optional_text(&entry.source))
+    .bind(entry.category_id)
+    .bind(id)
+    .bind(&entry.kind)
+    .execute(pool)
+    .await?;
     Ok(result.rows_affected() > 0)
 }
 
@@ -68,6 +71,12 @@ pub async fn delete_entry(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
         .execute(pool)
         .await?;
     Ok(result.rows_affected() > 0)
+}
+
+pub async fn get_categories(pool: &PgPool) -> Result<Vec<LiteraryCategory>, sqlx::Error> {
+    sqlx::query_as("SELECT id, name FROM literary_categories ORDER BY name, id")
+        .fetch_all(pool)
+        .await
 }
 
 pub async fn create_category(pool: &PgPool, name: &str) -> Result<(), sqlx::Error> {

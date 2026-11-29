@@ -25,6 +25,8 @@
 #include <QStringList>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace {
 QString kindName(const LiteraryEntryKind kind) {
     return kind == LiteraryEntryKind::Poem ? "Gedicht" : "Zitat";
@@ -185,8 +187,17 @@ void LiteraryView::openCreateDialog(const LiteraryEntryKind kind) {
 }
 
 void LiteraryView::openEntryDialog(LiteraryEntry entry) {
+    if (const auto edited = showLiteraryEntryDialog(this, apiClient, std::move(entry), &categories)) {
+        apiClient.saveLiteraryEntry(*edited);
+    }
+}
+
+std::optional<LiteraryEntry> showLiteraryEntryDialog(
+    QWidget *parent, ApiClient &apiClient, LiteraryEntry entry,
+    const std::vector<LiteraryCategory> *categories
+) {
     const bool creating = entry.id == 0;
-    QDialog dialog(this);
+    QDialog dialog(parent);
     dialog.setWindowTitle(kindName(entry.kind) + (creating ? " erstellen" : " bearbeiten"));
     auto *form = new QFormLayout(&dialog);
     QLineEdit *title = nullptr;
@@ -203,13 +214,20 @@ void LiteraryView::openEntryDialog(LiteraryEntry entry) {
     auto *categoryEdit = new QComboBox(&dialog);
     categoryEdit->setMinimumHeight(Theme::metric("formFieldHeight"));
     form->addRow("Kategorie", categoryEdit);
-    populateCategoryCombo(*categoryEdit, categories, "Keine Kategorie", entry.categoryId.value_or(0));
-    connect(&apiClient, &ApiClient::literaryEntriesReceived, &dialog,
-            [categoryEdit](const std::vector<LiteraryEntry> &,
-                           const std::vector<LiteraryCategory> &available) {
-                populateCategoryCombo(*categoryEdit, available, "Keine Kategorie",
-                                      categoryEdit->currentData().toInt());
-            });
+    const int selectedCategory = entry.categoryId.value_or(0);
+    const auto updateCategories = [categoryEdit](const std::vector<LiteraryCategory> &available) {
+        populateCategoryCombo(*categoryEdit, available, "Keine Kategorie", categoryEdit->currentData().toInt());
+    };
+    if (categories) {
+        populateCategoryCombo(*categoryEdit, *categories, "Keine Kategorie", selectedCategory);
+    } else {
+        categoryEdit->addItem("Keine Kategorie", 0);
+        apiClient.getLiteraryCategories(dialog, updateCategories);
+    }
+    QObject::connect(&apiClient, &ApiClient::literaryEntriesReceived, &dialog,
+        [updateCategories](const std::vector<LiteraryEntry> &, const std::vector<LiteraryCategory> &available) {
+            updateCategories(available);
+        });
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     auto *save = buttons->button(QDialogButtonBox::Ok);
@@ -217,19 +235,20 @@ void LiteraryView::openEntryDialog(LiteraryEntry entry) {
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
     const auto updateSave = [content, save] { save->setEnabled(!content->toPlainText().trimmed().isEmpty()); };
     updateSave();
-    connect(content, &QPlainTextEdit::textChanged, &dialog, updateSave);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QObject::connect(content, &QPlainTextEdit::textChanged, &dialog, updateSave);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     prepareFormDialog(dialog, *buttons);
     (title ? static_cast<QWidget *>(title) : content)->setFocus();
-    if (dialog.exec() == QDialog::Accepted) {
-        entry.title = title ? title->text() : QString{};
-        entry.content = content->toPlainText();
-        entry.source = source->text();
-        const int categoryId = categoryEdit->currentData().toInt();
-        entry.categoryId = categoryId != 0 ? std::optional{categoryId} : std::nullopt;
-        apiClient.saveLiteraryEntry(entry);
+    if (dialog.exec() != QDialog::Accepted) {
+        return std::nullopt;
     }
+    entry.title = title ? title->text() : QString{};
+    entry.content = content->toPlainText();
+    entry.source = source->text();
+    const int categoryId = categoryEdit->currentData().toInt();
+    entry.categoryId = categoryId != 0 ? std::optional{categoryId} : std::nullopt;
+    return entry;
 }
 
 void LiteraryView::openCategoriesDialog() {

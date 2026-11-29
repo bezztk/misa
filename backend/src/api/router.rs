@@ -18,6 +18,14 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(book_handler::get).patch(book_handler::update_chapter),
         )
         .route(
+            "/books/{id}/chapters/{chapter_index}/annotations",
+            get(book_handler::get_annotations).post(book_handler::create_annotation),
+        )
+        .route(
+            "/books/{id}/annotations/{annotation_id}",
+            delete(book_handler::delete_annotation),
+        )
+        .route(
             "/literary-entries",
             get(literary_handler::get_collection).post(literary_handler::create_entry),
         )
@@ -25,7 +33,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             "/literary-entries/{id}",
             put(literary_handler::update_entry).delete(literary_handler::delete_entry),
         )
-        .route("/literary-categories", post(literary_handler::create_category))
+        .route(
+            "/literary-categories",
+            get(literary_handler::get_categories).post(literary_handler::create_category),
+        )
         .route(
             "/literary-categories/{id}",
             put(literary_handler::update_category).delete(literary_handler::delete_category),

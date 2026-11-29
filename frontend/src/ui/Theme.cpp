@@ -29,6 +29,9 @@ const QHash<QString, QString> &tokens() {
         {"bookText", "#514B44"},
         {"bookHeading", "#39342E"},
         {"bookSelection", "#D9D0C3"},
+        {"bookHighlight", "#F0DDA0"},
+        {"bookQuoteHighlight", "#C8DEEF"},
+        {"bookPoemHighlight", "#CDE5C8"},
         {"bookScrollHandle", "#BBB2A4"},
         {"bookScrollHover", "#9F9587"},
 

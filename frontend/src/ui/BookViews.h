@@ -1,6 +1,8 @@
 #ifndef FRONTEND_BOOKVIEWS_H
 #define FRONTEND_BOOKVIEWS_H
 
+#include "../models/Book.h"
+
 #include <QWidget>
 
 #include <functional>
@@ -11,12 +13,12 @@ class ChapterSearchModel;
 class ChapterTreeModel;
 class QLabel;
 class QListWidget;
+class QMenu;
 class QPushButton;
 class QShowEvent;
 class QStackedLayout;
 class QToolButton;
 class QTreeView;
-struct Book;
 
 class BooksView final : public QWidget {
     Q_OBJECT
@@ -50,6 +52,11 @@ private:
     void selectChapter(int index);
     void syncChapterSelection();
     void loadSelectedChapter();
+    void refreshAnnotations();
+    void renderAnnotations();
+    void extendReaderMenu(QMenu &menu, int clickedPosition);
+    void saveAnnotation(const BookAnnotation &annotation, std::optional<LiteraryEntryKind> kind = std::nullopt);
+    void clearTextSelection();
     void saveChapter();
 
     ApiClient &apiClient;
@@ -66,6 +73,9 @@ private:
     int selectedChapter = -1;
     int currentChapter = -1;
     int savedChapter = -1;
+    int chapterTextStart = 0;
+    int annotationRequest = 0;
+    QList<BookAnnotation> annotations;
     bool loadingChapter = false;
     bool syncingChapterSelection = false;
     bool saving = false;
