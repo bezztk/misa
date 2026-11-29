@@ -79,7 +79,7 @@ void ApiClient::sendChange(
         if (finished) {
             finished(success);
         }
-        if (success) {
+        if (success && changed) {
             emit (this->*changed)();
         }
         reply->deleteLater();

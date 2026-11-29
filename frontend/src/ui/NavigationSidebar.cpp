@@ -420,6 +420,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *literarySection = new NavigationCard(
         "Zitate und Gedichte", NavigationIcons::notes, false, cardContainer
     );
+    auto *booksSection = new NavigationCard("Bücher", NavigationIcons::books, false, cardContainer);
     auto *mediaSection = new MediaNavigationSection(cardContainer);
     auto *filesSection = new NavigationCard("Dateien", NavigationIcons::files, false, cardContainer);
     actualizationSection = new ActualizationNavigationSection(
@@ -430,7 +431,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"calendar", calendarSection}, {"routines", routinesSection}, {"ideas", ideasSection},
         {"learning", learningSection}, {"rss", rssSection},
         {"sources", sourcesSection}, {"literary-entries", literarySection},
-        {"media", mediaSection}, {"files", filesSection}
+        {"books", booksSection}, {"media", mediaSection}, {"files", filesSection}
     };
 
     cardLayout->addWidget(tasksSection);
@@ -442,6 +443,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     cardLayout->addWidget(rssSection);
     cardLayout->addWidget(sourcesSection);
     cardLayout->addWidget(literarySection);
+    cardLayout->addWidget(booksSection);
     cardLayout->addWidget(mediaSection);
     cardLayout->addWidget(filesSection);
     auto *divider = new QFrame(cardContainer);
@@ -520,6 +522,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             });
     connect(literarySection, &NavigationCard::activated,
             this, &NavigationSidebar::openLiteraryEntriesRequested);
+    connect(booksSection, &NavigationCard::activated,
+            this, &NavigationSidebar::openBooksRequested);
     connect(literarySection, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
                 QMenu menu(this);
@@ -560,7 +564,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
 
 void NavigationSidebar::setActiveView(const QString &key) {
     NavigationCard *section = key.startsWith("domain_node:")
-        ? actualizationSection : sections.value(key);
+        ? actualizationSection : sections.value(key.startsWith("books:") ? "books" : key);
     if (section == activeSection) {
         return;
     }

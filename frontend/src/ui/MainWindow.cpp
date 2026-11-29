@@ -2,6 +2,7 @@
 #include "Theme.h"
 
 #include "CalendarView.h"
+#include "BookViews.h"
 #include "ContextView.h"
 #include "DomainView.h"
 #include "IdeaView.h"
@@ -198,6 +199,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, [this] { openSources()->openCreateDocumentDialog(); });
     connect(navigation, &NavigationSidebar::openLiteraryEntriesRequested,
             this, &MainWindow::openLiteraryEntries);
+    connect(navigation, &NavigationSidebar::openBooksRequested,
+            this, &MainWindow::openBooks);
     connect(navigation, &NavigationSidebar::createLiteraryEntryRequested, this,
             [this](const LiteraryEntryKind kind) { openLiteraryEntries()->openCreateDialog(kind); });
     connect(navigation, &NavigationSidebar::manageLiteraryCategoriesRequested, this,
@@ -543,6 +546,34 @@ LiteraryView *MainWindow::openLiteraryEntries() {
         "literary-entries", "Zitate und Gedichte", NavigationIcons::tabIcon(NavigationIcons::notes),
         [this] { return new LiteraryView(apiClient); }
     ));
+}
+
+void MainWindow::openBooks() {
+    workspaceManager->openView(
+        "books", "Bücher", NavigationIcons::tabIcon(NavigationIcons::books), [this] {
+            auto *view = new BooksView(apiClient);
+            connect(view, &BooksView::bookRequested, this, &MainWindow::openBook);
+            return view;
+        }
+    );
+}
+
+void MainWindow::openBook(const QString &id, const QString &title) {
+    auto reader = std::make_shared<QPointer<BookReader>>();
+    workspaceManager->openView(
+        "books:" + id, title, NavigationIcons::tabIcon(NavigationIcons::books),
+        [this, id, reader] {
+            *reader = new BookReader(apiClient, id);
+            return reader->data();
+        },
+        [reader](std::function<void()> continuation) {
+            if (*reader) {
+                (*reader)->saveBeforeClose(std::move(continuation));
+            } else {
+                continuation();
+            }
+        }
+    );
 }
 
 void MainWindow::openFiles() {

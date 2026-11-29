@@ -10,6 +10,7 @@ endif()
 
 find_package(Qt6 COMPONENTS
         Core
+        CorePrivate
         Concurrent
         Gui
         Widgets
@@ -24,6 +25,7 @@ add_executable(frontend
         main.cpp
         ${APP_ICON_RESOURCE}
         src/api/ApiClient.cpp
+        src/api/ApiClientBooks.cpp
         src/api/ApiClientContexts.cpp
         src/api/ApiClientFiles.cpp
         src/api/ApiClientIdeas.cpp
@@ -35,6 +37,8 @@ add_executable(frontend
         src/api/ApiClientWork.cpp
         src/api/ApiClient.h
         src/api/ApiJson.h
+        src/books/Epub.cpp
+        src/books/Epub.h
         src/ui/Theme.cpp
         src/ui/Theme.h
         src/ui/UiLocale.h
@@ -84,6 +88,8 @@ add_executable(frontend
         src/ui/RssView.h
         src/ui/SourceView.cpp
         src/ui/SourceView.h
+        src/ui/BookViews.cpp
+        src/ui/BookViews.h
         src/ui/LiteraryView.cpp
         src/ui/LiteraryView.h
         src/ui/FileView.cpp
@@ -102,6 +108,7 @@ add_executable(frontend
         src/models/Task.h
         src/models/Context.h
         src/models/Idea.h
+        src/models/Book.h
         src/models/LiteraryEntry.h
         src/models/Media.h
         src/models/Rss.h
@@ -132,6 +139,7 @@ set_target_properties(frontend PROPERTIES
 )
 target_link_libraries(frontend
         Qt6::Core
+        Qt6::CorePrivate
         Qt6::Concurrent
         Qt6::Gui
         Qt6::Widgets

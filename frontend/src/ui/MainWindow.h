@@ -49,6 +49,8 @@ private:
     LearningArea *openLearning();
     RssView *openRss();
     SourceView *openSources();
+    void openBooks();
+    void openBook(const QString &id, const QString &title);
     LiteraryView *openLiteraryEntries();
     void openFiles();
     MediaView *openMedia();

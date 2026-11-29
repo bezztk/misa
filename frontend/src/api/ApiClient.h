@@ -10,6 +10,7 @@
 #include "../models/EntityFieldVersion.h"
 #include "../models/Comment.h"
 #include "../models/Idea.h"
+#include "../models/Book.h"
 #include "../models/LiteraryEntry.h"
 #include "../models/Media.h"
 #include "../models/Rss.h"
@@ -119,6 +120,7 @@ signals:
     void literaryEntriesReceived(const std::vector<LiteraryEntry> &entries,
                                  const std::vector<LiteraryCategory> &categories);
     void literaryEntriesChanged();
+    void bookCreated();
 
 public:
     using LoadFinished = std::function<void(bool)>;
@@ -180,6 +182,12 @@ public:
     void deleteLiteraryEntry(int id);
     void saveLiteraryCategory(int id, const QString &name);
     void deleteLiteraryCategory(int id);
+    void getBooks(QObject &context, std::function<void(QList<Book>)> received);
+    void getBook(const QString &id, QObject &context,
+                 std::function<void(std::optional<Book>)> received);
+    void createBook(const QString &id, const QString &title, const QString &author,
+                    bool hasCover, std::function<void()> rejected);
+    void updateBookChapter(const QString &id, int chapterIndex, LoadFinished finished);
     void getFileRoots(QObject &context, std::function<void(std::vector<FileRoot>)> received);
     void getFileEntries(const FileLocation &location, QObject &context,
                         std::function<void(std::vector<FileEntry>)> received);
@@ -257,6 +265,7 @@ private:
     static constexpr auto PATH_SOURCES = "/sources";
     static constexpr auto PATH_LITERARY_ENTRIES = "/literary-entries";
     static constexpr auto PATH_LITERARY_CATEGORIES = "/literary-categories";
+    static constexpr auto PATH_BOOKS = "/books";
 
     static QUrl buildUrl(const QString& path);
     QNetworkReply *getData(const QString &path, const LoadFinished &finished);

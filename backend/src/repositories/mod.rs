@@ -1,3 +1,4 @@
+pub mod book_repository;
 pub mod calendar_entry_repository;
 pub mod comment_repository;
 pub mod context_repository;

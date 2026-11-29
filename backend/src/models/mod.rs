@@ -1,3 +1,4 @@
+pub mod book;
 pub mod calendar_entry;
 pub mod comment;
 pub mod context;
