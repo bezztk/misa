@@ -45,6 +45,7 @@ static QString knowledgeLevelName(
 }
 
 static QString fieldName(const QString &name, const bool idea) {
+    if (name.startsWith("pursuit_")) return "Bestrebung – " + fieldName(name.sliced(8), idea);
     if (name == "name") return "Name";
     if (name == "title") return "Titel";
     if (name == "content") return "Beschreibung";
@@ -77,6 +78,9 @@ static QString fieldValue(
     const QJsonValue &value,
     const bool idea
 ) {
+    if (field.startsWith("pursuit_")) {
+        return fieldValue(metadata, field.sliced(8), value, idea);
+    }
     if (field == "knowledge_level_id") {
         return knowledgeLevelName(metadata.knowledgeLevels, value);
     }

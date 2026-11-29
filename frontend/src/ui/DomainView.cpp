@@ -10,7 +10,6 @@
 #include <QAbstractButton>
 #include <QAbstractItemModel>
 #include <QAbstractScrollArea>
-#include <QButtonGroup>
 #include <QFrame>
 #include <QApplication>
 #include <QColor>
@@ -34,12 +33,12 @@
 #include <QMargins>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMetaType>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QScrollArea>
 #include <QSet>
 #include <QSignalBlocker>
@@ -58,6 +57,8 @@
 #include <cmath>
 #include <functional>
 
+Q_DECLARE_METATYPE(PursuitGoals)
+
 static constexpr int DOMAIN_ID_ROLE = Qt::UserRole + 1;
 static constexpr int HAS_DOCUMENT_ROLE = Qt::UserRole + 2;
 static constexpr int FLASHCARD_COUNT_ROLE = Qt::UserRole + 3;
@@ -67,7 +68,7 @@ static constexpr int FLASHCARD_STATUS_ROLE = Qt::UserRole + 6;
 static constexpr int VERIFICATION_STATUS_ROLE = Qt::UserRole + 7;
 static constexpr int VERIFICATION_LEVEL_ROLE = Qt::UserRole + 8;
 static constexpr int NODE_NAME_ROLE = Qt::UserRole + 9;
-static constexpr int PURSUIT_COUNT_ROLE = Qt::UserRole + 11;
+static constexpr int PURSUIT_ROLE = Qt::UserRole + 11;
 static constexpr int TASK_COUNT_ROLE = Qt::UserRole + 13;
 static constexpr int DOMAIN_COLOR_ROLE = Qt::UserRole + 15;
 static constexpr int DOMAIN_ICON_ROLE = Qt::UserRole + 16;
@@ -146,9 +147,6 @@ public:
         };
         addIconIndicator(
             TASK_COUNT_ROLE, ":/assets/icons/checklist.png", Theme::color("textSecondary")
-        );
-        addIconIndicator(
-            PURSUIT_COUNT_ROLE, ":/assets/icons/pursuit.png", Theme::color("pursuitIndicator")
         );
         addIconIndicator(
             FLASHCARD_COUNT_ROLE, ":/assets/icons/layers.png", Theme::color("info")
@@ -299,74 +297,6 @@ static QString metadataName(const MetadataItem &item) {
     return item.displayName.value_or(item.name);
 }
 
-static QString metadataText(const std::vector<MetadataItem> &items, const int id) {
-    for (const MetadataItem &item : items) {
-        if (item.id == id) {
-            return metadataName(item);
-        }
-    }
-    return "#" + QString::number(id);
-}
-
-static QString knowledgeLevelText(
-    const std::vector<KnowledgeLevel> &levels,
-    const int id
-) {
-    for (const KnowledgeLevel &level : levels) {
-        if (level.id == id) {
-            return QString::number(level.id) + " – " + level.displayName;
-        }
-    }
-    return "#" + QString::number(id);
-}
-
-struct KnowledgeLevelSelection {
-    QWidget *widget;
-    QButtonGroup *buttons;
-};
-
-static KnowledgeLevelSelection createKnowledgeLevelSelection(
-    QWidget *parent,
-    const std::vector<KnowledgeLevel> &levels,
-    const std::optional<int> selectedId
-) {
-    auto *widget = new QWidget(parent);
-    auto *layout = new QVBoxLayout(widget);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(Theme::metric("spaceSm"));
-    auto *buttons = new QButtonGroup(widget);
-    buttons->setExclusive(true);
-
-    for (const KnowledgeLevel &level : levels) {
-        auto *entry = new QWidget(widget);
-        auto *entryLayout = new QVBoxLayout(entry);
-        entryLayout->setContentsMargins(0, 0, 0, 0);
-        entryLayout->setSpacing(Theme::metric("spaceTight"));
-
-        auto *radio = new QRadioButton(
-            QString::number(level.id) + " – " + level.displayName,
-            entry
-        );
-        radio->setChecked(selectedId == std::optional<int>(level.id));
-        buttons->addButton(radio, level.id);
-        entryLayout->addWidget(radio);
-
-        auto *description = new QLabel(level.description, entry);
-        description->setWordWrap(true);
-        description->setContentsMargins(26, 0, 0, 0);
-        entryLayout->addWidget(description);
-        layout->addWidget(entry);
-    }
-
-    return {widget, buttons};
-}
-
-static std::optional<int> selectedKnowledgeLevel(const QButtonGroup *buttons) {
-    return buttons->checkedId() >= 0
-        ? std::optional<int>(buttons->checkedId())
-        : std::nullopt;
-}
-
 static void fillMetadataCombo(QComboBox *combo, const std::vector<MetadataItem> &items) {
     combo->clear();
     combo->addItem("—", QVariant());
@@ -429,7 +359,9 @@ public:
             update();
         });
         connect(this, &QSlider::valueChanged, this, [this] {
-            setMinimum(0);
+            if (value() >= 0) {
+                setMinimum(0);
+            }
             animateHandle();
         });
 
@@ -506,6 +438,11 @@ public:
 
     std::optional<int> selectedId() const {
         return value() < 0 ? std::nullopt : std::optional<int>(stops[value()].id);
+    }
+
+    void clearSelection() {
+        setMinimum(-1);
+        setValue(-1);
     }
 
 protected:
@@ -628,7 +565,7 @@ private:
 
     void animateHandle() {
         handleAnimation.stop();
-        if (handlePosition < 0) {
+        if (handlePosition < 0 || value() < 0) {
             handlePosition = value();
             update();
             return;
@@ -644,6 +581,34 @@ private:
     qreal dragOffset = 0;
 };
 
+static KnowledgeLevelSlider *addKnowledgeLevelSlider(
+    QWidget *parent,
+    QVBoxLayout &layout,
+    const std::vector<KnowledgeLevel> &levels,
+    const std::optional<int> knowledgeLevelId
+) {
+    auto *scrollArea = new QScrollArea(parent);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *selection = new QWidget(scrollArea);
+    // Let the scroll area measure the wrapped rows at the viewport width.
+    selection->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+    auto *selectionLayout = new QHBoxLayout(selection);
+    selectionLayout->setContentsMargins(0, 0, 0, 0);
+    selectionLayout->setSpacing(Theme::metric("spaceSm"));
+    auto *rows = new QVBoxLayout;
+    rows->setSpacing(Theme::metric("spaceMd"));
+    auto *slider = new KnowledgeLevelSlider(selection, *rows, levels, knowledgeLevelId);
+    selectionLayout->addWidget(slider);
+    selectionLayout->addLayout(rows, 1);
+    rows->addStretch();
+    scrollArea->setWidget(selection);
+    layout.addWidget(scrollArea, 1);
+    return slider;
+}
+
 static void showKnowledgeLevelDialog(
     QWidget *parent,
     ApiClient &apiClient,
@@ -657,25 +622,7 @@ static void showKnowledgeLevelDialog(
     dialog.resize(620, 640);
 
     auto *layout = new QVBoxLayout(&dialog);
-    auto *scrollArea = new QScrollArea(&dialog);
-    scrollArea->setWidgetResizable(true);
-    scrollArea->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
-    scrollArea->setFrameShape(QFrame::NoFrame);
-    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    auto *selection = new QWidget(scrollArea);
-    // Let the scroll area measure the wrapped rows at the viewport width.
-    selection->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
-    auto *selectionLayout = new QHBoxLayout(selection);
-    selectionLayout->setContentsMargins(0, 0, 0, 0);
-    selectionLayout->setSpacing(Theme::metric("spaceSm"));
-    auto *rows = new QVBoxLayout;
-    rows->setSpacing(Theme::metric("spaceMd"));
-    auto *slider = new KnowledgeLevelSlider(selection, *rows, metadata.knowledgeLevels, knowledgeLevelId);
-    selectionLayout->addWidget(slider);
-    selectionLayout->addLayout(rows, 1);
-    rows->addStretch();
-    scrollArea->setWidget(selection);
-    layout->addWidget(scrollArea, 1);
+    auto *slider = addKnowledgeLevelSlider(&dialog, *layout, metadata.knowledgeLevels, knowledgeLevelId);
 
     auto *buttons = new QDialogButtonBox(
         QDialogButtonBox::Save | QDialogButtonBox::Cancel,
@@ -699,14 +646,6 @@ static void showKnowledgeLevelDialog(
             jsonValue(updatedLevelId)
         );
     }
-}
-
-static int itemCount(const QStandardItem *parent) {
-    int count = parent->rowCount();
-    for (int row = 0; row < parent->rowCount(); ++row) {
-        count += itemCount(parent->child(row));
-    }
-    return count;
 }
 
 static const MetadataItem *findMetadataItem(
@@ -743,8 +682,8 @@ static std::optional<int> optionalRole(const QModelIndex &index, const int role)
 static void setDomainNodeRoles(QStandardItem *item, const DomainNode &node) {
     item->setData(node.name, NODE_NAME_ROLE);
     item->setData(node.flashcardCount, FLASHCARD_COUNT_ROLE);
-    item->setData(node.pursuitCount, PURSUIT_COUNT_ROLE);
     item->setData(node.taskCount, TASK_COUNT_ROLE);
+    item->setData(QVariant::fromValue(node.pursuit), PURSUIT_ROLE);
     item->setData(static_cast<int>(node.comments.size()), COMMENT_COUNT_ROLE);
     setOptionalRole(item, KNOWLEDGE_LEVEL_ROLE, node.knowledgeLevelId);
     setOptionalRole(item, COMPLETENESS_LEVEL_ROLE, node.completenessLevelId);
@@ -757,15 +696,11 @@ static void refreshDomainNodeText(QStandardItem *item) {
     const QString name = item->data(NODE_NAME_ROLE).toString();
     item->setText(name);
     const int flashcardCount = item->data(FLASHCARD_COUNT_ROLE).toInt();
-    const int pursuitCount = item->data(PURSUIT_COUNT_ROLE).toInt();
     const int taskCount = item->data(TASK_COUNT_ROLE).toInt();
 
     QStringList details;
     if (taskCount > 0) {
         details.append("Aufgaben: " + QString::number(taskCount));
-    }
-    if (pursuitCount > 0) {
-        details.append("Bestrebungen: " + QString::number(pursuitCount));
     }
     if (flashcardCount > 0) {
         details.append("Flashcards: " + QString::number(flashcardCount));
@@ -967,74 +902,76 @@ static void showFlashcardEditDialog(
     }
 }
 
-static bool showPursuitDialog(
+static void showPursuitDialog(
     QWidget *parent,
-    const Metadata &metadata,
-    const Pursuit &pursuit,
-    UpdatePursuitRequirements &result
+    ApiClient &apiClient,
+    const int nodeId,
+    const PursuitGoals goals
 ) {
-    for (const PursuitRequirement &requirement : pursuit.requirements) {
-        switch (requirement.requirementTypeId) {
-            case 1: result.knowledgeLevelId = requirement.knowledgeLevelId; break;
-            case 3: result.completenessLevelId = requirement.completenessLevelId; break;
-            case 4: result.flashcardStatusId = requirement.flashcardStatusId; break;
-            case 5: result.verificationStatusId = requirement.verificationStatusId; break;
-            case 6: result.verificationLevelId = requirement.verificationLevelId; break;
-            default: break;
-        }
-    }
-
+    const Metadata &metadata = apiClient.metadata();
     QDialog dialog(parent);
-    dialog.setWindowTitle(pursuit.name);
-    dialog.resize(520, 600);
+    dialog.setWindowTitle("Bestrebung bearbeiten");
+    dialog.setMinimumHeight(420);
+    dialog.resize(940, 640);
+
     auto *layout = new QVBoxLayout(&dialog);
+    auto *columns = new QHBoxLayout;
+    auto *knowledgeColumn = new QVBoxLayout;
+    knowledgeColumn->addWidget(new QLabel("Angestrebte Kenntnisstufe", &dialog));
+    auto *slider = addKnowledgeLevelSlider(
+        &dialog, *knowledgeColumn, metadata.knowledgeLevels, goals.knowledgeLevelId
+    );
+    auto *clearButton = new QPushButton("Kein Ziel", &dialog);
+    clearButton->setAutoDefault(false);
+    clearButton->setEnabled(slider->selectedId().has_value());
+    knowledgeColumn->addWidget(clearButton, 0, Qt::AlignLeft);
+    QObject::connect(clearButton, &QPushButton::clicked, slider, &KnowledgeLevelSlider::clearSelection);
+    QObject::connect(slider, &QSlider::valueChanged, clearButton, [clearButton](const int level) {
+        clearButton->setEnabled(level >= 0);
+    });
+    columns->addLayout(knowledgeColumn, 3);
 
-    auto *nodeTitle = new QLabel("Domain- und Aufschriebanforderungen", &dialog);
-    QFont sectionFont = nodeTitle->font();
-    sectionFont.setBold(true);
-    nodeTitle->setFont(sectionFont);
-    layout->addWidget(nodeTitle);
-    auto *nodeForm = new QFormLayout();
-    const KnowledgeLevelSelection knowledgeLevelSelection =
-        createKnowledgeLevelSelection(
-            &dialog,
-            metadata.knowledgeLevels,
-            result.knowledgeLevelId
-        );
-    auto *completenessCombo = new QComboBox(&dialog);
-    auto *flashcardStatusCombo = new QComboBox(&dialog);
-    auto *verificationStatusCombo = new QComboBox(&dialog);
-    auto *verificationLevelCombo = new QComboBox(&dialog);
-    fillMetadataCombo(completenessCombo, metadata.documentCompletenessLevels);
-    fillMetadataCombo(flashcardStatusCombo, metadata.documentFlashcardStatuses);
-    fillMetadataCombo(verificationStatusCombo, metadata.documentVerificationStatuses);
-    fillMetadataCombo(verificationLevelCombo, metadata.documentVerificationLevels);
-    selectMetadata(completenessCombo, result.completenessLevelId);
-    selectMetadata(flashcardStatusCombo, result.flashcardStatusId);
-    selectMetadata(verificationStatusCombo, result.verificationStatusId);
-    selectMetadata(verificationLevelCombo, result.verificationLevelId);
-    nodeForm->addRow("Kenntnisstufe", knowledgeLevelSelection.widget);
-    nodeForm->addRow("Vollständigkeit", completenessCombo);
-    nodeForm->addRow("Lernkartenstatus", flashcardStatusCombo);
-    nodeForm->addRow("Verifizierungsstatus", verificationStatusCombo);
-    nodeForm->addRow("Verifizierungsniveau", verificationLevelCombo);
-    layout->addLayout(nodeForm);
+    auto *statusForm = new QFormLayout;
+    auto *completeness = new QComboBox(&dialog);
+    auto *flashcards = new QComboBox(&dialog);
+    auto *verificationStatus = new QComboBox(&dialog);
+    auto *verificationLevel = new QComboBox(&dialog);
+    fillMetadataCombo(completeness, metadata.documentCompletenessLevels);
+    fillMetadataCombo(flashcards, metadata.documentFlashcardStatuses);
+    fillMetadataCombo(verificationStatus, metadata.documentVerificationStatuses);
+    fillMetadataCombo(verificationLevel, metadata.documentVerificationLevels);
+    selectMetadata(completeness, goals.completenessLevelId);
+    selectMetadata(flashcards, goals.flashcardStatusId);
+    selectMetadata(verificationStatus, goals.verificationStatusId);
+    selectMetadata(verificationLevel, goals.verificationLevelId);
+    statusForm->addRow("Vollständigkeit", completeness);
+    statusForm->addRow("Lernkartenstatus", flashcards);
+    statusForm->addRow("Verifizierungsstatus", verificationStatus);
+    statusForm->addRow("Verifizierungsniveau", verificationLevel);
+    columns->addLayout(statusForm, 2);
+    layout->addLayout(columns, 1);
 
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Save)->setText("Speichern");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    buttons->button(QDialogButtonBox::Ok)->setText("Fertig");
-    prepareFormDialog(dialog, *buttons);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    prepareFormDialog(dialog, *buttons, 760);
 
-    if (execDialog(dialog, true) != QDialog::Accepted) {
-        return false;
+    if (execDialog(dialog) != QDialog::Accepted) {
+        return;
     }
 
-    result.knowledgeLevelId = selectedKnowledgeLevel(knowledgeLevelSelection.buttons);
-    result.completenessLevelId = selectedMetadata(completenessCombo);
-    result.flashcardStatusId = selectedMetadata(flashcardStatusCombo);
-    result.verificationStatusId = selectedMetadata(verificationStatusCombo);
-    result.verificationLevelId = selectedMetadata(verificationLevelCombo);
-    return true;
+    const PursuitGoals updated{
+        .knowledgeLevelId = slider->selectedId(),
+        .completenessLevelId = selectedMetadata(completeness),
+        .flashcardStatusId = selectedMetadata(flashcards),
+        .verificationStatusId = selectedMetadata(verificationStatus),
+        .verificationLevelId = selectedMetadata(verificationLevel)
+    };
+    if (updated != goals) {
+        apiClient.updatePursuit(nodeId, updated);
+    }
 }
 
 DomainView::DomainView(ApiClient &client, QWidget *parent)
@@ -1178,41 +1115,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     ));
     taskPanelLayout->addWidget(taskListView);
 
-    auto *pursuitPanel = new QWidget(sidebarList);
-    pursuitPanel->setObjectName("pursuitPanel");
-    pursuitPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    auto *pursuitLayout = new QVBoxLayout(pursuitPanel);
-    pursuitLayout->setContentsMargins(sectionMargins);
-    pursuitLayout->setSpacing(sectionSpacing);
-
-    auto *pursuitSectionButton = new QPushButton("▾  Bestrebungen", sidebarList);
-    pursuitSectionButton->setObjectName("pursuitSectionButton");
-    pursuitSectionButton->setCheckable(true);
-    pursuitSectionButton->setChecked(true);
-
-    noPursuitsLabel = new QLabel("Noch keine Bestrebungen angelegt.", pursuitPanel);
-    noPursuitsLabel->setWordWrap(true);
-    noPursuitsLabel->setForegroundRole(QPalette::PlaceholderText);
-    pursuitLayout->addWidget(noPursuitsLabel);
-
-    pursuitTreeView = new QTreeView(pursuitPanel);
-    pursuitTreeView->setObjectName("pursuitTree");
-    pursuitTreeView->setHeaderHidden(true);
-    pursuitTreeView->setFrameShape(QFrame::NoFrame);
-    pursuitTreeView->setIndentation(14);
-    pursuitTreeView->setUniformRowHeights(true);
-    pursuitTreeView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    pursuitTreeView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    pursuitTreeView->setContextMenuPolicy(Qt::CustomContextMenu);
-    pursuitModel = new QStandardItemModel(pursuitTreeView);
-    pursuitTreeView->setModel(pursuitModel);
-    pursuitTreeView->setItemDelegate(new CommentIndicatorDelegate(
-        [this](const int pursuitId) { showPursuitComments(pursuitId); },
-        [this] { commentIndicatorPressed = true; },
-        pursuitTreeView
-    ));
-    pursuitLayout->addWidget(pursuitTreeView);
-
     auto *flashcardPanel = new QWidget(sidebarList);
     flashcardPanel->setObjectName("flashcardsPanel");
     flashcardPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
@@ -1292,8 +1194,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
     sidebarListLayout->addWidget(taskSectionButton);
     sidebarListLayout->addWidget(taskPanel);
-    sidebarListLayout->addWidget(pursuitSectionButton);
-    sidebarListLayout->addWidget(pursuitPanel);
     sidebarListLayout->addWidget(flashcardSectionHeader);
     sidebarListLayout->addWidget(flashcardPanel);
     sidebarListLayout->addWidget(sourceSectionButton);
@@ -1310,13 +1210,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                     expanded ? "▾  Aufgaben" : "▸  Aufgaben"
                 );
                 taskPanel->setVisible(expanded);
-            });
-    connect(pursuitSectionButton, &QPushButton::toggled, this,
-            [pursuitSectionButton, pursuitPanel](const bool expanded) {
-                pursuitSectionButton->setText(
-                    expanded ? "▾  Bestrebungen" : "▸  Bestrebungen"
-                );
-                pursuitPanel->setVisible(expanded);
             });
     connect(flashcardSectionButton, &QPushButton::toggled, this,
             [flashcardSectionButton, flashcardPanel](const bool expanded) {
@@ -1410,6 +1303,12 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                         optionalRole(item->index(), VERIFICATION_STATUS_ROLE),
                         optionalRole(item->index(), VERIFICATION_LEVEL_ROLE)
                     );
+                }
+            });
+    connect(&apiClient, &ApiClient::pursuitUpdated, this,
+            [this](const int nodeId, const PursuitGoals &goals) {
+                if (QStandardItem *item = findDomainNodeItem(nodeId)) {
+                    item->setData(QVariant::fromValue(goals), PURSUIT_ROLE);
                 }
             });
     connect(&apiClient, &ApiClient::domainNodeDeleted, this,
@@ -1688,55 +1587,11 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
             apiClient.getNodeSources(currentNodeId);
         }
     });
-    connect(pursuitTreeView, &QTreeView::clicked, this,
-            [this](const QModelIndex &index) {
-                if (commentIndicatorPressed) {
-                    commentIndicatorPressed = false;
-                    return;
-                }
-                editPursuit(index);
-            });
-    connect(pursuitTreeView, &QTreeView::customContextMenuRequested, this,
-            [this](const QPoint &position) {
-                const QModelIndex index = pursuitTreeView->indexAt(position);
-                if (!index.isValid() || !index.data(COMMENT_ENTITY_ID_ROLE).isValid()) {
-                    return;
-                }
-                QMenu menu(pursuitTreeView);
-                QAction *editAction = menu.addAction(
-                    QIcon(":/assets/icons/edit.png"),
-                    "Bearbeiten"
-                );
-                QAction *commentsAction = menu.addAction(
-                    QIcon(":/assets/icons/speech-bubble.png"),
-                    "Kommentare anzeigen"
-                );
-                QAction *selectedAction = menu.exec(
-                    pursuitTreeView->viewport()->mapToGlobal(position)
-                );
-                if (selectedAction == editAction) {
-                    editPursuit(index);
-                } else if (selectedAction == commentsAction) {
-                    showPursuitComments(index.data(COMMENT_ENTITY_ID_ROLE).toInt());
-                }
-            });
-    connect(&apiClient, &ApiClient::nodePursuitsChanged, this,
-            [this](const int nodeId) { apiClient.getNodePursuits(nodeId); });
-    connect(&apiClient, &ApiClient::nodePursuitsReceived, this,
-            [this](const int nodeId, const std::vector<Pursuit> &pursuits) {
-                updatePursuitCount(nodeId, static_cast<int>(pursuits.size()));
-                if (nodeId == currentNodeId) {
-                    currentPursuits = pursuits;
-                    updateCurrentTaskCount();
-                    renderPursuits();
-                }
-            });
     connect(&apiClient, &ApiClient::taskReceived, this,
             [this](const std::vector<Task> &tasks) {
                 currentTasks = tasks;
                 updateCurrentTaskCount();
                 renderTasks();
-                renderPursuits();
             });
     connect(documentEditor, &DocumentEditor::markdownChanged, this, [this] {
         if (currentDocumentNodeId == -1) {
@@ -1870,12 +1725,8 @@ void DomainView::continueDocumentChange() {
     documentLoadPending = nodeId != -1 && hasDocument;
     flashcardModel->removeRows(0, flashcardModel->rowCount());
     taskModel->removeRows(0, taskModel->rowCount());
-    pursuitModel->removeRows(0, pursuitModel->rowCount());
-    currentPursuits.clear();
     currentFlashcards.clear();
     renderTasks();
-    noPursuitsLabel->show();
-    pursuitTreeView->hide();
     documentMetadataWidget->hide();
     editorWidget->setVisible(nodeId != -1);
     sidebarWidget->setVisible(nodeId != -1);
@@ -1892,7 +1743,6 @@ void DomainView::continueDocumentChange() {
         ));
         apiClient.getNodeFlashcards(nodeId);
         apiClient.getNodeSources(nodeId);
-        apiClient.getNodePursuits(nodeId);
     } else {
         updateFlashcardStatus(std::nullopt);
     }
@@ -2131,10 +1981,6 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         QIcon(":/assets/icons/checklist.png"),
         "Aufgabe"
     );
-    QAction *createPursuitAction = addMenu->addAction(
-        QIcon(":/assets/icons/pursuit.png"),
-        "Bestrebung"
-    );
     QAction *createFlashcardAction = addMenu->addAction(
         QIcon(":/assets/icons/layers.png"),
         "Lernkarte"
@@ -2148,6 +1994,10 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         "Bearbeiten"
     );
     QAction *knowledgeLevelAction = menu.addAction(QIcon(":/assets/icons/knowledge.png"),"Kenntnisstufe bearbeiten");
+    QAction *pursuitAction = menu.addAction(
+        QIcon(":/assets/icons/arrows-up-pursuit.png"),
+        "Bestrebung bearbeiten"
+    );
     QAction *commentsAction = menu.addAction(
         QIcon(":/assets/icons/speech-bubble.png"),
         "Kommentare anzeigen"
@@ -2213,6 +2063,8 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
             apiClient.metadata(),
             optionalRole(index, KNOWLEDGE_LEVEL_ROLE)
         );
+    } else if (selectedAction == pursuitAction) {
+        showPursuitDialog(treeView, apiClient, nodeId, index.data(PURSUIT_ROLE).value<PursuitGoals>());
     } else if (selectedAction == commentsAction) {
         showDomainNodeComments(nodeId);
     } else if (createDocumentAction && selectedAction == createDocumentAction) {
@@ -2235,8 +2087,6 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         });
     } else if (selectedAction == createTaskAction) {
         createTask(nodeId);
-    } else if (selectedAction == createPursuitAction) {
-        createPursuit(nodeId);
     } else if (selectedAction == createFlashcardAction) {
         createFlashcard(nodeId);
     } else if (selectedAction == addSourceAction) {
@@ -2333,24 +2183,6 @@ void DomainView::showFlashcardComments(const int flashcardId) {
             break;
         }
     }
-}
-
-void DomainView::showPursuitComments(const int pursuitId) {
-    const auto pursuit = std::find_if(
-        currentPursuits.begin(), currentPursuits.end(),
-        [pursuitId](const Pursuit &item) { return item.id == pursuitId; }
-    );
-    if (pursuit == currentPursuits.end()) {
-        return;
-    }
-    showCommentsDialog(
-        pursuitTreeView,
-        apiClient,
-        pursuit->id,
-        "Kommentare – " + pursuit->name,
-        pursuit->comments
-    );
-    renderPursuits();
 }
 
 void DomainView::addSource(const int nodeId) {
@@ -2456,77 +2288,6 @@ void DomainView::renderTasks() {
     taskListView->setFixedHeight(count * 28);
 }
 
-void DomainView::renderPursuits() {
-    pursuitModel->clear();
-    pursuitModel->setColumnCount(1);
-
-    for (const Pursuit &pursuit : currentPursuits) {
-        auto *pursuitItem = new QStandardItem(pursuit.name);
-        pursuitItem->setData(pursuit.id, Qt::UserRole);
-        pursuitItem->setData(pursuit.id, COMMENT_ENTITY_ID_ROLE);
-        pursuitItem->setData(
-            static_cast<int>(pursuit.comments.size()),
-            COMMENT_COUNT_ROLE
-        );
-        pursuitItem->setIcon(QIcon(":/assets/icons/pursuit.png"));
-        pursuitItem->setSizeHint(QSize(0, 24));
-
-        for (const PursuitRequirement &requirement : pursuit.requirements) {
-            QString text;
-            switch (requirement.requirementTypeId) {
-                case 1:
-                    text = "Kenntnisstufe: " + knowledgeLevelText(
-                        apiClient.metadata().knowledgeLevels,
-                        *requirement.knowledgeLevelId
-                    );
-                    break;
-                case 3:
-                    text = "Vollständigkeit: " + metadataText(
-                        apiClient.metadata().documentCompletenessLevels,
-                        *requirement.completenessLevelId
-                    );
-                    break;
-                case 4:
-                    text = "Lernkarten: " + metadataText(
-                        apiClient.metadata().documentFlashcardStatuses,
-                        *requirement.flashcardStatusId
-                    );
-                    break;
-                case 5:
-                    text = "Verifizierung: " + metadataText(
-                        apiClient.metadata().documentVerificationStatuses,
-                        *requirement.verificationStatusId
-                    );
-                    break;
-                case 6:
-                    text = "Verifizierungsniveau: " + metadataText(
-                        apiClient.metadata().documentVerificationLevels,
-                        *requirement.verificationLevelId
-                    );
-                    break;
-                default:
-                    break;
-            }
-            if (!text.isEmpty()) {
-                pursuitItem->appendRow(new QStandardItem(text));
-            }
-        }
-
-        pursuitModel->appendRow(pursuitItem);
-    }
-
-    noPursuitsLabel->setVisible(currentPursuits.empty());
-    pursuitTreeView->setVisible(!currentPursuits.empty());
-    pursuitTreeView->expandAll();
-    pursuitTreeView->setFixedHeight(
-        qMax(
-            40,
-            itemCount(pursuitModel->invisibleRootItem())
-                * pursuitTreeView->sizeHintForRow(0) + 6
-        )
-    );
-}
-
 void DomainView::createTask(const int nodeId) {
     showTaskCreateDialog(this, apiClient, 0, nodeId);
 }
@@ -2541,49 +2302,6 @@ void DomainView::editTask(const int taskId) {
     }
 
     showTaskEditDialog(this, apiClient, *task);
-}
-
-void DomainView::createPursuit(const int nodeId) {
-    const auto input = showTextInputDialog(
-        this,
-        "Bestrebung hinzufügen",
-        "Name"
-    );
-    const QString name = input ? input->trimmed() : QString();
-    if (!name.isEmpty()) {
-        apiClient.createPursuit(nodeId, name);
-    }
-}
-
-void DomainView::editPursuit(const QModelIndex &index) {
-    if (!index.isValid() || !index.data(Qt::UserRole).isValid()) {
-        return;
-    }
-
-    const int pursuitId = index.data(Qt::UserRole).toInt();
-    for (const Pursuit &pursuit : currentPursuits) {
-        if (pursuit.id != pursuitId) {
-            continue;
-        }
-
-        UpdatePursuitRequirements requirements;
-        if (showPursuitDialog(
-            this, apiClient.metadata(), pursuit, requirements
-        )) {
-            apiClient.updatePursuitRequirements(
-                currentNodeId,
-                pursuit.id,
-                requirements
-            );
-        }
-        return;
-    }
-}
-
-void DomainView::updatePursuitCount(const int nodeId, const int count) {
-    QStandardItem *item = findDomainNodeItem(nodeId);
-    item->setData(count, PURSUIT_COUNT_ROLE);
-    refreshDomainNodeText(item);
 }
 
 void DomainView::updateCurrentTaskCount() {

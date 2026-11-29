@@ -8,8 +8,6 @@ pub mod flashcard;
 pub mod idea;
 pub mod media;
 pub mod metadata;
-pub mod progression;
-pub mod pursuit;
 pub mod routine;
 pub mod rss;
 pub mod session;

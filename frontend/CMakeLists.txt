@@ -26,7 +26,6 @@ add_executable(frontend
         src/api/ApiClient.cpp
         src/api/ApiClientContexts.cpp
         src/api/ApiClientFiles.cpp
-        src/api/ApiClientProgression.cpp
         src/api/ApiClientIdeas.cpp
         src/api/ApiClientMedia.cpp
         src/api/ApiClientRss.cpp
@@ -118,8 +117,6 @@ add_executable(frontend
         src/models/Flashcard.h
         src/models/ShortTermLearning.h
         src/models/Metadata.h
-        src/models/Pursuit.h
-        src/models/Progression.h
         src/models/CalendarEntry.h
         src/models/EntityFieldVersion.h
         src/models/Comment.cpp
@@ -156,7 +153,7 @@ endif()
 qt_add_resources(frontend "icons"
         PREFIX "/"
         FILES
-        assets/icons/pursuit.png
+        assets/icons/arrows-up-pursuit.png
         assets/icons/calendar.png
         assets/icons/category.png
         assets/icons/option.png

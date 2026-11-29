@@ -7,8 +7,6 @@ use serde_json::Value;
 pub enum EntityType {
     DomainNode = 1,
     SystemTask = 2,
-    Progression = 3,
-    Pursuit = 4,
     Flashcard = 6,
     CalendarEntry = 7,
     Idea = 9,

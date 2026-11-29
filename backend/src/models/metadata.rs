@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::flashcard::{FlashcardRetentionClass, FlashcardReviewState};
 use crate::models::idea::{IdeaPhase, IdeaState};
-use crate::models::pursuit::PursuitRequirementType;
 use crate::models::routine::SystemTaskRoutineExecutionState;
 use crate::models::session::{SystemTaskSessionPreset, SystemTaskSessionState};
 use crate::models::system_task::{SystemTaskPriority, SystemTaskState};
@@ -48,7 +47,6 @@ pub struct Metadata {
     pub idea_phases: Vec<IdeaPhase>,
     pub idea_states: Vec<IdeaState>,
     pub media_ratings: Vec<MediaRatingLookup>,
-    pub pursuit_requirement_types: Vec<PursuitRequirementType>,
     pub systemtask_states: Vec<SystemTaskState>,
     pub systemtask_priorities: Vec<SystemTaskPriority>,
     pub systemtask_routine_execution_states: Vec<SystemTaskRoutineExecutionState>,

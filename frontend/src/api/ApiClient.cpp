@@ -170,6 +170,20 @@ static std::vector<MetadataItem> parseMetadataItems(const QJsonArray &array) {
     return items;
 }
 
+static PursuitGoals parsePursuitGoals(const QJsonObject &object) {
+    const auto id = [&object](const QString &field) -> std::optional<int> {
+        const QJsonValue value = object[field];
+        return value.isDouble() ? std::optional(value.toInt()) : std::nullopt;
+    };
+    return {
+        .knowledgeLevelId = id("knowledge_level_id"),
+        .completenessLevelId = id("completeness_level_id"),
+        .flashcardStatusId = id("flashcard_status_id"),
+        .verificationStatusId = id("verification_status_id"),
+        .verificationLevelId = id("verification_level_id")
+    };
+}
+
 static DomainNode parseDomainNode(const QJsonObject &object) {
     DomainNode node{
         .id = object["id"].toInt(),
@@ -177,8 +191,8 @@ static DomainNode parseDomainNode(const QJsonObject &object) {
         .name = object["name"].toString(),
         .hasDocument = object["has_document"].toBool(),
         .flashcardCount = object["flashcard_count"].toInt(),
-        .pursuitCount = object["pursuit_count"].toInt(),
-        .taskCount = object["task_count"].toInt()
+        .taskCount = object["task_count"].toInt(),
+        .pursuit = parsePursuitGoals(object["pursuit"].toObject())
     };
     node.comments = parseComments(object["comments"].toArray());
 
@@ -598,6 +612,31 @@ void ApiClient::updateDomainNodeField(
             emit domainNodeFieldUpdated(id, field, value);
         }
 
+        reply->deleteLater();
+    });
+}
+
+void ApiClient::updatePursuit(const int nodeId, const PursuitGoals &goals) {
+    QNetworkRequest request(buildUrl(
+        "/domain-nodes/" + QString::number(nodeId) + "/pursuit"
+    ));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    const auto jsonId = [](const std::optional<int> id) {
+        return id ? QJsonValue(*id) : QJsonValue(QJsonValue::Null);
+    };
+    const QJsonObject json{
+        {"knowledge_level_id", jsonId(goals.knowledgeLevelId)},
+        {"completeness_level_id", jsonId(goals.completenessLevelId)},
+        {"flashcard_status_id", jsonId(goals.flashcardStatusId)},
+        {"verification_status_id", jsonId(goals.verificationStatusId)},
+        {"verification_level_id", jsonId(goals.verificationLevelId)}
+    };
+    QNetworkReply *reply = manager.put(request, QJsonDocument(json).toJson());
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, nodeId, goals] {
+        if (requestSucceeded(reply)) {
+            emit pursuitUpdated(nodeId, goals);
+        }
         reply->deleteLater();
     });
 }

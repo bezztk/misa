@@ -9,8 +9,6 @@ pub mod flashcard_session_repository;
 pub mod idea_repository;
 pub mod media_repository;
 pub mod metadata_repository;
-pub mod progression_repository;
-pub mod pursuit_repository;
 pub mod routine_repository;
 pub mod rss_repository;
 pub mod short_term_learning_repository;

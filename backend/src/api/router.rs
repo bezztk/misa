@@ -1,8 +1,7 @@
 use crate::api::handlers::{
     calendar_entry_handler, comment_handler, context_handler, document_handler, domain_handler,
     entity_handler, file_handler, flashcard_handler, idea_handler, media_handler, metadata_handler,
-    progression_handler, pursuit_handler, routine_handler, rss_handler,
-    short_term_learning_handler, source_handler, task_handler,
+    routine_handler, rss_handler, short_term_learning_handler, source_handler, task_handler,
 };
 use axum::{
     Router,
@@ -129,6 +128,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             patch(domain_handler::update_domain_node_field),
         )
         .route(
+            "/domain-nodes/{id}/pursuit",
+            put(domain_handler::update_pursuit),
+        )
+        .route(
             "/domain-nodes/{node_id}/document",
             get(document_handler::get_document)
                 .post(document_handler::create_document)
@@ -205,35 +208,6 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route(
             "/domain-nodes/{node_id}/sources/{source_id}",
             put(source_handler::link_node_source).delete(source_handler::unlink_node_source),
-        )
-        .route(
-            "/domain-nodes/{node_id}/pursuits",
-            get(pursuit_handler::get_pursuits).post(pursuit_handler::create_pursuit),
-        )
-        .route(
-            "/pursuits/{id}/requirements",
-            put(pursuit_handler::update_requirements),
-        )
-        .route(
-            "/progressions",
-            get(progression_handler::get_progressions)
-                .post(progression_handler::create_progression),
-        )
-        .route(
-            "/progressions/{id}/fields/{field_id}",
-            patch(progression_handler::update_progression_field),
-        )
-        .route(
-            "/progressions/{id}/stages",
-            post(progression_handler::create_stage),
-        )
-        .route(
-            "/pursuits/available",
-            get(progression_handler::get_available_pursuits),
-        )
-        .route(
-            "/progression-stages/{id}/pursuits",
-            post(progression_handler::assign_pursuit),
         )
         .route("/metadata", get(metadata_handler::get_metadata))
         .route(

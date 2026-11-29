@@ -66,11 +66,6 @@ private:
         std::optional<int> verificationLevelId
     );
     void renderTasks();
-    void renderPursuits();
-    void createPursuit(int nodeId);
-    void editPursuit(const QModelIndex &index);
-    void showPursuitComments(int pursuitId);
-    void updatePursuitCount(int nodeId, int count);
     void updateCurrentTaskCount();
     void updateNavigationTreeHeight();
     void prepareNodeAction(int nodeId, std::function<void()> continuation);
@@ -97,10 +92,6 @@ private:
     QLabel *noTasksLabel;
     QListView *taskListView;
     QStandardItemModel *taskModel;
-    QLabel *noPursuitsLabel;
-    QTreeView *pursuitTreeView;
-    QStandardItemModel *pursuitModel;
-    std::vector<Pursuit> currentPursuits;
     std::vector<Task> currentTasks;
     std::vector<Flashcard> currentFlashcards;
     QTimer *autosaveTimer;

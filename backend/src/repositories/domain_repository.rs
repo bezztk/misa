@@ -1,4 +1,6 @@
-use crate::models::domain::{Domain, DomainNode, DomainNodeField, DomainNodeFieldUpdate};
+use crate::models::domain::{
+    Domain, DomainNode, DomainNodeField, DomainNodeFieldUpdate, PursuitField, PursuitGoals,
+};
 use crate::models::entity::EntityType;
 use crate::repositories::{comment_repository, entity_repository};
 use serde_json::json;
@@ -36,11 +38,6 @@ pub async fn get_domain_nodes(pool: &PgPool) -> Result<Vec<DomainNode>, sqlx::Er
              FROM flashcards
              GROUP BY domain_node_id
          ),
-         pursuit_counts AS (
-             SELECT domain_node_id, COUNT(*) AS count
-             FROM pursuits
-             GROUP BY domain_node_id
-         ),
          task_counts AS (
              SELECT domain_node_id, COUNT(*) AS count
              FROM systemtasks
@@ -51,14 +48,15 @@ pub async fn get_domain_nodes(pool: &PgPool) -> Result<Vec<DomainNode>, sqlx::Er
                 dn.is_system_value, dn.last_reviewed_at,
                 d.domain_node_id IS NOT NULL AS has_document,
                 COALESCE(fc.count, 0) AS flashcard_count,
-                COALESCE(pc.count, 0) AS pursuit_count,
                 COALESCE(tc.count, 0) AS task_count,
                 d.completeness_level_id, d.flashcard_status_id,
-                d.verification_status_id, d.verification_level_id
+                d.verification_status_id, d.verification_level_id,
+                dn.pursuit_knowledge_level_id, dn.pursuit_completeness_level_id,
+                dn.pursuit_flashcard_status_id, dn.pursuit_verification_status_id,
+                dn.pursuit_verification_level_id
          FROM domain_nodes dn
          LEFT JOIN documents d ON d.domain_node_id = dn.entity_id
          LEFT JOIN flashcard_counts fc ON fc.domain_node_id = dn.entity_id
-         LEFT JOIN pursuit_counts pc ON pc.domain_node_id = dn.entity_id
          LEFT JOIN task_counts tc ON tc.domain_node_id = dn.entity_id
          ORDER BY dn.domain_id, dn.entity_id",
     )
@@ -97,12 +95,14 @@ pub async fn create_domain_node(
          VALUES ($1, $2, $3, $4, FALSE)
          RETURNING entity_id AS id, domain_id, parent_id, knowledge_level_id, name, is_system_value,
                    last_reviewed_at, FALSE AS has_document, 0::BIGINT AS flashcard_count,
-                   0::BIGINT AS pursuit_count,
                    0::BIGINT AS task_count,
                    NULL::INTEGER AS completeness_level_id,
                    NULL::INTEGER AS flashcard_status_id,
                    NULL::INTEGER AS verification_status_id,
-                   NULL::INTEGER AS verification_level_id",
+                   NULL::INTEGER AS verification_level_id,
+                   pursuit_knowledge_level_id, pursuit_completeness_level_id,
+                   pursuit_flashcard_status_id, pursuit_verification_status_id,
+                   pursuit_verification_level_id",
     )
     .bind(entity_id)
     .bind(domain_id)
@@ -135,12 +135,14 @@ pub async fn create_root_domain_node(
          VALUES ($1, $2, NULL, $3, FALSE)
          RETURNING entity_id AS id, domain_id, parent_id, knowledge_level_id, name, is_system_value,
                    last_reviewed_at, FALSE AS has_document, 0::BIGINT AS flashcard_count,
-                   0::BIGINT AS pursuit_count,
                    0::BIGINT AS task_count,
                    NULL::INTEGER AS completeness_level_id,
                    NULL::INTEGER AS flashcard_status_id,
                    NULL::INTEGER AS verification_status_id,
-                   NULL::INTEGER AS verification_level_id",
+                   NULL::INTEGER AS verification_level_id,
+                   pursuit_knowledge_level_id, pursuit_completeness_level_id,
+                   pursuit_flashcard_status_id, pursuit_verification_status_id,
+                   pursuit_verification_level_id",
     )
     .bind(entity_id)
     .bind(domain_id)
@@ -198,10 +200,6 @@ pub async fn delete_domain_node(pool: &PgPool, id: i32) -> Result<bool, sqlx::Er
              SELECT flashcard.entity_id
              FROM flashcards flashcard
              JOIN node_tree node ON node.entity_id = flashcard.domain_node_id
-             UNION
-             SELECT pursuit.entity_id
-             FROM pursuits pursuit
-             JOIN node_tree node ON node.entity_id = pursuit.domain_node_id
              UNION
              SELECT entity_id FROM task_entities
              UNION
@@ -392,6 +390,88 @@ pub async fn update_domain_node_field(
         new_value,
     )
     .await?;
+    transaction.commit().await?;
+
+    Ok(true)
+}
+
+pub async fn update_pursuit(
+    pool: &PgPool,
+    id: i32,
+    goals: &PursuitGoals,
+) -> Result<bool, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let Some(previous) = sqlx::query_as::<_, PursuitGoals>(
+        "SELECT pursuit_knowledge_level_id, pursuit_completeness_level_id,
+                pursuit_flashcard_status_id, pursuit_verification_status_id,
+                pursuit_verification_level_id
+         FROM domain_nodes WHERE entity_id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *transaction)
+    .await?
+    else {
+        return Ok(false);
+    };
+    if previous == *goals {
+        return Ok(true);
+    }
+
+    sqlx::query(
+        "UPDATE domain_nodes
+         SET pursuit_knowledge_level_id = $2, pursuit_completeness_level_id = $3,
+             pursuit_flashcard_status_id = $4, pursuit_verification_status_id = $5,
+             pursuit_verification_level_id = $6
+         WHERE entity_id = $1",
+    )
+    .bind(id)
+    .bind(goals.knowledge_level_id)
+    .bind(goals.completeness_level_id)
+    .bind(goals.flashcard_status_id)
+    .bind(goals.verification_status_id)
+    .bind(goals.verification_level_id)
+    .execute(&mut *transaction)
+    .await?;
+
+    for (field, old, new) in [
+        (
+            PursuitField::KnowledgeLevel,
+            previous.knowledge_level_id,
+            goals.knowledge_level_id,
+        ),
+        (
+            PursuitField::CompletenessLevel,
+            previous.completeness_level_id,
+            goals.completeness_level_id,
+        ),
+        (
+            PursuitField::FlashcardStatus,
+            previous.flashcard_status_id,
+            goals.flashcard_status_id,
+        ),
+        (
+            PursuitField::VerificationStatus,
+            previous.verification_status_id,
+            goals.verification_status_id,
+        ),
+        (
+            PursuitField::VerificationLevel,
+            previous.verification_level_id,
+            goals.verification_level_id,
+        ),
+    ] {
+        if old != new {
+            entity_repository::create_field_version(
+                &mut transaction,
+                id,
+                EntityType::DomainNode,
+                field as i32,
+                json!(old),
+                json!(new),
+            )
+            .await?;
+        }
+    }
     transaction.commit().await?;
 
     Ok(true)

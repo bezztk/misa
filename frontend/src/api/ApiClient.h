@@ -6,8 +6,6 @@
 #include "../models/Metadata.h"
 #include "../models/DomainNode.h"
 #include "../models/Document.h"
-#include "../models/Pursuit.h"
-#include "../models/Progression.h"
 #include "../models/CalendarEntry.h"
 #include "../models/EntityFieldVersion.h"
 #include "../models/Comment.h"
@@ -77,21 +75,6 @@ signals:
     void flashcardCreated();
     void flashcardUpdated();
     void nodeSourcesReceived(int nodeId, const std::vector<Source> &sources);
-    void nodePursuitsReceived(int nodeId, const std::vector<Pursuit>& pursuits);
-    void nodePursuitsChanged(int nodeId);
-    void pursuitCreated();
-    void pursuitUpdated();
-    void progressionsReceived(const std::vector<Progression>& progressions,
-                              const std::vector<ProgressionPursuit>& pursuits);
-    void availableProgressionPursuitsReceived(
-        int stageId,
-        const std::vector<ProgressionPursuit>& pursuits
-    );
-    void progressionsChanged();
-    void progressionCreated();
-    void progressionUpdated();
-    void progressionStageCreated();
-    void pursuitAssigned();
     void domainTreeReceived(
         const std::vector<MetadataItem>& domains,
         const std::vector<DomainNode>& nodes
@@ -99,6 +82,7 @@ signals:
     void domainUpdated(const MetadataItem& domain);
     void domainNodeCreated(const DomainNode& node);
     void domainNodeFieldUpdated(int nodeId, DomainNodeField field, const QJsonValue& value);
+    void pursuitUpdated(int nodeId, const PursuitGoals &goals);
     void domainNodeDeleted(int nodeId);
     void documentCreated(const Document& document);
     void documentReceived(const Document& document);
@@ -225,16 +209,6 @@ public:
     void getNodeSources(int nodeId);
     void linkNodeSource(int nodeId, const QString &sourceId);
     void unlinkNodeSource(int nodeId, const QString &sourceId);
-    void getNodePursuits(int nodeId);
-    void createPursuit(int nodeId, const QString& name);
-    void updatePursuitRequirements(int nodeId, int pursuitId,
-                                   const UpdatePursuitRequirements& requirements);
-    void getProgressions();
-    void getAvailableProgressionPursuits(int stageId);
-    void createProgression(const QString& name);
-    void updateProgressionField(int id, ProgressionField field, const QJsonValue& value);
-    void createProgressionStage(int progressionId, const QString& name);
-    void assignPursuitToStage(int stageId, int pursuitId);
     void getDomainTree(LoadFinished finished = {});
     void updateDomain(int id, const std::optional<QString>& color,
                       const std::optional<QByteArray>& icon);
@@ -242,6 +216,7 @@ public:
     void createRootDomainNode(int domainId, const QString& name);
     void deleteDomainNode(int id);
     void updateDomainNodeField(int id, DomainNodeField field, const QJsonValue& value);
+    void updatePursuit(int nodeId, const PursuitGoals &goals);
     void createDocument(int nodeId);
     void getDocument(int nodeId);
     void updateDocument(int nodeId, const QString& content);

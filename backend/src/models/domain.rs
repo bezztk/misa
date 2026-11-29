@@ -4,6 +4,20 @@ use serde_json::Value;
 
 use crate::models::comment::Comment;
 
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
+pub struct PursuitGoals {
+    #[sqlx(rename = "pursuit_knowledge_level_id")]
+    pub knowledge_level_id: Option<i32>,
+    #[sqlx(rename = "pursuit_completeness_level_id")]
+    pub completeness_level_id: Option<i32>,
+    #[sqlx(rename = "pursuit_flashcard_status_id")]
+    pub flashcard_status_id: Option<i32>,
+    #[sqlx(rename = "pursuit_verification_status_id")]
+    pub verification_status_id: Option<i32>,
+    #[sqlx(rename = "pursuit_verification_level_id")]
+    pub verification_level_id: Option<i32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize)]
 pub struct Domain {
     pub id: i32,
@@ -29,12 +43,13 @@ pub struct DomainNode {
     pub last_reviewed_at: DateTime<Utc>,
     pub has_document: bool,
     pub flashcard_count: i64,
-    pub pursuit_count: i64,
     pub task_count: i64,
     pub completeness_level_id: Option<i32>,
     pub flashcard_status_id: Option<i32>,
     pub verification_status_id: Option<i32>,
     pub verification_level_id: Option<i32>,
+    #[sqlx(flatten)]
+    pub pursuit: PursuitGoals,
     #[sqlx(skip)]
     pub comments: Vec<Comment>,
 }
@@ -83,6 +98,15 @@ pub enum DomainNodeFieldUpdate {
     FlashcardStatusId(Option<i32>),
     VerificationStatusId(Option<i32>),
     VerificationLevelId(Option<i32>),
+}
+
+#[repr(i32)]
+pub enum PursuitField {
+    KnowledgeLevel = 7,
+    CompletenessLevel = 8,
+    FlashcardStatus = 9,
+    VerificationStatus = 10,
+    VerificationLevel = 11,
 }
 
 #[derive(Debug, Serialize)]

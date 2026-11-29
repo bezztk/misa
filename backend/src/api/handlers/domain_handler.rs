@@ -1,7 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::domain::{
     Domain, DomainNode, DomainNodeField, DomainNodeFieldUpdate, DomainNodeFieldUpdateRequest,
-    DomainNodeNameRequest, DomainTree, DomainUpdateRequest,
+    DomainNodeNameRequest, DomainTree, DomainUpdateRequest, PursuitGoals,
 };
 use crate::repositories::domain_repository;
 use crate::validation::valid_name;
@@ -110,6 +110,18 @@ pub async fn delete_domain_node(
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
     if !domain_repository::delete_domain_node(&pool, id).await? {
+        return Err(ApiError::NotFound);
+    }
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn update_pursuit(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(goals): Json<PursuitGoals>,
+) -> ApiResult<StatusCode> {
+    if !domain_repository::update_pursuit(&pool, id, &goals).await? {
         return Err(ApiError::NotFound);
     }
 

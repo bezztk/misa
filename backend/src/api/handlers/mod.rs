@@ -9,8 +9,6 @@ pub mod flashcard_handler;
 pub mod idea_handler;
 pub mod media_handler;
 pub mod metadata_handler;
-pub mod progression_handler;
-pub mod pursuit_handler;
 pub mod routine_handler;
 pub mod rss_handler;
 pub mod short_term_learning_handler;

@@ -308,8 +308,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             [this] { showToast("Lernkarte erstellt"); });
     connect(&apiClient, &ApiClient::flashcardUpdated, this,
             [this] { showToast("Lernkarte aktualisiert"); });
-    connect(&apiClient, &ApiClient::pursuitCreated, this,
-            [this] { showToast("Bestrebung erstellt"); });
     connect(&apiClient, &ApiClient::pursuitUpdated, this,
             [this] { showToast("Bestrebung aktualisiert"); });
     connect(&apiClient, &ApiClient::domainNodeCreated, this,

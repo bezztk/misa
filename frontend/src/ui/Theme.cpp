@@ -56,7 +56,6 @@ const QHash<QString, QString> &tokens() {
         {"warning", "#FBC02D"},
         {"partialSuccess", "#9CCC65"},
         {"info", "#64B5F6"},
-        {"pursuitIndicator", "#81C784"},
         {"statusIdle", "#9E9E9E"},
         {"taskPriority", "#DEA760"},
         {"statusInProgress", "#84B7EC"},
@@ -391,7 +390,7 @@ const char documentPanel[] = R"(
 
 const char domainSidebar[] = R"(
     QWidget#sidebarPanel, QWidget#sidebarContent,
-    QWidget#taskPanel, QWidget#pursuitPanel, QWidget#flashcardsPanel,
+    QWidget#taskPanel, QWidget#flashcardsPanel,
     QWidget#sourcesPanel,
     QScrollArea#sidebarScrollArea {
         background: ${surfaceBase};
@@ -402,7 +401,6 @@ const char domainSidebar[] = R"(
         border-left: ${borderWidth}px solid ${borderSubtle};
     }
     QPushButton#taskSectionButton,
-    QPushButton#pursuitSectionButton,
     QPushButton#flashcardSectionButton,
     QPushButton#sourceSectionButton {
         min-height: ${sidebarRowHeight}px;
@@ -431,25 +429,14 @@ const char domainSidebar[] = R"(
         font-size: ${fontCaption}px;
     }
     QPushButton#taskSectionButton:hover,
-    QPushButton#pursuitSectionButton:hover,
     QPushButton#sourceSectionButton:hover,
     QPushButton#flashcardSectionButton:hover {
         background: ${stateHover};
     }
     QPushButton#taskSectionButton:focus,
-    QPushButton#pursuitSectionButton:focus,
     QPushButton#sourceSectionButton:focus,
     QPushButton#flashcardSectionButton:focus {
         border-left: ${accentBorderWidth}px solid ${borderFocus};
-    }
-    QTreeView#pursuitTree {
-        background: ${surfaceBase};
-        border: none;
-        outline: none;
-    }
-    QTreeView#pursuitTree::item {
-        border: none;
-        padding: ${spaceTight}px ${spaceXs}px;
     }
     QListView#taskList, QListView#flashcardList, QListView#nodeSourceList {
         background: ${surfaceBase};
@@ -461,12 +448,10 @@ const char domainSidebar[] = R"(
         border: none;
         padding: ${spaceTight}px ${spaceXs}px;
     }
-    QTreeView#pursuitTree::item:hover,
     QListView#taskList::item:hover, QListView#flashcardList::item:hover,
     QListView#nodeSourceList::item:hover {
         background: ${stateHover};
     }
-    QTreeView#pursuitTree::item:selected,
     QListView#taskList::item:selected, QListView#flashcardList::item:selected,
     QListView#nodeSourceList::item:selected {
         background: ${stateSelected};
@@ -502,7 +487,7 @@ const char domainView[] = R"(
     QWidget#domainView[navigationMode="true"] {
         background: transparent;
     }
-    QTreeView#domainTree, QTreeView#pursuitTree {
+    QTreeView#domainTree {
         background: palette(base);
         border: none;
         outline: none;
