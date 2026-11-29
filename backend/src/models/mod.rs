@@ -6,6 +6,7 @@ pub mod domain;
 pub mod entity;
 pub mod flashcard;
 pub mod idea;
+pub mod literary_entry;
 pub mod media;
 pub mod metadata;
 pub mod routine;

@@ -12,6 +12,7 @@
 #include "RoutineView.h"
 #include "ShortTermLearningView.h"
 #include "SourceView.h"
+#include "LiteraryView.h"
 #include "FileView.h"
 #include "TaskView.h"
 #include "WorkspaceManager.h"
@@ -195,6 +196,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, [this] { openSources()->openCreateUrlDialog(); });
     connect(navigation, &NavigationSidebar::createDocumentSourceRequested,
             this, [this] { openSources()->openCreateDocumentDialog(); });
+    connect(navigation, &NavigationSidebar::openLiteraryEntriesRequested,
+            this, &MainWindow::openLiteraryEntries);
+    connect(navigation, &NavigationSidebar::createLiteraryEntryRequested, this,
+            [this](const LiteraryEntryKind kind) { openLiteraryEntries()->openCreateDialog(kind); });
+    connect(navigation, &NavigationSidebar::manageLiteraryCategoriesRequested, this,
+            [this] { openLiteraryEntries()->openCategoriesDialog(); });
     connect(navigation, &NavigationSidebar::openMediaRequested,
             this, &MainWindow::openMedia);
     connect(navigation, &NavigationSidebar::importMediaRequested,
@@ -528,6 +535,13 @@ SourceView *MainWindow::openSources() {
     return static_cast<SourceView *>(workspaceManager->openView(
         "sources", "Quellen", NavigationIcons::tabIcon(NavigationIcons::sources),
         [this] { return new SourceView(apiClient); }
+    ));
+}
+
+LiteraryView *MainWindow::openLiteraryEntries() {
+    return static_cast<LiteraryView *>(workspaceManager->openView(
+        "literary-entries", "Zitate und Gedichte", NavigationIcons::tabIcon(NavigationIcons::notes),
+        [this] { return new LiteraryView(apiClient); }
     ));
 }
 

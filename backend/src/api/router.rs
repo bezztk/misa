@@ -1,7 +1,8 @@
 use crate::api::handlers::{
     calendar_entry_handler, comment_handler, context_handler, document_handler, domain_handler,
-    entity_handler, file_handler, flashcard_handler, idea_handler, media_handler, metadata_handler,
-    routine_handler, rss_handler, short_term_learning_handler, source_handler, task_handler,
+    entity_handler, file_handler, flashcard_handler, idea_handler, literary_handler, media_handler,
+    metadata_handler, routine_handler, rss_handler, short_term_learning_handler, source_handler,
+    task_handler,
 };
 use axum::{
     Router,
@@ -11,6 +12,19 @@ use sqlx::PgPool;
 
 pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
     let api_routes = Router::new()
+        .route(
+            "/literary-entries",
+            get(literary_handler::get_collection).post(literary_handler::create_entry),
+        )
+        .route(
+            "/literary-entries/{id}",
+            put(literary_handler::update_entry).delete(literary_handler::delete_entry),
+        )
+        .route("/literary-categories", post(literary_handler::create_category))
+        .route(
+            "/literary-categories/{id}",
+            put(literary_handler::update_category).delete(literary_handler::delete_category),
+        )
         .route(
             "/sources",
             get(source_handler::get_sources).post(source_handler::create_source),

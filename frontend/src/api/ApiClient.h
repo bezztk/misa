@@ -10,6 +10,7 @@
 #include "../models/EntityFieldVersion.h"
 #include "../models/Comment.h"
 #include "../models/Idea.h"
+#include "../models/LiteraryEntry.h"
 #include "../models/Media.h"
 #include "../models/Rss.h"
 #include "../models/Routine.h"
@@ -115,6 +116,9 @@ signals:
     void rssEntryUpdated();
     void sourcesReceived(const std::vector<Source> &sources);
     void sourcesChanged();
+    void literaryEntriesReceived(const std::vector<LiteraryEntry> &entries,
+                                 const std::vector<LiteraryCategory> &categories);
+    void literaryEntriesChanged();
 
 public:
     using LoadFinished = std::function<void(bool)>;
@@ -171,6 +175,11 @@ public:
     bool createDocumentSource(const QString &file, const QString &title);
     void updateSourceTitle(const QString &id, const QString &title);
     void deleteSource(const Source &source);
+    void getLiteraryEntries();
+    void saveLiteraryEntry(const LiteraryEntry &entry);
+    void deleteLiteraryEntry(int id);
+    void saveLiteraryCategory(int id, const QString &name);
+    void deleteLiteraryCategory(int id);
     void getFileRoots(QObject &context, std::function<void(std::vector<FileRoot>)> received);
     void getFileEntries(const FileLocation &location, QObject &context,
                         std::function<void(std::vector<FileEntry>)> received);
@@ -246,6 +255,8 @@ private:
     static constexpr auto PATH_RSS_FEEDS = "/rss/feeds";
     static constexpr auto PATH_RSS_ENTRIES = "/rss/entries";
     static constexpr auto PATH_SOURCES = "/sources";
+    static constexpr auto PATH_LITERARY_ENTRIES = "/literary-entries";
+    static constexpr auto PATH_LITERARY_CATEGORIES = "/literary-categories";
 
     static QUrl buildUrl(const QString& path);
     QNetworkReply *getData(const QString &path, const LoadFinished &finished);

@@ -417,6 +417,9 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *sourcesSection = new NavigationCard(
         "Quellen", NavigationIcons::sources, false, cardContainer
     );
+    auto *literarySection = new NavigationCard(
+        "Zitate und Gedichte", NavigationIcons::notes, false, cardContainer
+    );
     auto *mediaSection = new MediaNavigationSection(cardContainer);
     auto *filesSection = new NavigationCard("Dateien", NavigationIcons::files, false, cardContainer);
     actualizationSection = new ActualizationNavigationSection(
@@ -426,7 +429,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"tasks", tasksSection}, {"contexts", contextsSection},
         {"calendar", calendarSection}, {"routines", routinesSection}, {"ideas", ideasSection},
         {"learning", learningSection}, {"rss", rssSection},
-        {"sources", sourcesSection}, {"media", mediaSection}, {"files", filesSection}
+        {"sources", sourcesSection}, {"literary-entries", literarySection},
+        {"media", mediaSection}, {"files", filesSection}
     };
 
     cardLayout->addWidget(tasksSection);
@@ -437,6 +441,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     cardLayout->addWidget(learningSection);
     cardLayout->addWidget(rssSection);
     cardLayout->addWidget(sourcesSection);
+    cardLayout->addWidget(literarySection);
     cardLayout->addWidget(mediaSection);
     cardLayout->addWidget(filesSection);
     auto *divider = new QFrame(cardContainer);
@@ -512,6 +517,21 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
                 } else if (selected == addDocument) {
                     emit createDocumentSourceRequested();
                 }
+            });
+    connect(literarySection, &NavigationCard::activated,
+            this, &NavigationSidebar::openLiteraryEntriesRequested);
+    connect(literarySection, &NavigationCard::contextMenuRequested, this,
+            [this](const QPoint &position) {
+                QMenu menu(this);
+                menu.addAction("Zitat erstellen", this, [this] {
+                    emit createLiteraryEntryRequested(LiteraryEntryKind::Quote);
+                });
+                menu.addAction("Gedicht erstellen", this, [this] {
+                    emit createLiteraryEntryRequested(LiteraryEntryKind::Poem);
+                });
+                menu.addSeparator();
+                menu.addAction("Kategorien verwalten", this, &NavigationSidebar::manageLiteraryCategoriesRequested);
+                menu.exec(position);
             });
     connect(mediaSection, &MediaNavigationSection::openRequested,
             this, &NavigationSidebar::openMediaRequested);

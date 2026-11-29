@@ -27,6 +27,7 @@ add_executable(frontend
         src/api/ApiClientContexts.cpp
         src/api/ApiClientFiles.cpp
         src/api/ApiClientIdeas.cpp
+        src/api/ApiClientLiterary.cpp
         src/api/ApiClientMedia.cpp
         src/api/ApiClientRss.cpp
         src/api/ApiClientShortTermLearning.cpp
@@ -83,6 +84,8 @@ add_executable(frontend
         src/ui/RssView.h
         src/ui/SourceView.cpp
         src/ui/SourceView.h
+        src/ui/LiteraryView.cpp
+        src/ui/LiteraryView.h
         src/ui/FileView.cpp
         src/ui/FileView.h
         src/ui/MediaView.cpp
@@ -99,6 +102,7 @@ add_executable(frontend
         src/models/Task.h
         src/models/Context.h
         src/models/Idea.h
+        src/models/LiteraryEntry.h
         src/models/Media.h
         src/models/Rss.h
         src/models/Source.h

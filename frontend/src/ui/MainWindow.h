@@ -20,6 +20,7 @@ class RoutineView;
 class DomainView;
 class IdeaView;
 class LearningArea;
+class LiteraryView;
 class MediaView;
 class RssView;
 class SourceView;
@@ -48,6 +49,7 @@ private:
     LearningArea *openLearning();
     RssView *openRss();
     SourceView *openSources();
+    LiteraryView *openLiteraryEntries();
     void openFiles();
     MediaView *openMedia();
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);

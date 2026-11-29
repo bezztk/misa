@@ -1,6 +1,7 @@
 #ifndef FRONTEND_NAVIGATIONSIDEBAR_H
 #define FRONTEND_NAVIGATIONSIDEBAR_H
 
+#include "../models/LiteraryEntry.h"
 #include "../models/Routine.h"
 
 #include <QFrame>
@@ -192,6 +193,9 @@ signals:
     void openFilesRequested();
     void createUrlSourceRequested();
     void createDocumentSourceRequested();
+    void openLiteraryEntriesRequested();
+    void createLiteraryEntryRequested(LiteraryEntryKind kind);
+    void manageLiteraryCategoriesRequested();
     void openMediaRequested();
     void importMediaRequested();
     void createRssFeedRequested();

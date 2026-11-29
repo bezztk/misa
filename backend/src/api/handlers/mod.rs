@@ -7,6 +7,7 @@ pub mod entity_handler;
 pub mod file_handler;
 pub mod flashcard_handler;
 pub mod idea_handler;
+pub mod literary_handler;
 pub mod media_handler;
 pub mod metadata_handler;
 pub mod routine_handler;

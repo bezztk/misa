@@ -901,3 +901,20 @@ CREATE TABLE domain_node_sources
     PRIMARY KEY (domain_node_id, source_id)
 );
 --endregion Sources
+
+CREATE TABLE literary_categories
+(
+    id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL
+);
+
+CREATE TABLE literary_entries
+(
+    id          integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind        text NOT NULL CHECK (kind IN ('quote', 'poem')),
+    content     text NOT NULL,
+    title       text CHECK (title IS NULL OR kind = 'poem'),
+    source      text,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    category_id integer REFERENCES literary_categories (id) ON DELETE SET NULL
+);
