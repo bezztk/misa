@@ -1,6 +1,6 @@
 use crate::api::handlers::{
     calendar_entry_handler, comment_handler, context_handler, document_handler, domain_handler,
-    entity_handler, flashcard_handler, idea_handler, media_handler, metadata_handler,
+    entity_handler, file_handler, flashcard_handler, idea_handler, media_handler, metadata_handler,
     progression_handler, pursuit_handler, routine_handler, rss_handler,
     short_term_learning_handler, source_handler, task_handler,
 };
@@ -10,7 +10,7 @@ use axum::{
 };
 use sqlx::PgPool;
 
-pub fn create_router(pool: PgPool) -> Router {
+pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
     let api_routes = Router::new()
         .route(
             "/sources",
@@ -250,10 +250,9 @@ pub fn create_router(pool: PgPool) -> Router {
             get(task_handler::get_tasks).post(task_handler::create_task),
         );
 
-    Router::new()
+    Ok(Router::new()
         .route("/health", get(health))
-        .nest("/api", api_routes)
-        .with_state(pool)
+        .nest("/api", api_routes.with_state(pool).merge(file_handler::router()?)))
 }
 
 async fn health() -> &'static str {

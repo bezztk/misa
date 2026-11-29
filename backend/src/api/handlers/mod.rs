@@ -4,6 +4,7 @@ pub mod context_handler;
 pub mod document_handler;
 pub mod domain_handler;
 pub mod entity_handler;
+pub mod file_handler;
 pub mod flashcard_handler;
 pub mod idea_handler;
 pub mod media_handler;

@@ -25,6 +25,7 @@ add_executable(frontend
         ${APP_ICON_RESOURCE}
         src/api/ApiClient.cpp
         src/api/ApiClientContexts.cpp
+        src/api/ApiClientFiles.cpp
         src/api/ApiClientProgression.cpp
         src/api/ApiClientIdeas.cpp
         src/api/ApiClientMedia.cpp
@@ -83,6 +84,8 @@ add_executable(frontend
         src/ui/RssView.h
         src/ui/SourceView.cpp
         src/ui/SourceView.h
+        src/ui/FileView.cpp
+        src/ui/FileView.h
         src/ui/MediaView.cpp
         src/ui/MediaView.h
         src/ui/MediaDetailView.cpp
@@ -100,6 +103,7 @@ add_executable(frontend
         src/models/Media.h
         src/models/Rss.h
         src/models/Source.h
+        src/models/FileEntry.h
         src/models/DomainNode.h
         src/models/Document.h
         src/ui/LearningUi.h
@@ -178,6 +182,7 @@ qt_add_resources(frontend "icons"
         assets/icons/movie-clapper.png
         assets/icons/layers.png
         assets/icons/checklist.png
+        assets/icons/folder.png
         assets/icons/routine.png
         assets/icons/close.png
         assets/icons/split-right.png

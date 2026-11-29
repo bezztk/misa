@@ -12,6 +12,7 @@
 #include "RoutineView.h"
 #include "ShortTermLearningView.h"
 #include "SourceView.h"
+#include "FileView.h"
 #include "TaskView.h"
 #include "WorkspaceManager.h"
 
@@ -188,6 +189,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, &MainWindow::openRss);
     connect(navigation, &NavigationSidebar::openSourcesRequested,
             this, &MainWindow::openSources);
+    connect(navigation, &NavigationSidebar::openFilesRequested,
+            this, &MainWindow::openFiles);
     connect(navigation, &NavigationSidebar::createUrlSourceRequested,
             this, [this] { openSources()->openCreateUrlDialog(); });
     connect(navigation, &NavigationSidebar::createDocumentSourceRequested,
@@ -521,6 +524,13 @@ SourceView *MainWindow::openSources() {
         "sources", "Quellen", NavigationIcons::tabIcon(NavigationIcons::sources),
         [this] { return new SourceView(apiClient); }
     ));
+}
+
+void MainWindow::openFiles() {
+    workspaceManager->openView(
+        "files", "Dateien", NavigationIcons::tabIcon(NavigationIcons::files),
+        [this] { return new FileView(apiClient); }
+    );
 }
 
 MediaView *MainWindow::openMedia() {

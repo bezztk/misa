@@ -418,6 +418,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         "Quellen", NavigationIcons::sources, false, cardContainer
     );
     auto *mediaSection = new MediaNavigationSection(cardContainer);
+    auto *filesSection = new NavigationCard("Dateien", NavigationIcons::files, false, cardContainer);
     actualizationSection = new ActualizationNavigationSection(
         apiClient, cardContainer
     );
@@ -425,7 +426,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"tasks", tasksSection}, {"contexts", contextsSection},
         {"calendar", calendarSection}, {"routines", routinesSection}, {"ideas", ideasSection},
         {"learning", learningSection}, {"rss", rssSection},
-        {"sources", sourcesSection}, {"media", mediaSection}
+        {"sources", sourcesSection}, {"media", mediaSection}, {"files", filesSection}
     };
 
     cardLayout->addWidget(tasksSection);
@@ -437,6 +438,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     cardLayout->addWidget(rssSection);
     cardLayout->addWidget(sourcesSection);
     cardLayout->addWidget(mediaSection);
+    cardLayout->addWidget(filesSection);
     auto *divider = new QFrame(cardContainer);
     divider->setObjectName("navigationSectionDivider");
     divider->setFixedHeight(1);
@@ -513,6 +515,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             });
     connect(mediaSection, &MediaNavigationSection::openRequested,
             this, &NavigationSidebar::openMediaRequested);
+    connect(filesSection, &NavigationCard::activated,
+            this, &NavigationSidebar::openFilesRequested);
     connect(mediaSection, &MediaNavigationSection::importRequested,
             this, &NavigationSidebar::importMediaRequested);
     connect(rssSection, &RssNavigationSection::createFeedRequested,

@@ -48,6 +48,7 @@ private:
     LearningArea *openLearning();
     RssView *openRss();
     SourceView *openSources();
+    void openFiles();
     MediaView *openMedia();
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);
 

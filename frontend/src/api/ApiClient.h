@@ -16,6 +16,7 @@
 #include "../models/Rss.h"
 #include "../models/Routine.h"
 #include "../models/Source.h"
+#include "../models/FileEntry.h"
 #include "../models/ShortTermLearning.h"
 #include <QJsonValue>
 #include <QNetworkAccessManager>
@@ -184,6 +185,16 @@ public:
     bool createDocumentSource(const QString &file, const QString &title);
     void updateSourceTitle(const QString &id, const QString &title);
     void deleteSource(const Source &source);
+    void getFileRoots(QObject &context, std::function<void(std::vector<FileRoot>)> received);
+    void getFileEntries(const FileLocation &location, QObject &context,
+                        std::function<void(std::vector<FileEntry>)> received);
+    void createFile(const FileLocation &location, bool directory, QObject &context, LoadFinished finished);
+    void renameFile(const FileLocation &location, const QString &name, QObject &context, LoadFinished finished);
+    void deleteFile(const FileLocation &location, QObject &context, LoadFinished finished);
+    void transferFile(const FileLocation &source, const FileLocation &destination, bool moving,
+                      QObject &context, LoadFinished finished);
+    void uploadFile(const FileLocation &location, const QString &localFile, QObject &context, LoadFinished finished);
+    void downloadFile(const FileLocation &location, const QString &localFile);
     void getDueFlashcards();
     void getDueFlashcardCount(LoadFinished finished = {});
     void rateFlashcard(int id, ReviewFlashcard reviewFlashcard);
@@ -264,6 +275,10 @@ private:
                     const QJsonObject &body, void (ApiClient::*changed)(),
                     std::function<void(bool)> finished = {});
     void changeNodeSource(int nodeId, const QString &sourceId, const QByteArray &method);
+    static QUrl fileUrl(const QString &path, const FileLocation &location);
+    void sendFileChange(const QUrl &url, const QByteArray &method, const QJsonObject &body,
+                        QObject &context, LoadFinished finished);
+    void finishFileChange(QNetworkReply *reply, QObject &context, LoadFinished finished);
     void sendShortTermLearningChange(const QString &path, const QByteArray &method,
         const QJsonDocument &body, QObject &context, std::function<void(bool)> finished);
     int getMediaJson(const QString &path, const QString &operation,

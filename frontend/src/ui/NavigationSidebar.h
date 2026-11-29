@@ -28,6 +28,7 @@ inline constexpr auto learning = ":/assets/icons/layers.png";
 inline constexpr auto rss = ":/assets/icons/rss.png";
 inline constexpr auto sources = ":/assets/icons/bookmark.png";
 inline constexpr auto media = ":/assets/icons/movie-clapper.png";
+inline constexpr auto files = ":/assets/icons/folder.png";
 inline constexpr auto notes = ":/assets/icons/quill-pen.png";
 
 QIcon tabIcon(const QString &path);
@@ -188,6 +189,7 @@ signals:
     void createLearningSetRequested();
     void openRssRequested();
     void openSourcesRequested();
+    void openFilesRequested();
     void createUrlSourceRequested();
     void createDocumentSourceRequested();
     void openMediaRequested();

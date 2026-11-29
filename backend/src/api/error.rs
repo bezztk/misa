@@ -6,6 +6,7 @@ use axum::response::{IntoResponse, Response};
 #[derive(Debug)]
 pub enum ApiError {
     BadRequest,
+    Forbidden,
     NotFound,
     Conflict,
     BadGateway,
@@ -24,6 +25,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match &self {
             Self::BadRequest => StatusCode::BAD_REQUEST,
+            Self::Forbidden => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::Conflict => StatusCode::CONFLICT,
             Self::BadGateway => StatusCode::BAD_GATEWAY,
