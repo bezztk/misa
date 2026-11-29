@@ -452,7 +452,14 @@ TaskView *MainWindow::openTasks() {
 ContextView *MainWindow::openContexts() {
     return static_cast<ContextView *>(workspaceManager->openView(
         "contexts", "Kontexte", NavigationIcons::tabIcon(NavigationIcons::contexts),
-        [this] { return new ContextView(apiClient); }
+        [this] {
+            auto *view = new ContextView(apiClient);
+            connect(view, &ContextView::openTaskRequested, this,
+                    [this](const int id) { openTasks()->showTask(id); });
+            connect(view, &ContextView::openDomainNodeRequested, this,
+                    [this](const int id, const QString &title) { openDomainNode(id, title, nullptr); });
+            return view;
+        }
     ));
 }
 

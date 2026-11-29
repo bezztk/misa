@@ -4,6 +4,7 @@
 #include "CommentUi.h"
 #include "ContextMenuStyle.h"
 #include "DocumentEditor.h"
+#include "PursuitUi.h"
 #include "TaskEditDialog.h"
 #include "VersionHistoryDialog.h"
 
@@ -2344,29 +2345,10 @@ void DomainView::updateFlashcardCount(const int nodeId, const int count) {
 }
 
 void DomainView::updatePursuitGoals(const PursuitGoals &goals) {
-    const Metadata &metadata = apiClient.metadata();
     QStringList values;
-    if (goals.knowledgeLevelId) {
-        const auto level = std::ranges::find(
-            metadata.knowledgeLevels, *goals.knowledgeLevelId, &KnowledgeLevel::id
-        );
-        if (level != metadata.knowledgeLevels.end()) {
-            values.append("Kenntnisstufe – " + level->displayName);
-        }
+    for (const auto &[label, value] : pursuitGoalValues(goals, apiClient.metadata())) {
+        values.append(label + " – " + value);
     }
-
-    const auto addGoal = [&values](
-        const QString &label, const std::vector<MetadataItem> &items, const std::optional<int> id
-    ) {
-        if (const MetadataItem *item = findMetadataItem(items, id)) {
-            values.append(label + " – " + metadataName(*item));
-        }
-    };
-    addGoal("Vollständigkeit", metadata.documentCompletenessLevels, goals.completenessLevelId);
-    addGoal("Lernkartenstatus", metadata.documentFlashcardStatuses, goals.flashcardStatusId);
-    addGoal("Verifizierungsstatus", metadata.documentVerificationStatuses, goals.verificationStatusId);
-    addGoal("Verifizierungsniveau", metadata.documentVerificationLevels, goals.verificationLevelId);
-
     pursuitGoalsLabel->setText(values.join('\n'));
     pursuitGoalsLabel->setVisible(!values.isEmpty());
 }

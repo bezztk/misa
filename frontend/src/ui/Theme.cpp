@@ -322,6 +322,41 @@ const char contextCard[] = R"(
         border: ${borderWidth}px solid ${borderSubtle};
         border-radius: 0;
     }
+    QFrame#contextNodeCard {
+        background-color: rgba(0, 0, 0, 24);
+        border: ${borderWidth}px solid rgba(255, 255, 255, 28);
+    }
+    QFrame#contextPursuitDivider {
+        background-color: rgba(255, 255, 255, 28);
+    }
+    QLabel#contextEntryHeading {
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+        font-weight: ${fontWeightEmphasis};
+    }
+    QLabel#contextGoalLabel { color: ${textSecondary}; }
+    QPushButton#contextTaskLink, QPushButton#contextNodeLink {
+        min-height: 30px;
+        padding: 0 ${spaceSm}px;
+        background: transparent;
+        color: ${textPrimary};
+        border: ${borderWidth}px solid transparent;
+        text-align: left;
+        font-size: ${fontBody}px;
+    }
+    QPushButton#contextNodeLink {
+        min-height: 36px;
+        background: rgba(255, 255, 255, 10);
+        font-weight: ${fontWeightEmphasis};
+    }
+    QPushButton#contextTaskLink:hover {
+        background: ${stateHover};
+    }
+    QFrame#contextNodeCard QPushButton#contextTaskLink:hover,
+    QPushButton#contextNodeLink:hover { background: rgba(255, 255, 255, 20); }
+    QPushButton#contextTaskLink:focus, QPushButton#contextNodeLink:focus {
+        border-color: ${borderFocus};
+    }
     QToolButton {
         background: transparent;
         border: ${borderWidth}px solid transparent;

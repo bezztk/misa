@@ -106,6 +106,7 @@ add_executable(frontend
         src/models/DomainNode.h
         src/models/Document.h
         src/ui/LearningUi.h
+        src/ui/PursuitUi.h
         src/ui/LearningView.cpp
         src/ui/LearningView.h
         src/ui/ShortTermLearningView.cpp
