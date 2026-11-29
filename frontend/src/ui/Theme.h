@@ -20,6 +20,7 @@ inline QFont::Weight fontWeight(const char *name) {
 
 QSize iconSize(const char *name);
 
+extern const char bookReader[];
 extern const char calendarCurrentTimeLabel[];
 extern const char calendarCurrentTimeLine[];
 extern const char calendarDateLabel[];

@@ -6,12 +6,16 @@
 #include <functional>
 
 class ApiClient;
-class ChapterListModel;
+class BookTextBrowser;
+class ChapterSearchModel;
+class ChapterTreeModel;
 class QLabel;
-class QListView;
 class QListWidget;
 class QPushButton;
-class QTextBrowser;
+class QShowEvent;
+class QStackedLayout;
+class QToolButton;
+class QTreeView;
 struct Book;
 
 class BooksView final : public QWidget {
@@ -38,9 +42,13 @@ public:
     BookReader(ApiClient &apiClient, const QString &id, QWidget *parent = nullptr);
     void saveBeforeClose(std::function<void()> continuation);
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     void load(const Book &book);
     void selectChapter(int index);
+    void syncChapterSelection();
     void loadSelectedChapter();
     void saveChapter();
 
@@ -48,15 +56,18 @@ private:
     QString bookId;
     QString epubFile;
     QLabel *status;
-    QListView *navigation;
-    ChapterListModel *chapters;
-    QPushButton *previousButton;
-    QPushButton *nextButton;
-    QTextBrowser *browser;
+    QTreeView *navigation;
+    ChapterTreeModel *chapters;
+    ChapterSearchModel *chapterFilter;
+    QToolButton *previousButton;
+    QToolButton *nextButton;
+    QStackedLayout *readingPages;
+    BookTextBrowser *browser;
     int selectedChapter = -1;
     int currentChapter = -1;
     int savedChapter = -1;
     bool loadingChapter = false;
+    bool syncingChapterSelection = false;
     bool saving = false;
     QList<std::function<void()>> closeContinuations;
 };

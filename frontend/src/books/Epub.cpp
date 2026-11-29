@@ -20,8 +20,15 @@
 
 namespace {
 const QUrl archiveRoot("epub:/");
+constexpr quint32 chapterIndexFormat = 0x4D495301;
 
-using ChapterTitles = QHash<QUrl, QHash<QString, QString>>;
+struct ChapterNavigation {
+    QString title;
+    int volumeId = -1;
+    QString volumeTitle;
+};
+
+using ChapterToc = QHash<QUrl, QHash<QString, ChapterNavigation>>;
 
 struct ManifestItem {
     QUrl url;
@@ -32,7 +39,7 @@ class EpubArchive {
 public:
     explicit EpubArchive(const QString &file);
     QByteArray read(const QUrl &url) const;
-    ChapterTitles chapterTitles() const;
+    ChapterToc chapterNavigation() const;
 
     QString title;
     QString author;
@@ -137,60 +144,100 @@ EpubArchive::EpubArchive(const QString &file) : zip(file) {
     }
 }
 
-ChapterTitles EpubArchive::chapterTitles() const {
-    ChapterTitles titles;
-    const auto addTitle = [&titles](const QUrl &target, const QString &title) {
-        titles[target.adjusted(QUrl::RemoveFragment)].insert(target.fragment(QUrl::FullyDecoded), title);
+ChapterToc EpubArchive::chapterNavigation() const {
+    const bool xhtml = !navigation.isEmpty();
+    const QUrl &tocUrl = xhtml ? navigation : ncx;
+    if (tocUrl.isEmpty()) {
+        return {};
+    }
+
+    const QByteArray data = read(tocUrl);
+    QXmlStreamReader xml(data);
+    const QStringView tocTag = xhtml ? u"nav" : u"navMap";
+    const QStringView entryTag = xhtml ? u"li" : u"navPoint";
+    const auto epubType = [&xml] {
+        return xml.attributes().value("http://www.idpf.org/2007/ops", "type")
+            .toString().simplified().split(' ');
     };
-    if (!navigation.isEmpty()) {
-        const QByteArray data = read(navigation);
-        QXmlStreamReader xml(data);
-        while (!xml.atEnd()) {
-            if (xml.readNext() != QXmlStreamReader::StartElement || xml.name() != u"nav"
-                || !xml.attributes().value("http://www.idpf.org/2007/ops", "type")
-                    .toString().simplified().split(' ').contains("toc")) {
-                continue;
-            }
-            int depth = 1;
-            while (!xml.atEnd() && depth > 0) {
-                if (xml.readNext() == QXmlStreamReader::StartElement) {
-                    if (xml.name() == u"a") {
-                        const QUrl target = navigation.resolved(QUrl(xml.attributes().value("href").toString()));
-                        addTitle(target, xml.readElementText(QXmlStreamReader::IncludeChildElements).simplified());
-                    } else {
-                        ++depth;
-                    }
-                } else if (xml.isEndElement()) {
-                    --depth;
-                }
-            }
+    while (!xml.atEnd()) {
+        if (xml.readNext() == QXmlStreamReader::StartElement && xml.name() == tocTag
+            && (!xhtml || epubType().contains("toc"))) {
             break;
         }
-    } else if (!ncx.isEmpty()) {
-        const QByteArray data = read(ncx);
-        QXmlStreamReader xml(data);
-        QString label;
-        while (!xml.atEnd()) {
-            if (xml.readNext() == QXmlStreamReader::StartElement && xml.name() == u"navMap") {
-                break;
+    }
+
+    struct TocEntry {
+        QString title;
+        QUrl target;
+        int parent = -1;
+        int volume = -1;
+        bool hasChildren = false;
+        bool markedVolume = false;
+        bool containsVolume = false;
+    };
+    QList<TocEntry> entries;
+    QList<int> ancestors;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isEndElement() && xml.name() == tocTag) {
+            break;
+        }
+        if (xml.isEndElement() && xml.name() == entryTag) {
+            ancestors.removeLast();
+        } else if (xml.isStartElement() && xml.name() == entryTag) {
+            const int parent = ancestors.isEmpty() ? -1 : ancestors.last();
+            const bool volume = xhtml ? epubType().contains("volume")
+                : xml.attributes().value("class").toString().simplified().split(' ').contains("volume");
+            if (parent >= 0) {
+                entries[parent].hasChildren = true;
+            }
+            ancestors.append(static_cast<int>(entries.size()));
+            entries.append(TocEntry{.parent = parent, .markedVolume = volume});
+        } else if (xml.isStartElement() && !ancestors.isEmpty()) {
+            auto &entry = entries[ancestors.last()];
+            if (xhtml && (xml.name() == u"a" || xml.name() == u"span")) {
+                if (xml.name() == u"a") {
+                    entry.target = tocUrl.resolved(QUrl(xml.attributes().value("href").toString()));
+                }
+                entry.markedVolume |= epubType().contains("volume");
+                entry.title = xml.readElementText(QXmlStreamReader::IncludeChildElements).simplified();
+            } else if (!xhtml && xml.name() == u"text") {
+                entry.title = xml.readElementText().simplified();
+            } else if (!xhtml && xml.name() == u"content") {
+                entry.target = tocUrl.resolved(QUrl(xml.attributes().value("src").toString()));
             }
         }
-        while (!xml.atEnd()) {
-            xml.readNext();
-            if (xml.isEndElement() && xml.name() == u"navMap") {
-                break;
+    }
+
+    for (qsizetype i = entries.size(); i > 0; --i) {
+        const auto &entry = entries[i - 1];
+        if (entry.parent >= 0 && (entry.containsVolume || (entry.markedVolume && !entry.title.isEmpty()))) {
+            entries[entry.parent].containsVolume = true;
+        }
+    }
+
+    ChapterToc titles;
+    int flatVolume = -1;
+    for (int i = 0; i < entries.size(); ++i) {
+        auto &entry = entries[i];
+        if (!entry.title.isEmpty() && (entry.markedVolume
+            || (entry.parent < 0 && entry.hasChildren && !entry.containsVolume))) {
+            entry.volume = i;
+            if (entry.parent < 0) {
+                flatVolume = entry.hasChildren ? -1 : i;
             }
-            if (!xml.isStartElement()) {
-                continue;
-            }
-            if (xml.name() == u"navPoint") {
-                label.clear();
-            } else if (xml.name() == u"text") {
-                label = xml.readElementText().simplified();
-            } else if (xml.name() == u"content" && !label.isEmpty()) {
-                addTitle(ncx.resolved(QUrl(xml.attributes().value("src").toString())), label);
-                label.clear();
-            }
+        } else if (entry.parent >= 0) {
+            entry.volume = entries[entry.parent].volume;
+        } else if (!entry.hasChildren) {
+            entry.volume = flatVolume;
+        } else {
+            flatVolume = -1;
+        }
+        if (!entry.target.isEmpty()) {
+            titles[entry.target.adjusted(QUrl::RemoveFragment)].insert(
+                entry.target.fragment(QUrl::FullyDecoded),
+                {entry.title, entry.volume, entry.volume >= 0 ? entries[entry.volume].title : QString()}
+            );
         }
     }
     return titles;
@@ -258,7 +305,7 @@ QString chapterHtml(QString html) {
 
 struct ChapterBoundary {
     qsizetype offset;
-    QString title;
+    ChapterNavigation navigation;
     QString openingTags;
     QString closingTags;
 };
@@ -270,7 +317,7 @@ public:
     }
 };
 
-QList<ChapterBoundary> chapterBoundaries(const QString &html, const QHash<QString, QString> &titles) {
+QList<ChapterBoundary> chapterBoundaries(const QString &html, const QHash<QString, ChapterNavigation> &titles) {
     ChapterEntityResolver resolver;
     QXmlStreamReader xml(html);
     xml.setEntityResolver(&resolver);
@@ -295,13 +342,13 @@ QList<ChapterBoundary> chapterBoundaries(const QString &html, const QHash<QStrin
             if (anchor.isEmpty() && xml.name() == u"a") {
                 anchor = attributes.value("name");
             }
-            QString title = anchor.isEmpty() ? QString() : titles.value(anchor.toString());
-            if (!title.isEmpty()) {
+            auto navigation = anchor.isEmpty() ? ChapterNavigation{} : titles.value(anchor.toString());
+            if (!navigation.title.isEmpty()) {
                 if (!hasContent) {
-                    boundaries.last().title = std::move(title);
+                    boundaries.last().navigation = std::move(navigation);
                 } else {
                     // Include ancestor tags so each slice retains its stylesheet selectors.
-                    ChapterBoundary boundary{start, std::move(title), {}, {}};
+                    ChapterBoundary boundary{start, std::move(navigation), {}, {}};
                     for (const auto &[tag, opening] : std::as_const(openElements)) {
                         boundary.openingTags += opening;
                         boundary.closingTags.prepend("</" + tag + '>');
@@ -345,25 +392,26 @@ QList<EpubChapter> writeChapterIndex(const EpubArchive &archive, const QString &
         return {};
     }
 
-    // The file starts with the index offset. Only XHTML split across chapters is stored before it.
+    // The header locates the index after any XHTML split across chapters.
     QDataStream stream(&output);
     stream.setVersion(QDataStream::Qt_6_0);
-    stream << qint64(0);
+    stream << chapterIndexFormat << qint64(0);
     QList<EpubChapter> chapters;
-    const auto titlesByEntry = archive.chapterTitles();
-    const auto addChapter = [&chapters](QString title, const ManifestItem &item, const qint64 offset) {
-        if (title.isEmpty()) {
-            title = QString("Kapitel %1").arg(chapters.size() + 1);
+    const auto titlesByEntry = archive.chapterNavigation();
+    const auto addChapter = [&chapters](ChapterNavigation navigation, const ManifestItem &item, const qint64 offset) {
+        if (navigation.title.isEmpty()) {
+            navigation.title = QString("Kapitel %1").arg(chapters.size() + 1);
         }
-        chapters.append({std::move(title), item.url, offset, item.mediaType == "image/svg+xml"});
+        chapters.append({std::move(navigation.title), item.url, offset, item.mediaType == "image/svg+xml",
+                         navigation.volumeId, std::move(navigation.volumeTitle)});
     };
 
     for (const auto &item : archive.spine) {
         const auto titles = titlesByEntry.value(item.url);
-        QString title = titles.value(QString());
+        auto navigation = titles.value(QString());
         const bool hasAnchors = !titles.isEmpty() && (titles.size() > 1 || !titles.contains(QString()));
-        if (item.mediaType == "image/svg+xml" || (!hasAnchors && !title.isEmpty())) {
-            addChapter(std::move(title), item, -1);
+        if (item.mediaType == "image/svg+xml" || (!hasAnchors && !navigation.title.isEmpty())) {
+            addChapter(std::move(navigation), item, -1);
             continue;
         }
 
@@ -374,13 +422,13 @@ QList<EpubChapter> writeChapterIndex(const EpubArchive &archive, const QString &
         const QString html = decodeHtml(data);
         const auto boundaries = hasAnchors ? chapterBoundaries(html, titles) : QList<ChapterBoundary>{};
         if (!boundaries.isEmpty()) {
-            title = boundaries.first().title;
+            navigation = boundaries.first().navigation;
         }
-        if (title.isEmpty()) {
-            title = heading(html);
+        if (navigation.title.isEmpty()) {
+            navigation.title = heading(html);
         }
         if (boundaries.size() <= 2) {
-            addChapter(std::move(title), item, -1);
+            addChapter(std::move(navigation), item, -1);
             continue;
         }
 
@@ -392,7 +440,7 @@ QList<EpubChapter> writeChapterIndex(const EpubArchive &archive, const QString &
             const auto &end = boundaries[i + 1];
             const QString section = header + start.openingTags
                 + contents.sliced(start.offset, end.offset - start.offset) + end.closingTags + footer;
-            addChapter(i == 0 ? title : start.title, item, output.pos());
+            addChapter(i == 0 ? navigation : start.navigation, item, output.pos());
             stream << section.toUtf8();
         }
     }
@@ -400,12 +448,13 @@ QList<EpubChapter> writeChapterIndex(const EpubArchive &archive, const QString &
     const qint64 offset = output.pos();
     stream << quint32(chapters.size());
     for (const auto &chapter : std::as_const(chapters)) {
-        stream << chapter.title << chapter.entry << chapter.contentOffset << chapter.svg;
+        stream << chapter.title << chapter.entry << chapter.contentOffset << chapter.svg
+               << chapter.volumeId << chapter.volumeTitle;
     }
     if (!output.seek(0)) {
         return {};
     }
-    stream << offset;
+    stream << chapterIndexFormat << offset;
     if (stream.status() != QDataStream::Ok || !output.commit()) {
         return {};
     }
@@ -492,6 +541,12 @@ QList<EpubChapter> loadEpubIndex(const QString &file) {
 
     QDataStream stream(&input);
     stream.setVersion(QDataStream::Qt_6_0);
+    quint32 format = 0;
+    stream >> format;
+    if (format != chapterIndexFormat) {
+        input.close();
+        return writeChapterIndex(EpubArchive(file), file);
+    }
     qint64 offset = 0;
     stream >> offset;
     if (offset < input.pos() || !input.seek(offset)) {
@@ -502,14 +557,15 @@ QList<EpubChapter> loadEpubIndex(const QString &file) {
     QList<EpubChapter> chapters;
     for (quint32 i = 0; i < count && stream.status() == QDataStream::Ok; ++i) {
         EpubChapter chapter;
-        stream >> chapter.title >> chapter.entry >> chapter.contentOffset >> chapter.svg;
+        stream >> chapter.title >> chapter.entry >> chapter.contentOffset >> chapter.svg
+               >> chapter.volumeId >> chapter.volumeTitle;
         chapters.append(std::move(chapter));
     }
     return stream.status() == QDataStream::Ok ? chapters : QList<EpubChapter>{};
 }
 
 std::unique_ptr<QTextDocument> loadEpubChapter(
-    const QString &file, const EpubChapter &chapter, const QFont &font, const int margin
+    const QString &file, const EpubChapter &chapter, const QFont &font
 ) {
     const QZipReader zip(file);
     QString html;
@@ -539,11 +595,9 @@ std::unique_ptr<QTextDocument> loadEpubChapter(
     document->setLayoutEnabled(false);
     document->setUndoRedoEnabled(false);
     document->setDefaultFont(font);
-    document->setDocumentMargin(margin);
     document->setBaseUrl(chapter.entry);
     document->setHtml(chapterHtml(std::move(html)));
     prepareImages(*document);
     document->finishLoading();
-    document->moveToThread(nullptr);
     return document;
 }

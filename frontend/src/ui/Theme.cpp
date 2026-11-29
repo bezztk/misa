@@ -25,6 +25,12 @@ const QHash<QString, QString> &tokens() {
         {"primaryActionHover", "#E6E6E6"},
         {"primaryActionPressed", "#B8B8B8"},
         {"accent", "#7FA7E2"},
+        {"bookPaper", "#EEE9E1"},
+        {"bookText", "#514B44"},
+        {"bookHeading", "#39342E"},
+        {"bookSelection", "#D9D0C3"},
+        {"bookScrollHandle", "#BBB2A4"},
+        {"bookScrollHover", "#9F9587"},
 
         {"fontFamily", "Segoe UI"},
         {"fontCaption", "12"},
@@ -220,6 +226,122 @@ const char calendarMonthDay[] = R"(
     QToolButton { color: %1; background: transparent; border: ${borderWidth}px solid transparent; }
     QToolButton:hover { background: ${stateHover}; }
     QToolButton:focus { border-color: ${borderFocus}; }
+)";
+
+const char bookReader[] = R"(
+    QWidget#bookReadingPane, QTextBrowser#bookText {
+        background: ${bookPaper};
+    }
+    QTextBrowser#bookText {
+        color: ${bookText};
+        selection-color: ${bookHeading};
+        selection-background-color: ${bookSelection};
+        border: none;
+    }
+    QLabel#bookStatus {
+        color: ${bookText};
+        padding: ${spaceXl}px;
+    }
+    QWidget#bookReaderToolbar, QWidget#bookChapterSidebar {
+        background: ${surfaceRaised};
+        border-radius: ${radiusLg}px;
+    }
+    QLineEdit#bookChapterSearch {
+        color: ${textPrimary};
+        background: ${surfaceInput};
+        border: ${borderWidth}px solid transparent;
+        border-radius: ${radiusMd}px;
+        padding: ${spaceSm}px ${spaceMd}px;
+    }
+    QLineEdit#bookChapterSearch:focus {
+        border-color: ${borderFocus};
+    }
+    QTreeView#bookChapters {
+        background: ${surfaceRaised};
+        color: ${textSecondary};
+        border: none;
+        outline: none;
+    }
+    QTreeView#bookChapters::item {
+        padding: ${spaceSm}px ${spaceMd}px;
+        border-radius: ${radiusMd}px;
+    }
+    QTreeView#bookChapters::item:hover {
+        background: ${stateHover};
+        color: ${textPrimary};
+    }
+    QTreeView#bookChapters::item:selected {
+        background: ${stateSelected};
+        color: ${textPrimary};
+    }
+    QToolButton#bookReaderButton {
+        background: transparent;
+        color: ${textSecondary};
+        font-size: ${fontHeading}px;
+        border: ${borderWidth}px solid transparent;
+        border-radius: ${radiusMd}px;
+    }
+    QToolButton#bookReaderButton:hover:enabled {
+        background: ${stateHover};
+        color: ${textPrimary};
+    }
+    QToolButton#bookReaderButton:checked, QToolButton#bookReaderButton:pressed {
+        background: ${stateSelected};
+        color: ${textPrimary};
+    }
+    QToolButton#bookReaderButton:focus {
+        border-color: ${borderFocus};
+    }
+    QToolButton#bookReaderButton:disabled {
+        color: ${borderControl};
+    }
+    QScrollBar:vertical {
+        width: 8px;
+        margin: 0;
+        background: transparent;
+    }
+    QScrollBar::handle:vertical {
+        margin: 0 2px;
+        min-height: ${scrollbarHandleMinHeight}px;
+        background: ${borderControl};
+        border-radius: ${radiusSm}px;
+    }
+    QScrollBar::handle:vertical:hover {
+        background: ${textDisabled};
+    }
+    QTextBrowser#bookText QScrollBar {
+        background: ${bookPaper};
+    }
+    QTextBrowser#bookText QScrollBar:horizontal {
+        height: 8px;
+        margin: 0;
+    }
+    QTextBrowser#bookText QScrollBar::handle {
+        background: ${bookScrollHandle};
+        border-radius: ${radiusSm}px;
+    }
+    QTextBrowser#bookText QScrollBar::handle:horizontal {
+        margin: 2px 0;
+        min-width: ${scrollbarHandleMinHeight}px;
+    }
+    QTextBrowser#bookText QScrollBar::handle:hover {
+        background: ${bookScrollHover};
+    }
+    QTextBrowser#bookText QScrollBar::handle:disabled {
+        background: transparent;
+    }
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+        height: 0;
+        background: transparent;
+    }
+    QTextBrowser#bookText QScrollBar::add-line:horizontal,
+    QTextBrowser#bookText QScrollBar::sub-line:horizontal {
+        width: 0;
+        background: transparent;
+    }
+    QScrollBar::add-page, QScrollBar::sub-page {
+        background: transparent;
+    }
 )";
 
 const char calendarMonthHeading[] = "background: ${surfaceRaised}; color: ${textSecondary};";

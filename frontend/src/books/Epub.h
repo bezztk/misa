@@ -21,13 +21,15 @@ struct EpubChapter {
     QUrl entry;
     qint64 contentOffset = -1;
     bool svg = false;
+    int volumeId = -1;
+    QString volumeTitle;
 };
 
 EpubImport importEpub(const QString &source, const QString &file, const QString &coverFile);
 void removeEpub(const QString &file, const QString &coverFile);
 QList<EpubChapter> loadEpubIndex(const QString &file);
 std::unique_ptr<QTextDocument> loadEpubChapter(
-    const QString &file, const EpubChapter &chapter, const QFont &font, int margin
+    const QString &file, const EpubChapter &chapter, const QFont &font
 );
 
 #endif // FRONTEND_EPUB_H

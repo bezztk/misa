@@ -5,25 +5,40 @@
 #include "MediaImages.h"
 #include "Theme.h"
 
-#include <QAbstractListModel>
+#include <QApplication>
+#include <QBrush>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFutureWatcher>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPointer>
+#include <QPropertyAnimation>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QScrollBar>
+#include <QSortFilterProxyModel>
+#include <QStackedLayout>
+#include <QStandardItemModel>
 #include <QStandardPaths>
+#include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextDocument>
+#include <QTextFrame>
+#include <QTextLayout>
+#include <QToolButton>
+#include <QTreeView>
 #include <QUuid>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <QtConcurrentRun>
 
 #include <algorithm>
@@ -32,38 +47,327 @@
 
 namespace {
 const QSize coverSize(120, 180);
+constexpr int readingWidth = 800;
+constexpr int readingInset = 24;
+constexpr int readingFontSize = 18;
+constexpr int readingLineHeight = 160;
+constexpr int scrollDuration = 150;
 
 QDir booksDirectory() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/Books");
 }
+
+void formatChapter(QTextDocument &document, const QString &title, const QColor &text, const QColor &heading) {
+    document.setDocumentMargin(readingInset);
+    auto root = document.rootFrame()->frameFormat();
+    root.setTopMargin(48);
+    root.setBottomMargin(64);
+    root.clearBackground();
+    document.rootFrame()->setFrameFormat(root);
+
+    QTextCursor edit(&document);
+    edit.beginEditBlock();
+    QTextBlock titleBlock = document.firstBlock();
+    while (titleBlock.isValid() && titleBlock.text().trimmed().isEmpty()) {
+        titleBlock = titleBlock.next();
+    }
+    if (!titleBlock.isValid() || (titleBlock.blockFormat().headingLevel() == 0
+        && titleBlock.text().simplified().compare(title, Qt::CaseInsensitive) != 0)) {
+        const auto originalBlock = edit.blockFormat();
+        const auto originalText = edit.charFormat();
+        edit.insertText(title, QTextCharFormat());
+        edit.insertBlock(originalBlock, originalText);
+        titleBlock = document.firstBlock();
+    }
+
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        QTextCursor cursor(block);
+        QTextBlockFormat layout = block.blockFormat();
+        const bool chapterTitle = block == titleBlock;
+        const bool sectionHeading = !chapterTitle && layout.headingLevel() > 0;
+        layout.clearBackground();
+        if (chapterTitle) {
+            layout.setHeadingLevel(1);
+            layout.setAlignment(Qt::AlignLeading);
+            layout.setIndent(0);
+            layout.setLeftMargin(0);
+            layout.setRightMargin(0);
+            layout.setTextIndent(0);
+            layout.clearProperty(QTextFormat::ObjectIndex);
+        }
+        layout.setLineHeight(chapterTitle || sectionHeading ? 125 : readingLineHeight,
+                             QTextBlockFormat::ProportionalHeight);
+        layout.setTopMargin(sectionHeading ? 24 : 0);
+        layout.setBottomMargin(chapterTitle ? 24 : (cursor.currentTable() ? 0 : block.textList() ? 6 : 14));
+        cursor.setBlockFormat(layout);
+
+        QList<QTextLayout::FormatRange> textRuns;
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto fragment = it.fragment();
+            auto format = fragment.charFormat();
+            if (format.isImageFormat()) {
+                continue;
+            }
+            format.clearProperty(QTextFormat::FontPointSize);
+            format.clearProperty(QTextFormat::FontSizeAdjustment);
+            format.clearBackground();
+            format.setProperty(QTextFormat::FontPixelSize, chapterTitle ? 30 : sectionHeading ? 23 : readingFontSize);
+            format.setForeground(chapterTitle || sectionHeading ? heading : text);
+            if (chapterTitle || sectionHeading) {
+                format.setFontWeight(QFont::DemiBold);
+            }
+            textRuns.append({fragment.position(), fragment.length(), format});
+        }
+        for (const auto &run : std::as_const(textRuns)) {
+            cursor.setPosition(run.start);
+            cursor.setPosition(run.start + run.length, QTextCursor::KeepAnchor);
+            cursor.setCharFormat(run.format);
+        }
+    }
+    edit.endEditBlock();
 }
 
-class ChapterListModel final : public QAbstractListModel {
+QToolButton *readerButton(QWidget *parent, const QString &symbol, const QString &label) {
+    auto *button = new QToolButton(parent);
+    button->setObjectName("bookReaderButton");
+    button->setFixedSize(32, 32);
+    button->setText(symbol);
+    button->setToolTip(label);
+    button->setAccessibleName(label);
+    return button;
+}
+}
+
+class BookTextBrowser final : public QTextBrowser {
+    Q_OBJECT
+    Q_PROPERTY(qreal scrollProgress READ scrollProgress WRITE advanceScroll)
+
 public:
-    explicit ChapterListModel(QObject *parent) : QAbstractListModel(parent) {}
+    explicit BookTextBrowser(QWidget *parent)
+        : QTextBrowser(parent), animation(this, "scrollProgress") {
+        setObjectName("bookText");
+        setFrameShape(QFrame::NoFrame);
+        setOpenLinks(false);
+        setAccessibleName("Buchinhalt");
+        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+        setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        QFont readingFont(Theme::value("fontFamily"));
+        readingFont.setPixelSize(readingFontSize);
+        setFont(readingFont);
 
-    int rowCount(const QModelIndex &parent = {}) const override {
-        return parent.isValid() ? 0 : static_cast<int>(entries.size());
+        animation.setStartValue(0.0);
+        animation.setEndValue(1.0);
+        animation.setDuration(scrollDuration);
+        animation.setLoopCount(-1);
+        connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+            if (!applyingScroll) {
+                stopScrolling();
+            }
+        });
+        connect(verticalScrollBar(), &QScrollBar::sliderPressed, this, &BookTextBrowser::stopScrolling);
     }
 
-    QVariant data(const QModelIndex &index, const int role) const override {
-        if (index.isValid() && index.row() < entries.size()
-            && (role == Qt::DisplayRole || role == Qt::ToolTipRole)) {
-            return entries[index.row()].title;
+    void resetScroll() {
+        stopScrolling();
+        verticalScrollBar()->setValue(0);
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override {
+        const int available = maximumViewportSize().width()
+            + viewportMargins().left() + viewportMargins().right();
+        const int inset = qMax(0, (available - readingWidth - 2 * readingInset + 1) / 2);
+        if (viewportMargins().left() != inset) {
+            setViewportMargins(inset, 0, inset, 0);
         }
-        return {};
+        QTextBrowser::resizeEvent(event);
     }
+
+    void wheelEvent(QWheelEvent *event) override {
+        auto *bar = verticalScrollBar();
+        const QPoint pixels = event->pixelDelta();
+        const qreal lineDistance = fontMetrics().lineSpacing() * (readingLineHeight / 100.0);
+        const qreal distance = pixels.isNull()
+            ? -event->angleDelta().y() / 120.0 * QApplication::wheelScrollLines() * lineDistance
+            : -pixels.y();
+        if (distance == 0 && (pixels.x() != 0 || event->angleDelta().x() != 0)) {
+            QTextBrowser::wheelEvent(event);
+            return;
+        }
+        if (distance == 0 || bar->minimum() == bar->maximum()) {
+            event->ignore();
+            return;
+        }
+
+        if (steps.isEmpty()) {
+            clock.start();
+            position = bar->value();
+        } else if ((distance > 0) != (steps.last().distance > 0)) {
+            steps.clear();
+            position = bar->value();
+        }
+        qreal target = position;
+        for (const auto &step : std::as_const(steps)) {
+            target += step.distance * (1 - step.applied);
+        }
+        const qreal destination = std::clamp(target + distance, qreal(bar->minimum()), qreal(bar->maximum()));
+        if (!qFuzzyCompare(target, destination)) {
+            steps.append({clock.elapsed(), destination - target, 0});
+            if (animation.state() != QAbstractAnimation::Running) {
+                animation.start();
+            }
+        }
+        event->accept();
+    }
+
+private:
+    struct ScrollStep {
+        qint64 started;
+        qreal distance;
+        qreal applied;
+    };
+
+    qreal scrollProgress() const { return progress; }
+
+    void advanceScroll(const qreal frame) {
+        progress = frame;
+        if (steps.isEmpty()) {
+            animation.stop();
+            return;
+        }
+        const qint64 now = clock.elapsed();
+        // Each wheel event contributes its own eased movement on the shared animation clock.
+        for (auto &step : steps) {
+            const qreal elapsed = qMin(1.0, (now - step.started) / qreal(scrollDuration));
+            const qreal applied = easing.valueForProgress(elapsed);
+            position += step.distance * (applied - step.applied);
+            step.applied = applied;
+        }
+        while (!steps.isEmpty() && steps.first().applied >= 1) {
+            steps.removeFirst();
+        }
+
+        const QScopedValueRollback guard(applyingScroll, true);
+        auto *bar = verticalScrollBar();
+        bar->setValue(qRound(std::clamp(position, qreal(bar->minimum()), qreal(bar->maximum()))));
+        if (steps.isEmpty()) {
+            animation.stop();
+        }
+    }
+
+    void stopScrolling() {
+        steps.clear();
+        animation.stop();
+    }
+
+    QPropertyAnimation animation;
+    QElapsedTimer clock;
+    const QEasingCurve easing{QEasingCurve::OutCubic};
+    QList<ScrollStep> steps;
+    qreal progress = 0;
+    qreal position = 0;
+    bool applyingScroll = false;
+};
+
+class ChapterTreeModel final : public QStandardItemModel {
+public:
+    static constexpr int chapterRole = Qt::UserRole + 1;
+
+    explicit ChapterTreeModel(QObject *parent) : QStandardItemModel(parent) {}
 
     void setChapters(QList<EpubChapter> chapters) {
-        beginResetModel();
         entries = std::move(chapters);
-        endResetModel();
+        chapterItems.reserve(entries.size());
+        QHash<int, QStandardItem *> volumes;
+        QList<QStandardItem *> roots;
+        QFont volumeFont = QApplication::font();
+        volumeFont.setWeight(QFont::DemiBold);
+
+        for (int i = 0; i < entries.size(); ++i) {
+            const auto &entry = entries[i];
+            auto *item = new QStandardItem(entry.title);
+            item->setData(i, chapterRole);
+            item->setEditable(false);
+            item->setToolTip(entry.title);
+            chapterItems.append(item);
+
+            if (entry.volumeId < 0) {
+                roots.append(item);
+                continue;
+            }
+            auto *&volume = volumes[entry.volumeId];
+            if (!volume) {
+                volume = new QStandardItem(entry.volumeTitle);
+                volume->setFlags(Qt::ItemIsEnabled);
+                volume->setFont(volumeFont);
+                volume->setToolTip(entry.volumeTitle);
+                roots.append(volume);
+            }
+            volume->appendRow(item);
+        }
+        invisibleRootItem()->appendRows(roots);
     }
 
+    int chapterCount() const { return static_cast<int>(entries.size()); }
     const EpubChapter &chapter(const int row) const { return entries[row]; }
+
+    QModelIndex chapterIndex(const int row) const {
+        return row >= 0 && row < chapterItems.size() ? indexFromItem(chapterItems[row]) : QModelIndex{};
+    }
+
+    void highlightChapter(const int row) {
+        if (row == highlighted) {
+            return;
+        }
+        if (highlighted >= 0) {
+            chapterItems[highlighted]->setBackground(QBrush());
+            chapterItems[highlighted]->setForeground(QBrush());
+        }
+        chapterItems[row]->setBackground(Theme::color("stateSelected"));
+        chapterItems[row]->setForeground(Theme::color("textPrimary"));
+        highlighted = row;
+    }
 
 private:
     QList<EpubChapter> entries;
+    QList<QStandardItem *> chapterItems;
+    int highlighted = -1;
+};
+
+class ChapterSearchModel final : public QSortFilterProxyModel {
+public:
+    explicit ChapterSearchModel(QObject *parent) : QSortFilterProxyModel(parent) {
+        setFilterCaseSensitivity(Qt::CaseInsensitive);
+        setRecursiveFilteringEnabled(true);
+        setAutoAcceptChildRows(true);
+    }
+
+    void setCurrentChapter(const int chapter) {
+        if (chapter == currentChapter) {
+            return;
+        }
+        const bool searchActive = !filterRegularExpression().pattern().isEmpty();
+        if (searchActive) {
+            beginFilterChange();
+        }
+        currentChapter = chapter;
+        if (searchActive) {
+            endFilterChange(Direction::Rows);
+        }
+    }
+
+protected:
+    bool filterAcceptsRow(const int row, const QModelIndex &parent) const override {
+        if (filterRegularExpression().pattern().isEmpty()) {
+            return true;
+        }
+        const auto chapter = sourceModel()->index(row, 0, parent).data(ChapterTreeModel::chapterRole);
+        return (chapter.isValid() && chapter.toInt() == currentChapter)
+            || QSortFilterProxyModel::filterAcceptsRow(row, parent);
+    }
+
+private:
+    int currentChapter = -1;
 };
 
 BooksView::BooksView(ApiClient &apiClient, QWidget *parent)
@@ -164,54 +468,126 @@ void BooksView::importBook(QPushButton &importButton) {
 
 BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     : QWidget(parent), apiClient(apiClient), bookId(id) {
-    auto *layout = new QHBoxLayout(this);
+    setStyleSheet(Theme::style(Theme::bookReader));
+    auto *layout = new QVBoxLayout(this);
     const int padding = Theme::metric("spaceLg");
+    const int spacing = Theme::metric("spaceSm");
     layout->setContentsMargins(padding, padding, padding, padding);
+    layout->setSpacing(spacing);
 
-    navigation = new QListView(this);
-    navigation->setAccessibleName("Kapitel");
-    navigation->setUniformItemSizes(true);
-    navigation->setTextElideMode(Qt::ElideRight);
-    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    navigation->setFixedWidth(220);
-    chapters = new ChapterListModel(navigation);
-    navigation->setModel(chapters);
-    layout->addWidget(navigation);
+    auto *toolbar = new QWidget(this);
+    toolbar->setObjectName("bookReaderToolbar");
+    toolbar->setAttribute(Qt::WA_StyledBackground);
+    auto *tools = new QHBoxLayout(toolbar);
+    tools->setContentsMargins(spacing, Theme::metric("spaceXs"), spacing, Theme::metric("spaceXs"));
+    tools->setSpacing(spacing);
 
-    auto *readingLayout = new QVBoxLayout;
-    auto *buttons = new QHBoxLayout;
-    previousButton = new QPushButton("Vorheriges Kapitel", this);
-    nextButton = new QPushButton("Nächstes Kapitel", this);
+    auto *sidebarToggle = readerButton(toolbar, "☰", "Kapitelnavigation einklappen");
+    sidebarToggle->setCheckable(true);
+    sidebarToggle->setChecked(true);
+    tools->addWidget(sidebarToggle);
+
+    auto *search = new QLineEdit(toolbar);
+    search->setObjectName("bookChapterSearch");
+    search->setAccessibleName("Kapitel suchen");
+    search->setPlaceholderText("Kapitel suchen …");
+    search->setClearButtonEnabled(true);
+    search->setMaximumWidth(320);
+    tools->addWidget(search, 1);
+    tools->addStretch();
+
+    previousButton = readerButton(toolbar, "‹", "Vorheriges Kapitel");
+    nextButton = readerButton(toolbar, "›", "Nächstes Kapitel");
     previousButton->setEnabled(false);
     nextButton->setEnabled(false);
-    buttons->addWidget(previousButton);
-    buttons->addWidget(nextButton);
-    buttons->addStretch();
-    readingLayout->addLayout(buttons);
+    tools->addWidget(previousButton);
+    tools->addWidget(nextButton);
+    layout->addWidget(toolbar);
 
-    status = new QLabel("Buch wird geladen …", this);
+    auto *body = new QHBoxLayout;
+    body->setSpacing(spacing);
+    layout->addLayout(body, 1);
+
+    auto *sidebar = new QWidget(this);
+    sidebar->setObjectName("bookChapterSidebar");
+    sidebar->setAttribute(Qt::WA_StyledBackground);
+    sidebar->setFixedWidth(236);
+    auto *sidebarLayout = new QVBoxLayout(sidebar);
+    sidebarLayout->setContentsMargins(spacing, spacing, spacing, spacing);
+    navigation = new QTreeView(sidebar);
+    navigation->setObjectName("bookChapters");
+    navigation->setAccessibleName("Kapitel");
+    navigation->setHeaderHidden(true);
+    navigation->setIndentation(16);
+    navigation->setUniformRowHeights(true);
+    navigation->setTextElideMode(Qt::ElideRight);
+    navigation->setMouseTracking(true);
+    navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    chapters = new ChapterTreeModel(navigation);
+    chapterFilter = new ChapterSearchModel(navigation);
+    chapterFilter->setSourceModel(chapters);
+    navigation->setModel(chapterFilter);
+    sidebarLayout->addWidget(navigation);
+    body->addWidget(sidebar);
+
+    connect(sidebarToggle, &QToolButton::toggled, this, [this, sidebar, sidebarToggle](const bool open) {
+        sidebar->setVisible(open);
+        const QString label = open ? "Kapitelnavigation einklappen" : "Kapitelnavigation ausklappen";
+        sidebarToggle->setToolTip(label);
+        sidebarToggle->setAccessibleName(label);
+        if (open) {
+            syncChapterSelection();
+        }
+    });
+
+    auto *readingPane = new QWidget(this);
+    readingPane->setObjectName("bookReadingPane");
+    readingPane->setAttribute(Qt::WA_StyledBackground);
+    readingPages = new QStackedLayout(readingPane);
+    status = new QLabel("Buch wird geladen …", readingPane);
+    status->setObjectName("bookStatus");
     status->setWordWrap(true);
-    readingLayout->addWidget(status);
+    status->setAlignment(Qt::AlignCenter);
+    readingPages->addWidget(status);
 
-    browser = new QTextBrowser(this);
-    browser->setOpenLinks(false);
-    browser->setStyleSheet("QTextBrowser { background: #faf8f3; color: #242424; }");
-    browser->setAccessibleName("Buchinhalt");
-    browser->hide();
-    readingLayout->addWidget(browser, 1);
-    layout->addLayout(readingLayout, 1);
+    browser = new BookTextBrowser(readingPane);
+    readingPages->addWidget(browser);
+    body->addWidget(readingPane, 1);
 
+    search->setEnabled(false);
+    connect(chapters, &QAbstractItemModel::rowsInserted, search, [search] { search->setEnabled(true); });
+    connect(search, &QLineEdit::textChanged, this, [this, sidebarToggle](const QString &query) {
+        const QScopedValueRollback guard(syncingChapterSelection, true);
+        const QString term = query.trimmed();
+        chapterFilter->setFilterFixedString(term);
+        if (term.isEmpty()) {
+            navigation->collapseAll();
+        } else {
+            sidebarToggle->setChecked(true);
+            for (int row = 0; row < chapterFilter->rowCount(); ++row) {
+                const QModelIndex root = chapterFilter->index(row, 0);
+                if (chapterFilter->hasChildren(root)) {
+                    navigation->expand(root);
+                }
+            }
+        }
+        syncChapterSelection();
+    });
     connect(navigation->selectionModel(), &QItemSelectionModel::currentChanged, this,
         [this](const QModelIndex &index) {
-            if (index.isValid()) {
-                selectChapter(index.row());
+            if (!syncingChapterSelection && index.isValid()) {
+                const QVariant chapter = index.data(ChapterTreeModel::chapterRole);
+                if (chapter.isValid()) {
+                    selectChapter(chapter.toInt());
+                }
             }
         });
-    connect(previousButton, &QPushButton::clicked, this, [this] {
-        navigation->setCurrentIndex(chapters->index(selectedChapter - 1));
+    connect(previousButton, &QToolButton::clicked, this, [this] {
+        selectChapter(selectedChapter - 1);
     });
-    connect(nextButton, &QPushButton::clicked, this, [this] {
-        navigation->setCurrentIndex(chapters->index(selectedChapter + 1));
+    connect(nextButton, &QToolButton::clicked, this, [this] {
+        selectChapter(selectedChapter + 1);
     });
     apiClient.getBook(id, *this, [this](const std::optional<Book> &book) {
         if (book) {
@@ -233,24 +609,48 @@ void BookReader::load(const Book &book) {
             status->setText("Die Kapitel der EPUB-Datei konnten nicht geladen werden.");
             return;
         }
+        const QScopedValueRollback guard(syncingChapterSelection, true);
         chapters->setChapters(std::move(index));
-        const int chapter = std::clamp(savedChapter, 0, chapters->rowCount() - 1);
-        navigation->setCurrentIndex(chapters->index(chapter));
+        const int chapter = std::clamp(savedChapter, 0, chapters->chapterCount() - 1);
+        selectChapter(chapter);
     });
     watcher->setFuture(QtConcurrent::run(loadEpubIndex, epubFile));
 }
 
 void BookReader::selectChapter(const int index) {
     selectedChapter = index;
+    syncChapterSelection();
     previousButton->setEnabled(index > 0);
-    nextButton->setEnabled(index + 1 < chapters->rowCount());
+    nextButton->setEnabled(index + 1 < chapters->chapterCount());
 
-    const bool ready = currentChapter == index;
-    browser->setVisible(ready);
-    status->setVisible(!ready);
-    if (!ready) {
+    if (currentChapter == index) {
+        readingPages->setCurrentWidget(browser);
+    } else {
         status->setText("Kapitel wird geladen …");
+        readingPages->setCurrentWidget(status);
         loadSelectedChapter();
+    }
+}
+
+void BookReader::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    syncChapterSelection();
+}
+
+void BookReader::syncChapterSelection() {
+    if (selectedChapter < 0) {
+        return;
+    }
+    const QScopedValueRollback guard(syncingChapterSelection, true);
+    chapterFilter->setCurrentChapter(selectedChapter);
+    chapters->highlightChapter(selectedChapter);
+    const QModelIndex row = chapterFilter->mapFromSource(chapters->chapterIndex(selectedChapter));
+    if (row.parent().isValid()) {
+        navigation->expand(row.parent());
+    }
+    navigation->selectionModel()->setCurrentIndex(row, QItemSelectionModel::ClearAndSelect);
+    if (row.isValid() && navigation->isVisible()) {
+        navigation->scrollTo(row);
     }
 }
 
@@ -281,17 +681,23 @@ void BookReader::loadSelectedChapter() {
             QPointer<QTextDocument> previous(browser->document());
             browser->setDocument(document.release());
             delete previous.data();
-            browser->show();
+            readingPages->setCurrentWidget(browser);
             browser->document()->setLayoutEnabled(true);
-            browser->verticalScrollBar()->setValue(0);
-            status->hide();
+            browser->resetScroll();
 
             currentChapter = index;
             saveChapter();
         });
     watcher->setFuture(QtConcurrent::run(
-        loadEpubChapter, epubFile, chapters->chapter(index), browser->font(), Theme::metric("spaceXl")
-    ));
+        [file = epubFile, chapter = chapters->chapter(index), font = browser->font(),
+         text = Theme::color("bookText"), heading = Theme::color("bookHeading")] {
+            auto document = loadEpubChapter(file, chapter, font);
+            if (document) {
+                formatChapter(*document, chapter.title, text, heading);
+                document->moveToThread(nullptr);
+            }
+            return document;
+        }));
 }
 
 void BookReader::saveChapter() {
@@ -328,3 +734,5 @@ void BookReader::saveBeforeClose(std::function<void()> continuation) {
         continuation();
     }
 }
+
+#include "BookViews.moc"
