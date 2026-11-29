@@ -67,7 +67,7 @@ public:
         segmentLayout->setSpacing(0);
         segments->setStyleSheet(Theme::style(Theme::navigationSegments));
         auto *longTermButton = new QPushButton("Langzeitlernen", segments);
-        longTermButton->setObjectName("longTermMode");
+        longTermButton->setProperty("firstSegment", true);
         auto *shortTermButton = new QPushButton("Kurzzeitlernen", segments);
         for (auto *button : {longTermButton, shortTermButton}) {
             button->setCheckable(true);

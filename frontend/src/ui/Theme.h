@@ -41,7 +41,6 @@ extern const char contextCard[];
 extern const char datePicker[];
 extern const char dateTimeButton[];
 extern const char dateTimePreview[];
-extern const char documentCompleteness[];
 extern const char documentPanel[];
 extern const char domainSidebar[];
 extern const char domainSidebarViewport[];

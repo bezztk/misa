@@ -32,6 +32,10 @@ const QHash<QString, QString> &tokens() {
         {"fontTitle", "16"},
         {"fontSection", "18"},
         {"fontHeading", "20"},
+        {"fontDocumentSource", "13"},
+        {"fontDocumentReading", "15"},
+        {"fontDocumentTitle", "26"},
+        {"fontDocumentHeading", "22"},
         {"fontStudyAnswer", "26"},
         {"fontDisplay", "34"},
         {"fontStudyCount", "54"},
@@ -94,7 +98,16 @@ const QHash<QString, QString> &tokens() {
         {"sidebarIconWidth", "26"},
         {"tabIconSourceSize", "32"},
         {"dateTimeFieldHeight", "36"},
-        {"sidebarRowHeight", "40"},
+        {"documentToolbarHeight", "32"},
+        {"documentToolbarButtonHeight", "24"},
+        {"documentSectionHeight", "30"},
+        {"documentDetailRowHeight", "24"},
+        {"documentDetailsWidth", "290"},
+        {"documentDetailsMinWidth", "220"},
+        {"documentPaneMinWidth", "80"},
+        {"documentReadingWidth", "1000"},
+        {"documentReadingLineHeight", "23"},
+        {"documentStatusHeight", "26"},
         {"scrollbarWidth", "10"},
         {"scrollbarHandleMinHeight", "28"},
         {"mediaProgressHeight", "15"},
@@ -411,8 +424,6 @@ const char dateTimeButton[] = R"(
 
 const char dateTimePreview[] = "color: ${textPrimary}; background: ${surfaceRaised}; padding: ${spaceSm}px ${spaceMd}px;";
 
-const char documentCompleteness[] = "color: ${textSecondary}; font-size: ${fontCaption}px;";
-
 const char documentPanel[] = R"(
     QWidget#documentEditorPanel {
         background: palette(base);
@@ -421,6 +432,26 @@ const char documentPanel[] = R"(
         background: palette(base);
         border: none;
     }
+    QWidget#documentToolbar, QWidget#documentMetadataBar {
+        background: ${surfaceRaised};
+    }
+    QWidget#documentToolbar {
+        border-bottom: ${borderWidth}px solid ${borderSubtle};
+    }
+    QWidget#documentMetadataBar {
+        border-top: ${borderWidth}px solid ${borderSubtle};
+    }
+    QWidget#documentViewModes QPushButton {
+        padding: 0 ${spaceSm}px;
+        font-size: ${fontCaption}px;
+    }
+    QWidget#documentToolbar QToolButton {
+        padding: 0;
+        background: transparent;
+        border: ${borderWidth}px solid transparent;
+    }
+    QWidget#documentToolbar QToolButton:hover { background: ${stateHover}; }
+    QWidget#documentToolbar QToolButton:focus { border-color: ${borderFocus}; }
 )";
 
 const char domainSidebar[] = R"(
@@ -431,15 +462,13 @@ const char domainSidebar[] = R"(
         background: ${surfaceBase};
         border: none;
     }
-    QWidget#sidebarList {
-        background: ${surfaceBase};
-        border-left: ${borderWidth}px solid ${borderSubtle};
-    }
-    QWidget#sidebarSectionHeader {
-        min-height: ${sidebarRowHeight}px;
+    QToolButton#sidebarSectionHeader {
         background: ${surfaceRaised};
+        border: ${borderWidth}px solid transparent;
         border-bottom: ${borderWidth}px solid ${borderSubtle};
     }
+    QToolButton#sidebarSectionHeader:hover { background: ${stateHover}; }
+    QToolButton#sidebarSectionHeader:focus { border-color: ${borderFocus}; }
     QLabel#sidebarSectionTitle {
         background: transparent;
         color: ${textPrimary};
@@ -521,10 +550,6 @@ const char domainView[] = R"(
     }
     QTreeView#domainTree[navigationMode="true"]::item:selected {
         background: ${stateSelected};
-    }
-    QWidget#documentMetadataBar {
-        background: ${surfaceRaised};
-        border-top: ${borderWidth}px solid ${borderSubtle};
     }
 )";
 
@@ -878,7 +903,7 @@ const char navigationSegments[] = R"(
         color: ${textPrimary};
     }
     QPushButton:focus { border-color: ${borderFocus}; }
-    QPushButton#longTermMode { border-right: none; }
+    QPushButton[firstSegment="true"] { border-right: none; }
 )";
 
 const char rssSeparator[] = "background: ${borderControl}; border: none;";

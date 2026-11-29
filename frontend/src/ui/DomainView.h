@@ -13,14 +13,15 @@ class QLabel;
 class QComboBox;
 class QPushButton;
 class QTimer;
+class QToolButton;
 class QStandardItem;
 class QStandardItemModel;
 class DocumentEditor;
+class DocumentStatus;
 class SaveStatus;
 class QListView;
 class QTreeView;
 class QHBoxLayout;
-class QVBoxLayout;
 
 class DomainView : public QWidget {
 public:
@@ -59,7 +60,6 @@ private:
     void updateFlashcardView();
     void addSource(int nodeId);
     void renderSources(const std::vector<Source> &sources);
-    void updatePursuitGoals(const PursuitGoals &goals);
     void updateFlashcardStatus(std::optional<int> statusId);
     void updateDocumentStatus(
         std::optional<int> completenessId,
@@ -76,13 +76,13 @@ private:
     QStandardItemModel *model;
     std::vector<DomainNode> domainNodes;
     QWidget *editorWidget;
-    QVBoxLayout *editorLayout;
-    QWidget *documentWidget;
     QWidget *documentMetadataWidget;
-    QLabel *completenessLabel;
+    DocumentStatus *documentStatus;
     SaveStatus *saveStatus;
     DocumentEditor *documentEditor;
-    QLabel *pursuitGoalsLabel;
+    QWidget *viewModes;
+    QPushButton *readModeButton;
+    QToolButton *detailsButton;
     QLabel *flashcardSectionStatusLabel;
     QLabel *noFlashcardsLabel;
     QListView *flashcardListView;
@@ -90,7 +90,6 @@ private:
     QLabel *noSourcesLabel;
     QListView *sourceListView;
     QStandardItemModel *sourceModel;
-    QWidget *sidebarWidget;
     QLabel *noTasksLabel;
     QListView *taskListView;
     QStandardItemModel *taskModel;

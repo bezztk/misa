@@ -4,13 +4,14 @@
 #include "CommentUi.h"
 #include "ContextMenuStyle.h"
 #include "DocumentEditor.h"
-#include "PursuitUi.h"
 #include "TaskEditDialog.h"
 #include "VersionHistoryDialog.h"
+#include "WorkspaceSplitter.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemModel>
 #include <QAbstractScrollArea>
+#include <QButtonGroup>
 #include <QFrame>
 #include <QApplication>
 #include <QColor>
@@ -43,13 +44,14 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSet>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QSlider>
-#include <QSplitter>
 #include <QStandardItemModel>
 #include <QStyledItemDelegate>
 #include <QStyle>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeView>
 #include <QUrl>
 #include <QVariantAnimation>
@@ -683,9 +685,27 @@ static const MetadataItem *findMetadataItem(
     return nullptr;
 }
 
-static QString highlighted(const QString &text, const QString &color) {
-    return "<span style=\"color: " + color
-        + "; font-weight: 600;\">" + text + "</span>";
+static QIcon documentDetailsIcon() {
+    const QSize size = Theme::iconSize("iconStandard");
+    QIcon icon;
+    for (const bool open : {false, true}) {
+        QPixmap pixmap(size * 2);
+        pixmap.setDevicePixelRatio(2);
+        pixmap.fill(Qt::transparent);
+
+        QPainter painter(&pixmap);
+        painter.scale(size.width() / 16.0, size.height() / 16.0);
+        if (open) {
+            painter.fillRect(QRectF(10, 3, 4, 10), Theme::color("textSecondary"));
+        }
+        painter.setPen(Theme::color(open ? "textPrimary" : "textSecondary"));
+        painter.drawRect(QRectF(1.5, 2.5, 13, 11));
+        painter.drawLine(QLineF(9.5, 3, 9.5, 13));
+        painter.end();
+
+        icon.addPixmap(pixmap, QIcon::Normal, open ? QIcon::On : QIcon::Off);
+    }
+    return icon;
 }
 
 static void setOptionalRole(
@@ -1010,9 +1030,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    auto *splitter = new QSplitter(Qt::Horizontal, this);
-    splitter->setHandleWidth(Theme::metric("borderWidth"));
-    splitter->setStyleSheet(Theme::style(Theme::splitter));
+    auto *splitter = new WorkspaceSplitter(Qt::Horizontal, this);
 
     treeView = new QTreeView(splitter);
     treeView->setObjectName("domainTree");
@@ -1044,47 +1062,79 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     editorWidget = new QWidget(splitter);
     editorWidget->setObjectName("documentEditorPanel");
     editorWidget->setStyleSheet(Theme::style(Theme::documentPanel));
-    editorLayout = new QVBoxLayout(editorWidget);
+    auto *editorLayout = new QVBoxLayout(editorWidget);
     editorLayout->setContentsMargins(0, 0, 0, 0);
     editorLayout->setSpacing(0);
 
-    documentWidget = new QWidget(editorWidget);
-    auto *documentLayout = new QVBoxLayout(documentWidget);
-    documentLayout->setContentsMargins(0, 0, 0, 0);
-    documentLayout->setSpacing(0);
+    auto *toolbar = new QWidget(editorWidget);
+    toolbar->setObjectName("documentToolbar");
+    toolbar->setFixedHeight(Theme::metric("documentToolbarHeight"));
+    auto *toolbarLayout = new QHBoxLayout(toolbar);
+    const int toolbarInset = Theme::metric("spaceSm");
+    toolbarLayout->setContentsMargins(toolbarInset, 0, toolbarInset, 0);
+    toolbarLayout->setSpacing(Theme::metric("spaceXs"));
+    const int buttonHeight = Theme::metric("documentToolbarButtonHeight");
+    viewModes = new QWidget(toolbar);
+    viewModes->setObjectName("documentViewModes");
+    viewModes->setStyleSheet(Theme::style(Theme::navigationSegments));
+    auto *modeLayout = new QHBoxLayout(viewModes);
+    modeLayout->setContentsMargins(0, 0, 0, 0);
+    modeLayout->setSpacing(0);
+    auto *modeButtons = new QButtonGroup(viewModes);
+    readModeButton = new QPushButton("Lesen", viewModes);
+    readModeButton->setProperty("firstSegment", true);
+    auto *editModeButton = new QPushButton("Bearbeiten", viewModes);
+    for (auto *button : {readModeButton, editModeButton}) {
+        button->setCheckable(true);
+        button->setFixedHeight(buttonHeight);
+        modeButtons->addButton(button);
+        modeLayout->addWidget(button);
+    }
+    readModeButton->setChecked(true);
 
-    documentEditor = new DocumentEditor(documentWidget);
+    detailsButton = new QToolButton(toolbar);
+    detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    detailsButton->setIcon(documentDetailsIcon());
+    detailsButton->setIconSize(Theme::iconSize("iconStandard"));
+    detailsButton->setFixedSize(buttonHeight, buttonHeight);
+    detailsButton->setCheckable(true);
+    detailsButton->setAccessibleName("Details");
+    detailsButton->setToolTip("Details einblenden");
+    toolbarLayout->addWidget(viewModes);
+    toolbarLayout->addStretch();
+    toolbarLayout->addWidget(detailsButton);
+    editorLayout->addWidget(toolbar);
+
+    auto *documentSplitter = new WorkspaceSplitter(Qt::Horizontal, editorWidget);
+    documentEditor = new DocumentEditor(documentSplitter);
     documentEditor->setObjectName("documentEditor");
-    documentEditor->setMinimumWidth(400);
     autosaveTimer = new QTimer(this);
     autosaveTimer->setInterval(1000);
     autosaveTimer->setSingleShot(true);
     maximumAutosaveTimer = new QTimer(this);
     maximumAutosaveTimer->setInterval(5000);
     maximumAutosaveTimer->setSingleShot(true);
-    documentLayout->addWidget(documentEditor, 1);
+    connect(editModeButton, &QPushButton::toggled, documentEditor, &DocumentEditor::setEditing);
 
     documentMetadataWidget = new QWidget(editorWidget);
     documentMetadataWidget->setObjectName("documentMetadataBar");
     auto *documentMetadataLayout = new QHBoxLayout(documentMetadataWidget);
-    documentMetadataLayout->setContentsMargins(Theme::metric("spaceSm"), Theme::metric("spaceTight"),
-        Theme::metric("spaceSm"), Theme::metric("spaceTight"));
+    documentMetadataLayout->setContentsMargins(Theme::metric("spaceSm"), Theme::metric("spaceXs"),
+        Theme::metric("spaceSm"), Theme::metric("spaceXs"));
     documentMetadataLayout->setSpacing(Theme::metric("spaceMd"));
-    completenessLabel = new QLabel(documentMetadataWidget);
-    completenessLabel->setTextFormat(Qt::RichText);
-    completenessLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    completenessLabel->setStyleSheet(Theme::style(Theme::documentCompleteness));
+    documentStatus = new DocumentStatus(documentMetadataWidget);
     saveStatus = new SaveStatus(documentMetadataWidget);
-    documentMetadataLayout->addWidget(completenessLabel, 1);
-    documentMetadataLayout->addWidget(saveStatus, 0, Qt::AlignRight | Qt::AlignVCenter);
+    documentMetadataLayout->addWidget(documentStatus, 1);
+    documentMetadataLayout->addWidget(saveStatus);
+    documentMetadataWidget->setMinimumHeight(Theme::metric("documentStatusHeight"));
 
-    editorLayout->addWidget(documentWidget, 1);
+    editorLayout->addWidget(documentSplitter, 1);
     editorLayout->addWidget(documentMetadataWidget);
     editorWidget->hide();
 
-    sidebarWidget = new QWidget(splitter);
+    auto *sidebarWidget = new QWidget(documentSplitter);
     sidebarWidget->setObjectName("sidebarPanel");
-    sidebarWidget->setFixedWidth(300);
+    sidebarWidget->setMinimumWidth(Theme::metric("documentDetailsMinWidth"));
     sidebarWidget->setStyleSheet(Theme::style(Theme::domainSidebar));
     auto *sidebarLayout = new QVBoxLayout(sidebarWidget);
     sidebarLayout->setContentsMargins(0, 0, 0, 0);
@@ -1200,56 +1250,94 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sourceListView->setModel(sourceModel);
     sourcePanelLayout->addWidget(sourceListView);
 
-    const auto addSection = [sidebarList, sidebarListLayout, sectionInset](
-        const QString &title, QWidget *panel
+    const auto addSection = [this, sidebarList, sidebarListLayout, sectionInset](
+        const QString &title, QWidget *panel, const QStandardItemModel *model,
+        QLabel *status = nullptr
     ) {
-        auto *header = new QWidget(sidebarList);
+        auto *header = new QToolButton(sidebarList);
         header->setObjectName("sidebarSectionHeader");
+        header->setMinimumHeight(Theme::metric("documentSectionHeight"));
+        header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        header->setCheckable(true);
+        header->setChecked(true);
         auto *headerLayout = new QHBoxLayout(header);
         headerLayout->setContentsMargins(sectionInset, 0, sectionInset, 0);
         headerLayout->setSpacing(Theme::metric("spaceXs"));
-        auto *label = new QLabel(title, header);
-        label->setObjectName("sidebarSectionTitle");
-        headerLayout->addWidget(label, 1);
+
+        auto *arrow = new QLabel(header);
+        arrow->setAttribute(Qt::WA_TransparentForMouseEvents);
+        auto *titleLabel = new QLabel(header);
+        titleLabel->setObjectName("sidebarSectionTitle");
+        titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+        headerLayout->addWidget(arrow);
+        headerLayout->addWidget(titleLabel, 1);
+        if (status) {
+            status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            status->setWordWrap(true);
+            status->setAttribute(Qt::WA_TransparentForMouseEvents);
+            headerLayout->addWidget(status);
+        }
+
+        const auto setExpanded = [header, arrow, panel](const bool expanded) {
+            const auto icon = header->style()->standardIcon(
+                expanded ? QStyle::SP_ArrowDown : QStyle::SP_ArrowRight, nullptr, header
+            );
+            arrow->setPixmap(icon.pixmap(Theme::iconSize("iconSmall")));
+            panel->setVisible(expanded);
+        };
+        connect(header, &QToolButton::toggled, this, setExpanded);
+        setExpanded(true);
+        const auto setTitle = [header, titleLabel, title, model] {
+            const QString text = QString("%1 (%2)").arg(title).arg(model->rowCount());
+            titleLabel->setText(text);
+            header->setAccessibleName(text);
+        };
+        connect(model, &QAbstractItemModel::rowsInserted, header, setTitle);
+        connect(model, &QAbstractItemModel::rowsRemoved, header, setTitle);
+        connect(model, &QAbstractItemModel::modelReset, header, setTitle);
+        setTitle();
         sidebarListLayout->addWidget(header);
         sidebarListLayout->addWidget(panel);
-        return headerLayout;
     };
 
-    addSection("Aufgaben", taskPanel);
-
-    pursuitGoalsLabel = new QLabel(sidebarList);
-    pursuitGoalsLabel->setContentsMargins(sectionMargins);
-    pursuitGoalsLabel->setTextFormat(Qt::PlainText);
-    pursuitGoalsLabel->setWordWrap(true);
-    pursuitGoalsLabel->hide();
-    addSection("Bestrebungen", pursuitGoalsLabel);
-
-    auto *flashcardHeader = addSection("Flashcards", flashcardPanel);
-    flashcardSectionStatusLabel = new QLabel(flashcardHeader->parentWidget());
+    flashcardSectionStatusLabel = new QLabel(sidebarList);
     flashcardSectionStatusLabel->setObjectName("flashcardSectionStatus");
     flashcardSectionStatusLabel->hide();
-    flashcardHeader->addWidget(flashcardSectionStatusLabel);
-
-    addSection("Quellen", sourcePanel);
+    addSection("Aufgaben", taskPanel, taskModel);
+    addSection("Flashcards", flashcardPanel, flashcardModel, flashcardSectionStatusLabel);
+    addSection("Quellen", sourcePanel, sourceModel);
     sidebarContentLayout->addWidget(sidebarList);
     sidebarContentLayout->addStretch();
     sidebarScrollArea->setWidget(sidebarContent);
     sidebarLayout->addWidget(sidebarScrollArea);
+    documentSplitter->addWidget(documentEditor);
+    documentSplitter->addWidget(sidebarWidget);
+    documentSplitter->setStretchFactor(0, 1);
+    documentSplitter->setStretchFactor(1, 0);
     sidebarWidget->hide();
+    documentMetadataWidget->hide();
+    viewModes->hide();
+    connect(detailsButton, &QToolButton::toggled, this,
+            [this, documentSplitter, sidebarWidget](const bool visible) {
+                detailsButton->setToolTip(visible ? "Details ausblenden" : "Details einblenden");
+                sidebarWidget->setVisible(visible);
+                if (visible) {
+                    const int width = QSettings("Misa", "misa").value(
+                        "document/detailsWidth", Theme::metric("documentDetailsWidth")
+                    ).toInt();
+                    const int available = documentSplitter->width() - documentSplitter->handleWidth();
+                    documentSplitter->setSizes({qMax(1, available - width), width});
+                }
+            });
+    connect(documentSplitter, &QSplitter::splitterMoved, this, [documentSplitter] {
+        QSettings("Misa", "misa").setValue("document/detailsWidth", documentSplitter->sizes()[1]);
+    });
 
     splitter->addWidget(treeView);
     splitter->addWidget(editorWidget);
-    splitter->addWidget(sidebarWidget);
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
-    splitter->setStretchFactor(2, 0);
-    splitter->setSizes({380, 1000, 300});
-    splitter->setCollapsible(0, false);
-    splitter->setCollapsible(1, false);
-    splitter->setCollapsible(2, false);
-    splitter->handle(2)->setEnabled(false);
-    splitter->handle(2)->setCursor(Qt::ArrowCursor);
+    splitter->setSizes({380, 1000});
     layout->addWidget(splitter);
 
     connect(&apiClient, &ApiClient::domainTreeReceived, this,
@@ -1332,9 +1420,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                     item->setData(QVariant::fromValue(goals), PURSUIT_ROLE);
                     treeView->update(item->index());
                 }
-                if (nodeId == currentNodeId) {
-                    updatePursuitGoals(goals);
-                }
             });
     connect(&apiClient, &ApiClient::domainNodeDeleted, this,
             [this](const int nodeId) {
@@ -1374,6 +1459,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                     document.verificationLevelId
                 );
                 saveStatus->setState(SaveStatus::Saved);
+                viewModes->show();
                 editorWidget->show();
             });
     connect(&apiClient, &ApiClient::documentLoadFailed, this,
@@ -1384,7 +1470,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
                 documentLoadPending = false;
                 currentDocumentNodeId = -1;
-                documentWidget->hide();
                 documentMetadataWidget->hide();
             });
     connect(&apiClient, &ApiClient::documentCreated, this,
@@ -1574,7 +1659,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                         COMMENT_COUNT_ROLE
                     );
                     item->setIcon(QIcon(":/assets/icons/layers.png"));
-                    item->setSizeHint(QSize(0, 24));
+                    item->setSizeHint(QSize(0, Theme::metric("documentDetailRowHeight")));
                     flashcardModel->appendRow(item);
                 }
                 updateFlashcardView();
@@ -1672,7 +1757,6 @@ void DomainView::setNodeOpenHandler(NodeOpenHandler handler) {
     treeView->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     editorWidget->hide();
-    sidebarWidget->hide();
 
     connect(treeView, &QTreeView::expanded, this,
             [this] { updateNavigationTreeHeight(); });
@@ -1752,10 +1836,12 @@ void DomainView::continueDocumentChange() {
     taskModel->removeRows(0, taskModel->rowCount());
     currentFlashcards.clear();
     renderTasks();
+    readModeButton->setChecked(true);
+    viewModes->hide();
+    detailsButton->setChecked(false);
+    documentEditor->setMarkdown({});
     documentMetadataWidget->hide();
     editorWidget->setVisible(nodeId != -1);
-    sidebarWidget->setVisible(nodeId != -1);
-    documentWidget->setVisible(hasDocument);
     updateFlashcardView();
     renderSources({});
 
@@ -1764,12 +1850,10 @@ void DomainView::continueDocumentChange() {
             apiClient.getDocument(nodeId);
         }
         const QModelIndex index = findDomainNodeItem(nodeId)->index();
-        updatePursuitGoals(index.data(PURSUIT_ROLE).value<PursuitGoals>());
         updateFlashcardStatus(optionalRole(index, FLASHCARD_STATUS_ROLE));
         apiClient.getNodeFlashcards(nodeId);
         apiClient.getNodeSources(nodeId);
     } else {
-        updatePursuitGoals({});
         updateFlashcardStatus(std::nullopt);
     }
 }
@@ -2266,13 +2350,13 @@ void DomainView::renderSources(const std::vector<Source> &sources) {
         item->setData(source.id, Qt::UserRole);
         item->setData(source.targetUrl(), SOURCE_URL_ROLE);
         item->setToolTip(source.title);
-        item->setSizeHint(QSize(0, 24));
+        item->setSizeHint(QSize(0, Theme::metric("documentDetailRowHeight")));
         sourceModel->appendRow(item);
     }
 
     noSourcesLabel->setVisible(sources.empty());
     sourceListView->setVisible(!sources.empty());
-    sourceListView->setFixedHeight(static_cast<int>(sources.size()) * 28);
+    sourceListView->setFixedHeight(sourceModel->rowCount() * Theme::metric("documentDetailRowHeight"));
 }
 
 void DomainView::editFlashcard(const int row) {
@@ -2297,14 +2381,14 @@ void DomainView::renderTasks() {
         item->setData(task.id, COMMENT_ENTITY_ID_ROLE);
         item->setData(static_cast<int>(task.comments.size()), COMMENT_COUNT_ROLE);
         item->setIcon(QIcon(":/assets/icons/checklist.png"));
-        item->setSizeHint(QSize(0, 24));
+        item->setSizeHint(QSize(0, Theme::metric("documentDetailRowHeight")));
         taskModel->appendRow(item);
     }
 
     const int count = taskModel->rowCount();
     noTasksLabel->setVisible(count == 0);
     taskListView->setVisible(count > 0);
-    taskListView->setFixedHeight(count * 28);
+    taskListView->setFixedHeight(count * Theme::metric("documentDetailRowHeight"));
 }
 
 void DomainView::createTask(const int nodeId) {
@@ -2344,15 +2428,6 @@ void DomainView::updateFlashcardCount(const int nodeId, const int count) {
     refreshDomainNodeText(item);
 }
 
-void DomainView::updatePursuitGoals(const PursuitGoals &goals) {
-    QStringList values;
-    for (const auto &[label, value] : pursuitGoalValues(goals, apiClient.metadata())) {
-        values.append(label + " – " + value);
-    }
-    pursuitGoalsLabel->setText(values.join('\n'));
-    pursuitGoalsLabel->setVisible(!values.isEmpty());
-}
-
 void DomainView::updateFlashcardStatus(const std::optional<int> statusId) {
     const MetadataItem *status = findMetadataItem(
         apiClient.metadata().documentFlashcardStatuses, statusId
@@ -2382,77 +2457,52 @@ void DomainView::updateDocumentStatus(
     const MetadataItem *completeness = findMetadataItem(
         apiClient.metadata().documentCompletenessLevels, completenessId
     );
-    QString completenessText;
+    QList<DocumentStatus::Item> items;
     if (completeness) {
-        QString phrase;
-        QString color;
         if (completeness->name == "none") {
-            phrase = "noch nicht ausgearbeitet";
-            color = Theme::value("statusIdle");
+            items.append({"Noch nicht ausgearbeitet", Theme::color("statusIdle")});
         } else if (completeness->name == "partial") {
-            phrase = "teilweise vollständig";
-            color = Theme::value("warning");
+            items.append({"Teilweise vollständig", Theme::color("warning")});
         } else if (completeness->name == "substantial") {
-            phrase = "weitgehend vollständig";
-            color = Theme::value("partialSuccess");
+            items.append({"Weitgehend vollständig", Theme::color("partialSuccess")});
         } else {
-            phrase = "vollständig";
-            color = Theme::value("success");
+            items.append({"Vollständig", Theme::color("success")});
         }
-        completenessText = "Der Aufschrieb ist " + highlighted(phrase, color) + ".";
     } else {
-        completenessText = "Die Vollständigkeit des Aufschriebs wurde "
-            + highlighted("noch nicht bewertet", Theme::value("statusIdle")) + ".";
+        items.append({"Vollständigkeit unbewertet", Theme::color("statusIdle")});
     }
 
     const MetadataItem *verificationStatus = findMetadataItem(
         apiClient.metadata().documentVerificationStatuses,
         verificationStatusId
     );
-    QString verificationText;
     if (verificationStatus) {
-        QString statusPhrase;
-        QString statusColor;
         if (verificationStatus->name == "unverified") {
-            statusPhrase = "nicht verifiziert";
-            statusColor = Theme::value("statusIdle");
+            items.append({"Nicht verifiziert", Theme::color("statusIdle")});
         } else if (verificationStatus->name == "partially_verified") {
-            statusPhrase = "teilweise verifiziert";
-            statusColor = Theme::value("warning");
+            items.append({"Teilweise verifiziert", Theme::color("warning")});
         } else {
-            statusPhrase = "verifiziert";
-            statusColor = Theme::value("success");
+            items.append({"Verifiziert", Theme::color("success")});
         }
 
-        verificationText = "Der Aufschrieb ist "
-            + highlighted(statusPhrase, statusColor);
         const MetadataItem *verificationLevel = findMetadataItem(
             apiClient.metadata().documentVerificationLevels,
             verificationLevelId
         );
         if (verificationLevel) {
-            QString levelPhrase;
-            QString levelColor;
             if (verificationLevel->name == "self_reviewed") {
-                levelPhrase = "selbst überprüft";
-                levelColor = Theme::value("textSecondary");
+                items.append({"Selbst überprüft", Theme::color("textSecondary")});
             } else if (verificationLevel->name == "cross_checked") {
-                levelPhrase = "mit Quellen abgeglichen";
-                levelColor = Theme::value("info");
+                items.append({"Mit Quellen abgeglichen", Theme::color("info")});
             } else {
-                levelPhrase = "validiert";
-                levelColor = Theme::value("success");
+                items.append({"Validiert", Theme::color("success")});
             }
-            verificationText += " und wurde " + highlighted(levelPhrase, levelColor);
         }
-        verificationText += ".";
     } else {
-        verificationText = "Die Verifizierung des Aufschriebs wurde "
-            + highlighted("noch nicht bewertet", Theme::value("statusIdle")) + ".";
+        items.append({"Verifizierung unbewertet", Theme::color("statusIdle")});
     }
 
-    completenessLabel->setText(completenessText + " " + verificationText);
-    completenessLabel->show();
+    documentStatus->setItems(items);
     documentMetadataWidget->show();
 }
 
@@ -2460,7 +2510,7 @@ void DomainView::updateFlashcardView() {
     const int count = flashcardModel->rowCount();
     noFlashcardsLabel->setVisible(count == 0);
     flashcardListView->setVisible(count > 0);
-    flashcardListView->setFixedHeight(count * 28);
+    flashcardListView->setFixedHeight(count * Theme::metric("documentDetailRowHeight"));
 }
 
 QStandardItem *DomainView::findDomainItem(const int domainId) {
