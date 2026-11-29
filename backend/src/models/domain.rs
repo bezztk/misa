@@ -37,6 +37,7 @@ pub struct DomainNode {
     pub id: i32,
     pub domain_id: i32,
     pub parent_id: Option<i32>,
+    pub context_id: Option<i32>,
     pub knowledge_level_id: Option<i32>,
     pub name: String,
     pub is_system_value: bool,
@@ -57,6 +58,11 @@ pub struct DomainNode {
 #[derive(Debug, Deserialize)]
 pub struct DomainNodeNameRequest {
     pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DomainNodeContextRequest {
+    pub context_id: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]

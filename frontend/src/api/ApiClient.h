@@ -82,6 +82,7 @@ signals:
     void domainUpdated(const MetadataItem& domain);
     void domainNodeCreated(const DomainNode& node);
     void domainNodeFieldUpdated(int nodeId, DomainNodeField field, const QJsonValue& value);
+    void domainNodeContextUpdated(int nodeId, std::optional<int> contextId);
     void pursuitUpdated(int nodeId, const PursuitGoals &goals);
     void domainNodeDeleted(int nodeId);
     void documentCreated(const Document& document);
@@ -216,6 +217,7 @@ public:
     void createRootDomainNode(int domainId, const QString& name);
     void deleteDomainNode(int id);
     void updateDomainNodeField(int id, DomainNodeField field, const QJsonValue& value);
+    void updateDomainNodeContext(int nodeId, std::optional<int> contextId);
     void updatePursuit(int nodeId, const PursuitGoals &goals);
     void createDocument(int nodeId);
     void getDocument(int nodeId);

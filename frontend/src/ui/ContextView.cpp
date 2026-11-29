@@ -90,6 +90,8 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     connect(&apiClient, &ApiClient::taskDeleted, this, refreshCounts);
     connect(&apiClient, &ApiClient::ideaUpdated, this, refreshCounts);
     connect(&apiClient, &ApiClient::ideaDeleted, this, refreshCounts);
+    connect(&apiClient, &ApiClient::domainNodeContextUpdated, this, refreshCounts);
+    connect(&apiClient, &ApiClient::domainNodeDeleted, this, refreshCounts);
     apiClient.getContexts();
 }
 

@@ -199,6 +199,9 @@ static DomainNode parseDomainNode(const QJsonObject &object) {
     if (!object["parent_id"].isNull()) {
         node.parentId = object["parent_id"].toInt();
     }
+    if (const QJsonValue contextId = object["context_id"]; contextId.isDouble()) {
+        node.contextId = contextId.toInt();
+    }
     if (!object["knowledge_level_id"].isNull()) {
         node.knowledgeLevelId = object["knowledge_level_id"].toInt();
     }
@@ -612,6 +615,23 @@ void ApiClient::updateDomainNodeField(
             emit domainNodeFieldUpdated(id, field, value);
         }
 
+        reply->deleteLater();
+    });
+}
+
+void ApiClient::updateDomainNodeContext(const int nodeId, const std::optional<int> contextId) {
+    QNetworkRequest request(buildUrl(
+        "/domain-nodes/" + QString::number(nodeId) + "/context"
+    ));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    const QJsonObject json{
+        {"context_id", contextId ? QJsonValue(*contextId) : QJsonValue(QJsonValue::Null)}
+    };
+    auto *reply = manager.put(request, QJsonDocument(json).toJson());
+    connect(reply, &QNetworkReply::finished, this, [this, reply, nodeId, contextId] {
+        if (requestSucceeded(reply)) {
+            emit domainNodeContextUpdated(nodeId, contextId);
+        }
         reply->deleteLater();
     });
 }

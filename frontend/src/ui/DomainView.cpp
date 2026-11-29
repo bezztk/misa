@@ -23,6 +23,7 @@
 #include <QFileDialog>
 #include <QFont>
 #include <QFormLayout>
+#include <QHash>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -54,6 +55,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 
@@ -72,6 +74,7 @@ static constexpr int PURSUIT_ROLE = Qt::UserRole + 11;
 static constexpr int TASK_COUNT_ROLE = Qt::UserRole + 13;
 static constexpr int DOMAIN_COLOR_ROLE = Qt::UserRole + 15;
 static constexpr int DOMAIN_ICON_ROLE = Qt::UserRole + 16;
+static constexpr int CONTEXT_ID_ROLE = Qt::UserRole + 17;
 static constexpr int FLASHCARD_BACK_ROLE = Qt::UserRole + 1;
 static constexpr int SOURCE_URL_ROLE = Qt::UserRole + 1;
 
@@ -104,6 +107,13 @@ public:
         openComments(std::move(openComments)),
         indicatorPressed(std::move(indicatorPressed)) {}
 
+    void setContexts(const std::vector<Context> &contexts) {
+        contextIcons.clear();
+        for (const Context &context : contexts) {
+            contextIcons.insert(context.id, contextIcon(context.icon));
+        }
+    }
+
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         QSize size = QStyledItemDelegate::sizeHint(option, index);
         if (parent()->property("navigationMode").toBool()) {
@@ -133,6 +143,14 @@ public:
         const int iconSize = Theme::metric("iconSmall");
         constexpr int iconTextGap = 3;
         const bool hasPursuit = index.data(PURSUIT_ROLE).value<PursuitGoals>() != PursuitGoals{};
+        static const QIcon pursuitIcon(":/assets/icons/arrows-up-pursuit.png");
+        const std::array titleIcons{
+            contextIcons.value(index.data(CONTEXT_ID_ROLE).toInt()),
+            hasPursuit ? pursuitIcon : QIcon{}
+        };
+        const int titleIconCount = static_cast<int>(std::ranges::count_if(
+            titleIcons, [](const QIcon &icon) { return !icon.isNull(); }
+        ));
 
         auto addIconIndicator = [&](const int role, const QString &iconPath,
                                     const QColor &color) {
@@ -158,7 +176,7 @@ public:
             ":/assets/icons/speech-bubble.png",
             Theme::color("textSecondary")
         );
-        if (indicators.empty() && !hasPursuit) {
+        if (indicators.empty() && titleIconCount == 0) {
             QStyledItemDelegate::paint(painter, option, index);
             return;
         }
@@ -204,7 +222,7 @@ public:
             contentX += iconSize + 5;
         }
         const int contentRight = indicatorLeft - 7;
-        const int nameWidth = qMax(0, contentRight - contentX - (hasPursuit ? iconSize + iconTextGap : 0));
+        const int nameWidth = qMax(0, contentRight - contentX - titleIconCount * (iconSize + iconTextGap));
         const QString name = metrics.elidedText(
             index.data(Qt::DisplayRole).toString(),
             Qt::ElideRight,
@@ -225,15 +243,16 @@ public:
             Qt::AlignLeft | Qt::AlignVCenter,
             name
         );
-        if (hasPursuit) {
-            static const QIcon pursuitIcon(":/assets/icons/arrows-up-pursuit.png");
-            const int iconX = contentX + metrics.horizontalAdvance(name) + iconTextGap;
-            if (iconX + iconSize <= contentRight) {
-                pursuitIcon.paint(painter, QRect(
-                    iconX, option.rect.top() + (option.rect.height() - iconSize) / 2,
-                    iconSize, iconSize
-                ));
+        int titleIconX = contentX + metrics.horizontalAdvance(name) + iconTextGap;
+        for (const QIcon &icon : titleIcons) {
+            if (icon.isNull() || titleIconX + iconSize > contentRight) {
+                continue;
             }
+            icon.paint(painter, QRect(
+                titleIconX, option.rect.top() + (option.rect.height() - iconSize) / 2,
+                iconSize, iconSize
+            ));
+            titleIconX += iconSize + iconTextGap;
         }
 
         int x = indicatorLeft;
@@ -304,6 +323,7 @@ protected:
     }
 
 private:
+    QHash<int, QIcon> contextIcons;
     std::function<void(int)> openComments;
     std::function<void()> indicatorPressed;
 };
@@ -687,6 +707,7 @@ static void setDomainNodeRoles(QStandardItem *item, const DomainNode &node) {
     item->setData(node.taskCount, TASK_COUNT_ROLE);
     item->setData(QVariant::fromValue(node.pursuit), PURSUIT_ROLE);
     item->setData(static_cast<int>(node.comments.size()), COMMENT_COUNT_ROLE);
+    setOptionalRole(item, CONTEXT_ID_ROLE, node.contextId);
     setOptionalRole(item, KNOWLEDGE_LEVEL_ROLE, node.knowledgeLevelId);
     setOptionalRole(item, COMPLETENESS_LEVEL_ROLE, node.completenessLevelId);
     setOptionalRole(item, FLASHCARD_STATUS_ROLE, node.flashcardStatusId);
@@ -718,6 +739,7 @@ static void showDomainNodeDialog(
     const int nodeId,
     const Metadata &metadata,
     const QString &name,
+    const std::optional<int> contextId,
     const bool hasDocument,
     const std::optional<int> knowledgeLevelId,
     const std::optional<int> completenessLevelId,
@@ -735,6 +757,14 @@ static void showDomainNodeDialog(
     auto *form = new QFormLayout();
     auto *nameEdit = new QLineEdit(name, &dialog);
     form->addRow("Name", nameEdit);
+    auto *contextEdit = new QComboBox(&dialog);
+    contextEdit->addItem("Ohne Kontext");
+    for (const Context &context : apiClient.contexts()) {
+        contextEdit->addItem(contextIcon(context.icon), context.title, context.id);
+    }
+    contextEdit->setCurrentIndex(contextId ? qMax(0, contextEdit->findData(*contextId)) : 0);
+    const std::optional<int> initialContextId = selectedMetadata(contextEdit);
+    form->addRow("Kontext", contextEdit);
     QComboBox *completenessCombo = nullptr;
     QComboBox *flashcardStatusCombo = nullptr;
     QComboBox *verificationStatusCombo = nullptr;
@@ -781,6 +811,11 @@ static void showDomainNodeDialog(
         apiClient.updateDomainNodeField(
             nodeId, DomainNodeField::Name, updatedName
         );
+    }
+
+    const std::optional<int> updatedContextId = selectedMetadata(contextEdit);
+    if (updatedContextId != initialContextId) {
+        apiClient.updateDomainNodeContext(nodeId, updatedContextId);
     }
 
     const std::optional<int> updatedKnowledgeLevelId = slider->selectedId();
@@ -992,11 +1027,18 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
     model = new QStandardItemModel(treeView);
     treeView->setModel(model);
-    treeView->setItemDelegate(new DomainNodeDelegate(
+    auto *nodeDelegate = new DomainNodeDelegate(
         [this](const int nodeId) { showDomainNodeComments(nodeId); },
         [this] { commentIndicatorPressed = true; },
         treeView
-    ));
+    );
+    treeView->setItemDelegate(nodeDelegate);
+    nodeDelegate->setContexts(apiClient.contexts());
+    connect(&apiClient, &ApiClient::contextsReceived, treeView,
+            [this, nodeDelegate](const std::vector<Context> &contexts) {
+                nodeDelegate->setContexts(contexts);
+                treeView->viewport()->update();
+            });
 
     editorWidget = new QWidget(splitter);
     editorWidget->setObjectName("documentEditorPanel");
@@ -1274,6 +1316,13 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                         optionalRole(item->index(), VERIFICATION_STATUS_ROLE),
                         optionalRole(item->index(), VERIFICATION_LEVEL_ROLE)
                     );
+                }
+            });
+    connect(&apiClient, &ApiClient::domainNodeContextUpdated, this,
+            [this](const int nodeId, const std::optional<int> contextId) {
+                if (QStandardItem *item = findDomainNodeItem(nodeId)) {
+                    setOptionalRole(item, CONTEXT_ID_ROLE, contextId);
+                    treeView->update(item->index());
                 }
             });
     connect(&apiClient, &ApiClient::pursuitUpdated, this,
@@ -2024,6 +2073,7 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
             nodeId,
             apiClient.metadata(),
             index.data(NODE_NAME_ROLE).toString(),
+            optionalRole(index, CONTEXT_ID_ROLE),
             hasDocument,
             optionalRole(index, KNOWLEDGE_LEVEL_ROLE),
             optionalRole(index, COMPLETENESS_LEVEL_ROLE),
@@ -2452,5 +2502,5 @@ QStandardItem *DomainView::findDomainNodeItem(const int nodeId) {
         Qt::MatchExactly | Qt::MatchRecursive
     );
 
-    return model->itemFromIndex(matches.first());
+    return matches.isEmpty() ? nullptr : model->itemFromIndex(matches.first());
 }

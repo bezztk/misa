@@ -31,6 +31,7 @@ struct DomainNode {
     int id;
     int domainId;
     std::optional<int> parentId{};
+    std::optional<int> contextId{};
     std::optional<int> knowledgeLevelId{};
     QString name;
     bool hasDocument;

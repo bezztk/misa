@@ -128,6 +128,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             patch(domain_handler::update_domain_node_field),
         )
         .route(
+            "/domain-nodes/{id}/context",
+            put(domain_handler::update_domain_node_context),
+        )
+        .route(
             "/domain-nodes/{id}/pursuit",
             put(domain_handler::update_pursuit),
         )

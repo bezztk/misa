@@ -1,7 +1,8 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::domain::{
-    Domain, DomainNode, DomainNodeField, DomainNodeFieldUpdate, DomainNodeFieldUpdateRequest,
-    DomainNodeNameRequest, DomainTree, DomainUpdateRequest, PursuitGoals,
+    Domain, DomainNode, DomainNodeContextRequest, DomainNodeField, DomainNodeFieldUpdate,
+    DomainNodeFieldUpdateRequest, DomainNodeNameRequest, DomainTree, DomainUpdateRequest,
+    PursuitGoals,
 };
 use crate::repositories::domain_repository;
 use crate::validation::valid_name;
@@ -99,6 +100,18 @@ pub async fn update_domain_node_field(
     };
 
     if !domain_repository::update_domain_node_field(&pool, id, update).await? {
+        return Err(ApiError::NotFound);
+    }
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn update_domain_node_context(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(payload): Json<DomainNodeContextRequest>,
+) -> ApiResult<StatusCode> {
+    if !domain_repository::update_domain_node_context(&pool, id, payload.context_id).await? {
         return Err(ApiError::NotFound);
     }
 

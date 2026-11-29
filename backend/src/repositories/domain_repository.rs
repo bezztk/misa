@@ -45,7 +45,7 @@ pub async fn get_domain_nodes(pool: &PgPool) -> Result<Vec<DomainNode>, sqlx::Er
              GROUP BY domain_node_id
          )
          SELECT dn.entity_id AS id, dn.domain_id, dn.parent_id, dn.knowledge_level_id, dn.name,
-                dn.is_system_value, dn.last_reviewed_at,
+                dn.is_system_value, dn.last_reviewed_at, link.context_id,
                 d.domain_node_id IS NOT NULL AS has_document,
                 COALESCE(fc.count, 0) AS flashcard_count,
                 COALESCE(tc.count, 0) AS task_count,
@@ -55,6 +55,7 @@ pub async fn get_domain_nodes(pool: &PgPool) -> Result<Vec<DomainNode>, sqlx::Er
                 dn.pursuit_flashcard_status_id, dn.pursuit_verification_status_id,
                 dn.pursuit_verification_level_id
          FROM domain_nodes dn
+         LEFT JOIN context_entities link ON link.entity_id = dn.entity_id
          LEFT JOIN documents d ON d.domain_node_id = dn.entity_id
          LEFT JOIN flashcard_counts fc ON fc.domain_node_id = dn.entity_id
          LEFT JOIN task_counts tc ON tc.domain_node_id = dn.entity_id
@@ -96,6 +97,7 @@ pub async fn create_domain_node(
          RETURNING entity_id AS id, domain_id, parent_id, knowledge_level_id, name, is_system_value,
                    last_reviewed_at, FALSE AS has_document, 0::BIGINT AS flashcard_count,
                    0::BIGINT AS task_count,
+                   NULL::INTEGER AS context_id,
                    NULL::INTEGER AS completeness_level_id,
                    NULL::INTEGER AS flashcard_status_id,
                    NULL::INTEGER AS verification_status_id,
@@ -136,6 +138,7 @@ pub async fn create_root_domain_node(
          RETURNING entity_id AS id, domain_id, parent_id, knowledge_level_id, name, is_system_value,
                    last_reviewed_at, FALSE AS has_document, 0::BIGINT AS flashcard_count,
                    0::BIGINT AS task_count,
+                   NULL::INTEGER AS context_id,
                    NULL::INTEGER AS completeness_level_id,
                    NULL::INTEGER AS flashcard_status_id,
                    NULL::INTEGER AS verification_status_id,
@@ -151,6 +154,43 @@ pub async fn create_root_domain_node(
     .await?;
     transaction.commit().await?;
     Ok(Some(node))
+}
+
+pub async fn update_domain_node_context(
+    pool: &PgPool,
+    id: i32,
+    context_id: Option<i32>,
+) -> Result<bool, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let node = sqlx::query_scalar::<_, i32>(
+        "SELECT entity.id FROM entities entity
+         JOIN domain_nodes node ON node.entity_id = entity.id
+         WHERE entity.id = $1 FOR UPDATE OF entity",
+    )
+    .bind(id)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    if node.is_none() {
+        return Ok(false);
+    }
+
+    if let Some(context_id) = context_id {
+        sqlx::query(
+            "INSERT INTO context_entities (entity_id, context_id) VALUES ($1, $2)
+             ON CONFLICT (entity_id) DO UPDATE SET context_id = EXCLUDED.context_id",
+        )
+        .bind(id)
+        .bind(context_id)
+        .execute(&mut *transaction)
+        .await?;
+    } else {
+        sqlx::query("DELETE FROM context_entities WHERE entity_id = $1")
+            .bind(id)
+            .execute(&mut *transaction)
+            .await?;
+    }
+    transaction.commit().await?;
+    Ok(true)
 }
 
 pub async fn delete_domain_node(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
