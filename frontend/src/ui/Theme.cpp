@@ -94,7 +94,7 @@ const QHash<QString, QString> &tokens() {
         {"sidebarIconWidth", "26"},
         {"tabIconSourceSize", "32"},
         {"dateTimeFieldHeight", "36"},
-        {"sidebarRowHeight", "31"},
+        {"sidebarRowHeight", "40"},
         {"scrollbarWidth", "10"},
         {"scrollbarHandleMinHeight", "28"},
         {"mediaProgressHeight", "15"},
@@ -400,43 +400,20 @@ const char domainSidebar[] = R"(
         background: ${surfaceBase};
         border-left: ${borderWidth}px solid ${borderSubtle};
     }
-    QPushButton#taskSectionButton,
-    QPushButton#flashcardSectionButton,
-    QPushButton#sourceSectionButton {
-        min-height: ${sidebarRowHeight}px;
-        padding: 0 ${spaceSm}px;
-        color: ${textPrimary};
-        background: ${surfaceRaised};
-        border: none;
-        border-bottom: ${borderWidth}px solid ${borderSubtle};
-        border-radius: 0;
-        text-align: left;
-        font-size: ${fontCaption}px;
-        font-weight: ${fontWeightEmphasis};
-    }
-    QWidget#flashcardSectionHeader {
+    QWidget#sidebarSectionHeader {
         min-height: ${sidebarRowHeight}px;
         background: ${surfaceRaised};
         border-bottom: ${borderWidth}px solid ${borderSubtle};
     }
-    QPushButton#flashcardSectionButton {
+    QLabel#sidebarSectionTitle {
         background: transparent;
-        border-bottom: none;
+        color: ${textPrimary};
+        font-size: ${fontBody}px;
+        font-weight: ${fontWeightEmphasis};
     }
     QLabel#flashcardSectionStatus {
         background: transparent;
-        padding-right: ${spaceSm}px;
         font-size: ${fontCaption}px;
-    }
-    QPushButton#taskSectionButton:hover,
-    QPushButton#sourceSectionButton:hover,
-    QPushButton#flashcardSectionButton:hover {
-        background: ${stateHover};
-    }
-    QPushButton#taskSectionButton:focus,
-    QPushButton#sourceSectionButton:focus,
-    QPushButton#flashcardSectionButton:focus {
-        border-left: ${accentBorderWidth}px solid ${borderFocus};
     }
     QListView#taskList, QListView#flashcardList, QListView#nodeSourceList {
         background: ${surfaceBase};

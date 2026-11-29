@@ -59,6 +59,7 @@ private:
     void updateFlashcardView();
     void addSource(int nodeId);
     void renderSources(const std::vector<Source> &sources);
+    void updatePursuitGoals(const PursuitGoals &goals);
     void updateFlashcardStatus(std::optional<int> statusId);
     void updateDocumentStatus(
         std::optional<int> completenessId,
@@ -81,6 +82,7 @@ private:
     QLabel *completenessLabel;
     SaveStatus *saveStatus;
     DocumentEditor *documentEditor;
+    QLabel *pursuitGoalsLabel;
     QLabel *flashcardSectionStatusLabel;
     QLabel *noFlashcardsLabel;
     QListView *flashcardListView;

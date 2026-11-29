@@ -132,6 +132,8 @@ public:
         const QFontMetrics metrics(option.font);
         const int iconSize = Theme::metric("iconSmall");
         constexpr int iconTextGap = 3;
+        const bool hasPursuit = index.data(PURSUIT_ROLE).value<PursuitGoals>() != PursuitGoals{};
+
         auto addIconIndicator = [&](const int role, const QString &iconPath,
                                     const QColor &color) {
             const int count = index.data(role).toInt();
@@ -156,7 +158,7 @@ public:
             ":/assets/icons/speech-bubble.png",
             Theme::color("textSecondary")
         );
-        if (indicators.empty()) {
+        if (indicators.empty() && !hasPursuit) {
             QStyledItemDelegate::paint(painter, option, index);
             return;
         }
@@ -166,7 +168,9 @@ public:
         for (const Indicator &indicator : indicators) {
             indicatorWidth += indicator.width;
         }
-        indicatorWidth += gap * (static_cast<int>(indicators.size()) - 1);
+        if (!indicators.empty()) {
+            indicatorWidth += gap * (static_cast<int>(indicators.size()) - 1);
+        }
 
         QStyleOptionViewItem backgroundOption(option);
         initStyleOption(&backgroundOption, index);
@@ -200,10 +204,11 @@ public:
             contentX += iconSize + 5;
         }
         const int contentRight = indicatorLeft - 7;
+        const int nameWidth = qMax(0, contentRight - contentX - (hasPursuit ? iconSize + iconTextGap : 0));
         const QString name = metrics.elidedText(
             index.data(Qt::DisplayRole).toString(),
             Qt::ElideRight,
-            qMax(0, contentRight - contentX)
+            nameWidth
         );
         painter->setPen(
             option.state.testFlag(QStyle::State_Selected)
@@ -214,12 +219,22 @@ public:
             QRect(
                 contentX,
                 option.rect.top(),
-                qMax(0, contentRight - contentX),
+                nameWidth,
                 option.rect.height()
             ),
             Qt::AlignLeft | Qt::AlignVCenter,
             name
         );
+        if (hasPursuit) {
+            static const QIcon pursuitIcon(":/assets/icons/arrows-up-pursuit.png");
+            const int iconX = contentX + metrics.horizontalAdvance(name) + iconTextGap;
+            if (iconX + iconSize <= contentRight) {
+                pursuitIcon.paint(painter, QRect(
+                    iconX, option.rect.top() + (option.rect.height() - iconSize) / 2,
+                    iconSize, iconSize
+                ));
+            }
+        }
 
         int x = indicatorLeft;
         for (const Indicator &indicator : indicators) {
@@ -581,13 +596,17 @@ private:
     qreal dragOffset = 0;
 };
 
-static KnowledgeLevelSlider *addKnowledgeLevelSlider(
-    QWidget *parent,
-    QVBoxLayout &layout,
+static KnowledgeLevelSlider *addKnowledgeLevelColumn(
+    QDialog &dialog,
+    QHBoxLayout &columns,
+    const QString &title,
     const std::vector<KnowledgeLevel> &levels,
     const std::optional<int> knowledgeLevelId
 ) {
-    auto *scrollArea = new QScrollArea(parent);
+    auto *column = new QVBoxLayout;
+    column->addWidget(new QLabel(title, &dialog));
+
+    auto *scrollArea = new QScrollArea(&dialog);
     scrollArea->setWidgetResizable(true);
     scrollArea->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
     scrollArea->setFrameShape(QFrame::NoFrame);
@@ -605,47 +624,30 @@ static KnowledgeLevelSlider *addKnowledgeLevelSlider(
     selectionLayout->addLayout(rows, 1);
     rows->addStretch();
     scrollArea->setWidget(selection);
-    layout.addWidget(scrollArea, 1);
+    column->addWidget(scrollArea, 1);
+
+    auto *clearButton = new QPushButton("Kein Ziel", &dialog);
+    clearButton->setAutoDefault(false);
+    clearButton->setEnabled(slider->selectedId().has_value());
+    column->addWidget(clearButton, 0, Qt::AlignLeft);
+    QObject::connect(clearButton, &QPushButton::clicked, slider, &KnowledgeLevelSlider::clearSelection);
+    QObject::connect(slider, &QSlider::valueChanged, clearButton, [clearButton](const int level) {
+        clearButton->setEnabled(level >= 0);
+    });
+    columns.addLayout(column, 3);
     return slider;
 }
 
-static void showKnowledgeLevelDialog(
-    QWidget *parent,
-    ApiClient &apiClient,
-    const int nodeId,
-    const Metadata &metadata,
-    const std::optional<int> knowledgeLevelId
-) {
-    QDialog dialog(parent);
-    dialog.setWindowTitle("Kenntnisstufe bearbeiten");
-    dialog.setMinimumSize(520, 420);
-    dialog.resize(620, 640);
-
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *slider = addKnowledgeLevelSlider(&dialog, *layout, metadata.knowledgeLevels, knowledgeLevelId);
-
-    auto *buttons = new QDialogButtonBox(
-        QDialogButtonBox::Save | QDialogButtonBox::Cancel,
-        &dialog
-    );
+static bool execNodeEditDialog(QDialog &dialog) {
+    dialog.setMinimumHeight(420);
+    dialog.resize(940, 760);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Save)->setText("Speichern");
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    prepareFormDialog(dialog, *buttons, 520);
-
-    if (execDialog(dialog) != QDialog::Accepted) {
-        return;
-    }
-
-    const std::optional<int> updatedLevelId = slider->selectedId();
-    if (updatedLevelId != knowledgeLevelId) {
-        apiClient.updateDomainNodeField(
-            nodeId,
-            DomainNodeField::KnowledgeLevelId,
-            jsonValue(updatedLevelId)
-        );
-    }
+    prepareFormDialog(dialog, *buttons, 760);
+    return execDialog(dialog) == QDialog::Accepted;
 }
 
 static const MetadataItem *findMetadataItem(
@@ -717,6 +719,7 @@ static void showDomainNodeDialog(
     const Metadata &metadata,
     const QString &name,
     const bool hasDocument,
+    const std::optional<int> knowledgeLevelId,
     const std::optional<int> completenessLevelId,
     const std::optional<int> flashcardStatusId,
     const std::optional<int> verificationStatusId,
@@ -725,6 +728,10 @@ static void showDomainNodeDialog(
     QDialog dialog(parent);
     dialog.setWindowTitle("Domain Node bearbeiten");
     auto *layout = new QVBoxLayout(&dialog);
+    auto *columns = new QHBoxLayout;
+    auto *slider = addKnowledgeLevelColumn(
+        dialog, *columns, "Kenntnisstufe", metadata.knowledgeLevels, knowledgeLevelId
+    );
     auto *form = new QFormLayout();
     auto *nameEdit = new QLineEdit(name, &dialog);
     form->addRow("Name", nameEdit);
@@ -762,18 +769,24 @@ static void showDomainNodeDialog(
         form->addRow("Verifizierungsstatus", verificationStatusCombo);
         form->addRow("Verifizierungsniveau", verificationLevelCombo);
     }
-    layout->addLayout(form);
+    columns->addLayout(form, 2);
+    layout->addLayout(columns, 1);
 
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText("Fertig");
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    prepareFormDialog(dialog, *buttons);
-    execDialog(dialog, true);
+    if (!execNodeEditDialog(dialog)) {
+        return;
+    }
 
     const QString updatedName = nameEdit->text().trimmed();
     if (!updatedName.isEmpty() && updatedName != name) {
         apiClient.updateDomainNodeField(
             nodeId, DomainNodeField::Name, updatedName
+        );
+    }
+
+    const std::optional<int> updatedKnowledgeLevelId = slider->selectedId();
+    if (updatedKnowledgeLevelId != knowledgeLevelId) {
+        apiClient.updateDomainNodeField(
+            nodeId, DomainNodeField::KnowledgeLevelId, jsonValue(updatedKnowledgeLevelId)
         );
     }
 
@@ -911,25 +924,11 @@ static void showPursuitDialog(
     const Metadata &metadata = apiClient.metadata();
     QDialog dialog(parent);
     dialog.setWindowTitle("Bestrebung bearbeiten");
-    dialog.setMinimumHeight(420);
-    dialog.resize(940, 640);
-
     auto *layout = new QVBoxLayout(&dialog);
     auto *columns = new QHBoxLayout;
-    auto *knowledgeColumn = new QVBoxLayout;
-    knowledgeColumn->addWidget(new QLabel("Angestrebte Kenntnisstufe", &dialog));
-    auto *slider = addKnowledgeLevelSlider(
-        &dialog, *knowledgeColumn, metadata.knowledgeLevels, goals.knowledgeLevelId
+    auto *slider = addKnowledgeLevelColumn(
+        dialog, *columns, "Angestrebte Kenntnisstufe", metadata.knowledgeLevels, goals.knowledgeLevelId
     );
-    auto *clearButton = new QPushButton("Kein Ziel", &dialog);
-    clearButton->setAutoDefault(false);
-    clearButton->setEnabled(slider->selectedId().has_value());
-    knowledgeColumn->addWidget(clearButton, 0, Qt::AlignLeft);
-    QObject::connect(clearButton, &QPushButton::clicked, slider, &KnowledgeLevelSlider::clearSelection);
-    QObject::connect(slider, &QSlider::valueChanged, clearButton, [clearButton](const int level) {
-        clearButton->setEnabled(level >= 0);
-    });
-    columns->addLayout(knowledgeColumn, 3);
 
     auto *statusForm = new QFormLayout;
     auto *completeness = new QComboBox(&dialog);
@@ -951,14 +950,7 @@ static void showPursuitDialog(
     columns->addLayout(statusForm, 2);
     layout->addLayout(columns, 1);
 
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
-    buttons->button(QDialogButtonBox::Save)->setText("Speichern");
-    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    prepareFormDialog(dialog, *buttons, 760);
-
-    if (execDialog(dialog) != QDialog::Accepted) {
+    if (!execNodeEditDialog(dialog)) {
         return;
     }
 
@@ -1081,11 +1073,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     const QMargins sectionMargins(sectionInset, sectionPadding, sectionInset, sectionPadding);
     const int sectionSpacing = Theme::metric("spaceTight");
 
-    auto *taskSectionButton = new QPushButton("▾  Aufgaben", sidebarList);
-    taskSectionButton->setObjectName("taskSectionButton");
-    taskSectionButton->setCheckable(true);
-    taskSectionButton->setChecked(true);
-
     auto *taskPanel = new QWidget(sidebarList);
     taskPanel->setObjectName("taskPanel");
     taskPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
@@ -1122,23 +1109,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     flashcardPanelLayout->setContentsMargins(sectionMargins);
     flashcardPanelLayout->setSpacing(sectionSpacing);
 
-    auto *flashcardSectionHeader = new QWidget(sidebarList);
-    flashcardSectionHeader->setObjectName("flashcardSectionHeader");
-    auto *flashcardSectionHeaderLayout = new QHBoxLayout(flashcardSectionHeader);
-    flashcardSectionHeaderLayout->setContentsMargins(0, 0, 0, 0);
-    flashcardSectionHeaderLayout->setSpacing(Theme::metric("spaceXs"));
-    auto *flashcardSectionButton = new QPushButton(
-        "▾  Flashcards", flashcardSectionHeader
-    );
-    flashcardSectionButton->setObjectName("flashcardSectionButton");
-    flashcardSectionButton->setCheckable(true);
-    flashcardSectionButton->setChecked(true);
-    flashcardSectionStatusLabel = new QLabel(flashcardSectionHeader);
-    flashcardSectionStatusLabel->setObjectName("flashcardSectionStatus");
-    flashcardSectionStatusLabel->hide();
-    flashcardSectionHeaderLayout->addWidget(flashcardSectionButton, 1);
-    flashcardSectionHeaderLayout->addWidget(flashcardSectionStatusLabel);
-
     noFlashcardsLabel = new QLabel("Noch keine Flashcards angelegt.", flashcardPanel);
     noFlashcardsLabel->setWordWrap(true);
     noFlashcardsLabel->setForegroundRole(QPalette::PlaceholderText);
@@ -1162,11 +1132,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
         flashcardListView
     ));
     flashcardPanelLayout->addWidget(flashcardListView);
-
-    auto *sourceSectionButton = new QPushButton("▾  Quellen", sidebarList);
-    sourceSectionButton->setObjectName("sourceSectionButton");
-    sourceSectionButton->setCheckable(true);
-    sourceSectionButton->setChecked(true);
 
     auto *sourcePanel = new QWidget(sidebarList);
     sourcePanel->setObjectName("sourcesPanel");
@@ -1192,37 +1157,43 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sourceListView->setModel(sourceModel);
     sourcePanelLayout->addWidget(sourceListView);
 
-    sidebarListLayout->addWidget(taskSectionButton);
-    sidebarListLayout->addWidget(taskPanel);
-    sidebarListLayout->addWidget(flashcardSectionHeader);
-    sidebarListLayout->addWidget(flashcardPanel);
-    sidebarListLayout->addWidget(sourceSectionButton);
-    sidebarListLayout->addWidget(sourcePanel);
+    const auto addSection = [sidebarList, sidebarListLayout, sectionInset](
+        const QString &title, QWidget *panel
+    ) {
+        auto *header = new QWidget(sidebarList);
+        header->setObjectName("sidebarSectionHeader");
+        auto *headerLayout = new QHBoxLayout(header);
+        headerLayout->setContentsMargins(sectionInset, 0, sectionInset, 0);
+        headerLayout->setSpacing(Theme::metric("spaceXs"));
+        auto *label = new QLabel(title, header);
+        label->setObjectName("sidebarSectionTitle");
+        headerLayout->addWidget(label, 1);
+        sidebarListLayout->addWidget(header);
+        sidebarListLayout->addWidget(panel);
+        return headerLayout;
+    };
+
+    addSection("Aufgaben", taskPanel);
+
+    pursuitGoalsLabel = new QLabel(sidebarList);
+    pursuitGoalsLabel->setContentsMargins(sectionMargins);
+    pursuitGoalsLabel->setTextFormat(Qt::PlainText);
+    pursuitGoalsLabel->setWordWrap(true);
+    pursuitGoalsLabel->hide();
+    addSection("Bestrebungen", pursuitGoalsLabel);
+
+    auto *flashcardHeader = addSection("Flashcards", flashcardPanel);
+    flashcardSectionStatusLabel = new QLabel(flashcardHeader->parentWidget());
+    flashcardSectionStatusLabel->setObjectName("flashcardSectionStatus");
+    flashcardSectionStatusLabel->hide();
+    flashcardHeader->addWidget(flashcardSectionStatusLabel);
+
+    addSection("Quellen", sourcePanel);
     sidebarContentLayout->addWidget(sidebarList);
     sidebarContentLayout->addStretch();
     sidebarScrollArea->setWidget(sidebarContent);
     sidebarLayout->addWidget(sidebarScrollArea);
     sidebarWidget->hide();
-
-    connect(taskSectionButton, &QPushButton::toggled, this,
-            [taskSectionButton, taskPanel](const bool expanded) {
-                taskSectionButton->setText(
-                    expanded ? "▾  Aufgaben" : "▸  Aufgaben"
-                );
-                taskPanel->setVisible(expanded);
-            });
-    connect(flashcardSectionButton, &QPushButton::toggled, this,
-            [flashcardSectionButton, flashcardPanel](const bool expanded) {
-                flashcardSectionButton->setText(
-                    expanded ? "▾  Flashcards" : "▸  Flashcards"
-                );
-                flashcardPanel->setVisible(expanded);
-            });
-    connect(sourceSectionButton, &QPushButton::toggled, this,
-            [sourceSectionButton, sourcePanel](const bool expanded) {
-                sourceSectionButton->setText(expanded ? "▾  Quellen" : "▸  Quellen");
-                sourcePanel->setVisible(expanded);
-            });
 
     splitter->addWidget(treeView);
     splitter->addWidget(editorWidget);
@@ -1309,6 +1280,10 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
             [this](const int nodeId, const PursuitGoals &goals) {
                 if (QStandardItem *item = findDomainNodeItem(nodeId)) {
                     item->setData(QVariant::fromValue(goals), PURSUIT_ROLE);
+                    treeView->update(item->index());
+                }
+                if (nodeId == currentNodeId) {
+                    updatePursuitGoals(goals);
                 }
             });
     connect(&apiClient, &ApiClient::domainNodeDeleted, this,
@@ -1738,12 +1713,13 @@ void DomainView::continueDocumentChange() {
         if (hasDocument) {
             apiClient.getDocument(nodeId);
         }
-        updateFlashcardStatus(optionalRole(
-            findDomainNodeItem(nodeId)->index(), FLASHCARD_STATUS_ROLE
-        ));
+        const QModelIndex index = findDomainNodeItem(nodeId)->index();
+        updatePursuitGoals(index.data(PURSUIT_ROLE).value<PursuitGoals>());
+        updateFlashcardStatus(optionalRole(index, FLASHCARD_STATUS_ROLE));
         apiClient.getNodeFlashcards(nodeId);
         apiClient.getNodeSources(nodeId);
     } else {
+        updatePursuitGoals({});
         updateFlashcardStatus(std::nullopt);
     }
 }
@@ -1993,7 +1969,6 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         QIcon(":/assets/icons/edit.png"),
         "Bearbeiten"
     );
-    QAction *knowledgeLevelAction = menu.addAction(QIcon(":/assets/icons/knowledge.png"),"Kenntnisstufe bearbeiten");
     QAction *pursuitAction = menu.addAction(
         QIcon(":/assets/icons/arrows-up-pursuit.png"),
         "Bestrebung bearbeiten"
@@ -2049,19 +2024,12 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
             nodeId,
             apiClient.metadata(),
             index.data(NODE_NAME_ROLE).toString(),
-            index.data(HAS_DOCUMENT_ROLE).toBool(),
+            hasDocument,
+            optionalRole(index, KNOWLEDGE_LEVEL_ROLE),
             optionalRole(index, COMPLETENESS_LEVEL_ROLE),
             optionalRole(index, FLASHCARD_STATUS_ROLE),
             optionalRole(index, VERIFICATION_STATUS_ROLE),
             optionalRole(index, VERIFICATION_LEVEL_ROLE)
-        );
-    } else if (selectedAction == knowledgeLevelAction) {
-        showKnowledgeLevelDialog(
-            treeView,
-            apiClient,
-            nodeId,
-            apiClient.metadata(),
-            optionalRole(index, KNOWLEDGE_LEVEL_ROLE)
         );
     } else if (selectedAction == pursuitAction) {
         showPursuitDialog(treeView, apiClient, nodeId, index.data(PURSUIT_ROLE).value<PursuitGoals>());
@@ -2323,6 +2291,34 @@ void DomainView::updateFlashcardCount(const int nodeId, const int count) {
     QStandardItem *item = findDomainNodeItem(nodeId);
     item->setData(count, FLASHCARD_COUNT_ROLE);
     refreshDomainNodeText(item);
+}
+
+void DomainView::updatePursuitGoals(const PursuitGoals &goals) {
+    const Metadata &metadata = apiClient.metadata();
+    QStringList values;
+    if (goals.knowledgeLevelId) {
+        const auto level = std::ranges::find(
+            metadata.knowledgeLevels, *goals.knowledgeLevelId, &KnowledgeLevel::id
+        );
+        if (level != metadata.knowledgeLevels.end()) {
+            values.append("Kenntnisstufe – " + level->displayName);
+        }
+    }
+
+    const auto addGoal = [&values](
+        const QString &label, const std::vector<MetadataItem> &items, const std::optional<int> id
+    ) {
+        if (const MetadataItem *item = findMetadataItem(items, id)) {
+            values.append(label + " – " + metadataName(*item));
+        }
+    };
+    addGoal("Vollständigkeit", metadata.documentCompletenessLevels, goals.completenessLevelId);
+    addGoal("Lernkartenstatus", metadata.documentFlashcardStatuses, goals.flashcardStatusId);
+    addGoal("Verifizierungsstatus", metadata.documentVerificationStatuses, goals.verificationStatusId);
+    addGoal("Verifizierungsniveau", metadata.documentVerificationLevels, goals.verificationLevelId);
+
+    pursuitGoalsLabel->setText(values.join('\n'));
+    pursuitGoalsLabel->setVisible(!values.isEmpty());
 }
 
 void DomainView::updateFlashcardStatus(const std::optional<int> statusId) {

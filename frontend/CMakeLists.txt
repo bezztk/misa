@@ -168,7 +168,6 @@ qt_add_resources(frontend "icons"
         assets/icons/delete.png
         assets/icons/misa.png
         assets/icons/node.png
-        assets/icons/knowledge.png
         assets/icons/version_history.png
         assets/icons/speech-bubble.png
         assets/icons/quill-pen.png
