@@ -17,6 +17,7 @@ struct CalendarEntry {
     QString routineSystemTypeKey{};
     std::optional<int> contextId{};
     bool isLocked = false;
+    bool isFlashcardSession = false;
 
     bool isReminder() const {
         return !endAt.has_value();

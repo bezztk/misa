@@ -5,6 +5,7 @@
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
 #include "ContextMenuStyle.h"
+#include "LearningUi.h"
 #include "NavigationSidebar.h"
 #include "TaskPriority.h"
 
@@ -35,7 +36,7 @@ constexpr int entryMinimumHeight = 20;
 constexpr int millisecondsPerHour = 3'600'000;
 constexpr int daysPerWeek = 7;
 constexpr int weekdayHeaderHeight = 28;
-constexpr auto taskIconPath = ":/assets/icons/task-white.png";
+constexpr auto taskIconPath = ":/assets/icons/checklist.png";
 constexpr auto nodeIconPath = ":/assets/icons/node.png";
 
 
@@ -71,14 +72,17 @@ public:
           nodeName(task ? task->domainNodeName : QString()),
           contextName(context ? context->title : QString()),
           contextImage(context ? contextIcon(context->icon) : QIcon()),
-          typeIcon(calendarEntryIcon(entry)),
-          fill(Theme::color(entry.routineExecutionId ? "calendarRoutineSurface"
+          typeIcon(entry.isFlashcardSession ? flashcardSessionIcon() : QIcon(calendarEntryIcon(entry))),
+          fill(Theme::color(entry.isFlashcardSession ? "flashcardSessionSurface"
+              : entry.routineExecutionId ? "calendarRoutineSurface"
               : entry.systemTaskId ? "calendarTaskSurface" : "calendarEntrySurface")),
           accent(context && context->color.isValid() ? context->color
-              : Theme::color(entry.isReminder() ? "calendarReminder"
+              : Theme::color(entry.isFlashcardSession ? "flashcardSessionAccent"
+                  : entry.isReminder() ? "calendarReminder"
                   : entry.routineExecutionId ? "calendarRoutineAccent" : "calendarEntryAccent")),
           important(important),
-          showCompactRange(entry.routineExecutionId.has_value() && entry.endAt.has_value()),
+          showCompactRange((entry.isFlashcardSession || entry.routineExecutionId) && entry.endAt.has_value()),
+          isFlashcardSession(entry.isFlashcardSession),
           taskIsTypeIcon(entry.systemTaskId.has_value()),
           taskAction(task ? createLink(taskIconPath, "Aufgabe öffnen · " + task->name) : nullptr),
           nodeAction(task && task->domainNodeId ? createLink(nodeIconPath, "Aufschrieb öffnen · " + nodeName) : nullptr) {
@@ -103,7 +107,9 @@ public:
 
         setAccessibleName(title);
         setAccessibleDescription(details);
-        if (showCompactRange) {
+        if (isFlashcardSession) {
+            setToolTip(title + "\n" + details);
+        } else if (showCompactRange) {
             setToolTip(title + "\n" + time);
         }
         setAttribute(Qt::WA_Hover);
@@ -178,9 +184,12 @@ protected:
         if (compact()) {
             const QString &compactTime = showCompactRange ? time : startTime;
             const int timeWidth = metrics.horizontalAdvance(compactTime);
-            if (label.width() >= timeWidth + (showCompactRange ? 0 : 34)) {
+            const int timeGap = metrics.horizontalAdvance("  ");
+            const int titleWidth = isFlashcardSession ? metrics.horizontalAdvance(title) + timeGap
+                : showCompactRange ? 0 : 34;
+            if (label.width() >= timeWidth + titleWidth) {
                 drawLabel(QRect(label.left(), label.top(), timeWidth, label.height()), compactTime);
-                label.adjust(timeWidth + metrics.horizontalAdvance("  "), 0, 0, 0);
+                label.adjust(timeWidth + timeGap, 0, 0, 0);
             }
         }
         drawLabel(label, title);
@@ -242,6 +251,7 @@ private:
     QColor accent;
     bool important;
     bool showCompactRange;
+    bool isFlashcardSession;
     bool taskIsTypeIcon;
     QToolButton *taskAction;
     QToolButton *nodeAction;
@@ -572,6 +582,20 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
                 entries = receivedEntries;
                 renderCalendar();
             });
+    connect(&apiClient, &ApiClient::flashcardSessionsReceived, this,
+            [this](const std::vector<FlashcardSession> &sessions) {
+                sessionEntries.clear();
+                for (const FlashcardSession &session : sessions) {
+                    sessionEntries.push_back({
+                        .id = session.id,
+                        .name = flashcardSessionTitle(session.cardCount),
+                        .startAt = session.startedAt,
+                        .endAt = session.endedAt,
+                        .isFlashcardSession = true
+                    });
+                }
+                renderCalendar();
+            });
     connect(&apiClient, &ApiClient::taskReceived, this, [this](const std::vector<Task> &receivedTasks) {
         tasks = receivedTasks;
         renderCalendar();
@@ -613,28 +637,32 @@ void CalendarView::navigate(const int step) {
 }
 
 void CalendarView::renderCalendar() {
+    auto calendarItems = entries;
+    calendarItems.insert(calendarItems.end(), sessionEntries.begin(), sessionEntries.end());
+    std::ranges::stable_sort(calendarItems, {}, &CalendarEntry::startAt);
+
     switch (viewMode) {
         case ViewMode::Day:
             dateLabel->setText(germanUiLocale().toString(selectedDate, "dddd, d. MMMM yyyy"));
-            grid->setRange(selectedDate, 1, entries);
+            grid->setRange(selectedDate, 1, calendarItems);
             break;
         case ViewMode::Week: {
             const QDate monday = mondayOf(selectedDate);
             const QDate sunday = monday.addDays(daysPerWeek - 1);
             dateLabel->setText(germanUiLocale().toString(monday, monday.year() == sunday.year() ? "dd.MM." : "dd.MM.yyyy")
                                + " – " + germanUiLocale().toString(sunday, "dd.MM.yyyy"));
-            grid->setRange(monday, daysPerWeek, entries);
+            grid->setRange(monday, daysPerWeek, calendarItems);
             break;
         }
         case ViewMode::Month:
             dateLabel->setText(germanUiLocale().toString(selectedDate, "MMMM yyyy"));
-            renderMonth();
+            renderMonth(calendarItems);
             break;
     }
     pages->setCurrentIndex(viewMode == ViewMode::Month ? 1 : 0);
 }
 
-void CalendarView::renderMonth() {
+void CalendarView::renderMonth(const std::vector<CalendarEntry> &calendarItems) {
     const QDate firstOfMonth(selectedDate.year(), selectedDate.month(), 1);
     const QDate firstCell = mondayOf(firstOfMonth);
     const int cellCount = firstOfMonth.dayOfWeek() - 1 + firstOfMonth.daysInMonth();
@@ -689,7 +717,7 @@ void CalendarView::renderMonth() {
 
             const QDateTime start = date.startOfDay();
             const QDateTime end = date.addDays(1).startOfDay();
-            for (const CalendarEntry &entry : entries) {
+            for (const CalendarEntry &entry : calendarItems) {
                 if (occursOnDay(entry, start, end)) {
                     auto *button = createEntryButton(entry, cell);
                     button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -730,7 +758,7 @@ QAbstractButton *CalendarView::createEntryButton(const CalendarEntry &entry, QWi
                     });
         }
     }
-    if (entry.routineExecutionId && !entry.routineSystemTaskId) {
+    if (entry.isFlashcardSession || (entry.routineExecutionId && !entry.routineSystemTaskId)) {
         button->setCursor(Qt::ArrowCursor);
         button->setContextMenuPolicy(Qt::NoContextMenu);
     } else {
@@ -760,6 +788,12 @@ void CalendarView::openCreateDialog() {
 
 void CalendarView::refresh() {
     apiClient.generateRoutineExecutions();
+    apiClient.getFlashcardSessions();
+}
+
+void CalendarView::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    apiClient.getFlashcardSessions();
 }
 
 void CalendarView::openEditDialog(const int id) {

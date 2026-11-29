@@ -1,0 +1,14 @@
+use crate::repositories::flashcard_session_repository;
+use sqlx::PgPool;
+use std::time::Duration;
+
+pub async fn run(pool: PgPool) {
+    let mut interval = tokio::time::interval(Duration::from_secs(5 * 60));
+
+    loop {
+        interval.tick().await;
+        if let Err(error) = flashcard_session_repository::end_sessions(&pool, None, true).await {
+            eprintln!("Could not close inactive flashcard sessions: {error}");
+        }
+    }
+}

@@ -14,7 +14,7 @@ sqlx = { version = "0.9", default-features = false, features = [
     "json",
 ] }
 
-tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
 http-body-util = "0.1"
 cap-std = "4.0.3"

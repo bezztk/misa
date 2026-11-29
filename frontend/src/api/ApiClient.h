@@ -69,6 +69,7 @@ signals:
     void flashcardsReceived(const std::vector<FlashcardReviewQueueItem>& flashcards);
     void dueFlashcardCountReceived(int count);
     void dueFlashcardsLoadFailed();
+    void flashcardSessionsReceived(const std::vector<FlashcardSession> &sessions);
     void flashcardRated();
     void flashcardRatingFailed();
     void nodeFlashcardsReceived(int nodeId, const std::vector<Flashcard>& flashcards);
@@ -197,7 +198,10 @@ public:
     void downloadFile(const FileLocation &location, const QString &localFile);
     void getDueFlashcards();
     void getDueFlashcardCount(LoadFinished finished = {});
-    void rateFlashcard(int id, ReviewFlashcard reviewFlashcard);
+    void getFlashcardSessions();
+    void startFlashcardSession(QObject &context, std::function<void(std::optional<int>)> finished);
+    void endFlashcardSession(int sessionId, bool inactive);
+    void rateFlashcard(int id, int sessionId, ReviewFlashcard reviewFlashcard);
     void getNodeFlashcards(int nodeId);
     void createFlashcard(int nodeId, const QString& front, const QString& back);
     void updateFlashcardField(int nodeId, int id, FlashcardField field,

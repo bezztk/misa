@@ -58,7 +58,7 @@ class LearningArea final : public QWidget {
 public:
     explicit LearningArea(ApiClient &apiClient) {
         auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, Theme::metric("spaceSm"), 0, 0);
+        layout->setContentsMargins(0, Theme::metric("spaceXl"), 0, 0);
         layout->setSpacing(Theme::metric("spaceSm"));
 
         auto *segments = new QWidget(this);

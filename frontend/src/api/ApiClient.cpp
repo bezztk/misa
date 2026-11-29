@@ -803,11 +803,64 @@ void ApiClient::requestDueFlashcards(const bool includeFlashcards, LoadFinished 
     });
 }
 
-void ApiClient::rateFlashcard(const int id, const ReviewFlashcard reviewFlashcard) {
+void ApiClient::getFlashcardSessions() {
+    auto *reply = manager.get(QNetworkRequest(buildUrl("/flashcard-sessions")));
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        QJsonDocument response;
+        if (readJson(reply, "Lernsessions laden", response) && response.isArray()) {
+            std::vector<FlashcardSession> sessions;
+            const QJsonArray items = response.array();
+            for (const QJsonValue &item : items) {
+                const auto object = item.toObject();
+                sessions.push_back({
+                    .id = object["id"].toInt(),
+                    .startedAt = QDateTime::fromString(object["started_at"].toString(), Qt::ISODate),
+                    .endedAt = QDateTime::fromString(object["ended_at"].toString(), Qt::ISODate),
+                    .cardCount = object["card_count"].toInteger()
+                });
+            }
+            emit flashcardSessionsReceived(sessions);
+        }
+        reply->deleteLater();
+    });
+}
+
+void ApiClient::startFlashcardSession(
+    QObject &context,
+    std::function<void(std::optional<int>)> finished
+) {
+    auto *reply = manager.post(QNetworkRequest(buildUrl("/flashcard-sessions")), QByteArray{});
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context,
+            [this, reply, finished = std::move(finished)] {
+                QJsonDocument response;
+                if (readJson(reply, "Lernsession starten", response) && response.isObject()) {
+                    finished(response.object()["id"].toInt());
+                } else {
+                    finished(std::nullopt);
+                }
+            });
+}
+
+void ApiClient::endFlashcardSession(const int sessionId, const bool inactive) {
+    QNetworkRequest request(buildUrl("/flashcard-sessions/" + QString::number(sessionId) + "/end"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    const QJsonObject body{{"inactive", inactive}};
+    auto *reply = manager.post(request, QJsonDocument(body).toJson());
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        if (requestSucceeded(reply)) {
+            getFlashcardSessions();
+        }
+        reply->deleteLater();
+    });
+}
+
+void ApiClient::rateFlashcard(const int id, const int sessionId, const ReviewFlashcard reviewFlashcard) {
     QNetworkRequest networkRequest(buildUrl("/flashcards/" + QString::number(id) + "/reviews"));
     networkRequest.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
 
     QJsonObject json;
+    json["session_id"] = sessionId;
     json["rating"] = reviewFlashcard.rating;
     json["duration_ms"] = reviewFlashcard.durationMs;
 

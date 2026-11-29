@@ -1,13 +1,15 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::flashcard::{
-    CreateFlashcardRequest, EditableFlashcard, FlashcardField, FlashcardFieldUpdate,
-    FlashcardFieldUpdateRequest, FlashcardQueueItem, ReviewFlashcardRequest,
+    CreateFlashcardRequest, EditableFlashcard, EndFlashcardSessionRequest, FlashcardField,
+    FlashcardFieldUpdate, FlashcardFieldUpdateRequest, FlashcardQueueItem, FlashcardSession,
+    ReviewFlashcardRequest,
 };
-use crate::repositories::flashcard_repository;
+use crate::repositories::{flashcard_repository, flashcard_session_repository};
 use crate::services::flashcard_review_service;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 
 pub async fn get_due_flashcards(
@@ -86,8 +88,34 @@ pub async fn review_flashcard(
         return Err(ApiError::BadRequest);
     }
 
-    flashcard_review_service::review_flashcard(&pool, id, payload.rating, payload.duration_ms)
-        .await?;
+    flashcard_review_service::review_flashcard(
+        &pool,
+        id,
+        payload.session_id,
+        payload.rating,
+        payload.duration_ms,
+    )
+    .await?;
 
     Ok(StatusCode::CREATED)
+}
+
+pub async fn get_finished_sessions(
+    State(pool): State<PgPool>,
+) -> ApiResult<Json<Vec<FlashcardSession>>> {
+    Ok(Json(flashcard_session_repository::get_finished_sessions(&pool).await?))
+}
+
+pub async fn start_session(State(pool): State<PgPool>) -> ApiResult<(StatusCode, Json<Value>)> {
+    let session_id = flashcard_session_repository::start_session(&pool).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": session_id }))))
+}
+
+pub async fn end_session(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(payload): Json<EndFlashcardSessionRequest>,
+) -> ApiResult<StatusCode> {
+    flashcard_session_repository::end_sessions(&pool, Some(id), payload.inactive).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

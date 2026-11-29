@@ -79,6 +79,8 @@ const QHash<QString, QString> &tokens() {
         {"calendarReminder", "#D39A55"},
         {"calendarRoutineAccent", "#819D78"},
         {"calendarEntryAccent", "#7799B3"},
+        {"flashcardSessionSurface", "#46334F"},
+        {"flashcardSessionAccent", "#D6AFE9"},
         {"calendarCurrentTime", "#D27B5E"},
         {"calendarTodaySurface", "#252E35"},
         {"calendarMinorGrid", "#2A2A2A"},
@@ -675,18 +677,33 @@ const char learningQuestion[] = "font-size: ${fontDisplay}px; font-weight: ${fon
 
 const char learningSession[] = R"(
     QLabel#learningDueCount { font-size: ${fontStudyCount}px; font-weight: ${fontWeightEmphasis}; }
-    QLabel#learningDueBreakdown { font-size: ${fontTitle}px; color: ${textSecondary}; }
+    QLabel#learningDueCaption { font-size: ${fontTitle}px; color: ${textSecondary}; }
     QLabel#learningMutedText { color: ${textSecondary}; }
-    QPushButton#learningStart { font-size: ${fontTitle}px; }
-    QLabel#learningState {
-        color: ${textSecondary};
-        background: ${surfaceRaised};
-        padding: ${spaceXs}px ${spaceSm}px;
+    QListWidget#learningHistory { background: transparent; border: none; }
+    QListWidget#learningHistory::item {
+        background: ${flashcardSessionSurface};
+        color: ${textPrimary};
+        border-left: ${accentBorderWidth}px solid ${flashcardSessionAccent};
+        padding: ${spaceSm}px ${spaceMd}px;
     }
+    QAbstractButton[learningAction="true"] {
+        background: ${surfaceRaised};
+        color: ${textPrimary};
+        border: ${borderWidth}px solid ${borderControl};
+        border-radius: 0;
+        padding: 0 ${spaceMd}px;
+    }
+    QAbstractButton[learningAction="true"]:enabled:hover { background: ${stateHover}; }
+    QAbstractButton[learningAction="true"]:enabled:pressed { background: ${statePressed}; }
+    QAbstractButton[learningAction="true"]:focus { border-color: ${borderFocus}; }
+    QAbstractButton[learningAction="true"]:disabled { color: ${textDisabled}; border-color: ${borderSubtle}; }
+    QPushButton#learningStart { font-size: ${fontTitle}px; }
+    QPushButton#learningEnd { font-size: ${fontBody}px; }
     QLabel#learningQuestion { font-size: ${fontDisplay}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#learningHint { font-size: ${fontSection}px; color: ${textSecondary}; }
     QLabel#learningAnswer { font-size: ${fontStudyAnswer}px; }
     QScrollArea#learningCardScroll { background: transparent; }
+    QToolButton#learningInfo { padding: 0; }
     QToolButton#learningInfo::menu-indicator { image: none; width: 0; }
 )";
 

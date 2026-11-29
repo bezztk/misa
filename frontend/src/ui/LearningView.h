@@ -4,17 +4,21 @@
 #include <array>
 
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QTimer>
 #include <QWidget>
 
 #include "../api/ApiClient.h"
 
 class QHideEvent;
 class QLabel;
+class QListWidget;
 class QMenu;
 class QProgressBar;
 class QPushButton;
 class QScrollArea;
 class QShortcut;
+class QShowEvent;
 class QStackedWidget;
 
 class LearningView : public QWidget {
@@ -24,6 +28,7 @@ public:
     void reloadFlashcards();
 
 protected:
+    void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
 
 private:
@@ -38,9 +43,10 @@ private:
     QWidget* startScreen;
     QWidget* sessionScreen;
     QLabel* dueCountLabel;
-    QLabel* dueBreakdown;
+    QWidget* sessionHistoryPanel;
+    QListWidget* sessionHistory;
     QLabel* remainingLabel;
-    QLabel* stateLabel;
+    QLabel* sessionCountdown;
     QProgressBar* progress;
     QScrollArea* cardScrollArea;
     QLabel* front;
@@ -60,6 +66,10 @@ private:
 
     QWidget *createStartScreen();
     QWidget *createSessionScreen();
+    void startSession();
+    void endSession(bool inactive = false);
+    void updateSessionCountdown();
+    void showSessionHistory(const std::vector<FlashcardSession> &sessions);
     void showStartScreen();
     void showCurrentFlashcard();
     void showHint();
@@ -71,8 +81,11 @@ private:
     void updateCommentButton();
 
     ApiClient &apiClient;
+    std::optional<int> sessionId;
     bool ratingPending = false;
 
+    QTimer sessionTimer;
+    QElapsedTimer flashcardElapsed;
     QDateTime flashcardShownAt;
     QDateTime answerOpenedAt;
 };

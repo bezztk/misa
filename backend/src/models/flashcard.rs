@@ -55,6 +55,7 @@ pub struct Flashcard {
 pub struct FlashcardReview {
     pub id: i32,
     pub flashcard_id: i32,
+    pub session_id: Option<i32>,
     pub rating: i16,
     pub stability: f32,
     pub difficulty: f32,
@@ -111,8 +112,22 @@ pub struct EditableFlashcard {
 
 #[derive(Debug, Deserialize)]
 pub struct ReviewFlashcardRequest {
+    pub session_id: i32,
     pub rating: i16,
     pub duration_ms: i32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EndFlashcardSessionRequest {
+    pub inactive: bool,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct FlashcardSession {
+    pub id: i32,
+    pub started_at: DateTime<Utc>,
+    pub ended_at: DateTime<Utc>,
+    pub card_count: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]

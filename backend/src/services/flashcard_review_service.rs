@@ -6,10 +6,12 @@ use crate::models::flashcard::{
     FlashcardQueueItem, FlashcardReviewPreview, FlashcardReviewStateId,
 };
 use crate::repositories::flashcard_repository::{self, NewFlashcardReview};
+use crate::repositories::flashcard_session_repository;
 
 #[derive(Debug)]
 pub enum FlashcardServiceError {
     NotFound,
+    SessionClosed,
     Database(sqlx::Error),
     Calculation(fsrs::FSRSError),
 }
@@ -104,10 +106,15 @@ pub async fn get_due_flashcards(
 pub async fn review_flashcard(
     pool: &PgPool,
     id: i32,
+    session_id: i32,
     rating: i16,
     duration_ms: i32,
 ) -> Result<(), FlashcardServiceError> {
     let mut transaction = pool.begin().await?;
+    if !flashcard_session_repository::lock_open_session(&mut transaction, session_id).await? {
+        return Err(FlashcardServiceError::SessionClosed);
+    }
+
     let context = flashcard_repository::get_flashcard_review_context(&mut transaction, id)
         .await?
         .ok_or(FlashcardServiceError::NotFound)?;
@@ -126,6 +133,7 @@ pub async fn review_flashcard(
         &mut transaction,
         &NewFlashcardReview {
             flashcard_id: id,
+            session_id,
             rating,
             duration_ms,
             review_state_before_id: context.review_state_id,

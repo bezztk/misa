@@ -160,6 +160,14 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             post(flashcard_handler::review_flashcard),
         )
         .route(
+            "/flashcard-sessions",
+            get(flashcard_handler::get_finished_sessions).post(flashcard_handler::start_session),
+        )
+        .route(
+            "/flashcard-sessions/{id}/end",
+            post(flashcard_handler::end_session),
+        )
+        .route(
             "/domain-nodes/{node_id}/flashcards",
             get(flashcard_handler::get_flashcards).post(flashcard_handler::create_flashcard),
         )

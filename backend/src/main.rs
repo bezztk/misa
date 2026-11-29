@@ -16,11 +16,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = create_router(pool.clone())?;
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
+    let maintenance = tokio::spawn(services::maintenance_service::run(pool.clone()));
 
     println!("Server started on http://{}", listener.local_addr()?);
 
     axum::serve(listener, app).await?;
 
+    maintenance.abort();
     pool.close().await;
 
     Ok(())

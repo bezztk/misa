@@ -2,6 +2,9 @@
 #include "LearningUi.h"
 
 #include "CommentUi.h"
+#include "UiLocale.h"
+
+#include <algorithm>
 
 #include <QColor>
 #include <QFrame>
@@ -11,6 +14,7 @@
 #include <QIcon>
 #include <QKeySequence>
 #include <QLabel>
+#include <QListWidget>
 #include <QMenu>
 #include <QProgressBar>
 #include <QPushButton>
@@ -27,6 +31,7 @@ namespace {
 
 constexpr int actionHeight = 56;
 constexpr int ratingWidth = 170;
+constexpr qint64 inactivityTimeoutMs = 10 * 60 * 1000;
 
 struct RatingOption {
     const char *title;
@@ -101,8 +106,14 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
     screens->addWidget(startScreen);
     screens->addWidget(sessionScreen);
 
+    sessionTimer.setInterval(1000);
+    connect(&sessionTimer, &QTimer::timeout, this, &LearningView::updateSessionCountdown);
+    connect(&apiClient, &ApiClient::flashcardSessionsReceived, this, &LearningView::showSessionHistory);
     connect(&apiClient, &ApiClient::flashcardsReceived, this,
             [this](const std::vector<FlashcardReviewQueueItem> &receivedFlashcards) {
+                if (sessionId) {
+                    return;
+                }
                 flashcards = receivedFlashcards;
                 currentIndex = 0;
                 showStartScreen();
@@ -110,15 +121,20 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::flashcardRated, this, [this] {
         ratingPending = false;
         ++currentIndex;
-        if (screens->currentWidget() == sessionScreen) {
-            showCurrentFlashcard();
+        if (screens->currentWidget() == startScreen || currentIndex >= flashcards.size()) {
+            endSession();
         } else {
-            showStartScreen();
+            showCurrentFlashcard();
         }
     });
     connect(&apiClient, &ApiClient::flashcardRatingFailed, this, [this] {
         ratingPending = false;
-        updateSessionActions();
+        if (screens->currentWidget() == startScreen) {
+            endSession();
+        } else {
+            updateSessionCountdown();
+            updateSessionActions();
+        }
     });
 
     reloadFlashcards();
@@ -126,40 +142,54 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
 
 QWidget *LearningView::createStartScreen() {
     auto *screen = new QWidget(screens);
-    auto *layout = new QVBoxLayout(screen);
+    auto *layout = new QGridLayout(screen);
     const int pageMargin = Theme::metric("spaceXl");
     layout->setContentsMargins(pageMargin, pageMargin, pageMargin, pageMargin);
-    layout->setSpacing(Theme::metric("spaceXl"));
+    layout->setVerticalSpacing(0);
+    layout->setRowStretch(0, 1);
+    layout->setRowStretch(2, 1);
 
     auto *summary = new QWidget(screen);
     auto *summaryLayout = new QHBoxLayout(summary);
-    summaryLayout->setContentsMargins(0, 0, 0, 0);
-    summaryLayout->setSpacing(Theme::metric("spaceXl"));
-    auto *total = new QVBoxLayout;
-    total->setSpacing(0);
+    summaryLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceLg"));
+    summaryLayout->setSpacing(Theme::metric("spaceMd"));
     dueCountLabel = new QLabel(summary);
     dueCountLabel->setObjectName("learningDueCount");
-    dueCountLabel->setAlignment(Qt::AlignCenter);
     auto *dueCaption = new QLabel("Fällige Karten", summary);
-    dueCaption->setObjectName("learningMutedText");
-    dueCaption->setAlignment(Qt::AlignCenter);
-    total->addWidget(dueCountLabel);
-    total->addWidget(dueCaption);
-    summaryLayout->addLayout(total);
-    dueBreakdown = new QLabel(summary);
-    dueBreakdown->setObjectName("learningDueBreakdown");
-    summaryLayout->addWidget(dueBreakdown, 0, Qt::AlignVCenter);
+    dueCaption->setObjectName("learningDueCaption");
+    summaryLayout->addWidget(dueCountLabel, 0, Qt::AlignVCenter);
+    summaryLayout->addWidget(dueCaption, 0, Qt::AlignVCenter);
 
     startButton = new QPushButton("Lernen starten", screen);
     startButton->setObjectName("learningStart");
+    startButton->setProperty("learningAction", true);
     startButton->setMinimumSize(184, 48);
 
-    layout->addStretch();
-    layout->addWidget(summary, 0, Qt::AlignHCenter);
-    layout->addWidget(startButton, 0, Qt::AlignHCenter);
-    layout->addStretch();
+    layout->addWidget(summary, 0, 0, Qt::AlignHCenter | Qt::AlignBottom);
+    layout->addWidget(startButton, 1, 0, Qt::AlignCenter);
 
-    connect(startButton, &QPushButton::clicked, this, &LearningView::showCurrentFlashcard);
+    sessionHistoryPanel = new QWidget(screen);
+    sessionHistoryPanel->setMaximumWidth(460);
+    sessionHistoryPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+    auto *historyLayout = new QVBoxLayout(sessionHistoryPanel);
+    historyLayout->setContentsMargins(0, Theme::metric("spaceXl"), 0, 0);
+    historyLayout->setSpacing(Theme::metric("spaceSm"));
+    auto *historyTitle = new QLabel("Lernsessions", sessionHistoryPanel);
+    historyTitle->setObjectName("learningMutedText");
+    historyLayout->addWidget(historyTitle);
+    sessionHistory = new QListWidget(sessionHistoryPanel);
+    sessionHistory->setObjectName("learningHistory");
+    sessionHistory->setAccessibleName("Abgeschlossene Lernsessions");
+    sessionHistory->setSelectionMode(QAbstractItemView::NoSelection);
+    sessionHistory->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sessionHistory->setIconSize(Theme::iconSize("iconNavigation"));
+    sessionHistory->setSpacing(Theme::metric("spaceXs"));
+    sessionHistory->setWordWrap(true);
+    historyLayout->addWidget(sessionHistory, 1);
+    layout->addWidget(sessionHistoryPanel, 2, 0, Qt::AlignHCenter);
+    sessionHistoryPanel->hide();
+
+    connect(startButton, &QPushButton::clicked, this, &LearningView::startSession);
     return screen;
 }
 
@@ -176,14 +206,8 @@ QWidget *LearningView::createSessionScreen() {
     header->setColumnStretch(2, 1);
     header->setHorizontalSpacing(Theme::metric("spaceMd"));
 
-    auto *status = new QHBoxLayout;
     remainingLabel = new QLabel(screen);
-    stateLabel = new QLabel(screen);
-    stateLabel->setObjectName("learningState");
-    status->addWidget(remainingLabel);
-    status->addWidget(stateLabel);
-    status->addStretch();
-    header->addLayout(status, 0, 0);
+    header->addWidget(remainingLabel, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
 
     progress = new QProgressBar(screen);
     configureLearningProgress(*progress);
@@ -191,7 +215,10 @@ QWidget *LearningView::createSessionScreen() {
 
     auto *headerActions = new QHBoxLayout();
     headerActions->addStretch();
+    const int headerActionHeight = Theme::metric("formFieldHeight");
     commentButton = new QPushButton(screen);
+    commentButton->setProperty("learningAction", true);
+    commentButton->setMinimumHeight(headerActionHeight);
     commentButton->setIcon(QIcon(":/assets/icons/speech-bubble.png"));
     commentButton->setToolTip("Kommentare anzeigen");
     commentButton->setAccessibleName("Kommentare anzeigen");
@@ -200,7 +227,10 @@ QWidget *LearningView::createSessionScreen() {
 
     auto *infoButton = new QToolButton(screen);
     infoButton->setObjectName("learningInfo");
+    infoButton->setProperty("learningAction", true);
+    infoButton->setFixedSize(headerActionHeight, headerActionHeight);
     infoButton->setIcon(style()->standardIcon(QStyle::SP_MessageBoxInformation));
+    infoButton->setIconSize(Theme::iconSize("iconAction"));
     infoButton->setToolTip("Karteninformationen");
     infoButton->setAccessibleName("Karteninformationen");
     infoButton->setPopupMode(QToolButton::InstantPopup);
@@ -226,10 +256,17 @@ QWidget *LearningView::createSessionScreen() {
     infoButton->setMenu(metadataMenu);
     headerActions->addWidget(infoButton);
 
-    auto *endButton = new QPushButton("Lernsession beenden", screen);
+    auto *endButton = new QPushButton("Lernen beenden", screen);
+    endButton->setObjectName("learningEnd");
+    endButton->setProperty("learningAction", true);
+    endButton->setMinimumSize(144, headerActionHeight);
+    sessionCountdown = new QLabel(screen);
+    sessionCountdown->setObjectName("learningMutedText");
+    sessionCountdown->setAlignment(Qt::AlignRight);
     headerActions->addWidget(endButton);
-    connect(endButton, &QPushButton::clicked, this, &LearningView::showStartScreen);
+    connect(endButton, &QPushButton::clicked, this, [this] { endSession(); });
     header->addLayout(headerActions, 0, 2);
+    header->addWidget(sessionCountdown, 1, 2);
     layout->addLayout(header);
 
     cardScrollArea = new QScrollArea(screen);
@@ -263,6 +300,7 @@ QWidget *LearningView::createSessionScreen() {
     revealHint = new QPushButton("Hinweis anzeigen (I)", learningCard);
     revealAnswer = new QPushButton("Antwort anzeigen (Leertaste)", learningCard);
     for (auto *button : {revealHint, revealAnswer}) {
+        button->setProperty("learningAction", true);
         button->setMinimumSize(184, 48);
         retainHiddenSpace(*button);
     }
@@ -323,6 +361,7 @@ QWidget *LearningView::createSessionScreen() {
     constexpr std::array keys{Qt::Key_1, Qt::Key_2, Qt::Key_3, Qt::Key_4};
     for (std::size_t i = 0; i < ratingOptions.size(); ++i) {
         auto *button = new QPushButton(ratingWidget);
+        button->setProperty("learningAction", true);
         button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         button->setFixedHeight(actionHeight);
         button->setMaximumWidth(ratingWidth);
@@ -342,7 +381,10 @@ QWidget *LearningView::createSessionScreen() {
 }
 
 void LearningView::reloadFlashcards() {
-    if (ratingPending) {
+    if (isVisible()) {
+        apiClient.getFlashcardSessions();
+    }
+    if (sessionId) {
         return;
     }
 
@@ -352,24 +394,66 @@ void LearningView::reloadFlashcards() {
     apiClient.getDueFlashcards();
 }
 
+void LearningView::startSession() {
+    startButton->setEnabled(false);
+    apiClient.startFlashcardSession(*this, [this](const std::optional<int> id) {
+        sessionId = id;
+        if (!sessionId) {
+            startButton->setEnabled(true);
+        } else if (isVisible() && currentIndex < flashcards.size()) {
+            showCurrentFlashcard();
+        } else {
+            endSession();
+        }
+    });
+}
+
+void LearningView::endSession(const bool inactive) {
+    if (!sessionId) {
+        return;
+    }
+
+    sessionTimer.stop();
+    showStartScreen();
+    if (ratingPending) {
+        return;
+    }
+
+    apiClient.endFlashcardSession(*sessionId, inactive);
+    sessionId.reset();
+    startButton->setEnabled(true);
+}
+
+void LearningView::updateSessionCountdown() {
+    const auto remaining = std::max<qint64>(0, inactivityTimeoutMs - flashcardElapsed.elapsed());
+    const auto seconds = static_cast<int>((remaining + 999) / 1000);
+    const QString time = QTime(0, 0).addSecs(seconds).toString("m:ss");
+    sessionCountdown->setText(QString("Automatisches Ende in %1").arg(time));
+
+    if (remaining == 0 && !ratingPending) {
+        endSession(true);
+    }
+}
+
+void LearningView::showSessionHistory(const std::vector<FlashcardSession> &sessions) {
+    sessionHistory->clear();
+    for (const FlashcardSession &session : sessions) {
+        const QDateTime start = session.startedAt.toLocalTime();
+        const QDateTime end = session.endedAt.toLocalTime();
+        const QString range = germanUiLocale().toString(start, "dd.MM.yyyy, HH:mm") + " – "
+            + germanUiLocale().toString(end, start.date() == end.date() ? "HH:mm" : "dd.MM.yyyy, HH:mm");
+        const QString text = flashcardSessionTitle(session.cardCount) + '\n' + range;
+        auto *item = new QListWidgetItem(flashcardSessionIcon(), text, sessionHistory);
+        item->setToolTip(text);
+    }
+    sessionHistoryPanel->setVisible(!sessions.empty());
+}
+
 void LearningView::showStartScreen() {
     const bool hasDueCards = currentIndex < flashcards.size();
     const auto dueCount = hasDueCards ? flashcards.size() - currentIndex : 0;
-    std::size_t newCount = 0;
-    std::size_t learningCount = 0;
-    std::size_t reviewCount = 0;
-    for (std::size_t i = currentIndex; i < flashcards.size(); ++i) {
-        switch (flashcards[i].reviewStateId) {
-            case 1: ++newCount; break;
-            case 2:
-            case 4: ++learningCount; break;
-            case 3: ++reviewCount; break;
-        }
-    }
 
     dueCountLabel->setText(QString::number(dueCount));
-    dueBreakdown->setText(QString("%1 Neu\n%2 Im Lernen\n%3 Wiederholungen")
-        .arg(newCount).arg(learningCount).arg(reviewCount));
     startButton->setVisible(hasDueCards);
 
     metadataMenu->hide();
@@ -381,6 +465,10 @@ void LearningView::rateFlashcard(FlashcardRating rating) {
     if (!ratingWidget->isEnabled() || currentIndex >= flashcards.size()) {
         return;
     }
+    if (flashcardElapsed.elapsed() >= inactivityTimeoutMs) {
+        endSession(true);
+        return;
+    }
 
     sessionScreen->setFocus(Qt::OtherFocusReason);
     ratingPending = true;
@@ -389,6 +477,7 @@ void LearningView::rateFlashcard(FlashcardRating rating) {
 
     apiClient.rateFlashcard(
         flashcards[currentIndex].id,
+        *sessionId,
         ReviewFlashcard{
             .rating = static_cast<std::int16_t>(rating),
             .durationMs = ms
@@ -396,13 +485,11 @@ void LearningView::rateFlashcard(FlashcardRating rating) {
 }
 
 void LearningView::showCurrentFlashcard() {
-    if (currentIndex >= flashcards.size()) {
-        showStartScreen();
-        return;
-    }
-
     const bool enteringSession = screens->currentWidget() != sessionScreen;
     flashcardShownAt = QDateTime::currentDateTime();
+    flashcardElapsed.start();
+    sessionTimer.start();
+    updateSessionCountdown();
     const FlashcardReviewQueueItem &flashcard = flashcards[currentIndex];
     front->setText(flashcard.front);
     hint->setText(flashcard.hint);
@@ -463,8 +550,13 @@ void LearningView::updateSessionActions() {
     }
 }
 
+void LearningView::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    apiClient.getFlashcardSessions();
+}
+
 void LearningView::hideEvent(QHideEvent* event) {
-    showStartScreen();
+    endSession();
     QWidget::hideEvent(event);
 }
 
@@ -476,9 +568,7 @@ void LearningView::refreshMetadata() {
 
 void LearningView::updateMetadata() {
     const FlashcardReviewQueueItem &flashcard = flashcards[currentIndex];
-    const QString state = flashcardStateName(flashcard.reviewStateId);
-    stateLabel->setText(state);
-    metadataValues[0]->setText(state);
+    metadataValues[0]->setText(flashcardStateName(flashcard.reviewStateId));
     metadataValues[1]->setText(retentionLevelText(apiClient.metadata(), flashcard.retentionClassId));
     metadataValues[2]->setText(metricText(flashcard.stability));
     metadataValues[3]->setText(metricText(flashcard.difficulty));

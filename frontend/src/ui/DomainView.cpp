@@ -145,13 +145,13 @@ public:
             }
         };
         addIconIndicator(
-            TASK_COUNT_ROLE, ":/assets/icons/task-white.png", Theme::color("textSecondary")
+            TASK_COUNT_ROLE, ":/assets/icons/checklist.png", Theme::color("textSecondary")
         );
         addIconIndicator(
             PURSUIT_COUNT_ROLE, ":/assets/icons/pursuit.png", Theme::color("pursuitIndicator")
         );
         addIconIndicator(
-            FLASHCARD_COUNT_ROLE, ":/assets/icons/flashcards-white.png", Theme::color("info")
+            FLASHCARD_COUNT_ROLE, ":/assets/icons/layers.png", Theme::color("info")
         );
         addIconIndicator(
             COMMENT_COUNT_ROLE,
@@ -1649,7 +1649,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                         static_cast<int>(flashcard.comments.size()),
                         COMMENT_COUNT_ROLE
                     );
-                    item->setIcon(QIcon(":/assets/icons/flashcards-white.png"));
+                    item->setIcon(QIcon(":/assets/icons/layers.png"));
                     item->setSizeHint(QSize(0, 24));
                     flashcardModel->appendRow(item);
                 }
@@ -2128,7 +2128,7 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         "Unterknoten"
     );
     QAction *createTaskAction = addMenu->addAction(
-        QIcon(":/assets/icons/task-white.png"),
+        QIcon(":/assets/icons/checklist.png"),
         "Aufgabe"
     );
     QAction *createPursuitAction = addMenu->addAction(
@@ -2136,7 +2136,7 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         "Bestrebung"
     );
     QAction *createFlashcardAction = addMenu->addAction(
-        QIcon(":/assets/icons/flashcards-white.png"),
+        QIcon(":/assets/icons/layers.png"),
         "Lernkarte"
     );
     QAction *addSourceAction = addMenu->addAction(
@@ -2445,7 +2445,7 @@ void DomainView::renderTasks() {
         item->setData(task.id, Qt::UserRole);
         item->setData(task.id, COMMENT_ENTITY_ID_ROLE);
         item->setData(static_cast<int>(task.comments.size()), COMMENT_COUNT_ROLE);
-        item->setIcon(QIcon(":/assets/icons/task-white.png"));
+        item->setIcon(QIcon(":/assets/icons/checklist.png"));
         item->setSizeHint(QSize(0, 24));
         taskModel->appendRow(item);
     }

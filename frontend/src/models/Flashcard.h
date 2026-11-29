@@ -1,6 +1,7 @@
 ﻿#ifndef FRONTEND_FLASHCARD_H
 #define FRONTEND_FLASHCARD_H
 
+#include <QDateTime>
 #include <QString>
 
 #include <cstdint>
@@ -52,6 +53,13 @@ struct FlashcardReviewQueueItem {
 struct ReviewFlashcard {
     std::int16_t rating;
     int durationMs;
+};
+
+struct FlashcardSession {
+    int id;
+    QDateTime startedAt;
+    QDateTime endedAt;
+    qint64 cardCount;
 };
 
 #endif //FRONTEND_FLASHCARD_H

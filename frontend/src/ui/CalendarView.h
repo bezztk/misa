@@ -16,6 +16,7 @@ class QButtonGroup;
 class QLabel;
 class QPoint;
 class QScrollArea;
+class QShowEvent;
 class QStackedWidget;
 
 class CalendarView final : public QWidget {
@@ -25,6 +26,9 @@ public:
     explicit CalendarView(ApiClient &apiClient, QWidget *parent = nullptr);
     void openCreateDialog();
     void refresh();
+
+protected:
+    void showEvent(QShowEvent *event) override;
 
 signals:
     void openTaskRequested(int id);
@@ -37,7 +41,7 @@ private:
     void showDate(QDate date, ViewMode mode);
     void navigate(int step);
     void renderCalendar();
-    void renderMonth();
+    void renderMonth(const std::vector<CalendarEntry> &calendarItems);
     QAbstractButton *createEntryButton(const CalendarEntry &entry, QWidget *parent);
     void openEditDialog(int id);
     void showEntryContextMenu(int id, const QPoint &position);
@@ -49,6 +53,7 @@ private:
     QDate selectedDate;
     ViewMode viewMode = ViewMode::Day;
     std::vector<CalendarEntry> entries;
+    std::vector<CalendarEntry> sessionEntries;
     std::vector<Task> tasks;
     std::vector<Context> contexts;
     QLabel *dateLabel;

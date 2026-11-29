@@ -55,6 +55,7 @@ impl From<FlashcardServiceError> for ApiError {
     fn from(error: FlashcardServiceError) -> Self {
         match error {
             FlashcardServiceError::NotFound => Self::NotFound,
+            FlashcardServiceError::SessionClosed => Self::Conflict,
             FlashcardServiceError::Database(error) => error.into(),
             FlashcardServiceError::Calculation(error) => error.into(),
         }

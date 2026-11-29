@@ -12,6 +12,7 @@ const DEFAULT_RETENTION_CLASS_ID: i32 = 2;
 
 pub struct NewFlashcardReview {
     pub flashcard_id: i32,
+    pub session_id: i32,
     pub rating: i16,
     pub duration_ms: i32,
     pub review_state_before_id: i32,
@@ -237,12 +238,13 @@ pub async fn save_flashcard_review(
 
     sqlx::query(
         "INSERT INTO flashcard_reviews
-            (flashcard_id, rating, stability, difficulty,
+            (flashcard_id, session_id, rating, stability, difficulty,
              review_state_before_id, review_state_after_id,
              reviewed_at, duration_ms, next_due_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(review.flashcard_id)
+    .bind(review.session_id)
     .bind(review.rating)
     .bind(review.stability)
     .bind(review.difficulty)
