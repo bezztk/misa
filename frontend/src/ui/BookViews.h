@@ -51,7 +51,7 @@ protected:
 
 private:
     void load(const Book &book);
-    void selectChapter(int index);
+    void selectChapter(int index, bool advanceBookmark = false);
     void syncChapterSelection();
     void loadSelectedChapter();
     void refreshTextEntries();
@@ -60,7 +60,8 @@ private:
     void revealTextEntry();
     void extendReaderMenu(QMenu &menu, int clickedPosition);
     void clearTextSelection();
-    void saveChapter();
+    void setBookmark(int index);
+    void savePendingBookmark();
 
     ApiClient &apiClient;
     QString bookId;
@@ -69,20 +70,22 @@ private:
     QLabel *status;
     QTreeView *navigation;
     ChapterTreeModel *chapters;
+    QToolButton *bookmarkButton;
     QToolButton *previousButton;
     QToolButton *nextButton;
     QStackedLayout *readingPages;
     BookTextBrowser *browser;
     int selectedChapter = -1;
     int currentChapter = -1;
-    int savedChapter = -1;
     int chapterTextStart = 0;
     int textEntriesRequest = 0;
     QList<TextEntry> textEntries;
     std::optional<TextEntry> pendingTextEntry;
+    std::optional<int> pendingBookmark;
     bool loadingChapter = false;
     bool syncingChapterSelection = false;
-    bool saving = false;
+    bool advanceBookmarkOnLoad = false;
+    bool savingBookmark = false;
     QList<std::function<void()>> closeContinuations;
 };
 

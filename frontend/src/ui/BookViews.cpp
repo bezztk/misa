@@ -17,6 +17,7 @@
 #include <QFileDialog>
 #include <QFutureWatcher>
 #include <QHash>
+#include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
@@ -24,6 +25,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
 #include <QPointer>
@@ -32,6 +34,7 @@
 #include <QStackedLayout>
 #include <QStandardItemModel>
 #include <QStandardPaths>
+#include <QStyle>
 #include <QStyledItemDelegate>
 #include <QTextBlock>
 #include <QTextBrowser>
@@ -40,6 +43,7 @@
 #include <QTextLayout>
 #include <QTimer>
 #include <QToolButton>
+#include <QToolTip>
 #include <QTreeView>
 #include <QUuid>
 #include <QVBoxLayout>
@@ -377,6 +381,7 @@ private:
 class ChapterTreeModel final : public QStandardItemModel {
 public:
     static constexpr int chapterRole = Qt::UserRole + 1;
+    static constexpr int bookmarkRole = Qt::UserRole + 2;
 
     explicit ChapterTreeModel(QObject *parent) : QStandardItemModel(parent) {}
 
@@ -415,6 +420,7 @@ public:
 
     int chapterCount() const { return static_cast<int>(entries.size()); }
     const EpubChapter &chapter(const int row) const { return entries[row]; }
+    int bookmarkedChapter() const { return bookmark; }
 
     QModelIndex chapterIndex(const int row) const {
         return row >= 0 && row < chapterItems.size() ? indexFromItem(chapterItems[row]) : QModelIndex{};
@@ -433,11 +439,96 @@ public:
         highlighted = row;
     }
 
+    void setBookmarkedChapter(const int row) {
+        if (row == bookmark) {
+            return;
+        }
+        if (const auto old = chapterIndex(bookmark); old.isValid()) {
+            setData(old, false, bookmarkRole);
+        }
+        bookmark = row;
+        if (const auto current = chapterIndex(bookmark); current.isValid()) {
+            setData(current, true, bookmarkRole);
+        }
+    }
+
 private:
     QList<EpubChapter> entries;
     QList<QStandardItem *> chapterItems;
     int highlighted = -1;
+    int bookmark = -1;
 };
+
+namespace {
+class ChapterBookmarkDelegate final : public QStyledItemDelegate {
+public:
+    ChapterBookmarkDelegate(std::function<void(int)> setBookmark, QTreeView *parent)
+        : QStyledItemDelegate(parent), setBookmark(std::move(setBookmark)),
+          iconSize(Theme::iconSize("iconStandard")), savedIcon(Icons::get(Icons::Bookmark)),
+          unsavedIcon(savedIcon.pixmap(iconSize, QIcon::Disabled)) {}
+
+    bool editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option,
+                     const QModelIndex &index) override {
+        const auto type = event->type();
+        if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonRelease
+            && type != QEvent::MouseButtonDblClick) {
+            return QStyledItemDelegate::editorEvent(event, model, option, index);
+        }
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        if (mouse->button() != Qt::LeftButton || !index.data(ChapterTreeModel::chapterRole).isValid()) {
+            return false;
+        }
+        const bool hit = bookmarkRect(option, index).contains(mouse->position().toPoint());
+        if (type != QEvent::MouseButtonRelease) {
+            pressedBookmark = hit ? index : QModelIndex{};
+            return hit;
+        }
+        const bool pressedHere = pressedBookmark == index;
+        pressedBookmark = QModelIndex{};
+        if (pressedHere && hit) {
+            setBookmark(index.data(ChapterTreeModel::chapterRole).toInt());
+        }
+        return pressedHere || hit;
+    }
+
+    bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option,
+                   const QModelIndex &index) override {
+        if (event->type() == QEvent::ToolTip && index.data(ChapterTreeModel::chapterRole).isValid()
+            && bookmarkRect(option, index).contains(event->pos())) {
+            QToolTip::showText(event->globalPos(), index.data(ChapterTreeModel::bookmarkRole).toBool()
+                ? "Gespeichertes Lesezeichen" : "Lesezeichen setzen", view);
+            return true;
+        }
+        return QStyledItemDelegate::helpEvent(event, view, option, index);
+    }
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override {
+        QStyledItemDelegate::initStyleOption(option, index);
+        if (index.data(ChapterTreeModel::chapterRole).isValid()) {
+            option->features |= QStyleOptionViewItem::HasDecoration;
+            option->decorationPosition = QStyleOptionViewItem::Right;
+            option->decorationSize = iconSize;
+            option->icon = index.data(ChapterTreeModel::bookmarkRole).toBool() ? savedIcon : unsavedIcon;
+        }
+    }
+
+private:
+    QRect bookmarkRect(const QStyleOptionViewItem &option, const QModelIndex &index) const {
+        auto item = option;
+        initStyleOption(&item, index);
+        const auto *style = item.widget ? item.widget->style() : QApplication::style();
+        return style->subElementRect(QStyle::SE_ItemViewItemDecoration, &item, item.widget)
+            .adjusted(-4, -4, 4, 4).intersected(option.rect);
+    }
+
+    std::function<void(int)> setBookmark;
+    QSize iconSize;
+    QIcon savedIcon;
+    QIcon unsavedIcon;
+    QPersistentModelIndex pressedBookmark;
+};
+}
 
 BooksView::BooksView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
@@ -558,10 +649,13 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
 
     tools->addStretch();
 
+    bookmarkButton = readerButton(toolbar, Icons::get(Icons::Bookmark), "Aktuelles Kapitel als Lesezeichen setzen");
     previousButton = readerButton(toolbar, Icons::get(Icons::LeftArrow), "Vorheriges Kapitel");
     nextButton = readerButton(toolbar, Icons::get(Icons::RightArrow), "Nächstes Kapitel");
+    bookmarkButton->setEnabled(false);
     previousButton->setEnabled(false);
     nextButton->setEnabled(false);
+    tools->addWidget(bookmarkButton);
     tools->addWidget(previousButton);
     tools->addWidget(nextButton);
     layout->addWidget(toolbar);
@@ -583,6 +677,9 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     chapters = new ChapterTreeModel(navigation);
     navigation->setModel(chapters);
+    navigation->setItemDelegate(new ChapterBookmarkDelegate([this](const int chapter) {
+        setBookmark(chapter);
+    }, navigation));
     body->addWidget(navigation);
 
     connect(sidebarToggle, &QToolButton::toggled, this, [this, sidebarToggle](const bool open) {
@@ -626,7 +723,12 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
         selectChapter(selectedChapter - 1);
     });
     connect(nextButton, &QToolButton::clicked, this, [this] {
-        selectChapter(selectedChapter + 1);
+        const bool advanceBookmark = !savingBookmark && currentChapter == selectedChapter
+            && currentChapter == chapters->bookmarkedChapter();
+        selectChapter(selectedChapter + 1, advanceBookmark);
+    });
+    connect(bookmarkButton, &QToolButton::clicked, this, [this] {
+        setBookmark(currentChapter);
     });
     apiClient.getBook(id, *this, [this](const std::optional<Book> &book) {
         if (book) {
@@ -640,9 +742,8 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
 void BookReader::load(const Book &book) {
     epubFile = booksDirectory().filePath(book.epubFilePath);
     bookAuthor = book.author;
-    savedChapter = book.chapterIndex;
     auto *watcher = new QFutureWatcher<QList<EpubChapter>>(this);
-    connect(watcher, &QFutureWatcher<QList<EpubChapter>>::finished, this, [this, watcher] {
+    connect(watcher, &QFutureWatcher<QList<EpubChapter>>::finished, this, [this, watcher, bookmark = book.chapterIndex] {
         auto index = watcher->result();
         watcher->deleteLater();
         if (index.isEmpty()) {
@@ -651,8 +752,9 @@ void BookReader::load(const Book &book) {
         }
         const QScopedValueRollback guard(syncingChapterSelection, true);
         chapters->setChapters(std::move(index));
+        chapters->setBookmarkedChapter(bookmark);
         const int chapter = pendingTextEntry && *pendingTextEntry->chapterIndex < chapters->chapterCount()
-            ? *pendingTextEntry->chapterIndex : std::clamp(savedChapter, 0, chapters->chapterCount() - 1);
+            ? *pendingTextEntry->chapterIndex : std::clamp(bookmark, 0, chapters->chapterCount() - 1);
         selectChapter(chapter);
     });
     watcher->setFuture(QtConcurrent::run(loadEpubIndex, epubFile));
@@ -671,12 +773,14 @@ void BookReader::openTextEntry(const TextEntry &entry) {
     }
 }
 
-void BookReader::selectChapter(const int index) {
+void BookReader::selectChapter(const int index, const bool advanceBookmark) {
     if (pendingTextEntry && pendingTextEntry->chapterIndex != index) {
         pendingTextEntry.reset();
     }
     selectedChapter = index;
+    advanceBookmarkOnLoad = advanceBookmark;
     syncChapterSelection();
+    bookmarkButton->setEnabled(currentChapter == index);
     previousButton->setEnabled(index > 0);
     nextButton->setEnabled(index + 1 < chapters->chapterCount());
 
@@ -729,6 +833,7 @@ void BookReader::loadSelectedChapter() {
                 loadSelectedChapter();
                 return;
             }
+            const bool advanceBookmark = std::exchange(advanceBookmarkOnLoad, false);
             if (!document) {
                 status->setText("Das Kapitel konnte nicht geladen werden.");
                 return;
@@ -745,11 +850,14 @@ void BookReader::loadSelectedChapter() {
             browser->resetScroll();
 
             currentChapter = index;
+            bookmarkButton->setEnabled(true);
             chapterTextStart = chapter.textStart;
             textEntries.clear();
             refreshTextEntries();
             revealTextEntry();
-            saveChapter();
+            if (advanceBookmark) {
+                setBookmark(index);
+            }
         });
     watcher->setFuture(QtConcurrent::run(
         [file = epubFile, chapter = chapters->chapter(index), font = browser->font(),
@@ -904,24 +1012,31 @@ void BookReader::clearTextSelection() {
     }
 }
 
-void BookReader::saveChapter() {
-    if (saving || currentChapter < 0 || currentChapter == savedChapter) {
+void BookReader::setBookmark(const int index) {
+    advanceBookmarkOnLoad = false;
+    pendingBookmark = index;
+    savePendingBookmark();
+}
+
+void BookReader::savePendingBookmark() {
+    if (savingBookmark || !pendingBookmark) {
         return;
     }
-    saving = true;
-    const int index = currentChapter;
+    const int index = *std::exchange(pendingBookmark, std::nullopt);
+    if (index == chapters->bookmarkedChapter()) {
+        return;
+    }
+    savingBookmark = true;
     apiClient.updateBookChapter(bookId, index, [reader = QPointer(this), index](const bool success) {
         if (!reader) {
             return;
         }
         if (success) {
-            reader->savedChapter = index;
+            reader->chapters->setBookmarkedChapter(index);
         }
-        reader->saving = false;
-        if (reader->currentChapter != index) {
-            reader->saveChapter();
-        }
-        if (!reader->saving) {
+        reader->savingBookmark = false;
+        reader->savePendingBookmark();
+        if (!reader->savingBookmark) {
             const auto continuations = std::exchange(reader->closeContinuations, {});
             for (const auto &continuation : continuations) {
                 continuation();
@@ -931,8 +1046,7 @@ void BookReader::saveChapter() {
 }
 
 void BookReader::saveBeforeClose(std::function<void()> continuation) {
-    saveChapter();
-    if (saving) {
+    if (savingBookmark) {
         closeContinuations.append(std::move(continuation));
     } else {
         continuation();
