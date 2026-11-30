@@ -17,7 +17,6 @@
 #include <QFileDialog>
 #include <QFutureWatcher>
 #include <QHash>
-#include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
@@ -43,7 +42,6 @@
 #include <QTextLayout>
 #include <QTimer>
 #include <QToolButton>
-#include <QToolTip>
 #include <QTreeView>
 #include <QUuid>
 #include <QVBoxLayout>
@@ -381,7 +379,6 @@ private:
 class ChapterTreeModel final : public QStandardItemModel {
 public:
     static constexpr int chapterRole = Qt::UserRole + 1;
-    static constexpr int bookmarkRole = Qt::UserRole + 2;
 
     explicit ChapterTreeModel(QObject *parent) : QStandardItemModel(parent) {}
 
@@ -444,11 +441,11 @@ public:
             return;
         }
         if (const auto old = chapterIndex(bookmark); old.isValid()) {
-            setData(old, false, bookmarkRole);
+            itemFromIndex(old)->setIcon({});
         }
         bookmark = row;
         if (const auto current = chapterIndex(bookmark); current.isValid()) {
-            setData(current, true, bookmarkRole);
+            itemFromIndex(current)->setIcon(Icons::get(Icons::BookmarkSelected));
         }
     }
 
@@ -460,73 +457,41 @@ private:
 };
 
 namespace {
-class ChapterBookmarkDelegate final : public QStyledItemDelegate {
+class ChapterNavigation final : public QTreeView {
 public:
-    ChapterBookmarkDelegate(std::function<void(int)> setBookmark, QTreeView *parent)
-        : QStyledItemDelegate(parent), setBookmark(std::move(setBookmark)),
-          iconSize(Theme::iconSize("iconStandard")), savedIcon(Icons::get(Icons::Bookmark)),
-          unsavedIcon(savedIcon.pixmap(iconSize, QIcon::Disabled)) {}
-
-    bool editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option,
-                     const QModelIndex &index) override {
-        const auto type = event->type();
-        if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonRelease
-            && type != QEvent::MouseButtonDblClick) {
-            return QStyledItemDelegate::editorEvent(event, model, option, index);
-        }
-        const auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->button() != Qt::LeftButton || !index.data(ChapterTreeModel::chapterRole).isValid()) {
-            return false;
-        }
-        const bool hit = bookmarkRect(option, index).contains(mouse->position().toPoint());
-        if (type != QEvent::MouseButtonRelease) {
-            pressedBookmark = hit ? index : QModelIndex{};
-            return hit;
-        }
-        const bool pressedHere = pressedBookmark == index;
-        pressedBookmark = QModelIndex{};
-        if (pressedHere && hit) {
-            setBookmark(index.data(ChapterTreeModel::chapterRole).toInt());
-        }
-        return pressedHere || hit;
-    }
-
-    bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option,
-                   const QModelIndex &index) override {
-        if (event->type() == QEvent::ToolTip && index.data(ChapterTreeModel::chapterRole).isValid()
-            && bookmarkRect(option, index).contains(event->pos())) {
-            QToolTip::showText(event->globalPos(), index.data(ChapterTreeModel::bookmarkRole).toBool()
-                ? "Gespeichertes Lesezeichen" : "Lesezeichen setzen", view);
-            return true;
-        }
-        return QStyledItemDelegate::helpEvent(event, view, option, index);
-    }
+    ChapterNavigation(std::function<void(int)> setBookmark, QWidget *parent)
+        : QTreeView(parent), setBookmark(std::move(setBookmark)) {}
 
 protected:
-    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override {
-        QStyledItemDelegate::initStyleOption(option, index);
-        if (index.data(ChapterTreeModel::chapterRole).isValid()) {
-            option->features |= QStyleOptionViewItem::HasDecoration;
-            option->decorationPosition = QStyleOptionViewItem::Right;
-            option->decorationSize = iconSize;
-            option->icon = index.data(ChapterTreeModel::bookmarkRole).toBool() ? savedIcon : unsavedIcon;
+    bool viewportEvent(QEvent *event) override {
+        const auto type = event->type();
+        if ((type == QEvent::MouseButtonPress || type == QEvent::MouseButtonRelease
+             || type == QEvent::MouseButtonDblClick)
+            && static_cast<QMouseEvent *>(event)->button() == Qt::RightButton) {
+            event->accept();
+            return true;
         }
+        return QTreeView::viewportEvent(event);
+    }
+
+    void contextMenuEvent(QContextMenuEvent *event) override {
+        const bool keyboard = event->reason() == QContextMenuEvent::Keyboard;
+        const QModelIndex row = keyboard ? currentIndex() : indexAt(viewport()->mapFromGlobal(event->globalPos()));
+        const QVariant chapter = row.data(ChapterTreeModel::chapterRole);
+        if (!chapter.isValid()) {
+            event->ignore();
+            return;
+        }
+        event->accept();
+        QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Bookmark), "Lesezeichen setzen", this, [this, index = chapter.toInt()] {
+            setBookmark(index);
+        });
+        menu.exec(keyboard ? viewport()->mapToGlobal(visualRect(row).center()) : event->globalPos());
     }
 
 private:
-    QRect bookmarkRect(const QStyleOptionViewItem &option, const QModelIndex &index) const {
-        auto item = option;
-        initStyleOption(&item, index);
-        const auto *style = item.widget ? item.widget->style() : QApplication::style();
-        return style->subElementRect(QStyle::SE_ItemViewItemDecoration, &item, item.widget)
-            .adjusted(-4, -4, 4, 4).intersected(option.rect);
-    }
-
     std::function<void(int)> setBookmark;
-    QSize iconSize;
-    QIcon savedIcon;
-    QIcon unsavedIcon;
-    QPersistentModelIndex pressedBookmark;
 };
 }
 
@@ -664,12 +629,13 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     body->setSpacing(0);
     layout->addLayout(body, 1);
 
-    navigation = new QTreeView(this);
+    navigation = new ChapterNavigation([this](const int chapter) { setBookmark(chapter); }, this);
     navigation->setObjectName("bookChapters");
     navigation->setAccessibleName("Kapitel");
     navigation->setFixedWidth(236);
     navigation->setHeaderHidden(true);
     navigation->setIndentation(16);
+    navigation->setIconSize(Theme::iconSize("iconStandard"));
     navigation->setUniformRowHeights(true);
     navigation->setTextElideMode(Qt::ElideRight);
     navigation->setMouseTracking(true);
@@ -677,9 +643,6 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     chapters = new ChapterTreeModel(navigation);
     navigation->setModel(chapters);
-    navigation->setItemDelegate(new ChapterBookmarkDelegate([this](const int chapter) {
-        setBookmark(chapter);
-    }, navigation));
     body->addWidget(navigation);
 
     connect(sidebarToggle, &QToolButton::toggled, this, [this, sidebarToggle](const bool open) {
@@ -780,7 +743,7 @@ void BookReader::selectChapter(const int index, const bool advanceBookmark) {
     selectedChapter = index;
     advanceBookmarkOnLoad = advanceBookmark;
     syncChapterSelection();
-    bookmarkButton->setEnabled(currentChapter == index);
+    updateBookmarkButton();
     previousButton->setEnabled(index > 0);
     nextButton->setEnabled(index + 1 < chapters->chapterCount());
 
@@ -850,7 +813,7 @@ void BookReader::loadSelectedChapter() {
             browser->resetScroll();
 
             currentChapter = index;
-            bookmarkButton->setEnabled(true);
+            updateBookmarkButton();
             chapterTextStart = chapter.textStart;
             textEntries.clear();
             refreshTextEntries();
@@ -1018,6 +981,18 @@ void BookReader::setBookmark(const int index) {
     savePendingBookmark();
 }
 
+void BookReader::updateBookmarkButton() {
+    const bool chapterVisible = currentChapter >= 0 && currentChapter == selectedChapter;
+    const bool bookmarked = chapterVisible && currentChapter == chapters->bookmarkedChapter();
+    const QString label = bookmarked
+        ? "Aktuelles Kapitel ist als Lesezeichen gespeichert" : "Aktuelles Kapitel als Lesezeichen setzen";
+    bookmarkButton->setEnabled(chapterVisible);
+    bookmarkButton->setCursor(chapterVisible ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    bookmarkButton->setIcon(Icons::get(bookmarked ? Icons::BookmarkSelected : Icons::Bookmark));
+    bookmarkButton->setToolTip(label);
+    bookmarkButton->setAccessibleName(label);
+}
+
 void BookReader::savePendingBookmark() {
     if (savingBookmark || !pendingBookmark) {
         return;
@@ -1033,6 +1008,7 @@ void BookReader::savePendingBookmark() {
         }
         if (success) {
             reader->chapters->setBookmarkedChapter(index);
+            reader->updateBookmarkButton();
         }
         reader->savingBookmark = false;
         reader->savePendingBookmark();

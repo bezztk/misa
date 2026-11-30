@@ -61,6 +61,7 @@ private:
     void extendReaderMenu(QMenu &menu, int clickedPosition);
     void clearTextSelection();
     void setBookmark(int index);
+    void updateBookmarkButton();
     void savePendingBookmark();
 
     ApiClient &apiClient;

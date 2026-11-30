@@ -102,6 +102,8 @@ const QHash<QString, QString> &tokens() {
         {"menuRowHeight", "36"},
         {"comboArrowWidth", "32"},
         {"navigationCardHeight", "54"},
+        {"compactNavigationWidth", "48"},
+        {"compactNavigationRowHeight", "36"},
         {"tabHeight", "37"},
         {"sidebarIconWidth", "26"},
         {"tabIconSourceSize", "32"},
@@ -353,7 +355,19 @@ const char calendarWeekSurface[] = "background: ${surfaceRaised};";
 
 const char calendarWeekdayHeading[] = "background: ${surfaceRaised}; color: ${textSecondary}; border-left: ${borderWidth}px solid ${borderSubtle};";
 
-const char chromeSeparator[] = "background: ${borderSubtle}; border: none;";
+const char chromeBar[] = R"(
+    QWidget#chromeBar {
+        background: ${surfaceBase};
+        border-bottom: ${borderWidth}px solid ${borderSubtle};
+    }
+    QWidget#chromeBar QToolButton {
+        background: transparent;
+        border: ${borderWidth}px solid transparent;
+        padding: 0;
+    }
+    QWidget#chromeBar QToolButton:hover { background: ${stateHover}; }
+    QWidget#chromeBar QToolButton:focus { border-color: ${borderFocus}; }
+)";
 
 const char comboPopup[] = "QAbstractItemView { background: ${surfaceRaised}; border: ${borderWidth}px solid ${borderControl}; border-radius: 0; }";
 
@@ -875,7 +889,9 @@ const char mainNavigation[] = R"(
         border-right: ${borderWidth}px solid ${borderControl};
     }
     QScrollArea#navigationScrollArea,
-    QWidget#navigationCardContainer {
+    QScrollArea#compactNavigationScrollArea,
+    QWidget#navigationCardContainer,
+    QWidget#compactNavigationContainer {
         background: ${surfaceRaised};
     }
     QFrame#navigationSectionDivider {
@@ -887,10 +903,20 @@ const char mainNavigation[] = R"(
         border: none;
         border-left: ${accentBorderWidth}px solid transparent;
     }
-    QWidget#navigationCardHeader:hover {
+    QToolButton#compactNavigationButton {
+        background: transparent;
+        border: ${borderWidth}px solid transparent;
+        padding: 0;
+    }
+    QToolButton#compactNavigationButton:focus {
+        border-color: ${borderFocus};
+    }
+    QWidget#navigationCardHeader:hover,
+    QToolButton#compactNavigationButton:hover {
         background: ${stateHover};
     }
-    QWidget#navigationCardHeader[active="true"] {
+    QWidget#navigationCardHeader[active="true"],
+    QToolButton#compactNavigationButton[active="true"] {
         background: ${stateSelected};
     }
     QWidget#navigationCardText,
@@ -1023,21 +1049,6 @@ const char searchField[] = R"(
         font-size: ${fontBody}px;
     }
     QLineEdit:focus { border-color: ${borderFocus}; }
-)";
-
-const char sidebarRail[] = R"(
-    QWidget#sidebarToggleRail {
-        background: ${surfaceBase};
-        border: none;
-        border-right: ${borderWidth}px solid ${borderSubtle};
-    }
-    QWidget#sidebarToggleRail QToolButton {
-        background: transparent;
-        border: none;
-    }
-    QWidget#sidebarToggleRail QToolButton:hover {
-        background: ${stateHover};
-    }
 )";
 
 const char splitter[] = "QSplitter::handle { background: ${borderSubtle}; }";
