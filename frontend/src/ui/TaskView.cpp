@@ -1,4 +1,5 @@
 #include "TaskView.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 
 #include "CalendarEntryDialog.h"
@@ -227,8 +228,8 @@ private:
     std::function<void(int)> openPlanning;
     QPersistentModelIndex pressedItem;
     bool pressedPlanning = false;
-    const QIcon commentIcon{":/assets/icons/actions/speech-bubble.png"};
-    const QIcon planningIcon{":/assets/icons/features/clock.png"};
+    const QIcon commentIcon = Icons::get(Icons::Comments);
+    const QIcon planningIcon = Icons::get(Icons::Clock);
 };
 
 QColor taskStatusColor(const QString &name) {
@@ -499,23 +500,23 @@ void TaskView::showTaskMenu(const QPoint &position) {
     Task task = taskById(item->data(Qt::UserRole).toInt());
 
     QMenu menu(this);
-    const auto *edit = menu.addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
-    auto *scheduleMenu = menu.addMenu(QIcon(":/assets/icons/features/clock.png"), "Einplanen");
+    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
+    auto *scheduleMenu = menu.addMenu(Icons::get(Icons::Clock), "Einplanen");
     const auto *reminder = scheduleMenu->addAction("Erinnerung");
     const auto *appointment = scheduleMenu->addAction("Termin");
     scheduleMenu->addAction("Routine")->setEnabled(false);
-    const auto *planning = menu.addAction(QIcon(":/assets/icons/features/calendar.png"), "Zeitplanung anzeigen");
+    const auto *planning = menu.addAction(Icons::get(Icons::Calendar), "Zeitplanung anzeigen");
     const auto *comments = menu.addAction(
-        QIcon(":/assets/icons/actions/speech-bubble.png"),
+        Icons::get(Icons::Comments),
         task.comments.empty() ? "Kommentare anzeigen"
             : QString("Kommentare anzeigen (%1)").arg(task.comments.size())
     );
     menu.addSeparator();
     const auto *history = menu.addAction(
-        QIcon(":/assets/icons/actions/version_history.png"), "Versionshistorie"
+        Icons::get(Icons::VersionHistory), "Versionshistorie"
     );
     menu.addSeparator();
-    const auto *remove = menu.addAction(contextMenuDeleteIcon(), "Löschen");
+    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
 
     const auto *selected = menu.exec(taskList->viewport()->mapToGlobal(position));
     if (selected == edit) {

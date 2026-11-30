@@ -363,12 +363,3 @@ protected:
 void installWidgetStyle() {
     QApplication::setStyle(new WidgetStyle(QApplication::style()->name()));
 }
-
-QIcon contextMenuDeleteIcon() {
-    QPixmap icon(":/assets/icons/actions/delete.png");
-    QPainter painter(&icon);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    painter.fillRect(icon.rect(), Theme::color("destructiveIcon"));
-    painter.end();
-    return QIcon(icon);
-}

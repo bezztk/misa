@@ -1,4 +1,5 @@
 #include "DateTimePicker.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 #include "UiLocale.h"
 
@@ -12,7 +13,6 @@
 #include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QPalette>
 #include <QStackedWidget>
@@ -251,7 +251,7 @@ DateTimeButton::DateTimeButton(
     setAccessibleName(title);
     setObjectName("dateTimeField");
     setCursor(Qt::PointingHandCursor);
-    setIcon(QIcon(":/assets/icons/features/calendar.png"));
+    setIcon(Icons::get(Icons::Calendar));
     setIconSize(Theme::iconSize("iconStandard"));
     setStyleSheet(Theme::style(Theme::dateTimeButton));
     setDateTime(dateTime);

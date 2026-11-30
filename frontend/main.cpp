@@ -1,12 +1,12 @@
 ﻿#include <QApplication>
 #include <QFont>
-#include <QIcon>
 #include "src/ui/ContextMenuStyle.h"
 #include "src/ui/MainWindow.h"
 #include "src/ui/Theme.h"
+#include "src/ui/resources/Icons.h"
 
 #ifdef Q_OS_WIN
-#include <shobjidl_core.h>
+#include <shobjidl.h>
 #endif
 
 int main(int argc, char* argv[]) {
@@ -17,7 +17,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName("misa");
     installWidgetStyle();
-    app.setWindowIcon(QIcon(":/assets/icons/app/misa.png"));
+    app.setWindowIcon(Icons::get(Icons::Misa));
 
     app.setPalette(Theme::applicationPalette(app.palette()));
     QFont font = app.font();

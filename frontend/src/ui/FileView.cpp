@@ -1,6 +1,6 @@
 #include "FileView.h"
+#include "resources/Icons.h"
 
-#include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 #include "Theme.h"
 #include "UiLocale.h"
@@ -198,14 +198,14 @@ void FileView::showContextMenu(const QPoint &position) {
         } else {
             menu.addAction("Herunterladen", this, [this, location, entry] { download(location, entry.name); });
         }
-        menu.addAction(QIcon(":/assets/icons/actions/copy.png"), "Kopieren", this, [this, location, entry] {
+        menu.addAction(Icons::get(Icons::Copy), "Kopieren", this, [this, location, entry] {
             pendingTransfer = Transfer{location, entry.name, false};
         });
         if (writable) {
             menu.addAction("Ausschneiden", this, [this, location, entry] {
                 pendingTransfer = Transfer{location, entry.name, true};
             });
-            menu.addAction(QIcon(":/assets/icons/actions/edit.png"), "Umbenennen", this, [this, location, entry] {
+            menu.addAction(Icons::get(Icons::Edit), "Umbenennen", this, [this, location, entry] {
                 const auto name = showTextInputDialog(this, "Umbenennen", "Name", "Speichern", entry.name);
                 if (name && !name->isEmpty()) {
                     apiClient.renameFile(location, *name, *this, [this](bool success) {
@@ -213,7 +213,7 @@ void FileView::showContextMenu(const QPoint &position) {
                     });
                 }
             });
-            menu.addAction(contextMenuDeleteIcon(), "Löschen", this, [this, location, entry] {
+            menu.addAction(Icons::get(Icons::Delete), "Löschen", this, [this, location, entry] {
                 const QString question = entry.directory
                     ? QString("„%1“ und seinen gesamten Inhalt löschen?").arg(entry.name)
                     : QString("„%1“ löschen?").arg(entry.name);

@@ -1,4 +1,5 @@
 #include "RssView.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 #include "UiLocale.h"
 
@@ -281,7 +282,7 @@ private:
     ApiClient &apiClient;
     QPersistentModelIndex pressedItem;
     Action pressedAction = Action::Read;
-    const QIcon openIcon{":/assets/icons/actions/open.png"};
+    const QIcon openIcon = Icons::get(Icons::Open);
 };
 
 class DateHeader final : public QWidget {

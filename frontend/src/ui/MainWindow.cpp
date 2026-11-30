@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 
 #include "CalendarView.h"
@@ -147,7 +148,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     auto *sidebarToggleLayout = new QVBoxLayout(sidebarToggleRail);
     sidebarToggleLayout->setContentsMargins(0, 0, 1, 0);
     auto *sidebarToggle = new QToolButton(sidebarToggleRail);
-    sidebarToggle->setIcon(NavigationIcons::controlIcon(NavigationIcons::sidebar));
+    sidebarToggle->setIcon(Icons::get(Icons::Sidebar));
     sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
     sidebarToggle->setToolTip("Hauptnavigation einklappen");
     sidebarToggle->setFixedSize(27, 44);
@@ -449,7 +450,7 @@ void MainWindow::finishStartupRequest(const QString &name, const bool loaded) {
 TaskView *MainWindow::openTasks() {
     bool created = false;
     auto *view = static_cast<TaskView *>(workspaceManager->openView(
-        "tasks", "Aufgaben", NavigationIcons::tabIcon(NavigationIcons::tasks), [this, &created] {
+        "tasks", "Aufgaben", Icons::get(Icons::ChecklistTab), [this, &created] {
             created = true;
             return new TaskView(apiClient);
         }
@@ -463,7 +464,7 @@ TaskView *MainWindow::openTasks() {
 
 ContextView *MainWindow::openContexts() {
     return static_cast<ContextView *>(workspaceManager->openView(
-        "contexts", "Kontexte", NavigationIcons::tabIcon(NavigationIcons::contexts),
+        "contexts", "Kontexte", Icons::get(Icons::CategoryTab),
         [this] {
             auto *view = new ContextView(apiClient);
             connect(view, &ContextView::openTaskRequested, this,
@@ -477,7 +478,7 @@ ContextView *MainWindow::openContexts() {
 
 CalendarView *MainWindow::openCalendar() {
     return static_cast<CalendarView *>(workspaceManager->openView(
-        "calendar", "Kalender", NavigationIcons::tabIcon(NavigationIcons::calendar), [this] {
+        "calendar", "Kalender", Icons::get(Icons::CalendarTab), [this] {
             auto *view = new CalendarView(apiClient);
             connect(view, &CalendarView::openTaskRequested, this,
                     [this](const int id) { openTasks()->showTask(id); });
@@ -492,7 +493,7 @@ CalendarView *MainWindow::openCalendar() {
 
 RoutineView *MainWindow::openRoutines() {
     return static_cast<RoutineView *>(workspaceManager->openView(
-        "routines", "Routinen", NavigationIcons::tabIcon(NavigationIcons::routines),
+        "routines", "Routinen", Icons::get(Icons::RoutineTab),
         [this] { return new RoutineView(apiClient); }
     ));
 }
@@ -500,7 +501,7 @@ RoutineView *MainWindow::openRoutines() {
 IdeaView *MainWindow::openIdeas() {
     bool created = false;
     auto *view = static_cast<IdeaView *>(workspaceManager->openView(
-        "ideas", "Ideen", NavigationIcons::tabIcon(NavigationIcons::ideas), [this, &created] {
+        "ideas", "Ideen", Icons::get(Icons::ThoughtsTab), [this, &created] {
             created = true;
             auto *view = new IdeaView(apiClient);
             connect(&apiClient, &ApiClient::metadataReceived,
@@ -517,7 +518,7 @@ IdeaView *MainWindow::openIdeas() {
 
 LearningArea *MainWindow::openLearning() {
     return static_cast<LearningArea *>(workspaceManager->openView(
-        "learning", "Lernkarten", NavigationIcons::tabIcon(NavigationIcons::learning),
+        "learning", "Lernkarten", Icons::get(Icons::LayersTab),
         [this] { return new LearningArea(apiClient); }
     ));
 }
@@ -525,7 +526,7 @@ LearningArea *MainWindow::openLearning() {
 RssView *MainWindow::openRss() {
     bool created = false;
     auto *view = static_cast<RssView *>(workspaceManager->openView(
-        "rss", "RSS", NavigationIcons::tabIcon(NavigationIcons::rss), [this, &created] {
+        "rss", "RSS", Icons::get(Icons::RssTab), [this, &created] {
             created = true;
             return new RssView(apiClient);
         }
@@ -538,21 +539,21 @@ RssView *MainWindow::openRss() {
 
 SourceView *MainWindow::openSources() {
     return static_cast<SourceView *>(workspaceManager->openView(
-        "sources", "Quellen", NavigationIcons::tabIcon(NavigationIcons::sources),
+        "sources", "Quellen", Icons::get(Icons::BookmarkTab),
         [this] { return new SourceView(apiClient); }
     ));
 }
 
 LiteraryView *MainWindow::openLiteraryEntries() {
     return static_cast<LiteraryView *>(workspaceManager->openView(
-        "literary-entries", "Zitate und Gedichte", NavigationIcons::tabIcon(NavigationIcons::quotes),
+        "literary-entries", "Zitate und Gedichte", Icons::get(Icons::QuotesTab),
         [this] { return new LiteraryView(apiClient); }
     ));
 }
 
 BooksView *MainWindow::openBooks() {
     return static_cast<BooksView *>(workspaceManager->openView(
-        "books", "Bücher", NavigationIcons::tabIcon(NavigationIcons::books), [this] {
+        "books", "Bücher", Icons::get(Icons::BookTab), [this] {
             auto *view = new BooksView(apiClient);
             connect(view, &BooksView::bookRequested, this, &MainWindow::openBook);
             return view;
@@ -563,7 +564,7 @@ BooksView *MainWindow::openBooks() {
 void MainWindow::openBook(const QString &id, const QString &title) {
     auto reader = std::make_shared<QPointer<BookReader>>();
     workspaceManager->openView(
-        "books:" + id, title, NavigationIcons::tabIcon(NavigationIcons::books),
+        "books:" + id, title, Icons::get(Icons::BookTab),
         [this, id, reader] {
             *reader = new BookReader(apiClient, id);
             return reader->data();
@@ -580,14 +581,14 @@ void MainWindow::openBook(const QString &id, const QString &title) {
 
 void MainWindow::openFiles() {
     workspaceManager->openView(
-        "files", "Dateien", NavigationIcons::tabIcon(NavigationIcons::files),
+        "files", "Dateien", Icons::get(Icons::FolderTab),
         [this] { return new FileView(apiClient); }
     );
 }
 
 MediaView *MainWindow::openMedia() {
     auto *view = static_cast<MediaView *>(workspaceManager->openView(
-        "media", "Filme und Serien", NavigationIcons::tabIcon(NavigationIcons::media), [this] {
+        "media", "Filme und Serien", Icons::get(Icons::MediaTab), [this] {
             return new MediaView(apiClient);
         }
     ));
@@ -604,7 +605,7 @@ void MainWindow::openDomainNode(
     workspaceManager->openView(
         key,
         title,
-        NavigationIcons::tabIcon(NavigationIcons::notes),
+        Icons::get(Icons::QuillPenTab),
         [this, nodeId, navigation, view] {
             *view = new DomainView(apiClient);
             (*view)->showNode(nodeId, navigation);

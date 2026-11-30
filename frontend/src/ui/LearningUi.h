@@ -3,25 +3,11 @@
 
 #include "Theme.h"
 
-#include <QIcon>
-#include <QPainter>
 #include <QProgressBar>
 
 inline QString flashcardSessionTitle(const qint64 cardCount) {
     return cardCount == 1 ? QStringLiteral("1 Lernkarte geübt")
                           : QStringLiteral("%1 Lernkarten geübt").arg(cardCount);
-}
-
-inline const QIcon &flashcardSessionIcon() {
-    static const QIcon icon = [] {
-        QPixmap pixmap(":/assets/icons/features/layers.png");
-        QPainter painter(&pixmap);
-        painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        painter.fillRect(pixmap.rect(), Theme::color("flashcardSessionAccent"));
-        painter.end();
-        return QIcon(pixmap);
-    }();
-    return icon;
 }
 
 inline void configureLearningProgress(QProgressBar &progress) {

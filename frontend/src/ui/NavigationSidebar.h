@@ -20,38 +20,10 @@ class QToolButton;
 class QVBoxLayout;
 class QWidget;
 
-namespace NavigationIcons {
-inline constexpr auto tasks = ":/assets/icons/features/checklist.png";
-inline constexpr auto contexts = ":/assets/icons/features/category.png";
-inline constexpr auto calendar = ":/assets/icons/features/calendar.png";
-inline constexpr auto routines = ":/assets/icons/features/routine.png";
-inline constexpr auto ideas = ":/assets/icons/features/thoughts.png";
-inline constexpr auto learning = ":/assets/icons/features/layers.png";
-inline constexpr auto rss = ":/assets/icons/features/rss.png";
-inline constexpr auto sources = ":/assets/icons/features/bookmark.png";
-inline constexpr auto media = ":/assets/icons/features/movie-clapper.png";
-inline constexpr auto files = ":/assets/icons/features/folder.png";
-inline constexpr auto notes = ":/assets/icons/features/quill-pen.png";
-inline constexpr auto quotes = ":/assets/icons/features/quotes.png";
-inline constexpr auto books = ":/assets/icons/features/book.png";
-inline constexpr auto sidebar = ":/assets/icons/navigation/sidebar.png";
-inline constexpr auto leftArrow = ":/assets/icons/navigation/left-arrow.png";
-inline constexpr auto rightArrow = ":/assets/icons/navigation/right-arrow.png";
-
-QIcon tabIcon(const QString &path);
-QIcon controlIcon(const QString &path);
-}
-
 class NavigationCard : public QFrame {
     Q_OBJECT
 
 public:
-    explicit NavigationCard(
-        const QString &title,
-        const QString &iconPath,
-        bool collapsible = false,
-        QWidget *parent = nullptr
-    );
     explicit NavigationCard(
         const QString &title,
         const QIcon &icon,

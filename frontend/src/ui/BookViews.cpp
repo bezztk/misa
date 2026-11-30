@@ -1,11 +1,11 @@
 #include "BookViews.h"
+#include "resources/Icons.h"
 
 #include "../api/ApiClient.h"
 #include "../books/Epub.h"
 #include "ListUi.h"
 #include "LiteraryView.h"
 #include "MediaImages.h"
-#include "NavigationSidebar.h"
 #include "Theme.h"
 
 #include <QAbstractTextDocumentLayout>
@@ -68,7 +68,7 @@ struct ReaderChapter {
 class BookCardDelegate final : public QStyledItemDelegate {
 public:
     explicit BookCardDelegate(QObject *parent)
-        : QStyledItemDelegate(parent), placeholder(NavigationIcons::tabIcon(NavigationIcons::books)) {}
+        : QStyledItemDelegate(parent), placeholder(Icons::get(Icons::BookTab)) {}
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
         return bookCardSize;
@@ -202,11 +202,11 @@ QString annotationLabel(const std::optional<LiteraryEntryKind> kind) {
     return kind == LiteraryEntryKind::Quote ? "Zitat" : "Gedicht";
 }
 
-QToolButton *readerButton(QWidget *parent, const QString &iconPath, const QString &label) {
+QToolButton *readerButton(QWidget *parent, const QIcon &icon, const QString &label) {
     auto *button = new QToolButton(parent);
     button->setObjectName("bookReaderButton");
     button->setFixedSize(32, 32);
-    button->setIcon(NavigationIcons::controlIcon(iconPath));
+    button->setIcon(icon);
     button->setIconSize(Theme::iconSize("iconStandard"));
     button->setAutoRaise(true);
     button->setToolTip(label);
@@ -536,15 +536,15 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     tools->setContentsMargins(0, 0, 0, Theme::metric("borderWidth"));
     tools->setSpacing(0);
 
-    auto *sidebarToggle = readerButton(toolbar, NavigationIcons::sidebar, "Kapitelnavigation einklappen");
+    auto *sidebarToggle = readerButton(toolbar, Icons::get(Icons::Sidebar), "Kapitelnavigation einklappen");
     sidebarToggle->setCheckable(true);
     sidebarToggle->setChecked(true);
     tools->addWidget(sidebarToggle);
 
     tools->addStretch();
 
-    previousButton = readerButton(toolbar, NavigationIcons::leftArrow, "Vorheriges Kapitel");
-    nextButton = readerButton(toolbar, NavigationIcons::rightArrow, "Nächstes Kapitel");
+    previousButton = readerButton(toolbar, Icons::get(Icons::LeftArrow), "Vorheriges Kapitel");
+    nextButton = readerButton(toolbar, Icons::get(Icons::RightArrow), "Nächstes Kapitel");
     previousButton->setEnabled(false);
     nextButton->setEnabled(false);
     tools->addWidget(previousButton);

@@ -1,7 +1,6 @@
 #include "SourceView.h"
+#include "resources/Icons.h"
 #include "Theme.h"
-
-#include "ContextMenuStyle.h"
 
 #include "DialogUtils.h"
 #include "ListUi.h"
@@ -15,7 +14,6 @@
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMap>
@@ -32,7 +30,6 @@ namespace {
 constexpr int ALL_TYPES = 0;
 constexpr int subtitleRole = Qt::UserRole + 1;
 constexpr int urlRole = Qt::UserRole + 2;
-constexpr auto openIconPath = ":/assets/icons/actions/open.png";
 
 class SourceCardDelegate final : public QStyledItemDelegate {
 public:
@@ -117,7 +114,7 @@ private:
     }
 
     QPersistentModelIndex pressedItem;
-    const QIcon openIcon{openIconPath};
+    const QIcon openIcon = Icons::get(Icons::Open);
 };
 }
 
@@ -233,11 +230,11 @@ void SourceView::showContextMenu(const QPoint &position) {
     const Source source = sources[index.row()];
     QMenu menu(this);
     const bool isDocument = !source.filePath.isEmpty();
-    const auto *open = menu.addAction(QIcon(openIconPath), isDocument ? "Dokument öffnen" : "Website öffnen");
-    const auto *copy = isDocument ? nullptr : menu.addAction(QIcon(":/assets/icons/actions/copy.png"), "URL kopieren");
-    const auto *edit = menu.addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
+    const auto *open = menu.addAction(Icons::get(Icons::Open), isDocument ? "Dokument öffnen" : "Website öffnen");
+    const auto *copy = isDocument ? nullptr : menu.addAction(Icons::get(Icons::Copy), "URL kopieren");
+    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
     menu.addSeparator();
-    const auto *remove = menu.addAction(contextMenuDeleteIcon(), "Quelle löschen");
+    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Quelle löschen");
     const auto *selected = menu.exec(list->viewport()->mapToGlobal(position));
     if (!selected) {
         return;

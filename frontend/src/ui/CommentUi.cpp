@@ -1,8 +1,7 @@
 #include "CommentUi.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 #include "UiLocale.h"
-
-#include "ContextMenuStyle.h"
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
@@ -13,7 +12,6 @@
 #include <QDialog>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
@@ -76,7 +74,7 @@ void CommentIndicatorDelegate::paint(
     QStyledItemDelegate::paint(painter, textOption, index);
 
     const int left = option.rect.right() - width - 5;
-    QIcon(":/assets/icons/actions/speech-bubble.png").paint(
+    Icons::get(Icons::Comments).paint(
         painter,
         QRect(left, option.rect.center().y() - 7, 14, 14)
     );
@@ -220,8 +218,8 @@ public:
 
         auto *menu = new QMenu(options);
         options->setMenu(menu);
-        auto *edit = menu->addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
-        auto *remove = menu->addAction(contextMenuDeleteIcon(), "Löschen");
+        auto *edit = menu->addAction(Icons::get(Icons::Edit), "Bearbeiten");
+        auto *remove = menu->addAction(Icons::get(Icons::Delete), "Löschen");
         connect(edit, &QAction::triggered, this, [this] { beginEdit(); });
         connect(remove, &QAction::triggered, this, [&apiClient, &dialog, id = comment.id] {
             if (QMessageBox::question(&dialog, "Kommentar löschen", "Diesen Kommentar löschen?")

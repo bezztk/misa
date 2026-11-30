@@ -1,7 +1,7 @@
 #include "LiteraryView.h"
+#include "resources/Icons.h"
 
 #include "../api/ApiClient.h"
-#include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 #include "ListUi.h"
 #include "Theme.h"
@@ -193,10 +193,10 @@ void LiteraryView::renderCards() {
 
 void LiteraryView::showEntryMenu(LiteraryEntry entry, const QPoint &position) {
     QMenu menu(this);
-    const auto *edit = menu.addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
+    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
     menu.addSeparator();
     const QString label = kindName(entry.kind) + " löschen";
-    const auto *remove = menu.addAction(contextMenuDeleteIcon(), label);
+    const auto *remove = menu.addAction(Icons::get(Icons::Delete), label);
     const auto *selected = menu.exec(position);
     if (selected == edit) {
         openEntryDialog(entry);

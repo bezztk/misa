@@ -1,4 +1,5 @@
 #include "LearningView.h"
+#include "resources/Icons.h"
 #include "LearningUi.h"
 
 #include "CommentUi.h"
@@ -11,7 +12,6 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHideEvent>
-#include <QIcon>
 #include <QKeySequence>
 #include <QLabel>
 #include <QListWidget>
@@ -219,7 +219,7 @@ QWidget *LearningView::createSessionScreen() {
     commentButton = new QPushButton(screen);
     commentButton->setProperty("learningAction", true);
     commentButton->setMinimumHeight(headerActionHeight);
-    commentButton->setIcon(QIcon(":/assets/icons/actions/speech-bubble.png"));
+    commentButton->setIcon(Icons::get(Icons::Comments));
     commentButton->setToolTip("Kommentare anzeigen");
     commentButton->setAccessibleName("Kommentare anzeigen");
     headerActions->addWidget(commentButton);
@@ -332,7 +332,7 @@ QWidget *LearningView::createSessionScreen() {
                 }
                 QMenu menu(learningCard);
                 QAction *commentsAction = menu.addAction(
-                    QIcon(":/assets/icons/actions/speech-bubble.png"),
+                    Icons::get(Icons::Comments),
                     "Kommentare anzeigen"
                 );
                 if (menu.exec(learningCard->mapToGlobal(position)) == commentsAction) {
@@ -443,7 +443,7 @@ void LearningView::showSessionHistory(const std::vector<FlashcardSession> &sessi
         const QString range = germanUiLocale().toString(start, "dd.MM.yyyy, HH:mm") + " – "
             + germanUiLocale().toString(end, start.date() == end.date() ? "HH:mm" : "dd.MM.yyyy, HH:mm");
         const QString text = flashcardSessionTitle(session.cardCount) + '\n' + range;
-        auto *item = new QListWidgetItem(flashcardSessionIcon(), text, sessionHistory);
+        auto *item = new QListWidgetItem(Icons::get(Icons::FlashcardSession), text, sessionHistory);
         item->setToolTip(text);
     }
     sessionHistoryPanel->setVisible(!sessions.empty());

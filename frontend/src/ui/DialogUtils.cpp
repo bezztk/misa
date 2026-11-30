@@ -1,5 +1,5 @@
 #include "DialogUtils.h"
-#include "ContextMenuStyle.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 
 #include <QAbstractSpinBox>
@@ -60,7 +60,7 @@ private:
 QToolButton *createRemoveButton(QWidget *parent, const QString &label) {
     auto *button = new QToolButton(parent);
     button->setProperty("formRemove", true);
-    button->setIcon(contextMenuDeleteIcon());
+    button->setIcon(Icons::get(Icons::Delete));
     button->setIconSize(Theme::iconSize("iconStandard"));
     button->setAccessibleName(label);
     button->setToolTip(label);

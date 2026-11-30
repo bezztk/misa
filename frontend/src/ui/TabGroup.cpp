@@ -1,10 +1,10 @@
 #include "TabGroup.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 
 #include <QColor>
 #include <QCursor>
 #include <QEvent>
-#include <QIcon>
 #include <QPointer>
 #include <QTabBar>
 #include <QTabWidget>
@@ -31,7 +31,7 @@ class TabCloseSlot final : public QWidget {
 public:
     explicit TabCloseSlot(QWidget *parent) : QWidget(parent), button(new QToolButton(this)) {
         button->setFixedSize(24, 24);
-        button->setIcon(QIcon(":/assets/icons/navigation/close.png"));
+        button->setIcon(Icons::get(Icons::Close));
         button->setIconSize(Theme::iconSize("iconSmall"));
         button->setCursor(Qt::PointingHandCursor);
         button->setFocusPolicy(Qt::NoFocus);

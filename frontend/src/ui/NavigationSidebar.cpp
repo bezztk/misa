@@ -1,4 +1,5 @@
 #include "NavigationSidebar.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 
 #include "DomainView.h"
@@ -6,15 +7,12 @@
 
 #include <QAction>
 #include <QApplication>
-#include <QColor>
 #include <QContextMenuEvent>
 #include <QEvent>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QMenu>
-#include <QPainter>
 #include <QScrollArea>
 #include <QStyle>
 #include <QToolButton>
@@ -22,36 +20,6 @@
 
 #include <algorithm>
 #include <utility>
-
-static QPixmap navigationIcon(const QIcon &icon, const int size, const QColor &color) {
-    QPixmap pixmap = icon.pixmap(size, size);
-    QPainter painter(&pixmap);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    painter.fillRect(pixmap.rect(), color);
-    return pixmap;
-}
-
-QIcon NavigationIcons::tabIcon(const QString &path) {
-    return QIcon(navigationIcon(QIcon(path), Theme::metric("tabIconSourceSize"), Theme::color("textSecondary")));
-}
-
-QIcon NavigationIcons::controlIcon(const QString &path) {
-    const QIcon source(path);
-    const int size = Theme::metric("tabIconSourceSize");
-    const QPixmap active = navigationIcon(source, size, Theme::color("textPrimary"));
-    QIcon icon(navigationIcon(source, size, Theme::color("textSecondary")));
-    icon.addPixmap(active, QIcon::Active);
-    icon.addPixmap(active, QIcon::Normal, QIcon::On);
-    icon.addPixmap(navigationIcon(source, size, Theme::color("borderControl")), QIcon::Disabled);
-    return icon;
-}
-
-NavigationCard::NavigationCard(
-    const QString &title,
-    const QString &iconPath,
-    const bool collapsible,
-    QWidget *parent
-) : NavigationCard(title, QIcon(iconPath), collapsible, parent) {}
 
 NavigationCard::NavigationCard(
     const QString &title,
@@ -81,7 +49,7 @@ NavigationCard::NavigationCard(
     const int iconSize = Theme::metric("iconNavigation");
     icon->setFixedSize(Theme::metric("sidebarIconWidth"), iconSize);
     icon->setAlignment(Qt::AlignCenter);
-    icon->setPixmap(navigationIcon(cardIcon, iconSize, Theme::color("textSecondary")));
+    icon->setPixmap(Icons::tintedPixmap(cardIcon.pixmap(iconSize, iconSize), Theme::color("textSecondary")));
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
     headerLayout->addWidget(icon, 0, Qt::AlignVCenter);
 
@@ -211,7 +179,7 @@ TasksNavigationSection::TasksNavigationSection(
     ApiClient &apiClient,
     QWidget *parent
 )
-    : NavigationCard("Aufgaben", NavigationIcons::tasks, false, parent) {
+    : NavigationCard("Aufgaben", Icons::get(Icons::Checklist), false, parent) {
     setSubtext("Aufgaben werden geladen …");
     connect(&apiClient, &ApiClient::taskReceived, this,
             [this](const std::vector<Task> &tasks) {
@@ -234,7 +202,7 @@ TasksNavigationSection::TasksNavigationSection(
             [this](const QPoint &position) {
                 QMenu menu(this);
                 QAction *createAction = menu.addAction(
-                    QIcon(":/assets/icons/actions/add.png"),
+                    Icons::get(Icons::Add),
                     "Neue Aufgabe erstellen"
                 );
                 if (menu.exec(position) == createAction) {
@@ -244,14 +212,14 @@ TasksNavigationSection::TasksNavigationSection(
 }
 
 CalendarNavigationSection::CalendarNavigationSection(QWidget *parent)
-    : NavigationCard("Kalender", NavigationIcons::calendar, false, parent) {
+    : NavigationCard("Kalender", Icons::get(Icons::Calendar), false, parent) {
     connect(this, &NavigationCard::activated,
             this, &CalendarNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
                 QMenu menu(this);
                 QAction *createAction = menu.addAction(
-                    QIcon(":/assets/icons/actions/add.png"),
+                    Icons::get(Icons::Add),
                     "Neuen Eintrag erstellen"
                 );
                 QAction *refreshAction = menu.addAction("Aktualisieren");
@@ -268,7 +236,7 @@ IdeasNavigationSection::IdeasNavigationSection(
     ApiClient &apiClient,
     QWidget *parent
 ) : NavigationCard(
-        "Gedanken", NavigationIcons::ideas, false, parent
+        "Gedanken", Icons::get(Icons::Thoughts), false, parent
     ) {
     setSubtext("Gedanken werden geladen …");
     connect(&apiClient, &ApiClient::ideasReceived, this,
@@ -285,7 +253,7 @@ IdeasNavigationSection::IdeasNavigationSection(
             [this](const QPoint &position) {
                 QMenu menu(this);
                 QAction *createAction = menu.addAction(
-                    QIcon(":/assets/icons/actions/add.png"),
+                    Icons::get(Icons::Add),
                     "Neuen Gedanken erstellen"
                 );
                 if (menu.exec(position) == createAction) {
@@ -299,7 +267,7 @@ LearningNavigationSection::LearningNavigationSection(
     QWidget *parent
 )
     : NavigationCard(
-        "Lernkarten", NavigationIcons::learning, false, parent
+        "Lernkarten", Icons::get(Icons::Layers), false, parent
     ) {
     setSubtext("Lernkarten werden geladen …");
     connect(&apiClient, &ApiClient::dueFlashcardCountReceived, this,
@@ -331,7 +299,7 @@ LearningNavigationSection::LearningNavigationSection(
 }
 
 RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent)
-    : NavigationCard("RSS", NavigationIcons::rss, false, parent) {
+    : NavigationCard("RSS", Icons::get(Icons::Rss), false, parent) {
     setSubtext("Beiträge werden geladen …");
     connect(&apiClient, &ApiClient::rssEntriesReceived, this,
             [this](const std::vector<RssEntry> &entries) {
@@ -363,7 +331,7 @@ RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent
 
 MediaNavigationSection::MediaNavigationSection(QWidget *parent)
     : NavigationCard("Filme und Serien",
-                     NavigationIcons::media, false, parent) {
+                     Icons::get(Icons::Media), false, parent) {
     connect(this, &NavigationCard::activated, this, &MediaNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
         QMenu menu(this);
@@ -378,7 +346,7 @@ ActualizationNavigationSection::ActualizationNavigationSection(
     ApiClient &apiClient,
     QWidget *parent
 ) : NavigationCard(
-        "Aufschriebe", NavigationIcons::notes, true, parent
+        "Aufschriebe", Icons::get(Icons::QuillPen), true, parent
     ) {
     domainNavigation = new DomainView(apiClient, this);
     domainNavigation->setNodeOpenHandler(
@@ -419,22 +387,22 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
 
     auto *tasksSection = new TasksNavigationSection(apiClient, cardContainer);
     auto *contextsSection = new NavigationCard(
-        "Kontexte", NavigationIcons::contexts, false, cardContainer
+        "Kontexte", Icons::get(Icons::Category), false, cardContainer
     );
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
-    auto *routinesSection = new NavigationCard("Routinen", NavigationIcons::routines, false, cardContainer);
+    auto *routinesSection = new NavigationCard("Routinen", Icons::get(Icons::Routine), false, cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *learningSection = new LearningNavigationSection(apiClient, cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
     auto *sourcesSection = new NavigationCard(
-        "Quellen", NavigationIcons::sources, false, cardContainer
+        "Quellen", Icons::get(Icons::Bookmark), false, cardContainer
     );
     auto *literarySection = new NavigationCard(
-        "Zitate und Gedichte", NavigationIcons::quotes, false, cardContainer
+        "Zitate und Gedichte", Icons::get(Icons::Quotes), false, cardContainer
     );
-    auto *booksSection = new NavigationCard("Bücher", NavigationIcons::books, false, cardContainer);
+    auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), false, cardContainer);
     auto *mediaSection = new MediaNavigationSection(cardContainer);
-    auto *filesSection = new NavigationCard("Dateien", NavigationIcons::files, false, cardContainer);
+    auto *filesSection = new NavigationCard("Dateien", Icons::get(Icons::Folder), false, cardContainer);
     actualizationSection = new ActualizationNavigationSection(
         apiClient, cardContainer
     );
@@ -476,7 +444,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             [this](const QPoint &position) {
                 QMenu menu(this);
                 const auto *create = menu.addAction(
-                    QIcon(":/assets/icons/actions/add.png"), "Kontext erstellen"
+                    Icons::get(Icons::Add), "Kontext erstellen"
                 );
                 if (menu.exec(position) == create) {
                     emit createContextRequested();
@@ -486,7 +454,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openCalendarRequested);
     connect(routinesSection, &NavigationCard::activated, this, &NavigationSidebar::openRoutinesRequested);
     auto *routineMenu = new QMenu(routinesSection);
-    routineMenu->addAction(QIcon(":/assets/icons/actions/add.png"), "Standardroutine erstellen", this, [this] {
+    routineMenu->addAction(Icons::get(Icons::Add), "Standardroutine erstellen", this, [this] {
         emit createRoutineRequested(std::nullopt);
     });
     auto *systemRoutineMenu = routineMenu->addMenu("Systemroutine erstellen");

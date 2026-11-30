@@ -1,7 +1,7 @@
 #include "CalendarEntryDialog.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 #include "UiLocale.h"
-#include "ContextMenuStyle.h"
 #include "DateTimePicker.h"
 #include "DialogUtils.h"
 #include "../api/ApiClient.h"
@@ -257,15 +257,15 @@ void showTaskPlanningDialog(QWidget *parent, ApiClient &apiClient, const Task &t
                 row->addLayout(text, 1);
 
                 auto *actions = new QToolButton(rowWidget);
-                actions->setIcon(QIcon(":/assets/icons/actions/option.png"));
+                actions->setIcon(Icons::get(Icons::Options));
                 actions->setAccessibleName("Aktionen für " + entry.name);
                 actions->setAutoRaise(true);
                 actions->setStyleSheet(Theme::style(Theme::toolButtonWithoutMenuIndicator));
                 actions->setPopupMode(QToolButton::InstantPopup);
                 auto *menu = new QMenu(actions);
                 actions->setMenu(menu);
-                auto *edit = menu->addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
-                auto *remove = menu->addAction(contextMenuDeleteIcon(), "Löschen");
+                auto *edit = menu->addAction(Icons::get(Icons::Edit), "Bearbeiten");
+                auto *remove = menu->addAction(Icons::get(Icons::Delete), "Löschen");
                 edit->setEnabled(!entry.isLocked);
                 remove->setEnabled(!entry.isLocked);
                 QObject::connect(edit, &QAction::triggered, &dialog, [&dialog, &apiClient, entry] {

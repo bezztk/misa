@@ -1,7 +1,7 @@
 #include "RoutineView.h"
+#include "resources/Icons.h"
 
 #include "CommentUi.h"
-#include "ContextMenuStyle.h"
 #include "ListUi.h"
 #include "RoutineDialog.h"
 #include "Theme.h"
@@ -134,11 +134,11 @@ void RoutineView::showRoutineMenu(const QPoint &position) {
     Routine routine = routines[list->row(item)];
     const QString &name = routine.settings.name;
     QMenu menu(this);
-    const auto *edit = menu.addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
-    const auto *comments = menu.addAction(QIcon(":/assets/icons/actions/speech-bubble.png"), "Kommentare");
-    const auto *history = menu.addAction(QIcon(":/assets/icons/actions/version_history.png"), "Versionshistorie");
+    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
+    const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
+    const auto *history = menu.addAction(Icons::get(Icons::VersionHistory), "Versionshistorie");
     menu.addSeparator();
-    const auto *remove = menu.addAction(contextMenuDeleteIcon(), "Löschen");
+    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
 
     const auto *selected = menu.exec(list->viewport()->mapToGlobal(position));
     if (selected == edit) {

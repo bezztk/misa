@@ -1,8 +1,8 @@
 #include "IdeaView.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 
 #include "CommentUi.h"
-#include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 
 #include <QAbstractButton>
@@ -12,7 +12,6 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -201,14 +200,16 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
     topLine->addWidget(title, 1);
 
     if (!idea.comments.empty()) {
-        auto *count = new QLabel(
-            QString("<img src=\":/assets/icons/actions/speech-bubble.png\" width=\"14\" height=\"14\">"
-                    "&nbsp;%1").arg(idea.comments.size()), content
-        );
+        auto *comments = new QHBoxLayout;
+        comments->setSpacing(Theme::metric("spaceTight"));
+        auto *icon = new QLabel(content);
+        icon->setPixmap(Icons::get(Icons::Comments).pixmap(14, 14));
+        comments->addWidget(icon, 0, Qt::AlignVCenter);
+        auto *count = new QLabel(QString::number(idea.comments.size()), content);
         count->setObjectName("ideaCommentCount");
-        count->setTextFormat(Qt::RichText);
         count->setAccessibleName(QString("%1 Kommentare").arg(idea.comments.size()));
-        topLine->addWidget(count);
+        comments->addWidget(count, 0, Qt::AlignVCenter);
+        topLine->addLayout(comments);
     }
 
     auto *date = new QLabel(idea.createdAt.toLocalTime().toString("dd.MM.yyyy"), content);
@@ -242,7 +243,7 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
 
     auto *actions = new QToolButton(card);
     actions->setObjectName("ideaActions");
-    actions->setIcon(QIcon(":/assets/icons/actions/option.png"));
+    actions->setIcon(Icons::get(Icons::Options));
     actions->setIconSize(Theme::iconSize("iconAction"));
     actions->setFixedSize(28, 28);
     actions->setAccessibleName("Aktionen für " + idea.title);
@@ -251,10 +252,10 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
 
     auto *menu = new QMenu(actions);
     actions->setMenu(menu);
-    auto *edit = menu->addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
-    auto *comments = menu->addAction(QIcon(":/assets/icons/actions/speech-bubble.png"), "Kommentare anzeigen");
+    auto *edit = menu->addAction(Icons::get(Icons::Edit), "Bearbeiten");
+    auto *comments = menu->addAction(Icons::get(Icons::Comments), "Kommentare anzeigen");
     menu->addSeparator();
-    auto *remove = menu->addAction(contextMenuDeleteIcon(), "Löschen");
+    auto *remove = menu->addAction(Icons::get(Icons::Delete), "Löschen");
     connect(card, &QAbstractButton::clicked, edit, &QAction::trigger);
     connect(edit, &QAction::triggered, this, [this, id = idea.id] { openEditDialog(id); },
             Qt::QueuedConnection);

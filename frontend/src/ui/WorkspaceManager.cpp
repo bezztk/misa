@@ -1,10 +1,10 @@
 #include "WorkspaceManager.h"
+#include "resources/Icons.h"
 
 #include "TabGroup.h"
 #include "WorkspaceSplitter.h"
 
 #include <QApplication>
-#include <QIcon>
 #include <QMenu>
 #include <QVBoxLayout>
 
@@ -260,16 +260,16 @@ void WorkspaceManager::showTabContextMenu(
 ) {
     QMenu menu(this);
     QAction *closeAction = menu.addAction(
-        QIcon(":/assets/icons/navigation/close.png"),
+        Icons::get(Icons::Close),
         "Schließen"
     );
     menu.addSeparator();
     QAction *splitRightAction = menu.addAction(
-        QIcon(":/assets/icons/navigation/split-right.png"),
+        Icons::get(Icons::SplitRight),
         "Rechts teilen"
     );
     QAction *splitDownAction = menu.addAction(
-        QIcon(":/assets/icons/navigation/split-down.png"),
+        Icons::get(Icons::SplitDown),
         "Unten teilen"
     );
 

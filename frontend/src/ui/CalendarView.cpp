@@ -1,19 +1,17 @@
 #include "CalendarView.h"
+#include "resources/Icons.h"
 #include "Theme.h"
 #include "UiLocale.h"
 
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
-#include "ContextMenuStyle.h"
 #include "LearningUi.h"
-#include "NavigationSidebar.h"
 #include "TaskPriority.h"
 
 #include <QAbstractButton>
 #include <QButtonGroup>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
@@ -36,9 +34,6 @@ constexpr int entryMinimumHeight = 20;
 constexpr int millisecondsPerHour = 3'600'000;
 constexpr int daysPerWeek = 7;
 constexpr int weekdayHeaderHeight = 28;
-constexpr auto taskIconPath = ":/assets/icons/features/checklist.png";
-constexpr auto nodeIconPath = ":/assets/icons/features/node.png";
-
 
 QDate mondayOf(const QDate date) {
     return date.addDays(1 - date.dayOfWeek());
@@ -48,17 +43,18 @@ bool occursOnDay(const CalendarEntry &entry, const QDateTime &start, const QDate
     return entry.startAt < end && (entry.endAt ? *entry.endAt > start : entry.startAt >= start);
 }
 
-const char *calendarEntryIcon(const CalendarEntry &entry) {
+QIcon calendarEntryIcon(const CalendarEntry &entry) {
+    if (entry.isFlashcardSession) return Icons::get(Icons::FlashcardSession);
     if (entry.routineExecutionId) {
         const auto &key = entry.routineSystemTypeKey;
-        if (key == "rss") return NavigationIcons::rss;
-        if (key == "ideas") return NavigationIcons::ideas;
-        if (key == "learning") return NavigationIcons::learning;
-        if (key == "media") return NavigationIcons::media;
-        return NavigationIcons::routines;
+        if (key == "rss") return Icons::get(Icons::Rss);
+        if (key == "ideas") return Icons::get(Icons::Thoughts);
+        if (key == "learning") return Icons::get(Icons::Layers);
+        if (key == "media") return Icons::get(Icons::Media);
+        return Icons::get(Icons::Routine);
     }
-    if (entry.systemTaskId) return taskIconPath;
-    return entry.isReminder() ? ":/assets/icons/features/clock.png" : NavigationIcons::calendar;
+    if (entry.systemTaskId) return Icons::get(Icons::Checklist);
+    return Icons::get(entry.isReminder() ? Icons::Clock : Icons::Calendar);
 }
 
 class CalendarEntryButton final : public QAbstractButton {
@@ -72,7 +68,7 @@ public:
           nodeName(task ? task->domainNodeName : QString()),
           contextName(context ? context->title : QString()),
           contextImage(context ? contextIcon(context->icon) : QIcon()),
-          typeIcon(entry.isFlashcardSession ? flashcardSessionIcon() : QIcon(calendarEntryIcon(entry))),
+          typeIcon(calendarEntryIcon(entry)),
           fill(Theme::color(entry.isFlashcardSession ? "flashcardSessionSurface"
               : entry.routineExecutionId ? "calendarRoutineSurface"
               : entry.systemTaskId ? "calendarTaskSurface" : "calendarEntrySurface")),
@@ -84,8 +80,11 @@ public:
           showCompactRange((entry.isFlashcardSession || entry.routineExecutionId) && entry.endAt.has_value()),
           isFlashcardSession(entry.isFlashcardSession),
           taskIsTypeIcon(entry.systemTaskId.has_value()),
-          taskAction(task ? createLink(taskIconPath, "Aufgabe öffnen · " + task->name) : nullptr),
-          nodeAction(task && task->domainNodeId ? createLink(nodeIconPath, "Aufschrieb öffnen · " + nodeName) : nullptr) {
+          taskAction(task ? createLink(Icons::get(Icons::Checklist), "Aufgabe öffnen · " + task->name)
+                          : nullptr),
+          nodeAction(task && task->domainNodeId
+                         ? createLink(Icons::get(Icons::Node), "Aufschrieb öffnen · " + nodeName)
+                         : nullptr) {
         const auto dateFormat = "dd.MM.yyyy, HH:mm";
         QString details = germanUiLocale().toString(entry.startAt.toLocalTime(), dateFormat);
         if (entry.endAt) {
@@ -229,9 +228,9 @@ private:
         return {x, row.center().y() - iconWidth / 2, iconWidth, iconWidth};
     }
 
-    QToolButton *createLink(const char *iconPath, const QString &name) {
+    QToolButton *createLink(const QIcon &icon, const QString &name) {
         auto *button = new QToolButton(this);
-        button->setIcon(QIcon(iconPath));
+        button->setIcon(icon);
         button->setIconSize(Theme::iconSize("iconTiny"));
         button->setAccessibleName(name);
         button->setFocusPolicy(Qt::StrongFocus);
@@ -811,11 +810,11 @@ void CalendarView::showEntryContextMenu(const int id, const QPoint &position) {
 
     QMenu menu(this);
     if (const Task *task = findLinkedTask(entry)) {
-        menu.addAction(QIcon(taskIconPath), "Aufgabe öffnen", this, [this, id = task->id] {
+        menu.addAction(Icons::get(Icons::Checklist), "Aufgabe öffnen", this, [this, id = task->id] {
             emit openTaskRequested(id);
         });
         if (task->domainNodeId) {
-            menu.addAction(QIcon(nodeIconPath), "Aufschrieb öffnen", this,
+            menu.addAction(Icons::get(Icons::Node), "Aufschrieb öffnen", this,
                            [this, id = *task->domainNodeId, title = task->domainNodeName] {
                                emit openDomainNodeRequested(id, title);
                            });
@@ -823,13 +822,13 @@ void CalendarView::showEntryContextMenu(const int id, const QPoint &position) {
         menu.addSeparator();
     }
     QAction *editAction = menu.addAction(
-        QIcon(":/assets/icons/actions/edit.png"),
+        Icons::get(Icons::Edit),
         "Bearbeiten"
     );
     editAction->setEnabled(!entry.isLocked);
     QAction *unlockAction = entry.isLocked ? menu.addAction("Entsperren") : nullptr;
     menu.addSeparator();
-    QAction *deleteAction = menu.addAction(contextMenuDeleteIcon(), "Löschen");
+    QAction *deleteAction = menu.addAction(Icons::get(Icons::Delete), "Löschen");
     deleteAction->setEnabled(!entry.isLocked);
 
     QAction *selectedAction = menu.exec(position);
