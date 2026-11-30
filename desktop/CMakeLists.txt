@@ -182,11 +182,12 @@ qt_add_resources(desktop "icons"
         FILES
         assets/icons/app/misa.png
         ${MISA_WINDOWS_ICON}
+        assets/icons/navigation/arrow-right.png
+        assets/icons/navigation/chevron-left.png
+        assets/icons/navigation/chevron-right.png
         assets/icons/navigation/close.png
-        assets/icons/navigation/left-arrow.png
         assets/icons/navigation/maximize.png
         assets/icons/navigation/minimize.png
-        assets/icons/navigation/right-arrow.png
         assets/icons/navigation/sidebar.png
         assets/icons/navigation/split-down.png
         assets/icons/navigation/split-right.png
@@ -198,6 +199,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/brain.png
         assets/icons/features/calendar.png
         assets/icons/features/category.png
+        assets/icons/features/check.png
         assets/icons/features/checklist.png
         assets/icons/features/clock.png
         assets/icons/features/document-completeness.png

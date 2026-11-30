@@ -17,6 +17,7 @@
 #include <QFontMetrics>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QImage>
@@ -172,22 +173,59 @@ protected:
 
 class PursuitValueLabel final : public QLabel {
 public:
-    PursuitValueLabel(const QString &richText, QString plainText, QWidget *parent)
-        : QLabel(parent), plainText(std::move(plainText)) {
-        setObjectName("contextPursuitValue");
-        setTextFormat(Qt::RichText);
-        setText(richText);
+    PursuitValueLabel(const QString &value, const char *role, QWidget *parent)
+        : QLabel(parent) {
+        setObjectName(role);
+        setTextFormat(Qt::PlainText);
+        setText(value);
         setWordWrap(true);
     }
 
     QSize sizeHint() const override {
         ensurePolished();
-        return {fontMetrics().horizontalAdvance(plainText) + 1, fontMetrics().height()};
+        return {fontMetrics().horizontalAdvance(text()) + 1, fontMetrics().height()};
+    }
+};
+
+QWidget *createPursuitColumn(const std::vector<PursuitGoalDisplay> &pursuits, QWidget *parent) {
+    auto *column = new QWidget(parent);
+    column->setObjectName("contextPursuits");
+    auto *grid = new QGridLayout(column);
+    const int inset = Theme::metric("spaceXs");
+    grid->setContentsMargins(0, Theme::metric("spaceSm"), inset, 0);
+    grid->setHorizontalSpacing(inset);
+    grid->setVerticalSpacing(Theme::metric("spaceTight"));
+
+    static const QIcon checkIcon = Icons::get(Icons::Check, Theme::color("statusCompleted"));
+    static const QIcon arrowIcon = Icons::get(Icons::ArrowRight, Theme::color("textDisabled"));
+    const QSize iconSize = Theme::iconSize("iconSmall");
+    int row = 0;
+    for (const auto &pursuit : pursuits) {
+        auto *label = new QLabel(pursuit.label, column);
+        grid->addWidget(label, row, 1, Qt::AlignTop);
+        auto *marker = new QLabel(column);
+        const QIcon &icon = pursuit.reached ? checkIcon : arrowIcon;
+        marker->setPixmap(icon.pixmap(iconSize, column->devicePixelRatioF()));
+
+        if (pursuit.reached) {
+            grid->addWidget(marker, row, 0, Qt::AlignTop);
+            auto *target = new PursuitValueLabel(pursuit.target, "contextPursuitReached", column);
+            target->setAccessibleName(QStringLiteral("%1: %2 (erreicht)").arg(pursuit.label, pursuit.target));
+            grid->addWidget(target, row, 2, 1, 3, Qt::AlignTop);
+        } else {
+            auto *current = new PursuitValueLabel(pursuit.current, "contextPursuitCurrent", column);
+            grid->addWidget(current, row, 2, Qt::AlignTop);
+            grid->addWidget(marker, row, 3, Qt::AlignTop);
+            auto *target = new PursuitValueLabel(pursuit.target, "contextPursuitTarget", column);
+            target->setAccessibleName(
+                QStringLiteral("%1: %2 → %3").arg(pursuit.label, pursuit.current, pursuit.target));
+            grid->addWidget(target, row, 4, Qt::AlignTop);
+        }
+        ++row;
     }
 
-private:
-    QString plainText;
-};
+    return column;
+}
 
 class EntryActionsButton final : public QToolButton {
 public:
@@ -704,8 +742,15 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         nodeLayout->setContentsMargins(inset, inset, inset, inset);
         nodeLayout->setSpacing(inset);
 
+        auto *header = new QHBoxLayout;
+        header->setSpacing(Theme::metric("spaceSm"));
+        nodeLayout->addLayout(header);
+        auto *titleRow = new QWidget(nodeWidget);
+        auto &row = *new QHBoxLayout(titleRow);
+        row.setContentsMargins(0, 0, 0, 0);
+        row.setSpacing(inset);
+        header->addWidget(titleRow, 1, Qt::AlignTop);
         static const QIcon nodeIcon = Icons::get(Icons::QuillPen);
-        auto &row = addEntryRow(*nodeLayout, inset);
         auto *title = new ContextEntryButton(nodeIcon, node.name, row.parentWidget());
         title->setObjectName("contextNodeLink");
         row.addWidget(title, 1);
@@ -740,60 +785,34 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         toggle->setCursor(Qt::PointingHandCursor);
         row.insertWidget(0, toggle);
 
-        auto *details = new QWidget(nodeWidget);
-        auto *body = new QHBoxLayout(details);
-        body->setContentsMargins(0, 0, 0, 0);
-        body->setSpacing(Theme::metric("spaceSm"));
-        nodeLayout->addWidget(details);
+        QWidget *pursuitColumn = nullptr;
+        if (!pursuits.empty()) {
+            title->setMinimumWidth(3 * toggleSize);
+            pursuitColumn = createPursuitColumn(pursuits, nodeWidget);
+            header->addWidget(pursuitColumn, 0, Qt::AlignTop);
+        }
+
+        QWidget *taskSection = nullptr;
         if (!visibleTasks.empty()) {
-            auto *taskList = new QVBoxLayout;
+            taskSection = new QWidget(nodeWidget);
+            nodeLayout->addWidget(taskSection);
+            auto *taskList = new QVBoxLayout(taskSection);
             taskList->setContentsMargins(toggleSize + row.spacing() + Theme::metric("spaceMd"), 0, 0, 0);
             taskList->setSpacing(Theme::metric("spaceTight"));
-            body->addLayout(taskList, 1);
-            body->setAlignment(taskList, Qt::AlignTop);
             for (const Task *task : visibleTasks) {
                 addTask(*taskList, *task, inContext);
             }
         }
 
-        if (!pursuits.empty()) {
-            auto *pursuitColumn = new QWidget(nodeWidget);
-            if (!visibleTasks.empty()) {
-                auto *divider = new QFrame(nodeWidget);
-                divider->setObjectName("contextPursuitDivider");
-                divider->setFixedWidth(Theme::metric("borderWidth"));
-                body->addWidget(divider);
-            }
-            auto *pursuitLayout = new QVBoxLayout(pursuitColumn);
-            pursuitLayout->setContentsMargins(inset, inset, inset, 0);
-            pursuitLayout->setSpacing(Theme::metric("spaceTight"));
-            body->addWidget(pursuitColumn, visibleTasks.empty() ? 1 : 0, Qt::AlignTop);
-
-            for (const auto &pursuit : pursuits) {
-                auto *pursuitRow = new QHBoxLayout;
-                pursuitRow->setSpacing(inset);
-                pursuitLayout->addLayout(pursuitRow);
-
-                auto *icon = new QLabel(pursuitColumn);
-                icon->setPixmap(pursuit.icon.pixmap(
-                    Theme::iconSize("iconSmall"), pursuitColumn->devicePixelRatioF()));
-                pursuitRow->addWidget(icon, 0, Qt::AlignTop);
-
-                const QString color = Theme::value(pursuit.reached ? "statusCompleted" : "destructiveIcon");
-                const QString &status = pursuit.reached ? pursuit.target : pursuit.current;
-                const QString targetSuffix = pursuit.reached ? QString() : QString(" (%1)").arg(pursuit.target);
-                const QString text = QString("<span style=\"color: %1\">%2</span>%3")
-                    .arg(color, status.toHtmlEscaped(), targetSuffix.toHtmlEscaped());
-                auto *value = new PursuitValueLabel(text, status + targetSuffix, pursuitColumn);
-                value->setAccessibleName(pursuit.label + ": " + status + targetSuffix);
-                pursuitRow->addWidget(value, 1);
-            }
-        }
-
         const std::pair placement{goal ? goal->entityId : 0, node.id};
-        const auto applyExpansion = [toggle, details, title = node.name](const bool open) {
+        const auto applyExpansion = [toggle, pursuitColumn, taskSection, title = node.name](const bool open) {
             updateExpansionButton(*toggle, title, open);
-            details->setVisible(open);
+            if (pursuitColumn) {
+                pursuitColumn->setVisible(open);
+            }
+            if (taskSection) {
+                taskSection->setVisible(open);
+            }
         };
         const bool open = !collapsedNotes.contains(placement);
         toggle->setChecked(open);

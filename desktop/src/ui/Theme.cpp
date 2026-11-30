@@ -73,6 +73,7 @@ const QHash<QString, QString> &tokens() {
         {"taskPriority", "#DEA760"},
         {"statusInProgress", "#84B7EC"},
         {"statusCompleted", "#83C795"},
+        {"pursuitTarget", "#D5BC80"},
         {"statusCancelled", "#E68484"},
         {"mediaInProgress", "#9DBFF2"},
         {"mediaCompleted", "#9DCCAE"},
@@ -461,12 +462,14 @@ const char contextSections[] = R"(
     }
     QLabel#contextGoalDescription { color: ${textSecondary}; }
     QLabel#contextGoalDeadline { color: ${destructiveIcon}; }
-    QFrame#contextPursuitDivider { background-color: rgba(255, 255, 255, 28); }
     QLabel#contextHeaderDetail { color: ${textSecondary}; }
-    QLabel#contextPursuitValue {
-        color: ${textSecondary};
+    QWidget#contextPursuits QLabel {
+        color: ${textDisabled};
         font-size: ${fontCaption}px;
     }
+    QWidget#contextPursuits QLabel#contextPursuitCurrent { color: ${textSecondary}; }
+    QWidget#contextPursuits QLabel#contextPursuitReached { color: ${statusCompleted}; }
+    QWidget#contextPursuits QLabel#contextPursuitTarget { color: ${pursuitTarget}; }
     QPushButton#contextTaskLink, QPushButton#contextNodeLink, QPushButton#contextIdeaLink {
         min-height: 30px;
         padding: 0 ${spaceSm}px;

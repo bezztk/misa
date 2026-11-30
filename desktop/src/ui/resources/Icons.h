@@ -17,11 +17,12 @@ namespace Icons {
     inline constexpr Resource Misa{.path = ":/assets/icons/app/misa.png"};
     inline constexpr Resource MisaWindows{.path = ":/assets/icons/app/misa.ico"};
 
+    inline constexpr Resource ArrowRight{.path = ":/assets/icons/navigation/arrow-right.png"};
+    inline constexpr Resource ChevronLeft{.path = ":/assets/icons/navigation/chevron-left.png"};
+    inline constexpr Resource ChevronRight{.path = ":/assets/icons/navigation/chevron-right.png"};
     inline constexpr Resource Close{.path = ":/assets/icons/navigation/close.png"};
-    inline constexpr Resource LeftArrow{.path = ":/assets/icons/navigation/left-arrow.png"};
     inline constexpr Resource Maximize{.path = ":/assets/icons/navigation/maximize.png"};
     inline constexpr Resource Minimize{.path = ":/assets/icons/navigation/minimize.png"};
-    inline constexpr Resource RightArrow{.path = ":/assets/icons/navigation/right-arrow.png"};
     inline constexpr Resource Sidebar{.path = ":/assets/icons/navigation/sidebar.png"};
     inline constexpr Resource SplitDown{.path = ":/assets/icons/navigation/split-down.png"};
     inline constexpr Resource SplitRight{.path = ":/assets/icons/navigation/split-right.png"};
@@ -37,6 +38,7 @@ namespace Icons {
     inline constexpr Resource Brain{.path = ":/assets/icons/features/brain.png"};
     inline constexpr Resource Calendar{.path = ":/assets/icons/features/calendar.png"};
     inline constexpr Resource Category{.path = ":/assets/icons/features/category.png"};
+    inline constexpr Resource Check{.path = ":/assets/icons/features/check.png"};
     inline constexpr Resource Checklist{.path = ":/assets/icons/features/checklist.png"};
     inline constexpr Resource Clock{.path = ":/assets/icons/features/clock.png"};
     inline constexpr Resource DocumentCompleteness{.path = ":/assets/icons/features/document-completeness.png"};
@@ -68,17 +70,21 @@ namespace Icons {
     inline constexpr Resource Comments{.path = ":/assets/icons/actions/speech-bubble.png"};
     inline constexpr Resource VersionHistory{.path = ":/assets/icons/actions/version_history.png"};
 
-    inline QIcon get(const Resource &resource) {
-        if (resource.appearance == Appearance::Original) {
-            return QIcon(resource.path);
-        }
-        const QColor color = resource.appearance == Appearance::Destructive
-                                 ? Theme::color("destructiveIcon") : QColor(Qt::white);
+    inline QIcon get(const Resource &resource, const QColor &color) {
         QPixmap pixmap(resource.path);
         QPainter painter(&pixmap);
         painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
         painter.fillRect(pixmap.rect(), color);
         painter.end();
         return QIcon(pixmap);
+    }
+
+    inline QIcon get(const Resource &resource) {
+        if (resource.appearance == Appearance::Original) {
+            return QIcon(resource.path);
+        }
+        const QColor color = resource.appearance == Appearance::Destructive
+                                 ? Theme::color("destructiveIcon") : QColor(Qt::white);
+        return get(resource, color);
     }
 }

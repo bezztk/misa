@@ -615,8 +615,8 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     tools->addStretch();
 
     bookmarkButton = readerButton(toolbar, Icons::get(Icons::Bookmark), "Aktuelles Kapitel als Lesezeichen setzen");
-    previousButton = readerButton(toolbar, Icons::get(Icons::LeftArrow), "Vorheriges Kapitel");
-    nextButton = readerButton(toolbar, Icons::get(Icons::RightArrow), "Nächstes Kapitel");
+    previousButton = readerButton(toolbar, Icons::get(Icons::ChevronLeft), "Vorheriges Kapitel");
+    nextButton = readerButton(toolbar, Icons::get(Icons::ChevronRight), "Nächstes Kapitel");
     bookmarkButton->setEnabled(false);
     previousButton->setEnabled(false);
     nextButton->setEnabled(false);
