@@ -27,7 +27,6 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPointer>
-#include <QPropertyAnimation>
 #include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QStackedLayout>
@@ -39,6 +38,7 @@
 #include <QTextDocument>
 #include <QTextFrame>
 #include <QTextLayout>
+#include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
 #include <QUuid>
@@ -47,6 +47,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -58,7 +59,10 @@ constexpr int readingWidth = 800;
 constexpr int readingInset = 24;
 constexpr int readingFontSize = 18;
 constexpr int readingLineHeight = 160;
-constexpr int scrollDuration = 150;
+constexpr int scrollTickInterval = 8;
+constexpr double scrollDamping = 22.0; // Per second.
+constexpr double maximumScrollSpeed = 3000.0; // Pixels per second.
+constexpr double minimumScrollSpeed = 20.0;
 
 struct ReaderChapter {
     std::unique_ptr<QTextDocument> document;
@@ -212,11 +216,10 @@ QToolButton *readerButton(QWidget *parent, const QIcon &icon, const QString &lab
 
 class BookTextBrowser final : public QTextBrowser {
     Q_OBJECT
-    Q_PROPERTY(qreal scrollProgress READ scrollProgress WRITE advanceScroll)
 
 public:
     explicit BookTextBrowser(QWidget *parent)
-        : QTextBrowser(parent), animation(this, "scrollProgress") {
+        : QTextBrowser(parent) {
         setObjectName("bookText");
         setFrameShape(QFrame::NoFrame);
         setOpenLinks(false);
@@ -227,13 +230,13 @@ public:
         readingFont.setPixelSize(readingFontSize);
         setFont(readingFont);
 
-        animation.setStartValue(0.0);
-        animation.setEndValue(1.0);
-        animation.setDuration(scrollDuration);
-        animation.setLoopCount(-1);
-        connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+        scrollTimer.setTimerType(Qt::PreciseTimer);
+        scrollTimer.setInterval(scrollTickInterval);
+        connect(&scrollTimer, &QTimer::timeout, this, &BookTextBrowser::advanceScroll);
+        connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this](const int value) {
             if (!applyingScroll) {
                 stopScrolling();
+                scrollPosition = value;
             }
         });
         connect(verticalScrollBar(), &QScrollBar::sliderPressed, this, &BookTextBrowser::stopScrolling);
@@ -241,7 +244,7 @@ public:
 
     void resetScroll() {
         stopScrolling();
-        verticalScrollBar()->setValue(0);
+        setScrollPosition(0.0);
     }
 
 signals:
@@ -270,88 +273,104 @@ protected:
     }
 
     void wheelEvent(QWheelEvent *event) override {
-        auto *bar = verticalScrollBar();
         const QPoint pixels = event->pixelDelta();
-        const qreal lineDistance = fontMetrics().lineSpacing() * (readingLineHeight / 100.0);
-        const qreal distance = pixels.isNull()
-            ? -event->angleDelta().y() / 120.0 * QApplication::wheelScrollLines() * lineDistance
-            : -pixels.y();
-        if (distance == 0 && (pixels.x() != 0 || event->angleDelta().x() != 0)) {
+        const QPoint angle = event->angleDelta();
+        const bool pixelInput = !pixels.isNull();
+        const int verticalDelta = pixelInput ? pixels.y() : angle.y();
+        if (verticalDelta == 0 && (pixels.x() != 0 || angle.x() != 0)) {
             QTextBrowser::wheelEvent(event);
             return;
         }
-        if (distance == 0 || bar->minimum() == bar->maximum()) {
+        const auto *bar = verticalScrollBar();
+        if (verticalDelta == 0 || bar->minimum() == bar->maximum()) {
             event->ignore();
             return;
         }
 
-        if (steps.isEmpty()) {
-            clock.start();
-            position = bar->value();
-        } else if ((distance > 0) != (steps.last().distance > 0)) {
-            steps.clear();
-            position = bar->value();
-        }
-        qreal target = position;
-        for (const auto &step : std::as_const(steps)) {
-            target += step.distance * (1 - step.applied);
-        }
-        const qreal destination = std::clamp(target + distance, qreal(bar->minimum()), qreal(bar->maximum()));
-        if (!qFuzzyCompare(target, destination)) {
-            steps.append({clock.elapsed(), destination - target, 0});
-            if (animation.state() != QAbstractAnimation::Running) {
-                animation.start();
+        if (pixelInput) {
+            stopScrolling();
+            setScrollPosition(scrollPosition - verticalDelta);
+        } else {
+            const double lineDistance = fontMetrics().lineSpacing() * (readingLineHeight / 100.0);
+            const double distance = -verticalDelta / 120.0 * QApplication::wheelScrollLines() * lineDistance;
+            if (distance == 0.0) {
+                event->ignore();
+                return;
             }
+            addWheelImpulse(distance);
         }
         event->accept();
     }
 
 private:
-    struct ScrollStep {
-        qint64 started;
-        qreal distance;
-        qreal applied;
-    };
-
-    qreal scrollProgress() const { return progress; }
-
-    void advanceScroll(const qreal frame) {
-        progress = frame;
-        if (steps.isEmpty()) {
-            animation.stop();
-            return;
+    void addWheelImpulse(const double distance) {
+        if (scrollVelocity * distance < 0.0) {
+            stopScrolling();
         }
-        const qint64 now = clock.elapsed();
-        // Each wheel event contributes its own eased movement on the shared animation clock.
-        for (auto &step : steps) {
-            const qreal elapsed = qMin(1.0, (now - step.started) / qreal(scrollDuration));
-            const qreal applied = easing.valueForProgress(elapsed);
-            position += step.distance * (applied - step.applied);
-            step.applied = applied;
+        if (scrollTimer.isActive()) {
+            integrateScroll();
+        } else {
+            scrollClock.start();
+            lastScrollUpdate = 0;
         }
-        while (!steps.isEmpty() && steps.first().applied >= 1) {
-            steps.removeFirst();
+        scrollVelocity = std::clamp(scrollVelocity + distance * scrollDamping,
+                                    -maximumScrollSpeed, maximumScrollSpeed);
+        if (atScrollLimit()) {
+            stopScrolling();
+        } else if (!scrollTimer.isActive()) {
+            scrollTimer.start();
         }
+    }
 
-        const QScopedValueRollback guard(applyingScroll, true);
+    void integrateScroll() {
+        const qint64 now = scrollClock.nsecsElapsed();
+        const double seconds = (now - lastScrollUpdate) / 1e9;
+        lastScrollUpdate = now;
+        const double decay = std::exp(-scrollDamping * seconds);
+        // Integrate the damped velocity over the actual time between updates.
+        pendingDistance += scrollVelocity * (1.0 - decay) / scrollDamping;
+        scrollVelocity *= decay;
+    }
+
+    void advanceScroll() {
+        integrateScroll();
+        const bool settled = std::abs(scrollVelocity) < minimumScrollSpeed;
+        if (settled) {
+            pendingDistance += scrollVelocity / scrollDamping;
+        }
+        setScrollPosition(scrollPosition + std::exchange(pendingDistance, 0.0));
+        if (settled || atScrollLimit()) {
+            stopScrolling();
+        }
+    }
+
+    bool atScrollLimit() const {
+        const auto *bar = verticalScrollBar();
+        return scrollVelocity < 0.0 ? scrollPosition <= bar->minimum() : scrollPosition >= bar->maximum();
+    }
+
+    void setScrollPosition(const double position) {
         auto *bar = verticalScrollBar();
-        bar->setValue(qRound(std::clamp(position, qreal(bar->minimum()), qreal(bar->maximum()))));
-        if (steps.isEmpty()) {
-            animation.stop();
+        scrollPosition = std::clamp(position, double(bar->minimum()), double(bar->maximum()));
+        const int value = qRound(scrollPosition);
+        if (value != bar->value()) {
+            const QScopedValueRollback guard(applyingScroll, true);
+            bar->setValue(value);
         }
     }
 
     void stopScrolling() {
-        steps.clear();
-        animation.stop();
+        scrollTimer.stop();
+        scrollVelocity = 0.0;
+        pendingDistance = 0.0;
     }
 
-    QPropertyAnimation animation;
-    QElapsedTimer clock;
-    const QEasingCurve easing{QEasingCurve::OutCubic};
-    QList<ScrollStep> steps;
-    qreal progress = 0;
-    qreal position = 0;
+    QTimer scrollTimer;
+    QElapsedTimer scrollClock;
+    qint64 lastScrollUpdate = 0;
+    double scrollPosition = 0.0;
+    double scrollVelocity = 0.0;
+    double pendingDistance = 0.0;
     bool applyingScroll = false;
 };
 
