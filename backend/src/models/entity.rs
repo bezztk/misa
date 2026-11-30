@@ -15,6 +15,12 @@ pub enum EntityType {
     Goal = 12,
 }
 
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntityRelationType {
+    Contains = 1,
+}
+
 #[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct EntityFieldVersion {
     pub version: i32,

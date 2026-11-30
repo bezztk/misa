@@ -1,4 +1,5 @@
 use crate::models::context::{Context, SaveContextRequest};
+use crate::models::entity::EntityRelationType;
 use sqlx::{PgConnection, PgPool};
 
 pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
@@ -8,17 +9,17 @@ pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
                     AS entity_count,
                 COALESCE((
                     SELECT jsonb_agg(to_jsonb(goal) || jsonb_build_object('entity_ids', ARRAY(
-                        SELECT assignment.entity_id
-                        FROM context_entities link
-                        JOIN context_entities assignment ON assignment.id = link.assignment_id
-                        WHERE link.goal_id = goal.entity_id
-                        ORDER BY assignment.entity_id
+                        SELECT relation.target_entity_id
+                        FROM entity_relations relation
+                        WHERE relation.source_entity_id = goal.entity_id AND relation.relation_type_id = $1
+                        ORDER BY relation.target_entity_id
                     )) ORDER BY goal.entity_id)
                     FROM goals goal WHERE goal.context_id = context.id
                 ), '[]'::jsonb) AS goals
          FROM contexts context
          ORDER BY context.title, context.id",
     )
+    .bind(EntityRelationType::Contains as i32)
     .fetch_all(pool)
     .await
 }
@@ -80,23 +81,21 @@ pub async fn set_entity_contexts(
     entity_id: i32,
     context_ids: &[i32],
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM context_entities WHERE entity_id = $1 AND NOT (context_id = ANY($2))")
+    if context_ids.is_empty() {
+        sqlx::query("DELETE FROM context_entities WHERE entity_id = $1")
+            .bind(entity_id)
+            .execute(connection)
+            .await?;
+    } else {
+        sqlx::query(
+            "INSERT INTO context_entities (context_id, entity_id)
+             SELECT DISTINCT context_id, $1 FROM unnest($2::integer[]) AS requested(context_id)
+             ON CONFLICT (entity_id) DO UPDATE SET context_id = EXCLUDED.context_id",
+        )
         .bind(entity_id)
         .bind(context_ids)
-        .execute(&mut *connection)
+        .execute(connection)
         .await?;
-    sqlx::query(
-        "INSERT INTO context_entities (context_id, entity_id)
-         SELECT DISTINCT requested.context_id, $1
-         FROM unnest($2::integer[]) AS requested(context_id)
-         WHERE NOT EXISTS (
-             SELECT 1 FROM context_entities
-             WHERE entity_id = $1 AND context_id = requested.context_id
-         )",
-    )
-    .bind(entity_id)
-    .bind(context_ids)
-    .execute(connection)
-    .await?;
+    }
     Ok(())
 }

@@ -390,16 +390,16 @@ void ContextView::addGoal(QVBoxLayout &layout, const Context &context, const Goa
 }
 
 void ContextView::populateEntries(QVBoxLayout &layout, const Context &context, const Goal *goal) {
-    const auto showsEntry = [&context, goal](const int id) {
+    const auto showsEntry = [&context, goal](const int id, const bool inContext) {
         if (goal) {
-            return std::ranges::contains(goal->entityIds, id);
+            return (inContext || goal->completedAt.isValid()) && std::ranges::contains(goal->entityIds, id);
         }
-        return std::ranges::none_of(context.goals, [id](const Goal &candidate) {
+        return inContext && std::ranges::none_of(context.goals, [id](const Goal &candidate) {
             return !candidate.completedAt.isValid() && std::ranges::contains(candidate.entityIds, id);
         });
     };
     const auto showsTask = [&context, &showsEntry](const Task &task) {
-        return std::ranges::contains(task.contextIds, context.id) && showsEntry(task.id);
+        return showsEntry(task.id, std::ranges::contains(task.contextIds, context.id));
     };
     const auto addTask = [this, &context](QVBoxLayout &section, const Task &task) {
         auto *row = new QHBoxLayout;
@@ -410,15 +410,13 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context &context, c
         button->setObjectName("contextTaskLink");
         row->addWidget(button, 1);
         connect(button, &QPushButton::clicked, this, [this, id = task.id] { emit openTaskRequested(id); });
-        if (!task.contextIds.empty()) {
-            addGoalActions(*row, context, task.id, task.name);
-        }
+        addGoalActions(*row, context, task.id, task.name, std::ranges::contains(task.contextIds, context.id));
     };
 
     std::vector<const DomainNode *> nodes;
     QSet<int> nodeIds;
     for (const DomainNode &node : domainNodes) {
-        if (node.contextId == context.id && showsEntry(node.id)) {
+        if (showsEntry(node.id, node.contextId == context.id)) {
             nodes.push_back(&node);
             nodeIds.insert(node.id);
         }
@@ -437,7 +435,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context &context, c
 
     bool hasIdeas = false;
     for (const Idea &idea : ideas) {
-        if (idea.contextId != context.id || !showsEntry(idea.id)) {
+        if (!showsEntry(idea.id, idea.contextId == context.id)) {
             continue;
         }
         if (!hasIdeas) {
@@ -452,7 +450,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context &context, c
         title->setTextFormat(Qt::PlainText);
         title->setWordWrap(true);
         row->addWidget(title, 1);
-        addGoalActions(*row, context, idea.id, idea.title);
+        addGoalActions(*row, context, idea.id, idea.title, idea.contextId == context.id);
     }
 
     if (!nodes.empty()) {
@@ -474,7 +472,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context &context, c
         auto *title = new ContextEntryButton(nodeIcon, node.name, nodeWidget);
         title->setObjectName("contextNodeLink");
         row->addWidget(title, 1);
-        addGoalActions(*row, context, node.id, node.name);
+        addGoalActions(*row, context, node.id, node.name, node.contextId == context.id);
         connect(title, &QPushButton::clicked, this, [this, id = node.id, name = node.name] {
             emit openDomainNodeRequested(id, name);
         });
@@ -484,7 +482,12 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context &context, c
         nested->setSpacing(inset);
         nodeLayout->addLayout(nested);
         for (const Task &task : tasks) {
-            if (task.domainNodeId == node.id && (task.contextIds.empty() ? task.isOpen() : showsTask(task))) {
+            if (task.domainNodeId != node.id) {
+                continue;
+            }
+            const bool followsNode = task.contextIds.empty() && task.isOpen()
+                && (!goal || !std::ranges::contains(goal->entityIds, task.id));
+            if (showsTask(task) || followsNode) {
                 if (nested->count() == 0) {
                     addDetailLabel(*nested, "Aufgaben")->setObjectName("contextEntryHeading");
                 }
@@ -529,11 +532,14 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context &context, c
     }
 }
 
-void ContextView::addGoalActions(QHBoxLayout &row, const Context &context, const int entityId, const QString &name) {
+void ContextView::addGoalActions(
+    QHBoxLayout &row, const Context &context, const int entityId, const QString &name, const bool inContext
+) {
     QMenu *menu = nullptr;
     for (const Goal &goal : context.goals) {
         const bool completed = goal.completedAt.isValid();
-        if (completed && !showCompletedGoals.contains(context.id)) {
+        const bool linked = std::ranges::contains(goal.entityIds, entityId);
+        if ((!inContext && !linked) || (completed && !showCompletedGoals.contains(context.id))) {
             continue;
         }
         if (!menu) {
@@ -543,7 +549,6 @@ void ContextView::addGoalActions(QHBoxLayout &row, const Context &context, const
         if (completed) {
             label += " (abgeschlossen)";
         }
-        const bool linked = std::ranges::contains(goal.entityIds, entityId);
         auto *action = menu->addAction(label);
         action->setCheckable(true);
         action->setChecked(linked);

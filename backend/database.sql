@@ -23,6 +23,24 @@ CREATE TABLE entities
     updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE entity_relation_types
+(
+    id   integer PRIMARY KEY,
+    name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO entity_relation_types (id, name) VALUES (1, 'contains');
+
+CREATE TABLE entity_relations
+(
+    id               integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    source_entity_id integer NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    target_entity_id integer NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    relation_type_id integer NOT NULL REFERENCES entity_relation_types (id),
+
+    UNIQUE (source_entity_id, target_entity_id, relation_type_id)
+);
+CREATE INDEX idx_entity_relations_target_entity_id ON entity_relations (target_entity_id);
+
 CREATE TABLE contexts
 (
     id    integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -44,21 +62,11 @@ CREATE INDEX idx_goals_context_id ON goals (context_id);
 
 CREATE TABLE context_entities
 (
-    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    context_id    integer REFERENCES contexts (id) ON DELETE CASCADE,
-    entity_id     integer REFERENCES entities (id) ON DELETE CASCADE,
-    goal_id       integer REFERENCES goals (entity_id) ON DELETE CASCADE,
-    assignment_id integer REFERENCES context_entities (id) ON DELETE CASCADE,
-
-    UNIQUE (entity_id),
-    UNIQUE (goal_id, assignment_id),
-    CONSTRAINT context_entities_link_check CHECK (
-        (context_id IS NOT NULL AND entity_id IS NOT NULL AND goal_id IS NULL AND assignment_id IS NULL)
-        OR (context_id IS NULL AND entity_id IS NULL AND goal_id IS NOT NULL AND assignment_id IS NOT NULL)
-    )
+    id         integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    context_id integer NOT NULL REFERENCES contexts (id) ON DELETE CASCADE,
+    entity_id  integer NOT NULL UNIQUE REFERENCES entities (id) ON DELETE CASCADE
 );
 CREATE INDEX idx_context_entities_context_id ON context_entities (context_id);
-CREATE INDEX idx_context_entities_assignment_id ON context_entities (assignment_id);
 
 CREATE TABLE entity_fields
 (
