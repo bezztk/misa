@@ -234,7 +234,7 @@ TasksNavigationSection::TasksNavigationSection(
             [this](const QPoint &position) {
                 QMenu menu(this);
                 QAction *createAction = menu.addAction(
-                    QIcon(":/assets/icons/add.png"),
+                    QIcon(":/assets/icons/actions/add.png"),
                     "Neue Aufgabe erstellen"
                 );
                 if (menu.exec(position) == createAction) {
@@ -251,7 +251,7 @@ CalendarNavigationSection::CalendarNavigationSection(QWidget *parent)
             [this](const QPoint &position) {
                 QMenu menu(this);
                 QAction *createAction = menu.addAction(
-                    QIcon(":/assets/icons/add.png"),
+                    QIcon(":/assets/icons/actions/add.png"),
                     "Neuen Eintrag erstellen"
                 );
                 QAction *refreshAction = menu.addAction("Aktualisieren");
@@ -285,7 +285,7 @@ IdeasNavigationSection::IdeasNavigationSection(
             [this](const QPoint &position) {
                 QMenu menu(this);
                 QAction *createAction = menu.addAction(
-                    QIcon(":/assets/icons/add.png"),
+                    QIcon(":/assets/icons/actions/add.png"),
                     "Neuen Gedanken erstellen"
                 );
                 if (menu.exec(position) == createAction) {
@@ -476,7 +476,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             [this](const QPoint &position) {
                 QMenu menu(this);
                 const auto *create = menu.addAction(
-                    QIcon(":/assets/icons/add.png"), "Kontext erstellen"
+                    QIcon(":/assets/icons/actions/add.png"), "Kontext erstellen"
                 );
                 if (menu.exec(position) == create) {
                     emit createContextRequested();
@@ -486,7 +486,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openCalendarRequested);
     connect(routinesSection, &NavigationCard::activated, this, &NavigationSidebar::openRoutinesRequested);
     auto *routineMenu = new QMenu(routinesSection);
-    routineMenu->addAction(QIcon(":/assets/icons/add.png"), "Standardroutine erstellen", this, [this] {
+    routineMenu->addAction(QIcon(":/assets/icons/actions/add.png"), "Standardroutine erstellen", this, [this] {
         emit createRoutineRequested(std::nullopt);
     });
     auto *systemRoutineMenu = routineMenu->addMenu("Systemroutine erstellen");

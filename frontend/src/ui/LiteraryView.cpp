@@ -193,7 +193,7 @@ void LiteraryView::renderCards() {
 
 void LiteraryView::showEntryMenu(LiteraryEntry entry, const QPoint &position) {
     QMenu menu(this);
-    const auto *edit = menu.addAction(QIcon(":/assets/icons/edit.png"), "Bearbeiten");
+    const auto *edit = menu.addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
     menu.addSeparator();
     const QString label = kindName(entry.kind) + " löschen";
     const auto *remove = menu.addAction(contextMenuDeleteIcon(), label);

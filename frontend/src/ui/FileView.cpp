@@ -198,14 +198,14 @@ void FileView::showContextMenu(const QPoint &position) {
         } else {
             menu.addAction("Herunterladen", this, [this, location, entry] { download(location, entry.name); });
         }
-        menu.addAction(QIcon(":/assets/icons/copy.png"), "Kopieren", this, [this, location, entry] {
+        menu.addAction(QIcon(":/assets/icons/actions/copy.png"), "Kopieren", this, [this, location, entry] {
             pendingTransfer = Transfer{location, entry.name, false};
         });
         if (writable) {
             menu.addAction("Ausschneiden", this, [this, location, entry] {
                 pendingTransfer = Transfer{location, entry.name, true};
             });
-            menu.addAction(QIcon(":/assets/icons/edit.png"), "Umbenennen", this, [this, location, entry] {
+            menu.addAction(QIcon(":/assets/icons/actions/edit.png"), "Umbenennen", this, [this, location, entry] {
                 const auto name = showTextInputDialog(this, "Umbenennen", "Name", "Speichern", entry.name);
                 if (name && !name->isEmpty()) {
                     apiClient.renameFile(location, *name, *this, [this](bool success) {

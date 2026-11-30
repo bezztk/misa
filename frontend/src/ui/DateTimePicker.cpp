@@ -251,7 +251,7 @@ DateTimeButton::DateTimeButton(
     setAccessibleName(title);
     setObjectName("dateTimeField");
     setCursor(Qt::PointingHandCursor);
-    setIcon(QIcon(":/assets/icons/calendar.png"));
+    setIcon(QIcon(":/assets/icons/features/calendar.png"));
     setIconSize(Theme::iconSize("iconStandard"));
     setStyleSheet(Theme::style(Theme::dateTimeButton));
     setDateTime(dateTime);

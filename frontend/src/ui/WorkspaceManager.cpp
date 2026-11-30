@@ -260,16 +260,16 @@ void WorkspaceManager::showTabContextMenu(
 ) {
     QMenu menu(this);
     QAction *closeAction = menu.addAction(
-        QIcon(":/assets/icons/close.png"),
+        QIcon(":/assets/icons/navigation/close.png"),
         "Schließen"
     );
     menu.addSeparator();
     QAction *splitRightAction = menu.addAction(
-        QIcon(":/assets/icons/split-right.png"),
+        QIcon(":/assets/icons/navigation/split-right.png"),
         "Rechts teilen"
     );
     QAction *splitDownAction = menu.addAction(
-        QIcon(":/assets/icons/split-down.png"),
+        QIcon(":/assets/icons/navigation/split-down.png"),
         "Unten teilen"
     );
 

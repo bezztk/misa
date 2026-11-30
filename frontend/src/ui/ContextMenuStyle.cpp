@@ -365,7 +365,7 @@ void installWidgetStyle() {
 }
 
 QIcon contextMenuDeleteIcon() {
-    QPixmap icon(":/assets/icons/delete.png");
+    QPixmap icon(":/assets/icons/actions/delete.png");
     QPainter painter(&icon);
     painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
     painter.fillRect(icon.rect(), Theme::color("destructiveIcon"));

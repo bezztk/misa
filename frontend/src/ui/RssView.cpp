@@ -281,7 +281,7 @@ private:
     ApiClient &apiClient;
     QPersistentModelIndex pressedItem;
     Action pressedAction = Action::Read;
-    const QIcon openIcon{":/assets/icons/open.png"};
+    const QIcon openIcon{":/assets/icons/actions/open.png"};
 };
 
 class DateHeader final : public QWidget {

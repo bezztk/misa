@@ -238,14 +238,14 @@ void ContextView::renderContexts() {
         headerLayout->addWidget(count);
 
         auto *actions = new QToolButton(header);
-        actions->setIcon(QIcon(":/assets/icons/option.png"));
+        actions->setIcon(QIcon(":/assets/icons/actions/option.png"));
         actions->setIconSize(Theme::iconSize("iconAction"));
         actions->setAccessibleName("Aktionen für " + context.title);
         actions->setToolTip("Kontextaktionen");
         actions->setFixedSize(MENU_SIZE, MENU_SIZE);
         actions->setPopupMode(QToolButton::InstantPopup);
         auto *menu = new QMenu(actions);
-        auto *edit = menu->addAction(QIcon(":/assets/icons/edit.png"), "Bearbeiten");
+        auto *edit = menu->addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
         auto *remove = menu->addAction(contextMenuDeleteIcon(), "Löschen");
         actions->setMenu(menu);
         connect(edit, &QAction::triggered, this, [this, context] { openContextDialog(context); });
@@ -292,7 +292,7 @@ void ContextView::renderContexts() {
 
 void ContextView::populateDetails(QVBoxLayout &layout, const int contextId) {
     const auto addTask = [this](QVBoxLayout &section, const Task &task) {
-        static const QIcon taskIcon(":/assets/icons/checklist.png");
+        static const QIcon taskIcon(":/assets/icons/features/checklist.png");
         auto *button = new ContextEntryButton(taskIcon, task.name, section.parentWidget());
         button->setObjectName("contextTaskLink");
         section.addWidget(button);
@@ -322,7 +322,7 @@ void ContextView::populateDetails(QVBoxLayout &layout, const int contextId) {
         cardLayout->setContentsMargins(inset, inset, inset, inset);
         cardLayout->setSpacing(inset);
 
-        static const QIcon nodeIcon(":/assets/icons/node.png");
+        static const QIcon nodeIcon(":/assets/icons/features/node.png");
         auto *title = new ContextEntryButton(nodeIcon, node.name, card);
         title->setObjectName("contextNodeLink");
         cardLayout->addWidget(title);
@@ -351,7 +351,7 @@ void ContextView::populateDetails(QVBoxLayout &layout, const int contextId) {
             auto *heading = new QHBoxLayout;
             heading->setSpacing(inset);
             auto *icon = new QLabel(card);
-            static const QIcon pursuitIcon(":/assets/icons/arrows-up-pursuit.png");
+            static const QIcon pursuitIcon(":/assets/icons/features/arrows-up-pursuit.png");
             icon->setPixmap(pursuitIcon.pixmap(Theme::iconSize("iconStandard"), card->devicePixelRatioF()));
             heading->addWidget(icon);
             auto *label = new QLabel("Bestrebung", card);

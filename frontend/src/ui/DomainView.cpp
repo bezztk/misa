@@ -147,7 +147,7 @@ public:
         const int iconSize = Theme::metric("iconSmall");
         constexpr int iconTextGap = 3;
         const bool hasPursuit = index.data(PURSUIT_ROLE).value<PursuitGoals>() != PursuitGoals{};
-        static const QIcon pursuitIcon(":/assets/icons/arrows-up-pursuit.png");
+        static const QIcon pursuitIcon(":/assets/icons/features/arrows-up-pursuit.png");
         const std::array titleIcons{
             contextIcons.value(index.data(CONTEXT_ID_ROLE).toInt()),
             hasPursuit ? pursuitIcon : QIcon{}
@@ -170,14 +170,14 @@ public:
             }
         };
         addIconIndicator(
-            TASK_COUNT_ROLE, ":/assets/icons/checklist.png", Theme::color("textSecondary")
+            TASK_COUNT_ROLE, ":/assets/icons/features/checklist.png", Theme::color("textSecondary")
         );
         addIconIndicator(
-            FLASHCARD_COUNT_ROLE, ":/assets/icons/layers.png", Theme::color("info")
+            FLASHCARD_COUNT_ROLE, ":/assets/icons/features/layers.png", Theme::color("info")
         );
         addIconIndicator(
             COMMENT_COUNT_ROLE,
-            ":/assets/icons/speech-bubble.png",
+            ":/assets/icons/actions/speech-bubble.png",
             Theme::color("textSecondary")
         );
         if (indicators.empty() && titleIconCount == 0) {
@@ -1426,7 +1426,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 documentLoadPending = false;
                 QStandardItem *item = findDomainNodeItem(document.domainNodeId);
                 item->setData(true, HAS_DOCUMENT_ROLE);
-                item->setIcon(QIcon(":/assets/icons/file.png"));
+                item->setIcon(QIcon(":/assets/icons/features/file.png"));
                 treeView->setCurrentIndex(item->index());
                 currentDocumentNodeId = document.domainNodeId;
                 savedContent = document.content;
@@ -1455,7 +1455,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
             [this](const Document &document) {
                 QStandardItem *item = findDomainNodeItem(document.domainNodeId);
                 item->setData(true, HAS_DOCUMENT_ROLE);
-                item->setIcon(QIcon(":/assets/icons/file.png"));
+                item->setIcon(QIcon(":/assets/icons/features/file.png"));
                 requestDocumentChange(document.domainNodeId, true);
             });
     connect(&apiClient, &ApiClient::documentDeleted, this,
@@ -1548,15 +1548,15 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
                 QMenu menu(taskListView);
                 QAction *editAction = menu.addAction(
-                    QIcon(":/assets/icons/edit.png"),
+                    QIcon(":/assets/icons/actions/edit.png"),
                     "Bearbeiten"
                 );
                 QAction *commentsAction = menu.addAction(
-                    QIcon(":/assets/icons/speech-bubble.png"),
+                    QIcon(":/assets/icons/actions/speech-bubble.png"),
                     "Kommentare anzeigen"
                 );
                 QAction *historyAction = menu.addAction(
-                    QIcon(":/assets/icons/version_history.png"),
+                    QIcon(":/assets/icons/actions/version_history.png"),
                     "Versionshistorie"
                 );
                 menu.addSeparator();
@@ -1589,11 +1589,11 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
                 QMenu menu(flashcardListView);
                 QAction *commentsAction = menu.addAction(
-                    QIcon(":/assets/icons/speech-bubble.png"),
+                    QIcon(":/assets/icons/actions/speech-bubble.png"),
                     "Kommentare anzeigen"
                 );
                 QAction *historyAction = menu.addAction(
-                    QIcon(":/assets/icons/version_history.png"),
+                    QIcon(":/assets/icons/actions/version_history.png"),
                     "Versionshistorie"
                 );
                 menu.addSeparator();
@@ -1637,7 +1637,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                         static_cast<int>(flashcard.comments.size()),
                         COMMENT_COUNT_ROLE
                     );
-                    item->setIcon(QIcon(":/assets/icons/layers.png"));
+                    item->setIcon(QIcon(":/assets/icons/features/layers.png"));
                     item->setSizeHint(QSize(0, Theme::metric("documentDetailRowHeight")));
                     flashcardModel->appendRow(item);
                 }
@@ -1931,7 +1931,7 @@ void DomainView::renderDomainTree(
                 item->setData(node.hasDocument, HAS_DOCUMENT_ROLE);
                 setDomainNodeRoles(item, node);
                 if (node.hasDocument) {
-                    item->setIcon(QIcon(":/assets/icons/file.png"));
+                    item->setIcon(QIcon(":/assets/icons/features/file.png"));
                 }
                 parentItem->appendRow(item);
                 refreshDomainNodeText(item);
@@ -2001,7 +2001,7 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
     if (index.data(DOMAIN_ID_ROLE).isValid()) {
         QMenu menu(treeView);
         QAction *createAction = menu.addAction(
-            QIcon(":/assets/icons/add.png"),
+            QIcon(":/assets/icons/actions/add.png"),
             "Root-Knoten hinzufügen"
         );
         QAction *colorAction = menu.addAction(property("navigationMode").toBool()
@@ -2063,31 +2063,31 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
     QMenu menu(treeView);
     QMenu *addMenu = menu.addMenu("Hinzufügen");
     QAction *createAction = addMenu->addAction(
-        QIcon(":/assets/icons/node.png"),
+        QIcon(":/assets/icons/features/node.png"),
         "Unterknoten"
     );
     QAction *createTaskAction = addMenu->addAction(
-        QIcon(":/assets/icons/checklist.png"),
+        QIcon(":/assets/icons/features/checklist.png"),
         "Aufgabe"
     );
     QAction *createFlashcardAction = addMenu->addAction(
-        QIcon(":/assets/icons/layers.png"),
+        QIcon(":/assets/icons/features/layers.png"),
         "Lernkarte"
     );
     QAction *addSourceAction = addMenu->addAction(
-        QIcon(":/assets/icons/bookmark.png"),
+        QIcon(":/assets/icons/features/bookmark.png"),
         "Quelle"
     );
     QAction *editAction = menu.addAction(
-        QIcon(":/assets/icons/edit.png"),
+        QIcon(":/assets/icons/actions/edit.png"),
         "Bearbeiten"
     );
     QAction *pursuitAction = menu.addAction(
-        QIcon(":/assets/icons/arrows-up-pursuit.png"),
+        QIcon(":/assets/icons/features/arrows-up-pursuit.png"),
         "Bestrebung bearbeiten"
     );
     QAction *commentsAction = menu.addAction(
-        QIcon(":/assets/icons/speech-bubble.png"),
+        QIcon(":/assets/icons/actions/speech-bubble.png"),
         "Kommentare anzeigen"
     );
     QAction *createDocumentAction = nullptr;
@@ -2096,18 +2096,18 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
     const bool hasDocument = index.data(HAS_DOCUMENT_ROLE).toBool();
     if (!hasDocument) {
         createDocumentAction = menu.addAction(
-            QIcon(":/assets/icons/add.png"),
+            QIcon(":/assets/icons/actions/add.png"),
             "Aufschrieb erstellen"
         );
     }
     menu.addSeparator();
     QAction *historyAction = menu.addAction(
-        QIcon(":/assets/icons/version_history.png"),
+        QIcon(":/assets/icons/actions/version_history.png"),
         "Versionshistorie"
     );
     if (hasDocument) {
         documentHistoryAction = menu.addAction(
-            QIcon(":/assets/icons/version_history.png"),
+            QIcon(":/assets/icons/actions/version_history.png"),
             "Aufschrieb-Versionshistorie"
         );
     }
@@ -2359,7 +2359,7 @@ void DomainView::renderTasks() {
         item->setData(task.id, Qt::UserRole);
         item->setData(task.id, COMMENT_ENTITY_ID_ROLE);
         item->setData(static_cast<int>(task.comments.size()), COMMENT_COUNT_ROLE);
-        item->setIcon(QIcon(":/assets/icons/checklist.png"));
+        item->setIcon(QIcon(":/assets/icons/features/checklist.png"));
         item->setSizeHint(QSize(0, Theme::metric("documentDetailRowHeight")));
         taskModel->appendRow(item);
     }

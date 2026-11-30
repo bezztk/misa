@@ -17,7 +17,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName("misa");
     installWidgetStyle();
-    app.setWindowIcon(QIcon(":/assets/icons/misa.png"));
+    app.setWindowIcon(QIcon(":/assets/icons/app/misa.png"));
 
     app.setPalette(Theme::applicationPalette(app.palette()));
     QFont font = app.font();

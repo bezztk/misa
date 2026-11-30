@@ -257,14 +257,14 @@ void showTaskPlanningDialog(QWidget *parent, ApiClient &apiClient, const Task &t
                 row->addLayout(text, 1);
 
                 auto *actions = new QToolButton(rowWidget);
-                actions->setIcon(QIcon(":/assets/icons/option.png"));
+                actions->setIcon(QIcon(":/assets/icons/actions/option.png"));
                 actions->setAccessibleName("Aktionen für " + entry.name);
                 actions->setAutoRaise(true);
                 actions->setStyleSheet(Theme::style(Theme::toolButtonWithoutMenuIndicator));
                 actions->setPopupMode(QToolButton::InstantPopup);
                 auto *menu = new QMenu(actions);
                 actions->setMenu(menu);
-                auto *edit = menu->addAction(QIcon(":/assets/icons/edit.png"), "Bearbeiten");
+                auto *edit = menu->addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
                 auto *remove = menu->addAction(contextMenuDeleteIcon(), "Löschen");
                 edit->setEnabled(!entry.isLocked);
                 remove->setEnabled(!entry.isLocked);

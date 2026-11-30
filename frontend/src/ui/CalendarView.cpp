@@ -36,8 +36,8 @@ constexpr int entryMinimumHeight = 20;
 constexpr int millisecondsPerHour = 3'600'000;
 constexpr int daysPerWeek = 7;
 constexpr int weekdayHeaderHeight = 28;
-constexpr auto taskIconPath = ":/assets/icons/checklist.png";
-constexpr auto nodeIconPath = ":/assets/icons/node.png";
+constexpr auto taskIconPath = ":/assets/icons/features/checklist.png";
+constexpr auto nodeIconPath = ":/assets/icons/features/node.png";
 
 
 QDate mondayOf(const QDate date) {
@@ -58,7 +58,7 @@ const char *calendarEntryIcon(const CalendarEntry &entry) {
         return NavigationIcons::routines;
     }
     if (entry.systemTaskId) return taskIconPath;
-    return entry.isReminder() ? ":/assets/icons/clock.png" : NavigationIcons::calendar;
+    return entry.isReminder() ? ":/assets/icons/features/clock.png" : NavigationIcons::calendar;
 }
 
 class CalendarEntryButton final : public QAbstractButton {
@@ -823,7 +823,7 @@ void CalendarView::showEntryContextMenu(const int id, const QPoint &position) {
         menu.addSeparator();
     }
     QAction *editAction = menu.addAction(
-        QIcon(":/assets/icons/edit.png"),
+        QIcon(":/assets/icons/actions/edit.png"),
         "Bearbeiten"
     );
     editAction->setEnabled(!entry.isLocked);

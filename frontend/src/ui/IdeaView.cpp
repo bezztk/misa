@@ -202,7 +202,7 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
 
     if (!idea.comments.empty()) {
         auto *count = new QLabel(
-            QString("<img src=\":/assets/icons/speech-bubble.png\" width=\"14\" height=\"14\">"
+            QString("<img src=\":/assets/icons/actions/speech-bubble.png\" width=\"14\" height=\"14\">"
                     "&nbsp;%1").arg(idea.comments.size()), content
         );
         count->setObjectName("ideaCommentCount");
@@ -242,7 +242,7 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
 
     auto *actions = new QToolButton(card);
     actions->setObjectName("ideaActions");
-    actions->setIcon(QIcon(":/assets/icons/option.png"));
+    actions->setIcon(QIcon(":/assets/icons/actions/option.png"));
     actions->setIconSize(Theme::iconSize("iconAction"));
     actions->setFixedSize(28, 28);
     actions->setAccessibleName("Aktionen für " + idea.title);
@@ -251,8 +251,8 @@ QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
 
     auto *menu = new QMenu(actions);
     actions->setMenu(menu);
-    auto *edit = menu->addAction(QIcon(":/assets/icons/edit.png"), "Bearbeiten");
-    auto *comments = menu->addAction(QIcon(":/assets/icons/speech-bubble.png"), "Kommentare anzeigen");
+    auto *edit = menu->addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
+    auto *comments = menu->addAction(QIcon(":/assets/icons/actions/speech-bubble.png"), "Kommentare anzeigen");
     menu->addSeparator();
     auto *remove = menu->addAction(contextMenuDeleteIcon(), "Löschen");
     connect(card, &QAbstractButton::clicked, edit, &QAction::trigger);

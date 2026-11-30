@@ -32,7 +32,7 @@ namespace {
 constexpr int ALL_TYPES = 0;
 constexpr int subtitleRole = Qt::UserRole + 1;
 constexpr int urlRole = Qt::UserRole + 2;
-constexpr auto openIconPath = ":/assets/icons/open.png";
+constexpr auto openIconPath = ":/assets/icons/actions/open.png";
 
 class SourceCardDelegate final : public QStyledItemDelegate {
 public:
@@ -234,8 +234,8 @@ void SourceView::showContextMenu(const QPoint &position) {
     QMenu menu(this);
     const bool isDocument = !source.filePath.isEmpty();
     const auto *open = menu.addAction(QIcon(openIconPath), isDocument ? "Dokument öffnen" : "Website öffnen");
-    const auto *copy = isDocument ? nullptr : menu.addAction(QIcon(":/assets/icons/copy.png"), "URL kopieren");
-    const auto *edit = menu.addAction(QIcon(":/assets/icons/edit.png"), "Bearbeiten");
+    const auto *copy = isDocument ? nullptr : menu.addAction(QIcon(":/assets/icons/actions/copy.png"), "URL kopieren");
+    const auto *edit = menu.addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
     menu.addSeparator();
     const auto *remove = menu.addAction(contextMenuDeleteIcon(), "Quelle löschen");
     const auto *selected = menu.exec(list->viewport()->mapToGlobal(position));

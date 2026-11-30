@@ -14,7 +14,7 @@ inline QString flashcardSessionTitle(const qint64 cardCount) {
 
 inline const QIcon &flashcardSessionIcon() {
     static const QIcon icon = [] {
-        QPixmap pixmap(":/assets/icons/layers.png");
+        QPixmap pixmap(":/assets/icons/features/layers.png");
         QPainter painter(&pixmap);
         painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
         painter.fillRect(pixmap.rect(), Theme::color("flashcardSessionAccent"));

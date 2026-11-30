@@ -134,9 +134,9 @@ void RoutineView::showRoutineMenu(const QPoint &position) {
     Routine routine = routines[list->row(item)];
     const QString &name = routine.settings.name;
     QMenu menu(this);
-    const auto *edit = menu.addAction(QIcon(":/assets/icons/edit.png"), "Bearbeiten");
-    const auto *comments = menu.addAction(QIcon(":/assets/icons/speech-bubble.png"), "Kommentare");
-    const auto *history = menu.addAction(QIcon(":/assets/icons/version_history.png"), "Versionshistorie");
+    const auto *edit = menu.addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
+    const auto *comments = menu.addAction(QIcon(":/assets/icons/actions/speech-bubble.png"), "Kommentare");
+    const auto *history = menu.addAction(QIcon(":/assets/icons/actions/version_history.png"), "Versionshistorie");
     menu.addSeparator();
     const auto *remove = menu.addAction(contextMenuDeleteIcon(), "Löschen");
 

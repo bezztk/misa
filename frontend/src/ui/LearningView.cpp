@@ -219,7 +219,7 @@ QWidget *LearningView::createSessionScreen() {
     commentButton = new QPushButton(screen);
     commentButton->setProperty("learningAction", true);
     commentButton->setMinimumHeight(headerActionHeight);
-    commentButton->setIcon(QIcon(":/assets/icons/speech-bubble.png"));
+    commentButton->setIcon(QIcon(":/assets/icons/actions/speech-bubble.png"));
     commentButton->setToolTip("Kommentare anzeigen");
     commentButton->setAccessibleName("Kommentare anzeigen");
     headerActions->addWidget(commentButton);
@@ -332,7 +332,7 @@ QWidget *LearningView::createSessionScreen() {
                 }
                 QMenu menu(learningCard);
                 QAction *commentsAction = menu.addAction(
-                    QIcon(":/assets/icons/speech-bubble.png"),
+                    QIcon(":/assets/icons/actions/speech-bubble.png"),
                     "Kommentare anzeigen"
                 );
                 if (menu.exec(learningCard->mapToGlobal(position)) == commentsAction) {

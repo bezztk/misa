@@ -76,7 +76,7 @@ void CommentIndicatorDelegate::paint(
     QStyledItemDelegate::paint(painter, textOption, index);
 
     const int left = option.rect.right() - width - 5;
-    QIcon(":/assets/icons/speech-bubble.png").paint(
+    QIcon(":/assets/icons/actions/speech-bubble.png").paint(
         painter,
         QRect(left, option.rect.center().y() - 7, 14, 14)
     );
@@ -220,7 +220,7 @@ public:
 
         auto *menu = new QMenu(options);
         options->setMenu(menu);
-        auto *edit = menu->addAction(QIcon(":/assets/icons/edit.png"), "Bearbeiten");
+        auto *edit = menu->addAction(QIcon(":/assets/icons/actions/edit.png"), "Bearbeiten");
         auto *remove = menu->addAction(contextMenuDeleteIcon(), "Löschen");
         connect(edit, &QAction::triggered, this, [this] { beginEdit(); });
         connect(remove, &QAction::triggered, this, [&apiClient, &dialog, id = comment.id] {
