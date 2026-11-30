@@ -461,6 +461,8 @@ ContextView *MainWindow::openContexts() {
             auto *view = new ContextView(apiClient);
             connect(view, &ContextView::openTaskRequested, this,
                     [this](const int id) { openTasks()->showTask(id); });
+            connect(view, &ContextView::openIdeaRequested, this,
+                    [this](const int id) { openIdeas()->showIdea(id); });
             connect(view, &ContextView::openDomainNodeRequested, this,
                     [this](const int id, const QString &title) { openDomainNode(id, title, nullptr); });
             return view;

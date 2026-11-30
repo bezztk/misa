@@ -195,10 +195,14 @@ qt_add_resources(desktop "icons"
         assets/icons/features/book.png
         assets/icons/features/bookmark.png
         assets/icons/features/bookmark-selected.png
+        assets/icons/features/brain.png
         assets/icons/features/calendar.png
         assets/icons/features/category.png
         assets/icons/features/checklist.png
         assets/icons/features/clock.png
+        assets/icons/features/document-completeness.png
+        assets/icons/features/document-verification-completeness.png
+        assets/icons/features/document-verification-grade.png
         assets/icons/features/file.png
         assets/icons/features/folder.png
         assets/icons/features/goal.png

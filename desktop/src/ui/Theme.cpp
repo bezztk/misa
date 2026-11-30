@@ -459,19 +459,13 @@ const char contextSections[] = R"(
     }
     QLabel#contextGoalDescription { color: ${textSecondary}; }
     QLabel#contextGoalDeadline { color: ${destructiveIcon}; }
-    QFrame#contextNode {
-        background: transparent;
-        border: ${borderWidth}px solid rgba(255, 255, 255, 32);
-        border-radius: 0;
-    }
     QFrame#contextPursuitDivider { background-color: rgba(255, 255, 255, 28); }
     QLabel#contextHeaderDetail { color: ${textSecondary}; }
     QLabel#contextPursuitValue {
         color: ${textSecondary};
         font-size: ${fontCaption}px;
     }
-    QLabel#contextIdeaTitle { min-height: 30px; font-size: ${fontBody}px; }
-    QPushButton#contextTaskLink, QPushButton#contextNodeLink {
+    QPushButton#contextTaskLink, QPushButton#contextNodeLink, QPushButton#contextIdeaLink {
         min-height: 30px;
         padding: 0 ${spaceSm}px;
         background: transparent;
@@ -484,13 +478,16 @@ const char contextSections[] = R"(
     QPushButton#contextNodeLink {
         font-weight: ${fontWeightEmphasis};
     }
-    QFrame#contextNode QPushButton#contextTaskLink { min-height: 26px; }
-    QPushButton#contextTaskLink:hover {
+    QFrame#contextNode QPushButton#contextTaskLink {
+        min-height: 26px;
+        min-width: 44px;
+    }
+    QPushButton#contextTaskLink:hover, QPushButton#contextIdeaLink:hover {
         background: ${stateHover};
     }
     QFrame#contextNode QPushButton#contextTaskLink:hover,
     QPushButton#contextNodeLink:hover { background: rgba(255, 255, 255, 20); }
-    QPushButton#contextTaskLink:focus, QPushButton#contextNodeLink:focus {
+    QPushButton#contextTaskLink:focus, QPushButton#contextNodeLink:focus, QPushButton#contextIdeaLink:focus {
         border-color: ${borderFocus};
     }
     QToolButton {
@@ -781,9 +778,10 @@ const char ideaPhases[] = R"(
     QFrame#ideaSeparator {
         background: ${borderSubtle};
     }
-    QAbstractButton#ideaRow:hover {
+    QAbstractButton#ideaRow:hover, QAbstractButton#ideaRow:focus {
         background: ${stateHover};
     }
+    QAbstractButton#ideaRow[linkedIdea="true"] { background: ${stateSelected}; }
     QLabel#ideaDate, QLabel#ideaCommentCount, QLabel#ideaContext, QLabel#ideaMetadataSeparator,
     QLabel#ideaPhaseEmpty {
         color: ${textSecondary};

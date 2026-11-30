@@ -10,6 +10,7 @@
 #include <QWidget>
 
 #include <optional>
+#include <utility>
 #include <vector>
 
 class ApiClient;
@@ -26,6 +27,7 @@ public:
 
 signals:
     void openTaskRequested(int id);
+    void openIdeaRequested(int id);
     void openDomainNodeRequested(int id, const QString &title);
 
 private:
@@ -42,6 +44,7 @@ private:
     QScrollArea *scroll;
     QVBoxLayout *contextsLayout;
     QSet<int> expandedContexts;
+    QSet<std::pair<int, int>> collapsedNotes;
     QSet<int> showCompletedGoals;
     std::vector<Task> tasks;
     std::vector<DomainNode> domainNodes;

@@ -25,6 +25,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadialGradient>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStyleOptionButton>
@@ -42,7 +43,39 @@ constexpr int MENU_SIZE = 28;
 constexpr int CONTEXT_TOGGLE_SIZE = 40;
 constexpr int CONTEXT_ARROW_SIZE = 24;
 constexpr int CONTEXT_ICON_SIZE = 44;
-constexpr int PURSUIT_COLUMN_WIDTH = 232;
+constexpr int CONTEXT_TINT_DEPTH = 240;
+
+class FadingSurface final : public QFrame {
+public:
+    FadingSurface(QColor tint, QWidget *parent, const int fadeDepth = 0, const int focalY = 0)
+        : QFrame(parent), tint(std::move(tint)), fadeDepth(fadeDepth), focalY(focalY) {}
+
+protected:
+    void paintEvent(QPaintEvent *event) override {
+        QFrame::paintEvent(event);
+        const int depth = fadeDepth ? qMin(height(), fadeDepth) : height();
+        if (depth == 0) {
+            return;
+        }
+        const qreal focus = focalY ? qreal(focalY) / depth : 0.5;
+        QRadialGradient gradient(0.5, 0.5, 0.5, 0.5, focus);
+        gradient.setCoordinateMode(QGradient::ObjectMode);
+        auto stop = tint;
+        gradient.setColorAt(0.0, stop);
+        stop.setAlpha(qRound(tint.alpha() * 0.48));
+        gradient.setColorAt(0.22, stop);
+        stop.setAlpha(qRound(tint.alpha() * 0.17));
+        gradient.setColorAt(0.55, stop);
+        stop.setAlpha(0);
+        gradient.setColorAt(1.0, stop);
+        QPainter(this).fillRect(QRect(0, 0, width(), depth), gradient);
+    }
+
+private:
+    QColor tint;
+    int fadeDepth;
+    int focalY;
+};
 
 class ContextSectionTitle final : public QLabel {
 public:
@@ -90,6 +123,25 @@ protected:
     }
 };
 
+class PursuitValueLabel final : public QLabel {
+public:
+    PursuitValueLabel(const QString &richText, QString plainText, QWidget *parent)
+        : QLabel(parent), plainText(std::move(plainText)) {
+        setObjectName("contextPursuitValue");
+        setTextFormat(Qt::RichText);
+        setText(richText);
+        setWordWrap(true);
+    }
+
+    QSize sizeHint() const override {
+        ensurePolished();
+        return {fontMetrics().horizontalAdvance(plainText) + 1, fontMetrics().height()};
+    }
+
+private:
+    QString plainText;
+};
+
 class EntryActionsButton final : public QToolButton {
 public:
     explicit EntryActionsButton(QWidget *row) : QToolButton(row) {
@@ -112,13 +164,6 @@ protected:
     }
 };
 
-QString contextGradient(const QColor &color, const int top, const int middle, const int bottom) {
-    const QString rgb = QString("%1, %2, %3").arg(color.red()).arg(color.green()).arg(color.blue());
-    return QString("qlineargradient(x1:0, y1:0, x2:0, y2:1, "
-                   "stop:0 rgba(%1, %2), stop:0.4 rgba(%1, %3), stop:1 rgba(%1, %4))")
-        .arg(rgb).arg(top).arg(middle).arg(bottom);
-}
-
 QIcon contextArrow(const bool expanded, const qreal pixelRatio) {
     const int pixelSize = qRound(CONTEXT_ARROW_SIZE * pixelRatio);
     QPixmap pixmap(pixelSize, pixelSize);
@@ -132,6 +177,13 @@ QIcon contextArrow(const bool expanded, const qreal pixelRatio) {
     painter.drawPolyline(points, 3);
     painter.end();
     return QIcon(pixmap);
+}
+
+void updateExpansionButton(QToolButton &button, const QString &title, const bool open) {
+    button.setIcon(contextArrow(open, button.devicePixelRatioF()));
+    const QString action = open ? "Einklappen" : "Ausklappen";
+    button.setToolTip(action);
+    button.setAccessibleName(title + " " + action.toLower());
 }
 
 QString goalDeadlineText(const QDate &deadline, const bool completed) {
@@ -343,7 +395,10 @@ void ContextView::addContextSection(const Context *context) {
     const QString title = context ? context->title : QStringLiteral("Ohne Kontext");
     const int id = context ? context->id : 0;
     const QColor color = context ? context->color : QColor();
-    auto *section = new QWidget(contextsLayout->parentWidget());
+    QColor tint = color.isValid() ? color : Theme::color("textSecondary");
+    tint.setAlpha(color.isValid() ? 64 : 20);
+    const int fadeDepth = CONTEXT_HEADER_HEIGHT + (color.isValid() ? CONTEXT_TINT_DEPTH : 0);
+    auto *section = new FadingSurface(tint, contextsLayout->parentWidget(), fadeDepth, CONTEXT_HEADER_HEIGHT * 3 / 5);
     auto *sectionLayout = new QVBoxLayout(section);
     sectionLayout->setContentsMargins(0, 0, 0, 0);
     sectionLayout->setSpacing(0);
@@ -352,10 +407,6 @@ void ContextView::addContextSection(const Context *context) {
     header->setObjectName("contextHeader");
     header->setAccessibleName(title);
     header->setFixedHeight(CONTEXT_HEADER_HEIGHT);
-    const QString background = color.isValid() ? contextGradient(color, 24, 58, 15)
-        : contextGradient(Theme::color("textSecondary"), 6, 20, 0);
-    header->setStyleSheet(QString("QFrame#contextHeader { background: %1; border: 0; border-radius: 0; }")
-        .arg(background));
     auto *headerLayout = new QHBoxLayout(header);
     headerLayout->setContentsMargins(Theme::metric("spaceSm"), 0, Theme::metric("spaceLg"), 0);
     headerLayout->setSpacing(Theme::metric("spaceSm"));
@@ -412,22 +463,14 @@ void ContextView::addContextSection(const Context *context) {
     }
     sectionLayout->addWidget(header);
 
-    auto *details = new QFrame(section);
-    if (color.isValid()) {
-        details->setObjectName("contextDetails");
-        details->setStyleSheet(QString("QFrame#contextDetails { background: %1; border: 0; border-radius: 0; }")
-            .arg(contextGradient(color, 15, 10, 5)));
-    }
+    auto *details = new QWidget(section);
     auto *detailsLayout = new QVBoxLayout(details);
     detailsLayout->setContentsMargins(0, 0, 0, 0);
     detailsLayout->setSpacing(0);
     sectionLayout->addWidget(details);
 
     const auto applyExpansion = [this, context, title, toggle, details, detailsLayout](const bool open) {
-        toggle->setIcon(contextArrow(open, toggle->devicePixelRatioF()));
-        const QString action = open ? "Einklappen" : "Ausklappen";
-        toggle->setToolTip(action);
-        toggle->setAccessibleName(title + " " + action.toLower());
+        updateExpansionButton(*toggle, title, open);
         if (open && detailsLayout->count() == 0) {
             populateDetails(*detailsLayout, context);
         }
@@ -477,42 +520,42 @@ void ContextView::addGoal(QVBoxLayout &layout, const Context &context, const Goa
     auto *header = new QFrame(layout.parentWidget());
     header->setObjectName("contextGoalHeader");
     header->setMinimumHeight(GOAL_HEADER_HEIGHT);
-    auto *headerLayout = new QHBoxLayout(header);
+    auto *headerLayout = new QVBoxLayout(header);
     const int inset = Theme::metric("spaceLg");
     const int spacing = Theme::metric("spaceSm");
     headerLayout->setContentsMargins(inset, spacing, inset, spacing);
-    headerLayout->setSpacing(spacing);
+    headerLayout->setSpacing(Theme::metric("spaceTight"));
+    auto *titleRow = new QHBoxLayout;
+    titleRow->setSpacing(spacing);
+    headerLayout->addLayout(titleRow);
     static const QIcon goalIcon = Icons::get(Icons::Goal);
     auto *icon = new QLabel(header);
-    icon->setPixmap(goalIcon.pixmap(Theme::iconSize("iconNavigation"), header->devicePixelRatioF()));
-    headerLayout->addWidget(icon, 0, goal.description.isEmpty() ? Qt::AlignVCenter : Qt::AlignTop);
-    auto *textLayout = new QVBoxLayout;
-    textLayout->setSpacing(Theme::metric("spaceTight"));
-    headerLayout->addLayout(textLayout, 1);
-    textLayout->addWidget(new ContextSectionTitle(
-        goal.name, Theme::metric("fontSection"), Theme::fontWeight("fontWeightEmphasis"), header));
-    if (!goal.description.isEmpty()) {
-        addDetailLabel(*textLayout, goal.description)->setObjectName("contextGoalDescription");
-    }
+    icon->setPixmap(goalIcon.pixmap(Theme::iconSize("iconAction"), header->devicePixelRatioF()));
+    titleRow->addWidget(icon, 0, Qt::AlignVCenter);
+    titleRow->addWidget(new ContextSectionTitle(
+        goal.name, Theme::metric("fontSection"), Theme::fontWeight("fontWeightEmphasis"), header), 1);
 
     const bool completed = goal.completedAt.isValid();
     if (goal.deadline.isValid()) {
         auto *deadline = new QLabel(goalDeadlineText(goal.deadline, completed), header);
         deadline->setObjectName("contextGoalDeadline");
-        headerLayout->addWidget(deadline);
+        titleRow->addWidget(deadline);
     }
     if (completed) {
         auto *status = new QLabel("Abgeschlossen", header);
         status->setObjectName("contextHeaderDetail");
-        headerLayout->addWidget(status);
+        titleRow->addWidget(status);
     }
-    auto *menu = addActionsMenu(*headerLayout, "Zielaktionen", "Aktionen für " + goal.name);
+    auto *menu = addActionsMenu(*titleRow, "Zielaktionen", "Aktionen für " + goal.name);
     auto *edit = menu->addAction(Icons::get(Icons::Edit), "Ziel bearbeiten");
     connect(edit, &QAction::triggered, this, [this, goal] { openGoalDialog(goal.contextId, goal); });
     auto *completion = menu->addAction(completed ? "Ziel erneut öffnen" : "Ziel abschließen");
     connect(completion, &QAction::triggered, this, [this, id = goal.entityId, completed] {
         apiClient.setGoalCompleted(id, !completed);
     });
+    if (!goal.description.isEmpty()) {
+        addDetailLabel(*headerLayout, goal.description)->setObjectName("contextGoalDescription");
+    }
     layout.addWidget(header);
 
     auto &entries = addEntriesLayout(layout);
@@ -570,17 +613,12 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         if ((!context && idea.stateId != 1) || !showsEntry(idea.id, inContext)) {
             continue;
         }
-        auto &row = addEntryRow(layout, Theme::metric("spaceXs"));
-        row.setContentsMargins(Theme::metric("spaceSm"), 0, 0, 0);
-        auto *icon = new QLabel(row.parentWidget());
+        auto &row = addEntryRow(layout, Theme::metric("spaceSm"));
         static const QIcon ideaIcon = Icons::get(Icons::Thoughts);
-        icon->setPixmap(ideaIcon.pixmap(Theme::iconSize("iconStandard"), icon->devicePixelRatioF()));
-        row.addWidget(icon, 0, Qt::AlignVCenter);
-        auto *title = new QLabel(idea.title, row.parentWidget());
-        title->setObjectName("contextIdeaTitle");
-        title->setTextFormat(Qt::PlainText);
-        title->setWordWrap(true);
+        auto *title = new ContextEntryButton(ideaIcon, idea.title, row.parentWidget());
+        title->setObjectName("contextIdeaLink");
         row.addWidget(title, 1);
+        connect(title, &QPushButton::clicked, this, [this, id = idea.id] { emit openIdeaRequested(id); });
         if (context) {
             addGoalActions(row, *context, idea.id, idea.title, inContext);
         }
@@ -612,7 +650,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
     for (const DomainNode *entry : nodes) {
         const DomainNode &node = *entry;
         const bool inContext = matchesContext(node.contextId);
-        auto *nodeWidget = new QFrame(layout.parentWidget());
+        auto *nodeWidget = new FadingSurface(QColor(255, 255, 255, 15), layout.parentWidget());
         nodeWidget->setObjectName("contextNode");
         auto *nodeLayout = new QVBoxLayout(nodeWidget);
         const int inset = Theme::metric("spaceXs");
@@ -642,16 +680,27 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         }
 
         const auto pursuits = pursuitGoalValues(node, apiClient.metadata());
+        const int toggleSize = Theme::metric("spaceXl");
         if (visibleTasks.empty() && pursuits.empty()) {
+            row.insertSpacing(0, toggleSize + row.spacing());
             continue;
         }
 
-        auto *body = new QHBoxLayout;
+        auto *toggle = new QToolButton(row.parentWidget());
+        toggle->setCheckable(true);
+        toggle->setFixedSize(toggleSize, toggleSize);
+        toggle->setIconSize(Theme::iconSize("iconSmall"));
+        toggle->setCursor(Qt::PointingHandCursor);
+        row.insertWidget(0, toggle);
+
+        auto *details = new QWidget(nodeWidget);
+        auto *body = new QHBoxLayout(details);
+        body->setContentsMargins(0, 0, 0, 0);
         body->setSpacing(Theme::metric("spaceSm"));
-        nodeLayout->addLayout(body);
+        nodeLayout->addWidget(details);
         if (!visibleTasks.empty()) {
             auto *taskList = new QVBoxLayout;
-            taskList->setContentsMargins(Theme::metric("spaceMd"), 0, 0, 0);
+            taskList->setContentsMargins(toggleSize + row.spacing() + Theme::metric("spaceMd"), 0, 0, 0);
             taskList->setSpacing(Theme::metric("spaceTight"));
             body->addLayout(taskList, 1);
             body->setAlignment(taskList, Qt::AlignTop);
@@ -667,7 +716,6 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
                 divider->setObjectName("contextPursuitDivider");
                 divider->setFixedWidth(Theme::metric("borderWidth"));
                 body->addWidget(divider);
-                pursuitColumn->setFixedWidth(PURSUIT_COLUMN_WIDTH);
             }
             auto *pursuitLayout = new QVBoxLayout(pursuitColumn);
             pursuitLayout->setContentsMargins(inset, inset, inset, 0);
@@ -680,23 +728,37 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
                 pursuitLayout->addLayout(pursuitRow);
 
                 auto *icon = new QLabel(pursuitColumn);
-                icon->setPixmap(Icons::get(pursuit.icon).pixmap(
+                icon->setPixmap(pursuit.icon.pixmap(
                     Theme::iconSize("iconSmall"), pursuitColumn->devicePixelRatioF()));
                 pursuitRow->addWidget(icon, 0, Qt::AlignTop);
 
                 const QString color = Theme::value(pursuit.reached ? "statusCompleted" : "destructiveIcon");
-                QString text = QString("%1: <span style=\"color: %2\">%3</span>")
-                    .arg(pursuit.label.toHtmlEscaped(), color, pursuit.target.toHtmlEscaped());
-                if (!pursuit.reached) {
-                    text += QString(" (%1)").arg(pursuit.current.toHtmlEscaped());
-                }
-                auto *value = new QLabel(text, pursuitColumn);
-                value->setObjectName("contextPursuitValue");
-                value->setTextFormat(Qt::RichText);
-                value->setWordWrap(true);
+                const QString &status = pursuit.reached ? pursuit.target : pursuit.current;
+                const QString targetSuffix = pursuit.reached ? QString() : QString(" (%1)").arg(pursuit.target);
+                const QString text = QString("<span style=\"color: %1\">%2</span>%3")
+                    .arg(color, status.toHtmlEscaped(), targetSuffix.toHtmlEscaped());
+                auto *value = new PursuitValueLabel(text, status + targetSuffix, pursuitColumn);
+                value->setAccessibleName(pursuit.label + ": " + status + targetSuffix);
                 pursuitRow->addWidget(value, 1);
             }
         }
+
+        const std::pair placement{goal ? goal->entityId : 0, node.id};
+        const auto applyExpansion = [toggle, details, title = node.name](const bool open) {
+            updateExpansionButton(*toggle, title, open);
+            details->setVisible(open);
+        };
+        const bool open = !collapsedNotes.contains(placement);
+        toggle->setChecked(open);
+        applyExpansion(open);
+        connect(toggle, &QToolButton::toggled, nodeWidget, [this, placement, applyExpansion](const bool open) {
+            if (open) {
+                collapsedNotes.remove(placement);
+            } else {
+                collapsedNotes.insert(placement);
+            }
+            applyExpansion(open);
+        });
     }
 }
 

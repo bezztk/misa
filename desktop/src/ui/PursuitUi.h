@@ -9,7 +9,7 @@
 
 struct PursuitGoalDisplay {
     QString label;
-    Icons::Resource icon;
+    QIcon icon;
     QString target;
     QString current;
     bool reached;
@@ -18,7 +18,7 @@ struct PursuitGoalDisplay {
 inline std::vector<PursuitGoalDisplay> pursuitGoalValues(const DomainNode &node, const Metadata &metadata) {
     std::vector<PursuitGoalDisplay> values;
     const auto addGoal = [&values](
-        const QString &label, const Icons::Resource icon, const auto &items, const auto &displayName,
+        const QString &label, const QIcon &icon, const auto &items, const auto &displayName,
         const std::optional<int> targetId, const std::optional<int> currentId
     ) {
         if (!targetId) {
@@ -37,16 +37,21 @@ inline std::vector<PursuitGoalDisplay> pursuitGoalValues(const DomainNode &node,
         });
     };
     const auto metadataName = [](const MetadataItem &item) { return item.displayName.value_or(item.name); };
-    addGoal("Kenntnisstufe", Icons::Book, metadata.knowledgeLevels,
+    static const QIcon knowledgeIcon = Icons::get(Icons::Brain);
+    static const QIcon completenessIcon = Icons::get(Icons::DocumentCompleteness);
+    static const QIcon flashcardIcon = Icons::get(Icons::Layers);
+    static const QIcon verificationStatusIcon = Icons::get(Icons::DocumentVerificationCompleteness);
+    static const QIcon verificationLevelIcon = Icons::get(Icons::DocumentVerificationGrade);
+    addGoal("Kenntnisstufe", knowledgeIcon, metadata.knowledgeLevels,
         [](const KnowledgeLevel &level) { return level.displayName; }, node.pursuit.knowledgeLevelId,
         node.knowledgeLevelId);
-    addGoal("Vollständigkeit", Icons::File, metadata.documentCompletenessLevels, metadataName,
+    addGoal("Vollständigkeit", completenessIcon, metadata.documentCompletenessLevels, metadataName,
         node.pursuit.completenessLevelId, node.completenessLevelId);
-    addGoal("Lernkartenstatus", Icons::Layers, metadata.documentFlashcardStatuses, metadataName,
+    addGoal("Lernkartenstatus", flashcardIcon, metadata.documentFlashcardStatuses, metadataName,
         node.pursuit.flashcardStatusId, node.flashcardStatusId);
-    addGoal("Verifizierungsstatus", Icons::Checklist, metadata.documentVerificationStatuses, metadataName,
+    addGoal("Verifizierungsstatus", verificationStatusIcon, metadata.documentVerificationStatuses, metadataName,
         node.pursuit.verificationStatusId, node.verificationStatusId);
-    addGoal("Verifizierungsniveau", Icons::Search, metadata.documentVerificationLevels, metadataName,
+    addGoal("Verifizierungsniveau", verificationLevelIcon, metadata.documentVerificationLevels, metadataName,
         node.pursuit.verificationLevelId, node.verificationLevelId);
     return values;
 }

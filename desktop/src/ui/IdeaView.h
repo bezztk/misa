@@ -5,8 +5,10 @@
 
 #include <QWidget>
 
+#include <optional>
 #include <vector>
 
+class QScrollArea;
 class QVBoxLayout;
 
 class IdeaView final : public QWidget {
@@ -14,6 +16,7 @@ public:
     explicit IdeaView(ApiClient &apiClient, QWidget *parent = nullptr);
     void refreshMetadata();
     void openCreateDialog();
+    void showIdea(int id);
 
 private:
     void renderIdeas();
@@ -25,7 +28,10 @@ private:
     ApiClient &apiClient;
     std::vector<Idea> ideas;
     std::vector<Context> contexts;
+    QScrollArea *scroll;
     QVBoxLayout *phaseLayout;
+    std::optional<int> linkedIdeaId;
+    bool revealLinkedIdea = false;
 };
 
 #endif // DESKTOP_IDEAVIEW_H

@@ -53,6 +53,7 @@ public:
     explicit IdeaRow(QWidget *parent) : QAbstractButton(parent) {
         setObjectName("ideaRow");
         setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::StrongFocus);
     }
 
 protected:
@@ -67,11 +68,10 @@ protected:
 } // namespace
 
 IdeaView::IdeaView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client) {
+    : QWidget(parent), apiClient(client), scroll(new QScrollArea(this)) {
     auto *outerLayout = new QHBoxLayout(this);
     outerLayout->setContentsMargins(Theme::metric("spaceXl"), 0, Theme::metric("spaceXl"), 0);
 
-    auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -128,7 +128,16 @@ void IdeaView::refreshMetadata() {
     renderIdeas();
 }
 
+void IdeaView::showIdea(const int id) {
+    linkedIdeaId = id;
+    revealLinkedIdea = true;
+    renderIdeas();
+}
+
 void IdeaView::renderIdeas() {
+    if (const auto *focused = focusWidget(); focused && focused->hasFocus()) {
+        revealLinkedIdea |= focused->property("linkedIdea").toBool();
+    }
     while (QLayoutItem *item = phaseLayout->takeAt(0)) {
         delete item->widget();
         delete item;
@@ -144,6 +153,7 @@ void IdeaView::renderIdeas() {
         std::pair{5, Icons::Search},
     };
     const auto &phases = apiClient.metadata().ideaPhases;
+    QWidget *rowToReveal = nullptr;
     for (const auto &[phaseId, icon] : phaseIcons) {
         const auto phase = std::ranges::find(phases, phaseId, &MetadataItem::id);
         if (phase == phases.end()) {
@@ -174,10 +184,18 @@ void IdeaView::renderIdeas() {
         auto *rows = new QVBoxLayout;
         rows->setSpacing(0);
         for (const Idea &idea : ideas) {
-            if (idea.stateId != 1 || idea.phaseId != phaseId) {
+            const bool linked = linkedIdeaId == idea.id;
+            if (idea.phaseId != phaseId || (idea.stateId != 1 && !linked)) {
                 continue;
             }
-            rows->addWidget(createRow(idea, section));
+            auto *row = createRow(idea, section);
+            rows->addWidget(row);
+            if (linked) {
+                row->setProperty("linkedIdea", true);
+                if (revealLinkedIdea) {
+                    rowToReveal = row;
+                }
+            }
         }
         if (rows->count() == 0) {
             auto *empty = new QLabel(QString("Keine Idee in %1").arg(phase->name), section);
@@ -187,6 +205,14 @@ void IdeaView::renderIdeas() {
         }
         sectionLayout->addLayout(rows);
         phaseLayout->addWidget(section);
+    }
+    if (rowToReveal) {
+        QMetaObject::invokeMethod(rowToReveal, [this, rowToReveal] {
+            phaseLayout->activate();
+            scroll->ensureWidgetVisible(rowToReveal);
+            rowToReveal->setFocus(Qt::OtherFocusReason);
+            revealLinkedIdea = false;
+        }, Qt::QueuedConnection);
     }
 }
 

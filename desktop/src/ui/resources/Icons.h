@@ -34,10 +34,16 @@ namespace Icons {
         .path = ":/assets/icons/features/bookmark-selected.png",
         .appearance = Appearance::Original
     };
+    inline constexpr Resource Brain{.path = ":/assets/icons/features/brain.png"};
     inline constexpr Resource Calendar{.path = ":/assets/icons/features/calendar.png"};
     inline constexpr Resource Category{.path = ":/assets/icons/features/category.png"};
     inline constexpr Resource Checklist{.path = ":/assets/icons/features/checklist.png"};
     inline constexpr Resource Clock{.path = ":/assets/icons/features/clock.png"};
+    inline constexpr Resource DocumentCompleteness{.path = ":/assets/icons/features/document-completeness.png"};
+    inline constexpr Resource DocumentVerificationCompleteness{
+        .path = ":/assets/icons/features/document-verification-completeness.png"
+    };
+    inline constexpr Resource DocumentVerificationGrade{.path = ":/assets/icons/features/document-verification-grade.png"};
     inline constexpr Resource File{.path = ":/assets/icons/features/file.png"};
     inline constexpr Resource Folder{.path = ":/assets/icons/features/folder.png"};
     inline constexpr Resource Goal{.path = ":/assets/icons/features/goal.png"};
