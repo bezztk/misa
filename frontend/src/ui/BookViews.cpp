@@ -68,7 +68,7 @@ struct ReaderChapter {
 class BookCardDelegate final : public QStyledItemDelegate {
 public:
     explicit BookCardDelegate(QObject *parent)
-        : QStyledItemDelegate(parent), placeholder(Icons::get(Icons::BookTab)) {}
+        : QStyledItemDelegate(parent), placeholder(Icons::get(Icons::Book)) {}
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
         return bookCardSize;

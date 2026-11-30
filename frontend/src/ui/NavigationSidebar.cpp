@@ -49,7 +49,7 @@ NavigationCard::NavigationCard(
     const int iconSize = Theme::metric("iconNavigation");
     icon->setFixedSize(Theme::metric("sidebarIconWidth"), iconSize);
     icon->setAlignment(Qt::AlignCenter);
-    icon->setPixmap(Icons::tintedPixmap(cardIcon.pixmap(iconSize, iconSize), Theme::color("textSecondary")));
+    icon->setPixmap(cardIcon.pixmap(iconSize, iconSize));
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
     headerLayout->addWidget(icon, 0, Qt::AlignVCenter);
 

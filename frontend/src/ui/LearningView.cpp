@@ -443,7 +443,7 @@ void LearningView::showSessionHistory(const std::vector<FlashcardSession> &sessi
         const QString range = germanUiLocale().toString(start, "dd.MM.yyyy, HH:mm") + " – "
             + germanUiLocale().toString(end, start.date() == end.date() ? "HH:mm" : "dd.MM.yyyy, HH:mm");
         const QString text = flashcardSessionTitle(session.cardCount) + '\n' + range;
-        auto *item = new QListWidgetItem(Icons::get(Icons::FlashcardSession), text, sessionHistory);
+        auto *item = new QListWidgetItem(Icons::get(Icons::Layers), text, sessionHistory);
         item->setToolTip(text);
     }
     sessionHistoryPanel->setVisible(!sessions.empty());

@@ -450,7 +450,7 @@ void MainWindow::finishStartupRequest(const QString &name, const bool loaded) {
 TaskView *MainWindow::openTasks() {
     bool created = false;
     auto *view = static_cast<TaskView *>(workspaceManager->openView(
-        "tasks", "Aufgaben", Icons::get(Icons::ChecklistTab), [this, &created] {
+        "tasks", "Aufgaben", Icons::get(Icons::Checklist), [this, &created] {
             created = true;
             return new TaskView(apiClient);
         }
@@ -464,7 +464,7 @@ TaskView *MainWindow::openTasks() {
 
 ContextView *MainWindow::openContexts() {
     return static_cast<ContextView *>(workspaceManager->openView(
-        "contexts", "Kontexte", Icons::get(Icons::CategoryTab),
+        "contexts", "Kontexte", Icons::get(Icons::Category),
         [this] {
             auto *view = new ContextView(apiClient);
             connect(view, &ContextView::openTaskRequested, this,
@@ -478,7 +478,7 @@ ContextView *MainWindow::openContexts() {
 
 CalendarView *MainWindow::openCalendar() {
     return static_cast<CalendarView *>(workspaceManager->openView(
-        "calendar", "Kalender", Icons::get(Icons::CalendarTab), [this] {
+        "calendar", "Kalender", Icons::get(Icons::Calendar), [this] {
             auto *view = new CalendarView(apiClient);
             connect(view, &CalendarView::openTaskRequested, this,
                     [this](const int id) { openTasks()->showTask(id); });
@@ -493,7 +493,7 @@ CalendarView *MainWindow::openCalendar() {
 
 RoutineView *MainWindow::openRoutines() {
     return static_cast<RoutineView *>(workspaceManager->openView(
-        "routines", "Routinen", Icons::get(Icons::RoutineTab),
+        "routines", "Routinen", Icons::get(Icons::Routine),
         [this] { return new RoutineView(apiClient); }
     ));
 }
@@ -501,7 +501,7 @@ RoutineView *MainWindow::openRoutines() {
 IdeaView *MainWindow::openIdeas() {
     bool created = false;
     auto *view = static_cast<IdeaView *>(workspaceManager->openView(
-        "ideas", "Ideen", Icons::get(Icons::ThoughtsTab), [this, &created] {
+        "ideas", "Ideen", Icons::get(Icons::Thoughts), [this, &created] {
             created = true;
             auto *view = new IdeaView(apiClient);
             connect(&apiClient, &ApiClient::metadataReceived,
@@ -518,7 +518,7 @@ IdeaView *MainWindow::openIdeas() {
 
 LearningArea *MainWindow::openLearning() {
     return static_cast<LearningArea *>(workspaceManager->openView(
-        "learning", "Lernkarten", Icons::get(Icons::LayersTab),
+        "learning", "Lernkarten", Icons::get(Icons::Layers),
         [this] { return new LearningArea(apiClient); }
     ));
 }
@@ -526,7 +526,7 @@ LearningArea *MainWindow::openLearning() {
 RssView *MainWindow::openRss() {
     bool created = false;
     auto *view = static_cast<RssView *>(workspaceManager->openView(
-        "rss", "RSS", Icons::get(Icons::RssTab), [this, &created] {
+        "rss", "RSS", Icons::get(Icons::Rss), [this, &created] {
             created = true;
             return new RssView(apiClient);
         }
@@ -539,21 +539,21 @@ RssView *MainWindow::openRss() {
 
 SourceView *MainWindow::openSources() {
     return static_cast<SourceView *>(workspaceManager->openView(
-        "sources", "Quellen", Icons::get(Icons::BookmarkTab),
+        "sources", "Quellen", Icons::get(Icons::Bookmark),
         [this] { return new SourceView(apiClient); }
     ));
 }
 
 LiteraryView *MainWindow::openLiteraryEntries() {
     return static_cast<LiteraryView *>(workspaceManager->openView(
-        "literary-entries", "Zitate und Gedichte", Icons::get(Icons::QuotesTab),
+        "literary-entries", "Zitate und Gedichte", Icons::get(Icons::Quotes),
         [this] { return new LiteraryView(apiClient); }
     ));
 }
 
 BooksView *MainWindow::openBooks() {
     return static_cast<BooksView *>(workspaceManager->openView(
-        "books", "Bücher", Icons::get(Icons::BookTab), [this] {
+        "books", "Bücher", Icons::get(Icons::Book), [this] {
             auto *view = new BooksView(apiClient);
             connect(view, &BooksView::bookRequested, this, &MainWindow::openBook);
             return view;
@@ -564,7 +564,7 @@ BooksView *MainWindow::openBooks() {
 void MainWindow::openBook(const QString &id, const QString &title) {
     auto reader = std::make_shared<QPointer<BookReader>>();
     workspaceManager->openView(
-        "books:" + id, title, Icons::get(Icons::BookTab),
+        "books:" + id, title, Icons::get(Icons::Book),
         [this, id, reader] {
             *reader = new BookReader(apiClient, id);
             return reader->data();
@@ -581,14 +581,14 @@ void MainWindow::openBook(const QString &id, const QString &title) {
 
 void MainWindow::openFiles() {
     workspaceManager->openView(
-        "files", "Dateien", Icons::get(Icons::FolderTab),
+        "files", "Dateien", Icons::get(Icons::Folder),
         [this] { return new FileView(apiClient); }
     );
 }
 
 MediaView *MainWindow::openMedia() {
     auto *view = static_cast<MediaView *>(workspaceManager->openView(
-        "media", "Filme und Serien", Icons::get(Icons::MediaTab), [this] {
+        "media", "Filme und Serien", Icons::get(Icons::Media), [this] {
             return new MediaView(apiClient);
         }
     ));
@@ -605,7 +605,7 @@ void MainWindow::openDomainNode(
     workspaceManager->openView(
         key,
         title,
-        Icons::get(Icons::QuillPenTab),
+        Icons::get(Icons::QuillPen),
         [this, nodeId, navigation, view] {
             *view = new DomainView(apiClient);
             (*view)->showNode(nodeId, navigation);

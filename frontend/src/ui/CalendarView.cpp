@@ -44,7 +44,7 @@ bool occursOnDay(const CalendarEntry &entry, const QDateTime &start, const QDate
 }
 
 QIcon calendarEntryIcon(const CalendarEntry &entry) {
-    if (entry.isFlashcardSession) return Icons::get(Icons::FlashcardSession);
+    if (entry.isFlashcardSession) return Icons::get(Icons::Layers);
     if (entry.routineExecutionId) {
         const auto &key = entry.routineSystemTypeKey;
         if (key == "rss") return Icons::get(Icons::Rss);
