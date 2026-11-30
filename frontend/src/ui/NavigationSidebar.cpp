@@ -418,7 +418,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         "Quellen", NavigationIcons::sources, false, cardContainer
     );
     auto *literarySection = new NavigationCard(
-        "Zitate und Gedichte", NavigationIcons::notes, false, cardContainer
+        "Zitate und Gedichte", NavigationIcons::quotes, false, cardContainer
     );
     auto *booksSection = new NavigationCard("Bücher", NavigationIcons::books, false, cardContainer);
     auto *mediaSection = new MediaNavigationSection(cardContainer);

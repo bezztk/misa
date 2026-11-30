@@ -5,13 +5,13 @@
 #include "DialogUtils.h"
 #include "ListUi.h"
 #include "Theme.h"
-#include "UiLocale.h"
 
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -22,9 +22,9 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
-#include <QStringList>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -32,21 +32,19 @@ QString kindName(const LiteraryEntryKind kind) {
     return kind == LiteraryEntryKind::Poem ? "Gedicht" : "Zitat";
 }
 
-QLabel *addCardText(QVBoxLayout &layout, const QString &text) {
-    auto *label = new QLabel(text, layout.parentWidget());
+QLabel *entryLabel(QWidget *parent, const int fontSize, const QFont::Weight weight = QFont::Normal) {
+    auto *label = new QLabel(parent);
     label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
+    label->setAttribute(Qt::WA_TransparentForMouseEvents);
+    auto font = label->font();
+    font.setPixelSize(fontSize);
+    font.setWeight(weight);
+    label->setFont(font);
     QSizePolicy policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     policy.setHeightForWidth(true);
     label->setSizePolicy(policy);
-    layout.addWidget(label);
     return label;
-}
-
-void addCardDetail(QVBoxLayout &layout, const QString &text) {
-    addCardText(layout, text)->setStyleSheet(
-        Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;")
-    );
 }
 
 void populateCategoryCombo(QComboBox &combo, const std::vector<LiteraryCategory> &categories,
@@ -107,10 +105,13 @@ void LiteraryView::renderCards() {
     const QString query = search->text().trimmed();
     const int categoryId = categoryFilter->currentData().toInt();
     auto *cards = new QWidget;
+    cards->setStyleSheet(Theme::style("QWidget#literaryEntry:hover { background: ${stateHover}; }"));
     auto *list = new QVBoxLayout(cards);
     list->setContentsMargins(0, 0, 0, 0);
     list->setSpacing(0);
     list->setAlignment(Qt::AlignTop);
+    const int detailFontSize = Theme::metric("fontCaption");
+    const auto detailStyle = Theme::style("color: ${textSecondary};");
     for (const auto &entry : entries) {
         if (categoryId != 0 && entry.categoryId != categoryId) {
             continue;
@@ -123,38 +124,62 @@ void LiteraryView::renderCards() {
         if (list->count() > 0) {
             auto *separator = new QFrame(cards);
             separator->setFixedHeight(Theme::metric("borderWidth"));
-            separator->setStyleSheet(Theme::style("background: ${borderSubtle};"));
+            separator->setStyleSheet("background: #363636;");
             list->addWidget(separator);
         }
 
+        const auto category = std::ranges::find(categories, entry.categoryId.value_or(0), &LiteraryCategory::id);
+        const bool hasCategory = category != categories.end() && !category->name.isEmpty();
+        const int columns = hasCategory ? 2 : 1;
+        const bool hasTitle = entry.kind == LiteraryEntryKind::Poem && !entry.title.isEmpty();
+
         auto *card = new QWidget(cards);
-        auto *cardLayout = new QVBoxLayout(card);
+        card->setObjectName("literaryEntry");
+        card->setAttribute(Qt::WA_Hover);
+        card->setAttribute(Qt::WA_StyledBackground);
+        auto *cardLayout = new QGridLayout(card);
         const int horizontal = Theme::metric("spaceXl");
-        const int vertical = Theme::metric("spaceMd");
+        const int vertical = Theme::metric("spaceLg");
         cardLayout->setContentsMargins(horizontal, vertical, horizontal, vertical);
-        cardLayout->setSpacing(Theme::metric("spaceXs"));
-        if (!entry.title.isEmpty()) {
-            auto *title = addCardText(*cardLayout, entry.title);
-            auto font = title->font();
-            font.setPixelSize(Theme::metric("fontTitle"));
-            font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-            title->setFont(font);
+        cardLayout->setVerticalSpacing(Theme::metric("spaceXs"));
+        cardLayout->setHorizontalSpacing(Theme::metric("spaceMd"));
+        cardLayout->setColumnStretch(0, 1);
+
+        auto *content = entryLabel(card, 15);
+        content->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        content->setTextFormat(Qt::RichText);
+        content->setText(QStringLiteral("<p style=\"margin: 0; white-space: pre-wrap; line-height: 135%;\">%1</p>")
+                             .arg(entry.content.toHtmlEscaped()));
+
+        auto *firstLine = content;
+        if (hasTitle) {
+            auto *title = entryLabel(card, 17, Theme::fontWeight("fontWeightEmphasis"));
+            title->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+            title->setText(entry.title);
+            cardLayout->addWidget(title, 0, 0);
+            firstLine = title;
         }
-        addCardText(*cardLayout, entry.content);
+        const int contentRow = hasTitle ? 1 : 0;
+        cardLayout->addWidget(content, contentRow, 0, 1, hasTitle ? columns : 1);
+
+        if (hasCategory) {
+            auto *label = entryLabel(card, detailFontSize);
+            label->setText(category->name);
+            label->setStyleSheet(detailStyle);
+            label->setAlignment(Qt::AlignRight | Qt::AlignTop);
+            auto policy = label->sizePolicy();
+            policy.setHorizontalPolicy(QSizePolicy::Preferred);
+            label->setSizePolicy(policy);
+            label->setMaximumWidth(180);
+            label->setContentsMargins(0, firstLine->fontMetrics().ascent() - label->fontMetrics().ascent(), 0, 0);
+            cardLayout->addWidget(label, 0, 1, Qt::AlignTop);
+        }
         if (!entry.source.isEmpty()) {
-            addCardDetail(*cardLayout, QString("Quelle: %1").arg(entry.source));
+            auto *source = entryLabel(card, detailFontSize);
+            source->setText(QStringLiteral("– %1").arg(entry.source));
+            source->setStyleSheet(detailStyle);
+            cardLayout->addWidget(source, contentRow + 1, 0, 1, columns);
         }
-        QStringList details{
-            kindName(entry.kind),
-            germanUiLocale().toString(entry.createdAt.date(), QStringLiteral("dd.MM.yyyy"))
-        };
-        for (const auto &category : categories) {
-            if (entry.categoryId == category.id) {
-                details.append(category.name);
-                break;
-            }
-        }
-        addCardDetail(*cardLayout, details.join(" · "));
 
         card->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(card, &QWidget::customContextMenuRequested, this, [this, card, entry](const QPoint &position) {

@@ -31,6 +31,7 @@ inline constexpr auto sources = ":/assets/icons/bookmark.png";
 inline constexpr auto media = ":/assets/icons/movie-clapper.png";
 inline constexpr auto files = ":/assets/icons/folder.png";
 inline constexpr auto notes = ":/assets/icons/quill-pen.png";
+inline constexpr auto quotes = ":/assets/icons/quotes.png";
 inline constexpr auto books = ":/assets/icons/file.png";
 
 QIcon tabIcon(const QString &path);

@@ -543,7 +543,7 @@ SourceView *MainWindow::openSources() {
 
 LiteraryView *MainWindow::openLiteraryEntries() {
     return static_cast<LiteraryView *>(workspaceManager->openView(
-        "literary-entries", "Zitate und Gedichte", NavigationIcons::tabIcon(NavigationIcons::notes),
+        "literary-entries", "Zitate und Gedichte", NavigationIcons::tabIcon(NavigationIcons::quotes),
         [this] { return new LiteraryView(apiClient); }
     ));
 }
