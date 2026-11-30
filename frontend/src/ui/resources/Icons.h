@@ -40,7 +40,7 @@ namespace Icons {
     inline constexpr Resource File{.path = ":/assets/icons/features/file.png"};
     inline constexpr Resource Folder{.path = ":/assets/icons/features/folder.png"};
     inline constexpr Resource Layers{.path = ":/assets/icons/features/layers.png"};
-    inline constexpr Resource Media{.path = ":/assets/icons/features/movie-clapper.png"};
+    inline constexpr Resource Media{.path = ":/assets/icons/features/film.png"};
     inline constexpr Resource Node{.path = ":/assets/icons/features/node.png"};
     inline constexpr Resource QuillPen{.path = ":/assets/icons/features/quill-pen.png"};
     inline constexpr Resource Quotes{.path = ":/assets/icons/features/quotes.png"};

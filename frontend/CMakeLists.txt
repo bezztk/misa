@@ -200,7 +200,7 @@ qt_add_resources(frontend "icons"
         assets/icons/features/file.png
         assets/icons/features/folder.png
         assets/icons/features/layers.png
-        assets/icons/features/movie-clapper.png
+        assets/icons/features/film.png
         assets/icons/features/node.png
         assets/icons/features/quill-pen.png
         assets/icons/features/quotes.png
