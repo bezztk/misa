@@ -459,34 +459,36 @@ const char contextSections[] = R"(
     }
     QLabel#contextGoalDescription { color: ${textSecondary}; }
     QLabel#contextGoalDeadline { color: ${destructiveIcon}; }
-    QFrame#contextPursuitDivider {
-        background-color: rgba(255, 255, 255, 28);
+    QFrame#contextNode {
+        background: transparent;
+        border: ${borderWidth}px solid rgba(255, 255, 255, 32);
+        border-radius: 0;
     }
-    QLabel#contextEntryHeading {
+    QFrame#contextPursuitDivider { background-color: rgba(255, 255, 255, 28); }
+    QLabel#contextHeaderDetail { color: ${textSecondary}; }
+    QLabel#contextPursuitValue {
         color: ${textSecondary};
         font-size: ${fontCaption}px;
-        font-weight: ${fontWeightEmphasis};
     }
-    QLabel#contextPursuitLabel, QLabel#contextHeaderDetail { color: ${textSecondary}; }
-    QLabel#contextIdeaTitle { min-height: 30px; padding: 0 ${spaceSm}px; font-size: ${fontBody}px; }
+    QLabel#contextIdeaTitle { min-height: 30px; font-size: ${fontBody}px; }
     QPushButton#contextTaskLink, QPushButton#contextNodeLink {
         min-height: 30px;
         padding: 0 ${spaceSm}px;
         background: transparent;
-        color: ${textPrimary};
+        color: ${accent};
         border: ${borderWidth}px solid transparent;
         text-align: left;
+        text-decoration: underline;
         font-size: ${fontBody}px;
     }
     QPushButton#contextNodeLink {
-        min-height: 36px;
-        background: rgba(255, 255, 255, 10);
         font-weight: ${fontWeightEmphasis};
     }
+    QFrame#contextNode QPushButton#contextTaskLink { min-height: 26px; }
     QPushButton#contextTaskLink:hover {
         background: ${stateHover};
     }
-    QWidget#contextNode QPushButton#contextTaskLink:hover,
+    QFrame#contextNode QPushButton#contextTaskLink:hover,
     QPushButton#contextNodeLink:hover { background: rgba(255, 255, 255, 20); }
     QPushButton#contextTaskLink:focus, QPushButton#contextNodeLink:focus {
         border-color: ${borderFocus};

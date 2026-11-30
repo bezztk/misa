@@ -12,6 +12,7 @@
 #include <QColorDialog>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QFileDialog>
 #include <QFontMetrics>
 #include <QFormLayout>
@@ -41,6 +42,7 @@ constexpr int MENU_SIZE = 28;
 constexpr int CONTEXT_TOGGLE_SIZE = 40;
 constexpr int CONTEXT_ARROW_SIZE = 24;
 constexpr int CONTEXT_ICON_SIZE = 44;
+constexpr int PURSUIT_COLUMN_WIDTH = 232;
 
 class ContextSectionTitle final : public QLabel {
 public:
@@ -85,6 +87,28 @@ protected:
         const int textWidth = qMax(0, content.width() - option.iconSize.width() - Theme::metric("spaceXs"));
         option.text = option.fontMetrics.elidedText(option.text, Qt::ElideRight, textWidth, Qt::TextShowMnemonic);
         QStylePainter(this).drawControl(QStyle::CE_PushButton, option);
+    }
+};
+
+class EntryActionsButton final : public QToolButton {
+public:
+    explicit EntryActionsButton(QWidget *row) : QToolButton(row) {
+        setFocusPolicy(Qt::TabFocus);
+        row->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() == QEvent::Enter || event->type() == QEvent::Leave) {
+            update();
+        }
+        return QToolButton::eventFilter(watched, event);
+    }
+
+    void paintEvent(QPaintEvent *event) override {
+        if (parentWidget()->underMouse() || hasFocus() || (menu() && menu()->isVisible())) {
+            QToolButton::paintEvent(event);
+        }
     }
 };
 
@@ -144,8 +168,11 @@ QLabel *addDetailLabel(QVBoxLayout &layout, const QString &text) {
     return label;
 }
 
-QMenu *addActionsMenu(QHBoxLayout &layout, const QString &tooltip, const QString &name) {
-    auto *button = new QToolButton(layout.parentWidget());
+QMenu *addActionsMenu(
+    QHBoxLayout &layout, const QString &tooltip, const QString &name, const bool revealOnHover = false
+) {
+    QToolButton *button = revealOnHover ? new EntryActionsButton(layout.parentWidget())
+                                      : new QToolButton(layout.parentWidget());
     button->setIcon(Icons::get(Icons::Options));
     button->setIconSize(Theme::iconSize("iconAction"));
     button->setAccessibleName(name);
@@ -154,6 +181,10 @@ QMenu *addActionsMenu(QHBoxLayout &layout, const QString &tooltip, const QString
     button->setPopupMode(QToolButton::InstantPopup);
     auto *menu = new QMenu(button);
     button->setMenu(menu);
+    if (revealOnHover) {
+        QObject::connect(menu, &QMenu::aboutToShow, button, [button] { button->update(); });
+        QObject::connect(menu, &QMenu::aboutToHide, button, [button] { button->update(); });
+    }
     layout.addWidget(button);
     return menu;
 }
@@ -166,6 +197,15 @@ QVBoxLayout &addEntriesLayout(QVBoxLayout &section) {
     layout->setContentsMargins(horizontalInset, verticalInset, horizontalInset, verticalInset);
     layout->setSpacing(verticalInset);
     section.addWidget(entries);
+    return *layout;
+}
+
+QHBoxLayout &addEntryRow(QVBoxLayout &section, const int spacing) {
+    auto *row = new QWidget(section.parentWidget());
+    auto *layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(spacing);
+    section.addWidget(row);
     return *layout;
 }
 }
@@ -222,10 +262,26 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     };
     connect(&apiClient, &ApiClient::domainNodeFieldUpdated, this,
             [updateNode](const int id, const DomainNodeField field, const QJsonValue &value) {
-                if (field == DomainNodeField::Name) {
-                    updateNode(id, [&value](DomainNode &node) { node.name = value.toString(); });
-                }
+                updateNode(id, [field, &value](DomainNode &node) {
+                    const auto lookupId = value.isDouble() ? std::optional(value.toInt()) : std::nullopt;
+                    switch (field) {
+                        case DomainNodeField::Name: node.name = value.toString(); break;
+                        case DomainNodeField::KnowledgeLevelId: node.knowledgeLevelId = lookupId; break;
+                        case DomainNodeField::CompletenessLevelId: node.completenessLevelId = lookupId; break;
+                        case DomainNodeField::FlashcardStatusId: node.flashcardStatusId = lookupId; break;
+                        case DomainNodeField::VerificationStatusId: node.verificationStatusId = lookupId; break;
+                        case DomainNodeField::VerificationLevelId: node.verificationLevelId = lookupId; break;
+                    }
+                });
             });
+    connect(&apiClient, &ApiClient::documentDeleted, this, [updateNode](const int id) {
+        updateNode(id, [](DomainNode &node) {
+            node.completenessLevelId.reset();
+            node.flashcardStatusId.reset();
+            node.verificationStatusId.reset();
+            node.verificationLevelId.reset();
+        });
+    });
     connect(&apiClient, &ApiClient::domainNodeContextUpdated, this,
             [updateNode](const int id, const std::optional<int> contextId) {
                 updateNode(id, [contextId](DomainNode &node) { node.contextId = contextId; });
@@ -426,6 +482,10 @@ void ContextView::addGoal(QVBoxLayout &layout, const Context &context, const Goa
     const int spacing = Theme::metric("spaceSm");
     headerLayout->setContentsMargins(inset, spacing, inset, spacing);
     headerLayout->setSpacing(spacing);
+    static const QIcon goalIcon = Icons::get(Icons::Goal);
+    auto *icon = new QLabel(header);
+    icon->setPixmap(goalIcon.pixmap(Theme::iconSize("iconNavigation"), header->devicePixelRatioF()));
+    headerLayout->addWidget(icon, 0, goal.description.isEmpty() ? Qt::AlignVCenter : Qt::AlignTop);
     auto *textLayout = new QVBoxLayout;
     textLayout->setSpacing(Theme::metric("spaceTight"));
     headerLayout->addLayout(textLayout, 1);
@@ -485,16 +545,14 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         return inContext && !hasActiveGoal(id);
     };
     const auto addTask = [this, context](QVBoxLayout &section, const Task &task, const bool inContext) {
-        auto *row = new QHBoxLayout;
-        row->setSpacing(Theme::metric("spaceSm"));
-        section.addLayout(row);
+        auto &row = addEntryRow(section, Theme::metric("spaceSm"));
         static const QIcon taskIcon = Icons::get(Icons::Checklist);
-        auto *button = new ContextEntryButton(taskIcon, task.name, section.parentWidget());
+        auto *button = new ContextEntryButton(taskIcon, task.name, row.parentWidget());
         button->setObjectName("contextTaskLink");
-        row->addWidget(button, 1);
+        row.addWidget(button, 1);
         connect(button, &QPushButton::clicked, this, [this, id = task.id] { emit openTaskRequested(id); });
         if (context) {
-            addGoalActions(*row, *context, task.id, task.name, inContext);
+            addGoalActions(row, *context, task.id, task.name, inContext);
         }
     };
 
@@ -507,7 +565,27 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         }
     }
 
-    bool hasTasks = false;
+    for (const Idea &idea : ideas) {
+        const bool inContext = matchesContext(idea.contextId);
+        if ((!context && idea.stateId != 1) || !showsEntry(idea.id, inContext)) {
+            continue;
+        }
+        auto &row = addEntryRow(layout, Theme::metric("spaceXs"));
+        row.setContentsMargins(Theme::metric("spaceSm"), 0, 0, 0);
+        auto *icon = new QLabel(row.parentWidget());
+        static const QIcon ideaIcon = Icons::get(Icons::Thoughts);
+        icon->setPixmap(ideaIcon.pixmap(Theme::iconSize("iconStandard"), icon->devicePixelRatioF()));
+        row.addWidget(icon, 0, Qt::AlignVCenter);
+        auto *title = new QLabel(idea.title, row.parentWidget());
+        title->setObjectName("contextIdeaTitle");
+        title->setTextFormat(Qt::PlainText);
+        title->setWordWrap(true);
+        row.addWidget(title, 1);
+        if (context) {
+            addGoalActions(row, *context, idea.id, idea.title, inContext);
+        }
+    }
+
     for (const Task &task : tasks) {
         if (task.domainNodeId) {
             const auto parent = nestedTasks.find(*task.domainNodeId);
@@ -523,34 +601,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         if ((!context && !task.isOpen()) || !showsEntry(task.id, inContext)) {
             continue;
         }
-        if (!hasTasks) {
-            addDetailLabel(layout, "Aufgaben")->setObjectName("contextEntryHeading");
-            hasTasks = true;
-        }
         addTask(layout, task, inContext);
-    }
-
-    bool hasIdeas = false;
-    for (const Idea &idea : ideas) {
-        const bool inContext = matchesContext(idea.contextId);
-        if ((!context && idea.stateId != 1) || !showsEntry(idea.id, inContext)) {
-            continue;
-        }
-        if (!hasIdeas) {
-            addDetailLabel(layout, "Ideen")->setObjectName("contextEntryHeading");
-            hasIdeas = true;
-        }
-        auto *row = new QHBoxLayout;
-        row->setSpacing(Theme::metric("spaceSm"));
-        layout.addLayout(row);
-        auto *title = new QLabel(idea.title, layout.parentWidget());
-        title->setObjectName("contextIdeaTitle");
-        title->setTextFormat(Qt::PlainText);
-        title->setWordWrap(true);
-        row->addWidget(title, 1);
-        if (context) {
-            addGoalActions(*row, *context, idea.id, idea.title, inContext);
-        }
     }
 
     if (!context) {
@@ -558,83 +609,94 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
             return node->pursuit == PursuitGoals{} && !std::ranges::any_of(nestedTasks[node->id], &Task::isOpen);
         });
     }
-    if (!nodes.empty()) {
-        addDetailLabel(layout, "Aufschriebe")->setObjectName("contextEntryHeading");
-    }
     for (const DomainNode *entry : nodes) {
         const DomainNode &node = *entry;
         const bool inContext = matchesContext(node.contextId);
-        auto *nodeWidget = new QWidget(layout.parentWidget());
+        auto *nodeWidget = new QFrame(layout.parentWidget());
         nodeWidget->setObjectName("contextNode");
         auto *nodeLayout = new QVBoxLayout(nodeWidget);
-        nodeLayout->setContentsMargins(0, 0, 0, 0);
-        const int inset = Theme::metric("spaceSm");
+        const int inset = Theme::metric("spaceXs");
+        nodeLayout->setContentsMargins(inset, inset, inset, inset);
         nodeLayout->setSpacing(inset);
 
-        static const QIcon nodeIcon = Icons::get(Icons::Node);
-        auto *row = new QHBoxLayout;
-        row->setSpacing(inset);
-        nodeLayout->addLayout(row);
-        auto *title = new ContextEntryButton(nodeIcon, node.name, nodeWidget);
+        static const QIcon nodeIcon = Icons::get(Icons::QuillPen);
+        auto &row = addEntryRow(*nodeLayout, inset);
+        auto *title = new ContextEntryButton(nodeIcon, node.name, row.parentWidget());
         title->setObjectName("contextNodeLink");
-        row->addWidget(title, 1);
+        row.addWidget(title, 1);
         if (context) {
-            addGoalActions(*row, *context, node.id, node.name, inContext);
+            addGoalActions(row, *context, node.id, node.name, inContext);
         }
         connect(title, &QPushButton::clicked, this, [this, id = node.id, name = node.name] {
             emit openDomainNodeRequested(id, name);
         });
-
-        auto *nested = new QVBoxLayout;
-        nested->setContentsMargins(Theme::metric("spaceLg"), 0, 0, 0);
-        nested->setSpacing(inset);
-        nodeLayout->addLayout(nested);
-        for (const Task *entry : nestedTasks[node.id]) {
-            const Task &task = *entry;
-            const bool linkedToDisplayedGoal = goal && showsEntry(task.id, inContext);
-            const bool followsNode = task.isOpen() && (!inContext || !hasActiveGoal(task.id));
-            if (linkedToDisplayedGoal || followsNode) {
-                if (nested->count() == 0) {
-                    addDetailLabel(*nested, "Aufgaben")->setObjectName("contextEntryHeading");
-                }
-                addTask(*nested, task, inContext);
-            }
-        }
-
-        const auto goals = pursuitGoalValues(node.pursuit, apiClient.metadata());
-        if (!goals.empty()) {
-            auto *divider = new QFrame(nodeWidget);
-            divider->setObjectName("contextPursuitDivider");
-            divider->setFixedHeight(Theme::metric("borderWidth"));
-            nested->addWidget(divider);
-
-            auto *heading = new QHBoxLayout;
-            heading->setSpacing(inset);
-            auto *icon = new QLabel(nodeWidget);
-            static const QIcon pursuitIcon = Icons::get(Icons::Pursuit);
-            icon->setPixmap(pursuitIcon.pixmap(Theme::iconSize("iconStandard"), nodeWidget->devicePixelRatioF()));
-            heading->addWidget(icon);
-            auto *label = new QLabel("Bestrebung", nodeWidget);
-            label->setObjectName("contextEntryHeading");
-            heading->addWidget(label, 1);
-            nested->addLayout(heading);
-
-            auto *form = new QFormLayout;
-            form->setLabelAlignment(Qt::AlignLeft | Qt::AlignTop);
-            form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-            form->setHorizontalSpacing(Theme::metric("spaceLg"));
-            form->setVerticalSpacing(Theme::metric("spaceXs"));
-            for (const auto &[goalLabel, goalValue] : goals) {
-                auto *field = new QLabel(goalLabel, nodeWidget);
-                field->setObjectName("contextPursuitLabel");
-                auto *value = new QLabel(goalValue, nodeWidget);
-                value->setTextFormat(Qt::PlainText);
-                value->setWordWrap(true);
-                form->addRow(field, value);
-            }
-            nested->addLayout(form);
-        }
         layout.addWidget(nodeWidget);
+
+        std::vector<const Task *> visibleTasks;
+        for (const Task *task : nestedTasks[node.id]) {
+            const bool linkedToDisplayedGoal = goal && showsEntry(task->id, inContext);
+            const bool followsNode = task->isOpen() && (!inContext || !hasActiveGoal(task->id));
+            if (linkedToDisplayedGoal || followsNode) {
+                visibleTasks.push_back(task);
+            }
+        }
+
+        const auto pursuits = pursuitGoalValues(node, apiClient.metadata());
+        if (visibleTasks.empty() && pursuits.empty()) {
+            continue;
+        }
+
+        auto *body = new QHBoxLayout;
+        body->setSpacing(Theme::metric("spaceSm"));
+        nodeLayout->addLayout(body);
+        if (!visibleTasks.empty()) {
+            auto *taskList = new QVBoxLayout;
+            taskList->setContentsMargins(Theme::metric("spaceMd"), 0, 0, 0);
+            taskList->setSpacing(Theme::metric("spaceTight"));
+            body->addLayout(taskList, 1);
+            body->setAlignment(taskList, Qt::AlignTop);
+            for (const Task *task : visibleTasks) {
+                addTask(*taskList, *task, inContext);
+            }
+        }
+
+        if (!pursuits.empty()) {
+            auto *pursuitColumn = new QWidget(nodeWidget);
+            if (!visibleTasks.empty()) {
+                auto *divider = new QFrame(nodeWidget);
+                divider->setObjectName("contextPursuitDivider");
+                divider->setFixedWidth(Theme::metric("borderWidth"));
+                body->addWidget(divider);
+                pursuitColumn->setFixedWidth(PURSUIT_COLUMN_WIDTH);
+            }
+            auto *pursuitLayout = new QVBoxLayout(pursuitColumn);
+            pursuitLayout->setContentsMargins(inset, inset, inset, 0);
+            pursuitLayout->setSpacing(Theme::metric("spaceTight"));
+            body->addWidget(pursuitColumn, visibleTasks.empty() ? 1 : 0, Qt::AlignTop);
+
+            for (const auto &pursuit : pursuits) {
+                auto *pursuitRow = new QHBoxLayout;
+                pursuitRow->setSpacing(inset);
+                pursuitLayout->addLayout(pursuitRow);
+
+                auto *icon = new QLabel(pursuitColumn);
+                icon->setPixmap(Icons::get(pursuit.icon).pixmap(
+                    Theme::iconSize("iconSmall"), pursuitColumn->devicePixelRatioF()));
+                pursuitRow->addWidget(icon, 0, Qt::AlignTop);
+
+                const QString color = Theme::value(pursuit.reached ? "statusCompleted" : "destructiveIcon");
+                QString text = QString("%1: <span style=\"color: %2\">%3</span>")
+                    .arg(pursuit.label.toHtmlEscaped(), color, pursuit.target.toHtmlEscaped());
+                if (!pursuit.reached) {
+                    text += QString(" (%1)").arg(pursuit.current.toHtmlEscaped());
+                }
+                auto *value = new QLabel(text, pursuitColumn);
+                value->setObjectName("contextPursuitValue");
+                value->setTextFormat(Qt::RichText);
+                value->setWordWrap(true);
+                pursuitRow->addWidget(value, 1);
+            }
+        }
     }
 }
 
@@ -649,7 +711,7 @@ void ContextView::addGoalActions(
             continue;
         }
         if (!menu) {
-            menu = addActionsMenu(row, "Zielverknüpfungen", "Zielverknüpfungen für " + name);
+            menu = addActionsMenu(row, "Zielverknüpfungen", "Zielverknüpfungen für " + name, true);
         }
         QString label = QString(goal.name).replace('&', "&&");
         if (completed) {

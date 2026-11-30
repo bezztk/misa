@@ -201,6 +201,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/clock.png
         assets/icons/features/file.png
         assets/icons/features/folder.png
+        assets/icons/features/goal.png
         assets/icons/features/inbox.png
         assets/icons/features/layers.png
         assets/icons/features/film.png
