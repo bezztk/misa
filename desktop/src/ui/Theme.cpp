@@ -11,6 +11,7 @@ const QHash<QString, QString> &tokens() {
         {"surfaceBase", "#1C1C1C"},
         {"surfaceRaised", "#242424"},
         {"surfaceInput", "#2B2B2B"},
+        {"contextGoalSurface", "#293947"},
         {"textPrimary", "#F4F4F4"},
         {"textSecondary", "#BABABA"},
         {"textDisabled", "#969696"},
@@ -453,9 +454,11 @@ const char comments[] = R"(
 
 const char contextSections[] = R"(
     QFrame#contextGoalHeader {
-        background-color: ${surfaceInput};
+        background-color: ${contextGoalSurface};
         border-radius: 0;
     }
+    QLabel#contextGoalDescription { color: ${textSecondary}; }
+    QLabel#contextGoalDeadline { color: ${destructiveIcon}; }
     QFrame#contextPursuitDivider {
         background-color: rgba(255, 255, 255, 28);
     }

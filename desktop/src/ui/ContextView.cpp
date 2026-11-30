@@ -21,6 +21,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -37,7 +38,9 @@ namespace {
 constexpr int CONTEXT_HEADER_HEIGHT = 108;
 constexpr int GOAL_HEADER_HEIGHT = 48;
 constexpr int MENU_SIZE = 28;
-constexpr int ICON_SIZE = 20;
+constexpr int CONTEXT_TOGGLE_SIZE = 40;
+constexpr int CONTEXT_ARROW_SIZE = 24;
+constexpr int CONTEXT_ICON_SIZE = 44;
 
 class ContextSectionTitle final : public QLabel {
 public:
@@ -85,13 +88,52 @@ protected:
     }
 };
 
-QString headerBackground(QColor color) {
-    if (!color.isValid()) {
-        return Theme::value("surfaceRaised");
+QString contextGradient(const QColor &color, const int top, const int middle, const int bottom) {
+    const QString rgb = QString("%1, %2, %3").arg(color.red()).arg(color.green()).arg(color.blue());
+    return QString("qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+                   "stop:0 rgba(%1, %2), stop:0.4 rgba(%1, %3), stop:1 rgba(%1, %4))")
+        .arg(rgb).arg(top).arg(middle).arg(bottom);
+}
+
+QIcon contextArrow(const bool expanded, const qreal pixelRatio) {
+    const int pixelSize = qRound(CONTEXT_ARROW_SIZE * pixelRatio);
+    QPixmap pixmap(pixelSize, pixelSize);
+    pixmap.setDevicePixelRatio(pixelRatio);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(Theme::color("textPrimary"), 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    const QPointF points[] = {{5, expanded ? 15.0 : 9.0}, {12, expanded ? 9.0 : 15.0}, {19, expanded ? 15.0 : 9.0}};
+    painter.drawPolyline(points, 3);
+    painter.end();
+    return QIcon(pixmap);
+}
+
+QString goalDeadlineText(const QDate &deadline, const bool completed) {
+    const QString date = "Frist " + germanUiLocale().toString(deadline, "dd.MM.yyyy");
+    if (completed) {
+        return date;
     }
-    color.setAlpha(96);
-    return QString("rgba(%1, %2, %3, %4)")
-        .arg(color.red()).arg(color.green()).arg(color.blue()).arg(color.alpha());
+
+    const QDate today = QDate::currentDate();
+    const qint64 days = today.daysTo(deadline);
+    if (days < 0) {
+        return date + (days == -1 ? QStringLiteral(" (Seit 1 Tag überfällig)")
+                                  : QString(" (Seit %1 Tagen überfällig)").arg(-days));
+    }
+    if (days == 0) {
+        return date + " (Heute fällig)";
+    }
+    if (deadline < today.addMonths(3)) {
+        return date + (days == 1 ? QStringLiteral(" (Noch 1 Tag)") : QString(" (Noch %1 Tage)").arg(days));
+    }
+
+    int months = (deadline.year() - today.year()) * 12 + deadline.month() - today.month();
+    if (today.addMonths(months) > deadline) {
+        --months;
+    }
+    return date + QString(" (Noch %1 Monate)").arg(months);
 }
 
 QLabel *addDetailLabel(QVBoxLayout &layout, const QString &text) {
@@ -244,6 +286,7 @@ void ContextView::renderContexts() {
 void ContextView::addContextSection(const Context *context) {
     const QString title = context ? context->title : QStringLiteral("Ohne Kontext");
     const int id = context ? context->id : 0;
+    const QColor color = context ? context->color : QColor();
     auto *section = new QWidget(contextsLayout->parentWidget());
     auto *sectionLayout = new QVBoxLayout(section);
     sectionLayout->setContentsMargins(0, 0, 0, 0);
@@ -253,22 +296,31 @@ void ContextView::addContextSection(const Context *context) {
     header->setObjectName("contextHeader");
     header->setAccessibleName(title);
     header->setFixedHeight(CONTEXT_HEADER_HEIGHT);
-    header->setStyleSheet(QString("QFrame#contextHeader { background-color: %1; border: 0; "
-        "border-bottom: 1px solid %2; border-radius: 0; }")
-        .arg(headerBackground(context ? context->color : QColor()), Theme::value("borderSubtle")));
+    const QString background = color.isValid() ? contextGradient(color, 24, 58, 15)
+        : contextGradient(Theme::color("textSecondary"), 6, 20, 0);
+    header->setStyleSheet(QString("QFrame#contextHeader { background: %1; border: 0; border-radius: 0; }")
+        .arg(background));
     auto *headerLayout = new QHBoxLayout(header);
     headerLayout->setContentsMargins(Theme::metric("spaceSm"), 0, Theme::metric("spaceLg"), 0);
     headerLayout->setSpacing(Theme::metric("spaceSm"));
     auto *toggle = new QToolButton(header);
     toggle->setCheckable(true);
-    toggle->setFixedSize(MENU_SIZE, MENU_SIZE);
+    toggle->setFixedSize(CONTEXT_TOGGLE_SIZE, CONTEXT_TOGGLE_SIZE);
+    toggle->setIconSize(QSize(CONTEXT_ARROW_SIZE, CONTEXT_ARROW_SIZE));
     toggle->setCursor(Qt::PointingHandCursor);
     headerLayout->addWidget(toggle);
 
     const QIcon icon = context ? contextIcon(context->icon) : QIcon();
     if (!icon.isNull()) {
         auto *iconLabel = new QLabel(header);
-        iconLabel->setPixmap(icon.pixmap(QSize(ICON_SIZE, ICON_SIZE), header->devicePixelRatioF()));
+        const QSize iconSize(CONTEXT_ICON_SIZE, CONTEXT_ICON_SIZE);
+        const qreal pixelRatio = header->devicePixelRatioF();
+        QPixmap pixmap = icon.pixmap(iconSize, pixelRatio)
+            .scaled(iconSize * pixelRatio, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        pixmap.setDevicePixelRatio(pixelRatio);
+        iconLabel->setPixmap(pixmap);
+        iconLabel->setAlignment(Qt::AlignCenter);
+        iconLabel->setFixedSize(iconSize);
         headerLayout->addWidget(iconLabel);
     }
     headerLayout->addWidget(new ContextSectionTitle(title, 28, QFont::Bold, header), 1);
@@ -304,14 +356,19 @@ void ContextView::addContextSection(const Context *context) {
     }
     sectionLayout->addWidget(header);
 
-    auto *details = new QWidget(section);
+    auto *details = new QFrame(section);
+    if (color.isValid()) {
+        details->setObjectName("contextDetails");
+        details->setStyleSheet(QString("QFrame#contextDetails { background: %1; border: 0; border-radius: 0; }")
+            .arg(contextGradient(color, 15, 10, 5)));
+    }
     auto *detailsLayout = new QVBoxLayout(details);
     detailsLayout->setContentsMargins(0, 0, 0, 0);
     detailsLayout->setSpacing(0);
     sectionLayout->addWidget(details);
 
     const auto applyExpansion = [this, context, title, toggle, details, detailsLayout](const bool open) {
-        toggle->setArrowType(open ? Qt::UpArrow : Qt::DownArrow);
+        toggle->setIcon(contextArrow(open, toggle->devicePixelRatioF()));
         const QString action = open ? "Einklappen" : "Ausklappen";
         toggle->setToolTip(action);
         toggle->setAccessibleName(title + " " + action.toLower());
@@ -363,19 +420,27 @@ void ContextView::populateDetails(QVBoxLayout &layout, const Context *context) {
 void ContextView::addGoal(QVBoxLayout &layout, const Context &context, const Goal &goal) {
     auto *header = new QFrame(layout.parentWidget());
     header->setObjectName("contextGoalHeader");
-    header->setFixedHeight(GOAL_HEADER_HEIGHT);
+    header->setMinimumHeight(GOAL_HEADER_HEIGHT);
     auto *headerLayout = new QHBoxLayout(header);
     const int inset = Theme::metric("spaceLg");
-    headerLayout->setContentsMargins(inset, 0, inset, 0);
-    headerLayout->setSpacing(Theme::metric("spaceSm"));
-    headerLayout->addWidget(new ContextSectionTitle(
-        goal.name, Theme::metric("fontSection"), Theme::fontWeight("fontWeightEmphasis"), header), 1);
+    const int spacing = Theme::metric("spaceSm");
+    headerLayout->setContentsMargins(inset, spacing, inset, spacing);
+    headerLayout->setSpacing(spacing);
+    auto *textLayout = new QVBoxLayout;
+    textLayout->setSpacing(Theme::metric("spaceTight"));
+    headerLayout->addLayout(textLayout, 1);
+    textLayout->addWidget(new ContextSectionTitle(
+        goal.name, Theme::metric("fontSection"), Theme::fontWeight("fontWeightEmphasis"), header));
+    if (!goal.description.isEmpty()) {
+        addDetailLabel(*textLayout, goal.description)->setObjectName("contextGoalDescription");
+    }
+
+    const bool completed = goal.completedAt.isValid();
     if (goal.deadline.isValid()) {
-        auto *deadline = new QLabel("Frist " + germanUiLocale().toString(goal.deadline, "dd.MM.yyyy"), header);
-        deadline->setObjectName("contextHeaderDetail");
+        auto *deadline = new QLabel(goalDeadlineText(goal.deadline, completed), header);
+        deadline->setObjectName("contextGoalDeadline");
         headerLayout->addWidget(deadline);
     }
-    const bool completed = goal.completedAt.isValid();
     if (completed) {
         auto *status = new QLabel("Abgeschlossen", header);
         status->setObjectName("contextHeaderDetail");
@@ -391,12 +456,8 @@ void ContextView::addGoal(QVBoxLayout &layout, const Context &context, const Goa
     layout.addWidget(header);
 
     auto &entries = addEntriesLayout(layout);
-    if (!goal.description.isEmpty()) {
-        addDetailLabel(entries, goal.description);
-    }
-    const int initialCount = entries.count();
     populateEntries(entries, &context, &goal);
-    if (entries.count() == initialCount) {
+    if (entries.count() == 0) {
         addDetailLabel(entries, "Keine zugeordneten Elemente")->setForegroundRole(QPalette::PlaceholderText);
     }
 }
@@ -492,6 +553,11 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         }
     }
 
+    if (!context) {
+        std::erase_if(nodes, [&nestedTasks](const DomainNode *node) {
+            return node->pursuit == PursuitGoals{} && !std::ranges::any_of(nestedTasks[node->id], &Task::isOpen);
+        });
+    }
     if (!nodes.empty()) {
         addDetailLabel(layout, "Aufschriebe")->setObjectName("contextEntryHeading");
     }
