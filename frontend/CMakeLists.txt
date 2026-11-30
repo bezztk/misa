@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.30)
+cmake_minimum_required(VERSION 3.30)
 project(frontend LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -35,7 +35,7 @@ add_executable(frontend
         src/api/ApiClientContexts.cpp
         src/api/ApiClientFiles.cpp
         src/api/ApiClientIdeas.cpp
-        src/api/ApiClientLiterary.cpp
+        src/api/ApiClientTextEntries.cpp
         src/api/ApiClientMedia.cpp
         src/api/ApiClientRss.cpp
         src/api/ApiClientShortTermLearning.cpp
@@ -97,8 +97,8 @@ add_executable(frontend
         src/ui/SourceView.h
         src/ui/BookViews.cpp
         src/ui/BookViews.h
-        src/ui/LiteraryView.cpp
-        src/ui/LiteraryView.h
+        src/ui/TextCollectionView.cpp
+        src/ui/TextCollectionView.h
         src/ui/FileView.cpp
         src/ui/FileView.h
         src/ui/MediaView.cpp
@@ -116,7 +116,7 @@ add_executable(frontend
         src/models/Context.h
         src/models/Idea.h
         src/models/Book.h
-        src/models/LiteraryEntry.h
+        src/models/TextEntry.h
         src/models/Media.h
         src/models/Rss.h
         src/models/Source.h

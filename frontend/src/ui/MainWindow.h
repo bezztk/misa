@@ -1,4 +1,4 @@
-﻿#ifndef FRONTEND_MAINWINDOW_H
+#ifndef FRONTEND_MAINWINDOW_H
 #define FRONTEND_MAINWINDOW_H
 
 #include <QMainWindow>
@@ -15,13 +15,14 @@ class QTimer;
 class WorkspaceManager;
 class TaskView;
 class BooksView;
+class BookReader;
 class ContextView;
 class CalendarView;
 class RoutineView;
 class DomainView;
 class IdeaView;
 class LearningArea;
-class LiteraryView;
+class TextCollectionView;
 class MediaView;
 class RssView;
 class SourceView;
@@ -51,8 +52,8 @@ private:
     RssView *openRss();
     SourceView *openSources();
     BooksView *openBooks();
-    void openBook(const QString &id, const QString &title);
-    LiteraryView *openLiteraryEntries();
+    BookReader *openBook(const QString &id, const QString &title);
+    TextCollectionView *openTextEntries();
     void openFiles();
     MediaView *openMedia();
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);

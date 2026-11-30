@@ -1,8 +1,8 @@
 use crate::api::handlers::{
     book_handler, calendar_entry_handler, comment_handler, context_handler, document_handler,
-    domain_handler, entity_handler, file_handler, flashcard_handler, idea_handler, literary_handler,
-    media_handler, metadata_handler, routine_handler, rss_handler, short_term_learning_handler,
-    source_handler, task_handler,
+    domain_handler, entity_handler, file_handler, flashcard_handler, idea_handler, media_handler,
+    metadata_handler, routine_handler, rss_handler, short_term_learning_handler, source_handler,
+    task_handler, text_entry_handler,
 };
 use axum::{
     Router,
@@ -18,28 +18,24 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(book_handler::get).patch(book_handler::update_chapter),
         )
         .route(
-            "/books/{id}/chapters/{chapter_index}/annotations",
-            get(book_handler::get_annotations).post(book_handler::create_annotation),
+            "/books/{id}/chapters/{chapter_index}/text-entries",
+            get(text_entry_handler::get_chapter_entries),
         )
         .route(
-            "/books/{id}/annotations/{annotation_id}",
-            delete(book_handler::delete_annotation),
+            "/text-entries",
+            get(text_entry_handler::get_collection).post(text_entry_handler::create_entry),
         )
         .route(
-            "/literary-entries",
-            get(literary_handler::get_collection).post(literary_handler::create_entry),
+            "/text-entries/{id}",
+            put(text_entry_handler::update_entry).delete(text_entry_handler::delete_entry),
         )
         .route(
-            "/literary-entries/{id}",
-            put(literary_handler::update_entry).delete(literary_handler::delete_entry),
+            "/text-categories",
+            get(text_entry_handler::get_categories).post(text_entry_handler::create_category),
         )
         .route(
-            "/literary-categories",
-            get(literary_handler::get_categories).post(literary_handler::create_category),
-        )
-        .route(
-            "/literary-categories/{id}",
-            put(literary_handler::update_category).delete(literary_handler::delete_category),
+            "/text-categories/{id}",
+            put(text_entry_handler::update_category).delete(text_entry_handler::delete_category),
         )
         .route(
             "/sources",

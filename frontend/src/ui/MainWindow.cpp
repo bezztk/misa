@@ -14,7 +14,7 @@
 #include "RoutineView.h"
 #include "ShortTermLearningView.h"
 #include "SourceView.h"
-#include "LiteraryView.h"
+#include "TextCollectionView.h"
 #include "FileView.h"
 #include "TaskView.h"
 #include "WorkspaceManager.h"
@@ -198,16 +198,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, [this] { openSources()->openCreateUrlDialog(); });
     connect(navigation, &NavigationSidebar::createDocumentSourceRequested,
             this, [this] { openSources()->openCreateDocumentDialog(); });
-    connect(navigation, &NavigationSidebar::openLiteraryEntriesRequested,
-            this, &MainWindow::openLiteraryEntries);
+    connect(navigation, &NavigationSidebar::openTextEntriesRequested,
+            this, &MainWindow::openTextEntries);
     connect(navigation, &NavigationSidebar::openBooksRequested,
             this, &MainWindow::openBooks);
     connect(navigation, &NavigationSidebar::importBookRequested, this,
             [this](QAction &action) { openBooks()->importBook(action); });
-    connect(navigation, &NavigationSidebar::createLiteraryEntryRequested, this,
-            [this](const LiteraryEntryKind kind) { openLiteraryEntries()->openCreateDialog(kind); });
-    connect(navigation, &NavigationSidebar::manageLiteraryCategoriesRequested, this,
-            [this] { openLiteraryEntries()->openCategoriesDialog(); });
+    connect(navigation, &NavigationSidebar::createTextEntryRequested, this,
+            [this] { openTextEntries()->openCreateDialog(); });
+    connect(navigation, &NavigationSidebar::manageTextCategoriesRequested, this,
+            [this] { openTextEntries()->openCategoriesDialog(); });
     connect(navigation, &NavigationSidebar::openMediaRequested,
             this, &MainWindow::openMedia);
     connect(navigation, &NavigationSidebar::importMediaRequested,
@@ -544,10 +544,15 @@ SourceView *MainWindow::openSources() {
     ));
 }
 
-LiteraryView *MainWindow::openLiteraryEntries() {
-    return static_cast<LiteraryView *>(workspaceManager->openView(
-        "literary-entries", "Zitate und Gedichte", Icons::get(Icons::Quotes),
-        [this] { return new LiteraryView(apiClient); }
+TextCollectionView *MainWindow::openTextEntries() {
+    return static_cast<TextCollectionView *>(workspaceManager->openView(
+        "text-entries", "Textsammlung", Icons::get(Icons::Quotes), [this] {
+            auto *view = new TextCollectionView(apiClient);
+            connect(view, &TextCollectionView::bookTextEntryRequested, this, [this](const TextEntry &entry) {
+                openBook(entry.bookId, entry.bookTitle)->openTextEntry(entry);
+            });
+            return view;
+        }
     ));
 }
 
@@ -555,15 +560,17 @@ BooksView *MainWindow::openBooks() {
     return static_cast<BooksView *>(workspaceManager->openView(
         "books", "Bücher", Icons::get(Icons::Book), [this] {
             auto *view = new BooksView(apiClient);
-            connect(view, &BooksView::bookRequested, this, &MainWindow::openBook);
+            connect(view, &BooksView::bookRequested, this, [this](const QString &id, const QString &title) {
+                openBook(id, title);
+            });
             return view;
         }
     ));
 }
 
-void MainWindow::openBook(const QString &id, const QString &title) {
+BookReader *MainWindow::openBook(const QString &id, const QString &title) {
     auto reader = std::make_shared<QPointer<BookReader>>();
-    workspaceManager->openView(
+    return static_cast<BookReader *>(workspaceManager->openView(
         "books:" + id, title, Icons::get(Icons::Book),
         [this, id, reader] {
             *reader = new BookReader(apiClient, id);
@@ -576,7 +583,7 @@ void MainWindow::openBook(const QString &id, const QString &title) {
                 continuation();
             }
         }
-    );
+    ));
 }
 
 void MainWindow::openFiles() {

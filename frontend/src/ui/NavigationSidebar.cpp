@@ -397,8 +397,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *sourcesSection = new NavigationCard(
         "Quellen", Icons::get(Icons::Bookmark), false, cardContainer
     );
-    auto *literarySection = new NavigationCard(
-        "Zitate und Gedichte", Icons::get(Icons::Quotes), false, cardContainer
+    auto *textCollectionSection = new NavigationCard(
+        "Textsammlung", Icons::get(Icons::Quotes), false, cardContainer
     );
     auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), false, cardContainer);
     auto *mediaSection = new MediaNavigationSection(cardContainer);
@@ -410,7 +410,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"tasks", tasksSection}, {"contexts", contextsSection},
         {"calendar", calendarSection}, {"routines", routinesSection}, {"ideas", ideasSection},
         {"learning", learningSection}, {"rss", rssSection},
-        {"sources", sourcesSection}, {"literary-entries", literarySection},
+        {"sources", sourcesSection}, {"text-entries", textCollectionSection},
         {"books", booksSection}, {"media", mediaSection}, {"files", filesSection}
     };
 
@@ -422,7 +422,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     cardLayout->addWidget(learningSection);
     cardLayout->addWidget(rssSection);
     cardLayout->addWidget(sourcesSection);
-    cardLayout->addWidget(literarySection);
+    cardLayout->addWidget(textCollectionSection);
     cardLayout->addWidget(booksSection);
     cardLayout->addWidget(mediaSection);
     cardLayout->addWidget(filesSection);
@@ -500,8 +500,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
                     emit createDocumentSourceRequested();
                 }
             });
-    connect(literarySection, &NavigationCard::activated,
-            this, &NavigationSidebar::openLiteraryEntriesRequested);
+    connect(textCollectionSection, &NavigationCard::activated,
+            this, &NavigationSidebar::openTextEntriesRequested);
     connect(booksSection, &NavigationCard::activated,
             this, &NavigationSidebar::openBooksRequested);
     auto *importBook = new QAction("EPUB importieren", booksSection);
@@ -514,17 +514,12 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
                 menu.addAction(importBook);
                 menu.exec(position);
             });
-    connect(literarySection, &NavigationCard::contextMenuRequested, this,
+    connect(textCollectionSection, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
                 QMenu menu(this);
-                menu.addAction("Zitat erstellen", this, [this] {
-                    emit createLiteraryEntryRequested(LiteraryEntryKind::Quote);
-                });
-                menu.addAction("Gedicht erstellen", this, [this] {
-                    emit createLiteraryEntryRequested(LiteraryEntryKind::Poem);
-                });
+                menu.addAction("Texteintrag erstellen", this, &NavigationSidebar::createTextEntryRequested);
                 menu.addSeparator();
-                menu.addAction("Kategorien verwalten", this, &NavigationSidebar::manageLiteraryCategoriesRequested);
+                menu.addAction("Kategorien verwalten", this, &NavigationSidebar::manageTextCategoriesRequested);
                 menu.exec(position);
             });
     connect(mediaSection, &MediaNavigationSection::openRequested,

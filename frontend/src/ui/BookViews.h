@@ -2,6 +2,7 @@
 #define FRONTEND_BOOKVIEWS_H
 
 #include "../models/Book.h"
+#include "../models/TextEntry.h"
 
 #include <QWidget>
 
@@ -16,6 +17,7 @@ class QListWidget;
 class QMenu;
 class QShowEvent;
 class QStackedLayout;
+class QTextCursor;
 class QToolButton;
 class QTreeView;
 
@@ -41,6 +43,7 @@ private:
 class BookReader final : public QWidget {
 public:
     BookReader(ApiClient &apiClient, const QString &id, QWidget *parent = nullptr);
+    void openTextEntry(const TextEntry &entry);
     void saveBeforeClose(std::function<void()> continuation);
 
 protected:
@@ -51,15 +54,17 @@ private:
     void selectChapter(int index);
     void syncChapterSelection();
     void loadSelectedChapter();
-    void refreshAnnotations();
-    void renderAnnotations();
+    void refreshTextEntries();
+    void renderTextEntries();
+    QTextCursor cursorForPosition(const TextPosition &position) const;
+    void revealTextEntry();
     void extendReaderMenu(QMenu &menu, int clickedPosition);
-    void saveAnnotation(const BookAnnotation &annotation, std::optional<LiteraryEntryKind> kind = std::nullopt);
     void clearTextSelection();
     void saveChapter();
 
     ApiClient &apiClient;
     QString bookId;
+    QString bookAuthor;
     QString epubFile;
     QLabel *status;
     QTreeView *navigation;
@@ -72,8 +77,9 @@ private:
     int currentChapter = -1;
     int savedChapter = -1;
     int chapterTextStart = 0;
-    int annotationRequest = 0;
-    QList<BookAnnotation> annotations;
+    int textEntriesRequest = 0;
+    QList<TextEntry> textEntries;
+    std::optional<TextEntry> pendingTextEntry;
     bool loadingChapter = false;
     bool syncingChapterSelection = false;
     bool saving = false;

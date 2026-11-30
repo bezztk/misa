@@ -1,4 +1,4 @@
-#include "LiteraryView.h"
+#include "TextCollectionView.h"
 #include "resources/Icons.h"
 
 #include "../api/ApiClient.h"
@@ -27,9 +27,20 @@
 #include <algorithm>
 #include <utility>
 
+QString textEntryKindName(const TextEntryKind kind) {
+    switch (kind) {
+        case TextEntryKind::Highlight: return "Markierung";
+        case TextEntryKind::Quote: return "Zitat";
+        case TextEntryKind::Poem: return "Gedicht";
+    }
+    Q_UNREACHABLE();
+}
+
 namespace {
-QString kindName(const LiteraryEntryKind kind) {
-    return kind == LiteraryEntryKind::Poem ? "Gedicht" : "Zitat";
+void addTextEntryKinds(QComboBox &combo) {
+    for (const auto kind : {TextEntryKind::Highlight, TextEntryKind::Quote, TextEntryKind::Poem}) {
+        combo.addItem(textEntryKindName(kind), static_cast<int>(kind));
+    }
 }
 
 QLabel *entryLabel(QWidget *parent, const int fontSize, const QFont::Weight weight = QFont::Normal) {
@@ -47,7 +58,7 @@ QLabel *entryLabel(QWidget *parent, const int fontSize, const QFont::Weight weig
     return label;
 }
 
-void populateCategoryCombo(QComboBox &combo, const std::vector<LiteraryCategory> &categories,
+void populateCategoryCombo(QComboBox &combo, const std::vector<TextCategory> &categories,
                            const QString &firstLabel, const int selectedId) {
     const QSignalBlocker blocker(combo);
     combo.clear();
@@ -59,7 +70,7 @@ void populateCategoryCombo(QComboBox &combo, const std::vector<LiteraryCategory>
 }
 }
 
-LiteraryView::LiteraryView(ApiClient &apiClient, QWidget *parent)
+TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -71,12 +82,15 @@ LiteraryView::LiteraryView(ApiClient &apiClient, QWidget *parent)
     const int vertical = Theme::metric("spaceSm");
     toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
     toolbar->setSpacing(vertical);
-    search = addSearchField(*toolbar, "Zitate und Gedichte suchen");
+    search = addSearchField(*toolbar, "Texteinträge suchen");
+    kindFilter = addFilterComboBox(*toolbar, "Typ");
+    kindFilter->addItem("Alle Typen", -1);
+    addTextEntryKinds(*kindFilter);
     categoryFilter = addFilterComboBox(*toolbar, "Kategorie");
     categoryFilter->addItem("Alle Kategorien", 0);
 
     scroll = new QScrollArea(this);
-    scroll->setAccessibleName("Zitate und Gedichte");
+    scroll->setAccessibleName("Textsammlung");
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -84,28 +98,30 @@ LiteraryView::LiteraryView(ApiClient &apiClient, QWidget *parent)
     scroll->viewport()->setAutoFillBackground(false);
     layout->addWidget(scroll);
 
-    connect(search, &QLineEdit::textChanged, this, &LiteraryView::renderCards);
-    connect(categoryFilter, &QComboBox::currentIndexChanged, this, &LiteraryView::renderCards);
-    connect(&apiClient, &ApiClient::literaryEntriesReceived, this,
-            [this](const std::vector<LiteraryEntry> &receivedEntries,
-                   const std::vector<LiteraryCategory> &receivedCategories) {
+    connect(search, &QLineEdit::textChanged, this, &TextCollectionView::renderCards);
+    connect(kindFilter, &QComboBox::currentIndexChanged, this, &TextCollectionView::renderCards);
+    connect(categoryFilter, &QComboBox::currentIndexChanged, this, &TextCollectionView::renderCards);
+    connect(&apiClient, &ApiClient::textEntriesReceived, this,
+            [this](const std::vector<TextEntry> &receivedEntries,
+                   const std::vector<TextCategory> &receivedCategories) {
                 entries = receivedEntries;
                 categories = receivedCategories;
                 populateCategoryCombo(*categoryFilter, categories, "Alle Kategorien",
                                       categoryFilter->currentData().toInt());
                 renderCards();
             });
-    connect(&apiClient, &ApiClient::literaryEntriesChanged, this, [this] {
-        this->apiClient.getLiteraryEntries();
+    connect(&apiClient, &ApiClient::textEntriesChanged, this, [this] {
+        this->apiClient.getTextEntries();
     });
-    apiClient.getLiteraryEntries();
+    apiClient.getTextEntries();
 }
 
-void LiteraryView::renderCards() {
+void TextCollectionView::renderCards() {
     const QString query = search->text().trimmed();
     const int categoryId = categoryFilter->currentData().toInt();
+    const int kind = kindFilter->currentData().toInt();
     auto *cards = new QWidget;
-    cards->setStyleSheet(Theme::style("QWidget#literaryEntry:hover { background: ${stateHover}; }"));
+    cards->setStyleSheet(Theme::style("QWidget#textEntry:hover { background: ${stateHover}; }"));
     auto *list = new QVBoxLayout(cards);
     list->setContentsMargins(0, 0, 0, 0);
     list->setSpacing(0);
@@ -113,12 +129,14 @@ void LiteraryView::renderCards() {
     const int detailFontSize = Theme::metric("fontCaption");
     const auto detailStyle = Theme::style("color: ${textSecondary};");
     for (const auto &entry : entries) {
-        if (categoryId != 0 && entry.categoryId != categoryId) {
+        if ((categoryId != 0 && entry.categoryId != categoryId)
+            || (kind != -1 && static_cast<int>(entry.kind) != kind)) {
             continue;
         }
         if (!entry.content.contains(query, Qt::CaseInsensitive)
             && !entry.title.contains(query, Qt::CaseInsensitive)
-            && !entry.source.contains(query, Qt::CaseInsensitive)) {
+            && !entry.author.contains(query, Qt::CaseInsensitive)
+            && !entry.bookTitle.contains(query, Qt::CaseInsensitive)) {
             continue;
         }
         if (list->count() > 0) {
@@ -128,13 +146,13 @@ void LiteraryView::renderCards() {
             list->addWidget(separator);
         }
 
-        const auto category = std::ranges::find(categories, entry.categoryId.value_or(0), &LiteraryCategory::id);
+        const auto category = std::ranges::find(categories, entry.categoryId.value_or(0), &TextCategory::id);
         const bool hasCategory = category != categories.end() && !category->name.isEmpty();
         const int columns = hasCategory ? 2 : 1;
-        const bool hasTitle = entry.kind == LiteraryEntryKind::Poem && !entry.title.isEmpty();
+        const bool hasTitle = !entry.title.isEmpty();
 
         auto *card = new QWidget(cards);
-        card->setObjectName("literaryEntry");
+        card->setObjectName("textEntry");
         card->setAttribute(Qt::WA_Hover);
         card->setAttribute(Qt::WA_StyledBackground);
         auto *cardLayout = new QGridLayout(card);
@@ -174,11 +192,31 @@ void LiteraryView::renderCards() {
             label->setContentsMargins(0, firstLine->fontMetrics().ascent() - label->fontMetrics().ascent(), 0, 0);
             cardLayout->addWidget(label, 0, 1, Qt::AlignTop);
         }
-        if (!entry.source.isEmpty()) {
-            auto *source = entryLabel(card, detailFontSize);
-            source->setText(QStringLiteral("– %1").arg(entry.source));
-            source->setStyleSheet(detailStyle);
-            cardLayout->addWidget(source, contentRow + 1, 0, 1, columns);
+        auto *details = entryLabel(card, detailFontSize);
+        QString detailText = textEntryKindName(entry.kind);
+        if (!entry.author.isEmpty()) {
+            detailText += " · " + entry.author;
+        }
+        details->setText(detailText);
+        details->setStyleSheet(detailStyle);
+        cardLayout->addWidget(details, contentRow + 1, 0, 1, columns);
+
+        if (!entry.bookId.isEmpty()) {
+            auto *book = entryLabel(card, detailFontSize);
+            book->setStyleSheet(detailStyle);
+            if (entry.chapterIndex) {
+                book->setAttribute(Qt::WA_TransparentForMouseEvents, false);
+                book->setTextFormat(Qt::RichText);
+                book->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+                book->setToolTip("Zur Textstelle im Buch");
+                book->setText(QStringLiteral("<a href=\"book\">%1</a>").arg(entry.bookTitle.toHtmlEscaped()));
+                connect(book, &QLabel::linkActivated, this, [this, entry] {
+                    emit bookTextEntryRequested(entry);
+                });
+            } else {
+                book->setText(entry.bookTitle);
+            }
+            cardLayout->addWidget(book, contentRow + 2, 0, 1, columns);
         }
 
         card->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -191,11 +229,11 @@ void LiteraryView::renderCards() {
     cards->setAutoFillBackground(false);
 }
 
-void LiteraryView::showEntryMenu(LiteraryEntry entry, const QPoint &position) {
+void TextCollectionView::showEntryMenu(TextEntry entry, const QPoint &position) {
     QMenu menu(this);
     const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
     menu.addSeparator();
-    const QString label = kindName(entry.kind) + " löschen";
+    const QString label = textEntryKindName(entry.kind) + " löschen";
     const auto *remove = menu.addAction(Icons::get(Icons::Delete), label);
     const auto *selected = menu.exec(position);
     if (selected == edit) {
@@ -203,54 +241,68 @@ void LiteraryView::showEntryMenu(LiteraryEntry entry, const QPoint &position) {
     } else if (selected == remove && QMessageBox::question(
                    this, label, "Diesen Eintrag löschen?",
                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
-        apiClient.deleteLiteraryEntry(entry.id);
+        apiClient.deleteTextEntry(entry.id);
     }
 }
 
-void LiteraryView::openCreateDialog(const LiteraryEntryKind kind) {
-    openEntryDialog({.kind = kind});
+void TextCollectionView::openCreateDialog() {
+    openEntryDialog({.kind = TextEntryKind::Quote});
 }
 
-void LiteraryView::openEntryDialog(LiteraryEntry entry) {
-    if (const auto edited = showLiteraryEntryDialog(this, apiClient, std::move(entry), &categories)) {
-        apiClient.saveLiteraryEntry(*edited);
+void TextCollectionView::openEntryDialog(TextEntry entry) {
+    if (const auto edited = showTextEntryDialog(this, apiClient, std::move(entry), &categories)) {
+        apiClient.saveTextEntry(*edited);
     }
 }
 
-std::optional<LiteraryEntry> showLiteraryEntryDialog(
-    QWidget *parent, ApiClient &apiClient, LiteraryEntry entry,
-    const std::vector<LiteraryCategory> *categories
+std::optional<TextEntry> showTextEntryDialog(
+    QWidget *parent, ApiClient &apiClient, TextEntry entry,
+    const std::vector<TextCategory> *categories
 ) {
     const bool creating = entry.id == 0;
+    const bool bookEntry = entry.isFromBook();
     QDialog dialog(parent);
-    dialog.setWindowTitle(kindName(entry.kind) + (creating ? " erstellen" : " bearbeiten"));
+    dialog.setWindowTitle(creating ? "Texteintrag erstellen" : "Texteintrag bearbeiten");
     auto *form = new QFormLayout(&dialog);
-    QLineEdit *title = nullptr;
-    if (entry.kind == LiteraryEntryKind::Poem) {
-        title = new QLineEdit(entry.title, &dialog);
-        form->addRow("Titel (optional)", title);
-    }
+    auto *kindEdit = new QComboBox(&dialog);
+    kindEdit->setMinimumHeight(Theme::metric("formFieldHeight"));
+    addTextEntryKinds(*kindEdit);
+    kindEdit->setCurrentIndex(kindEdit->findData(static_cast<int>(entry.kind)));
+    form->addRow("Typ", kindEdit);
+    auto *title = new QLineEdit(entry.title, &dialog);
+    form->addRow("Titel (optional)", title);
     auto *content = new QPlainTextEdit(entry.content, &dialog);
     content->setMinimumHeight(130);
+    content->setReadOnly(bookEntry);
     form->addRow("Inhalt", content);
-    auto *source = new QLineEdit(entry.source, &dialog);
-    form->addRow("Quellenangabe (optional)", source);
+    QLineEdit *author = nullptr;
+    if (!bookEntry) {
+        author = new QLineEdit(entry.author, &dialog);
+        form->addRow("Autor (optional)", author);
+    } else if (!entry.author.isEmpty()) {
+        auto *bookAuthor = new QLabel(entry.author, &dialog);
+        bookAuthor->setTextFormat(Qt::PlainText);
+        form->addRow("Autor", bookAuthor);
+    }
 
     auto *categoryEdit = new QComboBox(&dialog);
     categoryEdit->setMinimumHeight(Theme::metric("formFieldHeight"));
     form->addRow("Kategorie", categoryEdit);
     const int selectedCategory = entry.categoryId.value_or(0);
-    const auto updateCategories = [categoryEdit](const std::vector<LiteraryCategory> &available) {
+    const auto updateCategories = [categoryEdit](const std::vector<TextCategory> &available) {
         populateCategoryCombo(*categoryEdit, available, "Keine Kategorie", categoryEdit->currentData().toInt());
     };
     if (categories) {
         populateCategoryCombo(*categoryEdit, *categories, "Keine Kategorie", selectedCategory);
     } else {
-        categoryEdit->addItem("Keine Kategorie", 0);
-        apiClient.getLiteraryCategories(dialog, updateCategories);
+        categoryEdit->setEnabled(false);
+        apiClient.getTextCategories(dialog, [categoryEdit, selectedCategory](const std::vector<TextCategory> &available) {
+            populateCategoryCombo(*categoryEdit, available, "Keine Kategorie", selectedCategory);
+            categoryEdit->setEnabled(true);
+        });
     }
-    QObject::connect(&apiClient, &ApiClient::literaryEntriesReceived, &dialog,
-        [updateCategories](const std::vector<LiteraryEntry> &, const std::vector<LiteraryCategory> &available) {
+    QObject::connect(&apiClient, &ApiClient::textEntriesReceived, &dialog,
+        [updateCategories](const std::vector<TextEntry> &, const std::vector<TextCategory> &available) {
             updateCategories(available);
         });
 
@@ -264,19 +316,24 @@ std::optional<LiteraryEntry> showLiteraryEntryDialog(
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     prepareFormDialog(dialog, *buttons);
-    (title ? static_cast<QWidget *>(title) : content)->setFocus();
+    (bookEntry ? static_cast<QWidget *>(kindEdit) : content)->setFocus();
     if (dialog.exec() != QDialog::Accepted) {
         return std::nullopt;
     }
-    entry.title = title ? title->text() : QString{};
-    entry.content = content->toPlainText();
-    entry.source = source->text();
-    const int categoryId = categoryEdit->currentData().toInt();
-    entry.categoryId = categoryId != 0 ? std::optional{categoryId} : std::nullopt;
+    entry.kind = static_cast<TextEntryKind>(kindEdit->currentData().toInt());
+    entry.title = title->text();
+    if (author) {
+        entry.author = author->text();
+        entry.content = content->toPlainText();
+    }
+    if (categoryEdit->isEnabled()) {
+        const int categoryId = categoryEdit->currentData().toInt();
+        entry.categoryId = categoryId != 0 ? std::optional{categoryId} : std::nullopt;
+    }
     return entry;
 }
 
-void LiteraryView::openCategoriesDialog() {
+void TextCollectionView::openCategoriesDialog() {
     QDialog dialog(this);
     dialog.setWindowTitle("Kategorien verwalten");
     auto *layout = new QVBoxLayout(&dialog);
@@ -295,7 +352,7 @@ void LiteraryView::openCategoriesDialog() {
     actions->addStretch();
     layout->addLayout(actions);
 
-    const auto populateCategories = [list, rename, remove](const std::vector<LiteraryCategory> &available) {
+    const auto populateCategories = [list, rename, remove](const std::vector<TextCategory> &available) {
         list->clear();
         rename->setEnabled(false);
         remove->setEnabled(false);
@@ -309,15 +366,15 @@ void LiteraryView::openCategoriesDialog() {
         remove->setEnabled(item != nullptr);
     });
     populateCategories(categories);
-    connect(&apiClient, &ApiClient::literaryEntriesReceived, &dialog,
-            [populateCategories](const std::vector<LiteraryEntry> &,
-                                 const std::vector<LiteraryCategory> &available) {
+    connect(&apiClient, &ApiClient::textEntriesReceived, &dialog,
+            [populateCategories](const std::vector<TextEntry> &,
+                                 const std::vector<TextCategory> &available) {
                 populateCategories(available);
             });
     connect(add, &QPushButton::clicked, &dialog, [this, &dialog] {
         const auto name = showTextInputDialog(&dialog, "Kategorie erstellen", "Name");
         if (name && !name->trimmed().isEmpty()) {
-            apiClient.saveLiteraryCategory(0, *name);
+            apiClient.saveTextCategory(0, *name);
         }
     });
     connect(rename, &QPushButton::clicked, &dialog, [this, &dialog, list] {
@@ -325,7 +382,7 @@ void LiteraryView::openCategoriesDialog() {
         const int id = selected->data(Qt::UserRole).toInt();
         const auto name = showTextInputDialog(&dialog, "Kategorie umbenennen", "Name", "Speichern", selected->text());
         if (name && !name->trimmed().isEmpty()) {
-            apiClient.saveLiteraryCategory(id, *name);
+            apiClient.saveTextCategory(id, *name);
         }
     });
     connect(remove, &QPushButton::clicked, &dialog, [this, &dialog, list] {
@@ -334,7 +391,7 @@ void LiteraryView::openCategoriesDialog() {
         if (QMessageBox::question(&dialog, "Kategorie löschen",
                 QString("Kategorie „%1“ und ihre Zuordnungen löschen?").arg(selected->text()),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
-            apiClient.deleteLiteraryCategory(id);
+            apiClient.deleteTextCategory(id);
         }
     });
 

@@ -4,7 +4,7 @@
 #include "../api/ApiClient.h"
 #include "../books/Epub.h"
 #include "ListUi.h"
-#include "LiteraryView.h"
+#include "TextCollectionView.h"
 #include "MediaImages.h"
 #include "Theme.h"
 
@@ -188,18 +188,13 @@ int formatChapter(QTextDocument &document, const QString &title, const QColor &t
     return textStart;
 }
 
-const char *annotationColor(const std::optional<LiteraryEntryKind> kind) {
-    if (!kind) {
-        return "bookHighlight";
+const char *textEntryColor(const TextEntryKind kind) {
+    switch (kind) {
+        case TextEntryKind::Highlight: return "bookHighlight";
+        case TextEntryKind::Quote: return "bookQuoteHighlight";
+        case TextEntryKind::Poem: return "bookPoemHighlight";
     }
-    return kind == LiteraryEntryKind::Quote ? "bookQuoteHighlight" : "bookPoemHighlight";
-}
-
-QString annotationLabel(const std::optional<LiteraryEntryKind> kind) {
-    if (!kind) {
-        return "Markierung";
-    }
-    return kind == LiteraryEntryKind::Quote ? "Zitat" : "Gedicht";
+    Q_UNREACHABLE();
 }
 
 QToolButton *readerButton(QWidget *parent, const QIcon &icon, const QString &label) {
@@ -539,6 +534,7 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     auto *sidebarToggle = readerButton(toolbar, Icons::get(Icons::Sidebar), "Kapitelnavigation einklappen");
     sidebarToggle->setCheckable(true);
     sidebarToggle->setChecked(true);
+    sidebarToggle->setStyleSheet("border: none;");
     tools->addWidget(sidebarToggle);
 
     tools->addStretch();
@@ -596,12 +592,7 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     body->addWidget(readingPane, 1);
 
     connect(browser, &BookTextBrowser::extendContextMenu, this, &BookReader::extendReaderMenu);
-    connect(&apiClient, &ApiClient::bookAnnotationsChanged, this, [this](const QString &id, const int chapter) {
-        if (id == bookId && chapter == currentChapter) {
-            refreshAnnotations();
-        }
-    });
-    connect(&apiClient, &ApiClient::literaryEntryDeleted, this, &BookReader::refreshAnnotations);
+    connect(&apiClient, &ApiClient::textEntriesChanged, this, &BookReader::refreshTextEntries);
 
     connect(navigation->selectionModel(), &QItemSelectionModel::currentChanged, this,
         [this](const QModelIndex &index) {
@@ -629,6 +620,7 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
 
 void BookReader::load(const Book &book) {
     epubFile = booksDirectory().filePath(book.epubFilePath);
+    bookAuthor = book.author;
     savedChapter = book.chapterIndex;
     auto *watcher = new QFutureWatcher<QList<EpubChapter>>(this);
     connect(watcher, &QFutureWatcher<QList<EpubChapter>>::finished, this, [this, watcher] {
@@ -640,13 +632,30 @@ void BookReader::load(const Book &book) {
         }
         const QScopedValueRollback guard(syncingChapterSelection, true);
         chapters->setChapters(std::move(index));
-        const int chapter = std::clamp(savedChapter, 0, chapters->chapterCount() - 1);
+        const int chapter = pendingTextEntry && *pendingTextEntry->chapterIndex < chapters->chapterCount()
+            ? *pendingTextEntry->chapterIndex : std::clamp(savedChapter, 0, chapters->chapterCount() - 1);
         selectChapter(chapter);
     });
     watcher->setFuture(QtConcurrent::run(loadEpubIndex, epubFile));
 }
 
+void BookReader::openTextEntry(const TextEntry &entry) {
+    if (!entry.chapterIndex) {
+        return;
+    }
+    const int chapter = *entry.chapterIndex;
+    if (chapters->chapterCount() == 0) {
+        pendingTextEntry = entry;
+    } else if (chapter < chapters->chapterCount()) {
+        pendingTextEntry = entry;
+        selectChapter(chapter);
+    }
+}
+
 void BookReader::selectChapter(const int index) {
+    if (pendingTextEntry && pendingTextEntry->chapterIndex != index) {
+        pendingTextEntry.reset();
+    }
     selectedChapter = index;
     syncChapterSelection();
     previousButton->setEnabled(index > 0);
@@ -654,6 +663,7 @@ void BookReader::selectChapter(const int index) {
 
     if (currentChapter == index) {
         readingPages->setCurrentWidget(browser);
+        revealTextEntry();
     } else {
         status->setText("Kapitel wird geladen …");
         readingPages->setCurrentWidget(status);
@@ -717,8 +727,9 @@ void BookReader::loadSelectedChapter() {
 
             currentChapter = index;
             chapterTextStart = chapter.textStart;
-            annotations.clear();
-            refreshAnnotations();
+            textEntries.clear();
+            refreshTextEntries();
+            revealTextEntry();
             saveChapter();
         });
     watcher->setFuture(QtConcurrent::run(
@@ -733,37 +744,61 @@ void BookReader::loadSelectedChapter() {
         }));
 }
 
-void BookReader::refreshAnnotations() {
+void BookReader::refreshTextEntries() {
     if (currentChapter < 0) {
         return;
     }
-    const int request = ++annotationRequest;
-    apiClient.getBookAnnotations(bookId, currentChapter, *this, [this, request](QList<BookAnnotation> received) {
-        if (request == annotationRequest) {
-            annotations = std::move(received);
-            renderAnnotations();
+    const int request = ++textEntriesRequest;
+    apiClient.getChapterTextEntries(bookId, currentChapter, *this, [this, request](QList<TextEntry> received) {
+        if (request == textEntriesRequest) {
+            textEntries = std::move(received);
+            renderTextEntries();
         }
     });
 }
 
-void BookReader::renderAnnotations() {
+QTextCursor BookReader::cursorForPosition(const TextPosition &position) const {
     auto *document = browser->document();
     const int chapterLength = document->characterCount() - 1 - chapterTextStart;
+    const auto [start, end] = position;
+    if (start < 0 || end <= start || end > chapterLength) {
+        return {};
+    }
+    QTextCursor cursor(document);
+    cursor.setPosition(chapterTextStart + end);
+    cursor.setPosition(chapterTextStart + start, QTextCursor::KeepAnchor);
+    return cursor;
+}
+
+void BookReader::revealTextEntry() {
+    if (!pendingTextEntry) {
+        return;
+    }
+    if (pendingTextEntry->position) {
+        const auto cursor = cursorForPosition(*pendingTextEntry->position);
+        if (!cursor.isNull()) {
+            browser->setTextCursor(cursor);
+            browser->ensureCursorVisible();
+        }
+    }
+    pendingTextEntry.reset();
+}
+
+void BookReader::renderTextEntries() {
     QList<QTextEdit::ExtraSelection> highlights;
-    QList<QTextEdit::ExtraSelection> literaryHighlights;
-    for (const auto &annotation : std::as_const(annotations)) {
-        if (annotation.startOffset < 0 || annotation.endOffset <= annotation.startOffset
-            || annotation.endOffset > chapterLength) {
+    QList<QTextEdit::ExtraSelection> quotesAndPoems;
+    for (const auto &entry : std::as_const(textEntries)) {
+        if (!entry.position) {
             continue;
         }
         QTextEdit::ExtraSelection highlight;
-        highlight.cursor = QTextCursor(document);
-        highlight.cursor.setPosition(chapterTextStart + annotation.startOffset);
-        highlight.cursor.setPosition(chapterTextStart + annotation.endOffset, QTextCursor::KeepAnchor);
-        highlight.format.setBackground(Theme::color(annotationColor(annotation.literaryKind)));
-        (annotation.literaryKind ? literaryHighlights : highlights).append(std::move(highlight));
+        highlight.cursor = cursorForPosition(*entry.position);
+        if (!highlight.cursor.isNull()) {
+            highlight.format.setBackground(Theme::color(textEntryColor(entry.kind)));
+            (entry.kind == TextEntryKind::Highlight ? highlights : quotesAndPoems).append(std::move(highlight));
+        }
     }
-    highlights.append(literaryHighlights);
+    highlights.append(quotesAndPoems);
     browser->setExtraSelections(highlights);
 }
 
@@ -787,12 +822,20 @@ void BookReader::extendReaderMenu(QMenu &menu, const int clickedPosition) {
     const int startOffset = start - chapterTextStart;
     const int endOffset = end - chapterTextStart;
     const int clickedOffset = clickedPosition - chapterTextStart;
-    QList<BookAnnotation> matching;
-    for (const auto &annotation : std::as_const(annotations)) {
-        const bool inside = annotation.startOffset <= clickedOffset && clickedOffset < annotation.endOffset;
-        const bool overlaps = start < end && annotation.startOffset < endOffset && startOffset < annotation.endOffset;
+    QList<TextEntry> matching;
+    const TextEntry *exactMatch = nullptr;
+    for (const auto &entry : std::as_const(textEntries)) {
+        if (!entry.position) {
+            continue;
+        }
+        const auto [entryStart, entryEnd] = *entry.position;
+        const bool inside = entryStart <= clickedOffset && clickedOffset < entryEnd;
+        const bool overlaps = start < end && entryStart < endOffset && startOffset < entryEnd;
         if (inside || overlaps) {
-            matching.append(annotation);
+            matching.append(entry);
+        }
+        if (startOffset == entryStart && endOffset == entryEnd) {
+            exactMatch = &entry;
         }
     }
 
@@ -802,48 +845,35 @@ void BookReader::extendReaderMenu(QMenu &menu, const int clickedPosition) {
     }
     menu.addSeparator();
     if (hasText) {
-        const BookAnnotation annotation{
+        const TextEntry entry = exactMatch ? *exactMatch : TextEntry{
+            .content = std::move(text),
+            .author = bookAuthor,
             .bookId = bookId,
             .chapterIndex = currentChapter,
-            .startOffset = startOffset,
-            .endOffset = endOffset,
-            .selectedText = std::move(text)
+            .position = TextPosition{startOffset, endOffset}
         };
-        menu.addAction("Text markieren", this, [this, annotation] { saveAnnotation(annotation); });
-        menu.addAction("Als Zitat speichern", this, [this, annotation] {
-            saveAnnotation(annotation, LiteraryEntryKind::Quote);
-        });
-        menu.addAction("Als Gedicht speichern", this, [this, annotation] {
-            saveAnnotation(annotation, LiteraryEntryKind::Poem);
+        menu.addAction(exactMatch ? "Texteintrag bearbeiten" : "Text markieren", this, [this, entry] {
+            if (const auto edited = showTextEntryDialog(this, apiClient, entry)) {
+                apiClient.saveTextEntry(*edited);
+                if (entry.chapterIndex == currentChapter) {
+                    clearTextSelection();
+                }
+            }
         });
     }
 
-    QMenu *removalMenu = matching.size() > 1 ? menu.addMenu("Markierung entfernen") : &menu;
-    for (const auto &annotation : std::as_const(matching)) {
-        QString label = "Markierung entfernen";
+    QMenu *removalMenu = matching.size() > 1 ? menu.addMenu("Texteintrag löschen") : &menu;
+    for (const auto &entry : std::as_const(matching)) {
+        QString label = "Texteintrag löschen";
         if (removalMenu != &menu) {
-            const QString excerpt = annotation.selectedText.simplified();
-            label = annotationLabel(annotation.literaryKind) + " · "
+            const QString excerpt = entry.content.simplified();
+            label = textEntryKindName(entry.kind) + " · "
                 + (excerpt.size() > 48 ? excerpt.left(48) + "…" : excerpt);
         }
-        removalMenu->addAction(label, this, [this, annotation] {
-            apiClient.deleteBookAnnotation(annotation);
+        removalMenu->addAction(label, this, [this, id = entry.id] {
+            apiClient.deleteTextEntry(id);
             clearTextSelection();
         });
-    }
-}
-
-void BookReader::saveAnnotation(const BookAnnotation &annotation, const std::optional<LiteraryEntryKind> kind) {
-    std::optional<LiteraryEntry> entry;
-    if (kind) {
-        entry = showLiteraryEntryDialog(this, apiClient, {.kind = *kind, .content = annotation.selectedText});
-        if (!entry) {
-            return;
-        }
-    }
-    apiClient.createBookAnnotation(annotation, entry);
-    if (annotation.chapterIndex == currentChapter) {
-        clearTextSelection();
     }
 }
 

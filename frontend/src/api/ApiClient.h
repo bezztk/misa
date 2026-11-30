@@ -1,4 +1,4 @@
-﻿#ifndef FRONTEND_APICLIENT_H
+#ifndef FRONTEND_APICLIENT_H
 #define FRONTEND_APICLIENT_H
 #include "../models/Task.h"
 #include "../models/Context.h"
@@ -11,7 +11,7 @@
 #include "../models/Comment.h"
 #include "../models/Idea.h"
 #include "../models/Book.h"
-#include "../models/LiteraryEntry.h"
+#include "../models/TextEntry.h"
 #include "../models/Media.h"
 #include "../models/Rss.h"
 #include "../models/Routine.h"
@@ -117,12 +117,10 @@ signals:
     void rssEntryUpdated();
     void sourcesReceived(const std::vector<Source> &sources);
     void sourcesChanged();
-    void literaryEntriesReceived(const std::vector<LiteraryEntry> &entries,
-                                 const std::vector<LiteraryCategory> &categories);
-    void literaryEntriesChanged();
-    void literaryEntryDeleted();
+    void textEntriesReceived(const std::vector<TextEntry> &entries,
+                                 const std::vector<TextCategory> &categories);
+    void textEntriesChanged();
     void bookCreated();
-    void bookAnnotationsChanged(const QString &bookId, int chapterIndex);
 
 public:
     using LoadFinished = std::function<void(bool)>;
@@ -179,23 +177,20 @@ public:
     bool createDocumentSource(const QString &file, const QString &title);
     void updateSourceTitle(const QString &id, const QString &title);
     void deleteSource(const Source &source);
-    void getLiteraryEntries();
-    void getLiteraryCategories(QObject &context, std::function<void(std::vector<LiteraryCategory>)> received);
-    void saveLiteraryEntry(const LiteraryEntry &entry);
-    void deleteLiteraryEntry(int id);
-    void saveLiteraryCategory(int id, const QString &name);
-    void deleteLiteraryCategory(int id);
+    void getTextEntries();
+    void getChapterTextEntries(const QString &bookId, int chapterIndex, QObject &context,
+                               std::function<void(QList<TextEntry>)> received);
+    void getTextCategories(QObject &context, std::function<void(std::vector<TextCategory>)> received);
+    void saveTextEntry(const TextEntry &entry);
+    void deleteTextEntry(int id);
+    void saveTextCategory(int id, const QString &name);
+    void deleteTextCategory(int id);
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
     void getBook(const QString &id, QObject &context,
                  std::function<void(std::optional<Book>)> received);
     void createBook(const QString &id, const QString &title, const QString &author,
                     bool hasCover, std::function<void()> rejected);
     void updateBookChapter(const QString &id, int chapterIndex, LoadFinished finished);
-    void getBookAnnotations(const QString &bookId, int chapterIndex, QObject &context,
-                            std::function<void(QList<BookAnnotation>)> received);
-    void createBookAnnotation(const BookAnnotation &annotation,
-                              const std::optional<LiteraryEntry> &entry = std::nullopt);
-    void deleteBookAnnotation(const BookAnnotation &annotation);
     void getFileRoots(QObject &context, std::function<void(std::vector<FileRoot>)> received);
     void getFileEntries(const FileLocation &location, QObject &context,
                         std::function<void(std::vector<FileEntry>)> received);
@@ -271,13 +266,11 @@ private:
     static constexpr auto PATH_RSS_FEEDS = "/rss/feeds";
     static constexpr auto PATH_RSS_ENTRIES = "/rss/entries";
     static constexpr auto PATH_SOURCES = "/sources";
-    static constexpr auto PATH_LITERARY_ENTRIES = "/literary-entries";
-    static constexpr auto PATH_LITERARY_CATEGORIES = "/literary-categories";
+    static constexpr auto PATH_TEXT_ENTRIES = "/text-entries";
+    static constexpr auto PATH_TEXT_CATEGORIES = "/text-categories";
     static constexpr auto PATH_BOOKS = "/books";
 
     static QUrl buildUrl(const QString& path);
-    static QString bookChapterAnnotationsPath(const QString &bookId, int chapterIndex);
-    static QJsonObject literaryEntryJson(const LiteraryEntry &entry);
     QNetworkReply *getData(const QString &path, const LoadFinished &finished);
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     bool requestSucceeded(const QNetworkReply *reply) const;

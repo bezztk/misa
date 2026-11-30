@@ -902,21 +902,10 @@ CREATE TABLE domain_node_sources
 );
 --endregion Sources
 
-CREATE TABLE literary_categories
+CREATE TABLE text_categories
 (
     id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name text NOT NULL
-);
-
-CREATE TABLE literary_entries
-(
-    id          integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    kind        text NOT NULL CHECK (kind IN ('quote', 'poem')),
-    content     text NOT NULL,
-    title       text CHECK (title IS NULL OR kind = 'poem'),
-    source      text,
-    created_at  timestamptz NOT NULL DEFAULT now(),
-    category_id integer REFERENCES literary_categories (id) ON DELETE SET NULL
 );
 
 CREATE TABLE books
@@ -929,19 +918,33 @@ CREATE TABLE books
     chapter_index  integer NOT NULL DEFAULT 0 CHECK (chapter_index >= 0)
 );
 
-CREATE TABLE book_annotations
+CREATE TABLE text_entry_kinds
 (
-    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    book_id       uuid NOT NULL REFERENCES books (id) ON DELETE CASCADE,
-    chapter_index integer NOT NULL CHECK (chapter_index >= 0),
-    start_offset  integer NOT NULL CHECK (start_offset >= 0),
-    end_offset    integer NOT NULL CHECK (end_offset > start_offset),
-    selected_text text NOT NULL,
-    created_at    timestamptz NOT NULL DEFAULT now()
+    name         text PRIMARY KEY,
+    display_name text NOT NULL
 );
 
-CREATE INDEX book_annotations_location_idx
-    ON book_annotations (book_id, chapter_index, start_offset, id);
+INSERT INTO text_entry_kinds (name, display_name)
+VALUES ('highlight', 'Markierung'),
+       ('quote', 'Zitat'),
+       ('poem', 'Gedicht');
 
-ALTER TABLE literary_entries
-    ADD COLUMN book_annotation_id integer UNIQUE REFERENCES book_annotations (id) ON DELETE SET NULL;
+CREATE TABLE text_entries
+(
+    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind          text NOT NULL REFERENCES text_entry_kinds (name),
+    category_id   integer REFERENCES text_categories (id) ON DELETE SET NULL,
+    title         text,
+    content       text NOT NULL,
+    author        text,
+    book_id       uuid REFERENCES books (id) ON DELETE SET NULL,
+    chapter_index integer CHECK (chapter_index >= 0),
+    start_offset  integer CHECK (start_offset >= 0),
+    end_offset    integer CHECK (end_offset > start_offset),
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    CHECK (author IS NULL OR (book_id IS NULL AND chapter_index IS NULL)),
+    CHECK ((start_offset IS NULL AND end_offset IS NULL)
+        OR (chapter_index IS NOT NULL AND start_offset IS NOT NULL AND end_offset IS NOT NULL)),
+    UNIQUE (book_id, chapter_index, start_offset, end_offset)
+);
