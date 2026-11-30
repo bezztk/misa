@@ -19,8 +19,10 @@
 #include <QFrame>
 #include <QHash>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLinearGradient>
 #include <QMenu>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -43,21 +45,65 @@ constexpr int MENU_SIZE = 28;
 constexpr int CONTEXT_TOGGLE_SIZE = 40;
 constexpr int CONTEXT_ARROW_SIZE = 24;
 constexpr int CONTEXT_ICON_SIZE = 44;
-constexpr int CONTEXT_TINT_DEPTH = 240;
+constexpr int CONTEXT_TINT_FOCUS = CONTEXT_HEADER_HEIGHT * 3 / 5;
+
+QImage contextTintImage(const QColor &tint) {
+    QImage image(128, 128, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+
+    const auto tintAt = [&tint](const qreal opacity) {
+        QColor color = tint;
+        color.setAlpha(qRound(tint.alpha() * opacity));
+        return color;
+    };
+    QLinearGradient vertical(0, 0, 0, image.height());
+    vertical.setStops({
+        {0.0, tintAt(0.0)}, {0.2, tintAt(0.50)}, {0.5, tint}, {0.6, tintAt(0.80)},
+        {0.72, tintAt(0.56)}, {0.9, tintAt(0.30)}, {0.97, tintAt(0.19)}, {1.0, tintAt(0.0)}
+    });
+    QLinearGradient horizontal(0, 0, image.width(), 0);
+    horizontal.setStops({
+        {0.0, Qt::transparent}, {0.08, QColor(0, 0, 0, 67)}, {0.24, QColor(0, 0, 0, 183)},
+        {0.39, QColor(0, 0, 0, 239)}, {0.5, Qt::black}, {0.61, QColor(0, 0, 0, 239)},
+        {0.76, QColor(0, 0, 0, 183)}, {0.92, QColor(0, 0, 0, 67)}, {1.0, Qt::transparent}
+    });
+    QPainter painter(&image);
+    painter.fillRect(image.rect(), vertical);
+    painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+    painter.fillRect(image.rect(), horizontal);
+    painter.end();
+    return image;
+}
 
 class FadingSurface final : public QFrame {
 public:
-    FadingSurface(QColor tint, QWidget *parent, const int fadeDepth = 0, const int focalY = 0)
-        : QFrame(parent), tint(std::move(tint)), fadeDepth(fadeDepth), focalY(focalY) {}
+    enum class Shape { Centered, HeaderOnly, WholeContext };
+
+    FadingSurface(QColor tint, QWidget *parent, const Shape shape = Shape::Centered)
+        : QFrame(parent), tint(std::move(tint)), shape(shape),
+          wholeContextTint(shape == Shape::WholeContext ? contextTintImage(this->tint) : QImage()) {}
 
 protected:
     void paintEvent(QPaintEvent *event) override {
         QFrame::paintEvent(event);
-        const int depth = fadeDepth ? qMin(height(), fadeDepth) : height();
+        QPainter painter(this);
+        if (shape == Shape::WholeContext) {
+            const int focusY = qMin(CONTEXT_TINT_FOCUS, height());
+            const int tintMiddle = wholeContextTint.height() / 2;
+            const int tintWidth = wholeContextTint.width();
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.drawImage(QRect(0, 0, width(), focusY), wholeContextTint,
+                QRect(0, 0, tintWidth, tintMiddle));
+            painter.drawImage(QRect(0, focusY, width(), height() - focusY), wholeContextTint,
+                QRect(0, tintMiddle, tintWidth, tintMiddle));
+            return;
+        }
+
+        const int depth = shape == Shape::HeaderOnly ? qMin(height(), CONTEXT_HEADER_HEIGHT) : height();
         if (depth == 0) {
             return;
         }
-        const qreal focus = focalY ? qreal(focalY) / depth : 0.5;
+        const qreal focus = shape == Shape::HeaderOnly ? qreal(CONTEXT_TINT_FOCUS) / depth : 0.5;
         QRadialGradient gradient(0.5, 0.5, 0.5, 0.5, focus);
         gradient.setCoordinateMode(QGradient::ObjectMode);
         auto stop = tint;
@@ -68,13 +114,14 @@ protected:
         gradient.setColorAt(0.55, stop);
         stop.setAlpha(0);
         gradient.setColorAt(1.0, stop);
-        QPainter(this).fillRect(QRect(0, 0, width(), depth), gradient);
+
+        painter.fillRect(QRect(0, 0, width(), depth), gradient);
     }
 
 private:
     QColor tint;
-    int fadeDepth;
-    int focalY;
+    Shape shape;
+    QImage wholeContextTint;
 };
 
 class ContextSectionTitle final : public QLabel {
@@ -396,9 +443,9 @@ void ContextView::addContextSection(const Context *context) {
     const int id = context ? context->id : 0;
     const QColor color = context ? context->color : QColor();
     QColor tint = color.isValid() ? color : Theme::color("textSecondary");
-    tint.setAlpha(color.isValid() ? 64 : 20);
-    const int fadeDepth = CONTEXT_HEADER_HEIGHT + (color.isValid() ? CONTEXT_TINT_DEPTH : 0);
-    auto *section = new FadingSurface(tint, contextsLayout->parentWidget(), fadeDepth, CONTEXT_HEADER_HEIGHT * 3 / 5);
+    tint.setAlpha(color.isValid() ? 60 : 20);
+    const auto shape = color.isValid() ? FadingSurface::Shape::WholeContext : FadingSurface::Shape::HeaderOnly;
+    auto *section = new FadingSurface(tint, contextsLayout->parentWidget(), shape);
     auto *sectionLayout = new QVBoxLayout(section);
     sectionLayout->setContentsMargins(0, 0, 0, 0);
     sectionLayout->setSpacing(0);
