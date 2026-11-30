@@ -21,10 +21,11 @@
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QStyleOption>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
+#include <utility>
 
 namespace {
 
@@ -47,10 +48,10 @@ private:
     QString fullText;
 };
 
-class IdeaCard final : public QAbstractButton {
+class IdeaRow final : public QAbstractButton {
 public:
-    explicit IdeaCard(QWidget *parent) : QAbstractButton(parent) {
-        setObjectName("ideaCard");
+    explicit IdeaRow(QWidget *parent) : QAbstractButton(parent) {
+        setObjectName("ideaRow");
         setCursor(Qt::PointingHandCursor);
     }
 
@@ -80,8 +81,9 @@ IdeaView::IdeaView(ApiClient &client, QWidget *parent)
     auto *phaseContent = new QWidget;
     phaseContent->setStyleSheet(Theme::style(Theme::ideaPhases));
     phaseLayout = new QVBoxLayout(phaseContent);
-    phaseLayout->setContentsMargins(0, 32, 0, Theme::metric("spaceXl"));
-    phaseLayout->setSpacing(28);
+    phaseLayout->setContentsMargins(0, Theme::metric("spaceXl"), 0, Theme::metric("spaceXl"));
+    phaseLayout->setSpacing(Theme::metric("spaceXl"));
+    phaseLayout->setAlignment(Qt::AlignTop);
     scroll->setWidget(phaseContent);
     phaseContent->setAutoFillBackground(false);
     scroll->viewport()->setAutoFillBackground(false);
@@ -135,35 +137,50 @@ void IdeaView::renderIdeas() {
     auto phaseFont = font();
     phaseFont.setPixelSize(Theme::metric("fontHeading"));
     phaseFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-    for (const MetadataItem &phase : apiClient.metadata().ideaPhases) {
+    constexpr std::array phaseIcons{
+        std::pair{1, Icons::Inbox},
+        std::pair{2, Icons::Sprout},
+        std::pair{3, Icons::Blueprint},
+        std::pair{5, Icons::Search},
+    };
+    const auto &phases = apiClient.metadata().ideaPhases;
+    for (const auto &[phaseId, icon] : phaseIcons) {
+        const auto phase = std::ranges::find(phases, phaseId, &MetadataItem::id);
+        if (phase == phases.end()) {
+            continue;
+        }
         auto *section = new QWidget;
         auto *sectionLayout = new QVBoxLayout(section);
         sectionLayout->setContentsMargins(0, 0, 0, 0);
-        sectionLayout->setSpacing(Theme::metric("spaceSm"));
+        sectionLayout->setSpacing(Theme::metric("spaceXs"));
 
-        auto *name = new QLabel(phase.name, section);
+        auto *heading = new QHBoxLayout;
+        heading->setSpacing(Theme::metric("spaceSm"));
+        auto *phaseIcon = new QLabel(section);
+        phaseIcon->setPixmap(Icons::get(icon).pixmap(Theme::iconSize("iconAction")));
+        heading->addWidget(phaseIcon, 0, Qt::AlignVCenter);
+        auto *name = new QLabel(phase->name, section);
         name->setObjectName("ideaPhaseName");
-        name->setProperty("phaseId", phase.id);
+        name->setProperty("phaseId", phaseId);
         name->setFont(phaseFont);
-        name->setContentsMargins(Theme::metric("spaceMd"), 0, 0, 0);
-        sectionLayout->addWidget(name);
+        heading->addWidget(name, 1);
+        sectionLayout->addLayout(heading);
+
+        auto *separator = new QFrame(section);
+        separator->setObjectName("ideaSeparator");
+        separator->setFixedHeight(1);
+        sectionLayout->addWidget(separator);
 
         auto *rows = new QVBoxLayout;
         rows->setSpacing(0);
         for (const Idea &idea : ideas) {
-            if (idea.stateId != 1 || idea.phaseId != phase.id) {
+            if (idea.stateId != 1 || idea.phaseId != phaseId) {
                 continue;
             }
-            if (rows->count() > 0) {
-                auto *separator = new QFrame(section);
-                separator->setObjectName("ideaSeparator");
-                separator->setFixedHeight(1);
-                rows->addWidget(separator);
-            }
-            rows->addWidget(createCard(idea, section));
+            rows->addWidget(createRow(idea, section));
         }
         if (rows->count() == 0) {
-            auto *empty = new QLabel(QString("Keine Idee in %1").arg(phase.name), section);
+            auto *empty = new QLabel(QString("Keine Idee in %1").arg(phase->name), section);
             empty->setObjectName("ideaPhaseEmpty");
             empty->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceXs"), 0, Theme::metric("spaceXs"));
             rows->addWidget(empty);
@@ -171,103 +188,82 @@ void IdeaView::renderIdeas() {
         sectionLayout->addLayout(rows);
         phaseLayout->addWidget(section);
     }
-    phaseLayout->addStretch();
 }
 
-QWidget *IdeaView::createCard(const Idea &idea, QWidget *parent) {
-    auto *card = new IdeaCard(parent);
-    card->setAccessibleName("Idee bearbeiten: " + idea.title);
-    auto *row = new QHBoxLayout(card);
-    row->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
-        Theme::metric("spaceSm"), Theme::metric("spaceSm"));
-    row->setSpacing(Theme::metric("spaceMd"));
+QWidget *IdeaView::createRow(const Idea &idea, QWidget *parent) {
+    auto *ideaRow = new IdeaRow(parent);
+    ideaRow->setAccessibleName("Idee bearbeiten: " + idea.title);
+    auto *row = new QHBoxLayout(ideaRow);
+    row->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceXs"),
+        Theme::metric("spaceSm"), Theme::metric("spaceXs"));
+    row->setSpacing(Theme::metric("spaceSm"));
 
-    auto *content = new QWidget(card);
-    content->setAttribute(Qt::WA_TransparentForMouseEvents);
-    auto *lines = new QVBoxLayout(content);
-    lines->setContentsMargins(0, 0, 0, 0);
-    lines->setSpacing(Theme::metric("spaceXs"));
-    row->addWidget(content, 1);
-
-    auto *topLine = new QHBoxLayout;
-    topLine->setSpacing(Theme::metric("spaceMd"));
-    lines->addLayout(topLine);
-    auto *title = new ElidedLabel(idea.title, content);
+    auto *title = new ElidedLabel(idea.title, ideaRow);
     auto titleFont = title->font();
     titleFont.setPixelSize(Theme::metric("fontBody"));
     titleFont.setWeight(Theme::fontWeight("fontWeightNormal"));
     title->setFont(titleFont);
-    topLine->addWidget(title, 1);
+    row->addWidget(title, 1);
+
+    const auto addMetadataSeparator = [row, ideaRow] {
+        if (row->count() > 1) {
+            auto *separator = new QLabel(QStringLiteral("·"), ideaRow);
+            separator->setObjectName("ideaMetadataSeparator");
+            row->addWidget(separator);
+        }
+    };
 
     if (!idea.comments.empty()) {
         auto *comments = new QHBoxLayout;
         comments->setSpacing(Theme::metric("spaceTight"));
-        auto *icon = new QLabel(content);
-        icon->setPixmap(Icons::get(Icons::Comments).pixmap(14, 14));
+        auto *icon = new QLabel(ideaRow);
+        icon->setPixmap(Icons::get(Icons::Comments).pixmap(Theme::iconSize("iconSmall")));
         comments->addWidget(icon, 0, Qt::AlignVCenter);
-        auto *count = new QLabel(QString::number(idea.comments.size()), content);
+        auto *count = new QLabel(QString::number(idea.comments.size()), ideaRow);
         count->setObjectName("ideaCommentCount");
         count->setAccessibleName(QString("%1 Kommentare").arg(idea.comments.size()));
         comments->addWidget(count, 0, Qt::AlignVCenter);
-        topLine->addLayout(comments);
+        row->addLayout(comments);
     }
-
-    auto *date = new QLabel(idea.createdAt.toLocalTime().toString("dd.MM.yyyy"), content);
-    date->setObjectName("ideaDate");
-    topLine->addWidget(date);
 
     const auto context = std::ranges::find(contexts, idea.contextId.value_or(0), &Context::id);
-    const bool hasDescription = !idea.content.simplified().isEmpty();
-    if (hasDescription || context != contexts.end()) {
-        auto *bottomLine = new QHBoxLayout;
-        bottomLine->setSpacing(Theme::metric("spaceMd"));
-        lines->addLayout(bottomLine);
-        if (hasDescription) {
-            auto *description = new ElidedLabel(idea.content, content);
-            description->setObjectName("ideaDescription");
-            bottomLine->addWidget(description, 2);
+    if (context != contexts.end() && !context->title.trimmed().isEmpty()) {
+        addMetadataSeparator();
+        auto *contextName = new ElidedLabel(context->title, ideaRow);
+        contextName->setObjectName("ideaContext");
+        contextName->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        if (context->color.isValid()) {
+            contextName->setStyleSheet("color: " + context->color.name() + ";");
         }
-        if (context != contexts.end()) {
-            auto *contextName = new ElidedLabel(context->title, content);
-            contextName->setObjectName("ideaContext");
-            contextName->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            if (context->color.isValid()) {
-                contextName->setStyleSheet("color: " + context->color.name() + ";");
-            }
-            if (hasDescription) {
-                contextName->setMaximumWidth(contextName->fontMetrics().horizontalAdvance(contextName->text()));
-            }
-            bottomLine->addWidget(contextName, 1);
-        }
+        contextName->setMaximumWidth(contextName->sizeHint().width());
+        row->addWidget(contextName, 1);
     }
 
-    auto *actions = new QToolButton(card);
-    actions->setObjectName("ideaActions");
-    actions->setIcon(Icons::get(Icons::Options));
-    actions->setIconSize(Theme::iconSize("iconAction"));
-    actions->setFixedSize(28, 28);
-    actions->setAccessibleName("Aktionen für " + idea.title);
-    actions->setPopupMode(QToolButton::InstantPopup);
-    row->addWidget(actions);
+    const QString createdAt = idea.createdAt.toLocalTime().toString("dd.MM.yyyy");
+    if (!createdAt.isEmpty()) {
+        addMetadataSeparator();
+        auto *date = new QLabel(createdAt, ideaRow);
+        date->setObjectName("ideaDate");
+        row->addWidget(date);
+    }
 
-    auto *menu = new QMenu(actions);
-    actions->setMenu(menu);
+    auto *menu = new QMenu(ideaRow);
     auto *edit = menu->addAction(Icons::get(Icons::Edit), "Bearbeiten");
     auto *comments = menu->addAction(Icons::get(Icons::Comments), "Kommentare anzeigen");
     menu->addSeparator();
     auto *remove = menu->addAction(Icons::get(Icons::Delete), "Löschen");
-    connect(card, &QAbstractButton::clicked, edit, &QAction::trigger);
+    connect(ideaRow, &QAbstractButton::clicked, edit, &QAction::trigger);
     connect(edit, &QAction::triggered, this, [this, id = idea.id] { openEditDialog(id); },
             Qt::QueuedConnection);
     connect(comments, &QAction::triggered, this, [this, id = idea.id] { openComments(id); },
             Qt::QueuedConnection);
     connect(remove, &QAction::triggered, this, [this, id = idea.id] { apiClient.deleteIdea(id); });
 
-    card->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(card, &QWidget::customContextMenuRequested, menu, [card, menu](const QPoint &position) {
-        menu->popup(card->mapToGlobal(position));
+    ideaRow->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ideaRow, &QWidget::customContextMenuRequested, menu, [ideaRow, menu](const QPoint &position) {
+        menu->popup(ideaRow->mapToGlobal(position));
     });
-    return card;
+    return ideaRow;
 }
 
 Idea *IdeaView::ideaById(const int id) {

@@ -780,22 +780,12 @@ const char ideaPhases[] = R"(
     QFrame#ideaSeparator {
         background: ${borderSubtle};
     }
-    QAbstractButton#ideaCard:hover {
+    QAbstractButton#ideaRow:hover {
         background: ${stateHover};
     }
-    QLabel#ideaDescription, QLabel#ideaDate, QLabel#ideaCommentCount, QLabel#ideaContext,
+    QLabel#ideaDate, QLabel#ideaCommentCount, QLabel#ideaContext, QLabel#ideaMetadataSeparator,
     QLabel#ideaPhaseEmpty {
         color: ${textSecondary};
-    }
-    QToolButton#ideaActions {
-        background: transparent;
-        border: ${borderWidth}px solid transparent;
-        border-radius: ${radiusMd}px;
-    }
-    QToolButton#ideaActions:hover { background: ${stateHover}; }
-    QToolButton#ideaActions:focus { border-color: ${borderFocus}; }
-    QToolButton#ideaActions::menu-indicator {
-        image: none;
     }
 )";
 

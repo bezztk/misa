@@ -190,6 +190,7 @@ qt_add_resources(frontend "icons"
         assets/icons/navigation/split-down.png
         assets/icons/navigation/split-right.png
         assets/icons/features/arrows-up-pursuit.png
+        assets/icons/features/blueprint.png
         assets/icons/features/book.png
         assets/icons/features/bookmark.png
         assets/icons/features/bookmark-selected.png
@@ -199,6 +200,7 @@ qt_add_resources(frontend "icons"
         assets/icons/features/clock.png
         assets/icons/features/file.png
         assets/icons/features/folder.png
+        assets/icons/features/inbox.png
         assets/icons/features/layers.png
         assets/icons/features/film.png
         assets/icons/features/node.png
@@ -206,6 +208,8 @@ qt_add_resources(frontend "icons"
         assets/icons/features/quotes.png
         assets/icons/features/routine.png
         assets/icons/features/rss.png
+        assets/icons/features/search.png
+        assets/icons/features/sprout.png
         assets/icons/features/thoughts.png
         assets/icons/actions/add.png
         assets/icons/actions/copy.png

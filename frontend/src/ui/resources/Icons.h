@@ -27,6 +27,7 @@ namespace Icons {
     inline constexpr Resource SplitRight{.path = ":/assets/icons/navigation/split-right.png"};
 
     inline constexpr Resource Pursuit{.path = ":/assets/icons/features/arrows-up-pursuit.png"};
+    inline constexpr Resource Blueprint{.path = ":/assets/icons/features/blueprint.png"};
     inline constexpr Resource Book{.path = ":/assets/icons/features/book.png"};
     inline constexpr Resource Bookmark{.path = ":/assets/icons/features/bookmark.png"};
     inline constexpr Resource BookmarkSelected{
@@ -39,6 +40,7 @@ namespace Icons {
     inline constexpr Resource Clock{.path = ":/assets/icons/features/clock.png"};
     inline constexpr Resource File{.path = ":/assets/icons/features/file.png"};
     inline constexpr Resource Folder{.path = ":/assets/icons/features/folder.png"};
+    inline constexpr Resource Inbox{.path = ":/assets/icons/features/inbox.png"};
     inline constexpr Resource Layers{.path = ":/assets/icons/features/layers.png"};
     inline constexpr Resource Media{.path = ":/assets/icons/features/film.png"};
     inline constexpr Resource Node{.path = ":/assets/icons/features/node.png"};
@@ -46,6 +48,8 @@ namespace Icons {
     inline constexpr Resource Quotes{.path = ":/assets/icons/features/quotes.png"};
     inline constexpr Resource Routine{.path = ":/assets/icons/features/routine.png"};
     inline constexpr Resource Rss{.path = ":/assets/icons/features/rss.png"};
+    inline constexpr Resource Search{.path = ":/assets/icons/features/search.png"};
+    inline constexpr Resource Sprout{.path = ":/assets/icons/features/sprout.png"};
     inline constexpr Resource Thoughts{.path = ":/assets/icons/features/thoughts.png"};
 
     inline constexpr Resource Add{.path = ":/assets/icons/actions/add.png"};

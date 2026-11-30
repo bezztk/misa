@@ -17,7 +17,7 @@ public:
 
 private:
     void renderIdeas();
-    QWidget *createCard(const Idea &idea, QWidget *parent);
+    QWidget *createRow(const Idea &idea, QWidget *parent);
     Idea *ideaById(int id);
     void openEditDialog(int id);
     void openComments(int id);
