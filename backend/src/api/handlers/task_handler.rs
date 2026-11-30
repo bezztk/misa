@@ -4,7 +4,7 @@ use crate::models::system_task::{
     CreateTaskRequest, TaskContextsRequest, TaskField, TaskFieldUpdate, TaskFieldUpdateRequest,
     TaskListItem,
 };
-use crate::repositories::task_repository;
+use crate::repositories::task_repository::{self, TaskContextUpdate};
 use crate::validation::valid_name;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -19,7 +19,9 @@ pub async fn create_task(
     State(pool): State<PgPool>,
     Json(payload): Json<CreateTaskRequest>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    if !valid_name(&payload.name, 150) {
+    if !valid_name(&payload.name, 150)
+        || (payload.domain_node_id.is_some() && !payload.context_ids.is_empty())
+    {
         return Err(ApiError::BadRequest);
     }
 
@@ -41,10 +43,11 @@ pub async fn update_task_contexts(
     Path(id): Path<i32>,
     Json(payload): Json<TaskContextsRequest>,
 ) -> ApiResult<StatusCode> {
-    if !task_repository::update_task_contexts(&pool, id, &payload.context_ids).await? {
-        return Err(ApiError::NotFound);
+    match task_repository::update_task_contexts(&pool, id, &payload.context_ids).await? {
+        TaskContextUpdate::Updated => Ok(StatusCode::NO_CONTENT),
+        TaskContextUpdate::NotFound => Err(ApiError::NotFound),
+        TaskContextUpdate::Inherited => Err(ApiError::BadRequest),
     }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn update_task_field(

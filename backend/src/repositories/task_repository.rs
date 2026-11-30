@@ -15,8 +15,7 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
                 ARRAY(
                     SELECT context_id
                     FROM context_entities
-                    WHERE entity_id = task.entity_id
-                    ORDER BY context_id
+                    WHERE entity_id = COALESCE(task.domain_node_id, task.entity_id)
                 ) AS context_ids
          FROM systemtasks task
          LEFT JOIN domain_nodes node ON node.entity_id = task.domain_node_id
@@ -66,32 +65,42 @@ pub async fn create_task(
     .bind(due_at)
     .execute(&mut *transaction)
     .await?;
-    context_repository::set_entity_contexts(&mut transaction, entity_id, context_ids).await?;
+    if domain_node_id.is_none() {
+        context_repository::set_entity_contexts(&mut transaction, entity_id, context_ids).await?;
+    }
     transaction.commit().await?;
     Ok(entity_id)
+}
+
+pub enum TaskContextUpdate {
+    Updated,
+    NotFound,
+    Inherited,
 }
 
 pub async fn update_task_contexts(
     pool: &PgPool,
     id: i32,
     context_ids: &[i32],
-) -> Result<bool, sqlx::Error> {
+) -> Result<TaskContextUpdate, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    let task = sqlx::query_scalar::<_, i32>(
-        "SELECT entity_id FROM systemtasks
+    let task = sqlx::query_scalar::<_, Option<i32>>(
+        "SELECT domain_node_id FROM systemtasks
          WHERE entity_id = $1
          FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *transaction)
     .await?;
-    if task.is_none() {
-        return Ok(false);
+    match task {
+        None => return Ok(TaskContextUpdate::NotFound),
+        Some(Some(_)) => return Ok(TaskContextUpdate::Inherited),
+        Some(None) => {}
     }
 
     context_repository::set_entity_contexts(&mut transaction, id, context_ids).await?;
     transaction.commit().await?;
-    Ok(true)
+    Ok(TaskContextUpdate::Updated)
 }
 
 pub async fn update_task_field(

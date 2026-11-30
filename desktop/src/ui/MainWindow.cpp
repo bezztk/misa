@@ -247,6 +247,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(&apiClient, &ApiClient::calendarEntryDeleted, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::domainNodeDeleted, this, refreshSharedTasks);
+    connect(&apiClient, &ApiClient::domainNodeContextUpdated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::contextsChanged, this, [this] {
         apiClient.getContexts();
         apiClient.getTasks();

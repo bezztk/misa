@@ -96,9 +96,11 @@ pub async fn link_entity(pool: &PgPool, goal_id: i32, entity_id: i32) -> Result<
     }
 
     let assignment = sqlx::query_scalar::<_, i32>(
-        "SELECT assignment.id FROM context_entities assignment
-         JOIN goals goal ON goal.context_id = assignment.context_id
-         WHERE goal.entity_id = $1 AND assignment.entity_id = $2
+        "SELECT assignment.id FROM goals goal
+         LEFT JOIN systemtasks task ON task.entity_id = $2
+         JOIN context_entities assignment ON assignment.context_id = goal.context_id
+             AND assignment.entity_id = COALESCE(task.domain_node_id, $2)
+         WHERE goal.entity_id = $1
          FOR SHARE OF assignment",
     )
     .bind(goal_id)

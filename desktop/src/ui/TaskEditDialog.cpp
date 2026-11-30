@@ -67,8 +67,11 @@ void showTaskCreateDialog(
     auto *nameEdit = new QLineEdit(&dialog);
     layout->addRow("&Name", nameEdit);
 
-    auto *contextSelection = createContextSelection(&dialog, apiClient.contexts(), selectedContextId);
-    layout->addRow("&Kontext", contextSelection);
+    QComboBox *contextSelection = nullptr;
+    if (!domainNodeId) {
+        contextSelection = createContextSelection(&dialog, apiClient.contexts(), selectedContextId);
+        layout->addRow("&Kontext", contextSelection);
+    }
 
     auto *priorityEdit = new QComboBox(&dialog);
     for (const MetadataItem &priority : apiClient.metadata().systemTaskPriorities) {
@@ -93,7 +96,7 @@ void showTaskCreateDialog(
 
     apiClient.createTask(CreateTask{
         .name = nameEdit->text().trimmed(),
-        .contextIds = selectedContextIds(*contextSelection),
+        .contextIds = contextSelection ? selectedContextIds(*contextSelection) : std::vector<int>{},
         .priorityId = priorityEdit->currentData().toInt(),
         .domainNodeId = domainNodeId,
         .dueAt = dueDate->dateTime()
@@ -112,9 +115,12 @@ void showTaskEditDialog(
     auto *nameEdit = new QLineEdit(task.name, &dialog);
     layout->addRow("Name", nameEdit);
 
-    const int contextId = task.contextIds.empty() ? WITHOUT_CONTEXT : task.contextIds.front();
-    auto *contextSelection = createContextSelection(&dialog, apiClient.contexts(), contextId);
-    layout->addRow("Kontext", contextSelection);
+    QComboBox *contextSelection = nullptr;
+    if (!task.domainNodeId) {
+        const int contextId = task.contextIds.empty() ? WITHOUT_CONTEXT : task.contextIds.front();
+        contextSelection = createContextSelection(&dialog, apiClient.contexts(), contextId);
+        layout->addRow("Kontext", contextSelection);
+    }
 
     auto *stateEdit = new QComboBox(&dialog);
     for (const MetadataItem &state : apiClient.metadata().systemTaskStates) {
@@ -164,8 +170,10 @@ void showTaskEditDialog(
         apiClient.updateTaskField(task.id, TaskField::DueAt, value);
     }
 
-    const auto ids = selectedContextIds(*contextSelection);
-    if (ids != task.contextIds) {
-        apiClient.updateTaskContexts(task.id, ids);
+    if (contextSelection) {
+        const auto contextIds = selectedContextIds(*contextSelection);
+        if (contextIds != task.contextIds) {
+            apiClient.updateTaskContexts(task.id, contextIds);
+        }
     }
 }

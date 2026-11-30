@@ -1,7 +1,14 @@
 use super::*;
+use crate::api::{error::ApiError, handlers::task_handler};
 use crate::models::context::SaveContextRequest;
 use crate::models::goal::Goal;
-use crate::repositories::context_repository;
+use crate::models::system_task::{CreateTaskRequest, TaskContextsRequest};
+use crate::repositories::{context_repository, domain_repository, task_repository};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
 use sqlx::postgres::PgPoolOptions;
 
 async fn create_context(pool: &PgPool, title: &str) -> i32 {
@@ -33,9 +40,7 @@ async fn set_contexts(pool: &PgPool, entity_id: i32, contexts: &[i32]) -> Result
     context_repository::set_entity_contexts(&mut connection, entity_id, contexts).await
 }
 
-#[tokio::test]
-#[ignore = "requires PostgreSQL via MISA_TEST_DATABASE_URL"]
-async fn goal_relations_follow_entity_lifecycle() {
+async fn test_pool() -> PgPool {
     let url = std::env::var("MISA_TEST_DATABASE_URL").unwrap();
     let pool = PgPoolOptions::new()
         .max_connections(1)
@@ -43,16 +48,19 @@ async fn goal_relations_follow_entity_lifecycle() {
         .await
         .unwrap();
     // Use the consolidated schema in temporary tables on this connection.
-    let (schema, _) = include_str!("../../../database.sql")
-        .split_once("CREATE TABLE entity_fields")
+    let schema =
+        include_str!("../../../database.sql").replace("CREATE TABLE ", "CREATE TEMP TABLE ");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(schema))
+        .execute(&pool)
+        .await
         .unwrap();
-    sqlx::raw_sql(sqlx::AssertSqlSafe(
-        schema.replace("CREATE TABLE ", "CREATE TEMP TABLE "),
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    pool
+}
 
+#[tokio::test]
+#[ignore = "requires PostgreSQL via MISA_TEST_DATABASE_URL"]
+async fn goal_relations_follow_entity_lifecycle() {
+    let pool = test_pool().await;
     let context_a = create_context(&pool, "A").await;
     let context_b = create_context(&pool, "B").await;
     let goal = SaveGoalRequest {
@@ -63,16 +71,14 @@ async fn goal_relations_follow_entity_lifecycle() {
     let a1 = create_goal(&pool, context_a, &goal).await.unwrap().unwrap();
     let a2 = create_goal(&pool, context_a, &goal).await.unwrap().unwrap();
     let b1 = create_goal(&pool, context_b, &goal).await.unwrap().unwrap();
-    let (task_id, idea_id) = {
+    let task_id = task_repository::create_task(&pool, "Aufgabe", &[], 1, None, None)
+        .await
+        .unwrap();
+    let idea_id = {
         let mut connection = pool.acquire().await.unwrap();
-        (
-            entity_repository::create_entity(&mut connection, EntityType::SystemTask)
-                .await
-                .unwrap(),
-            entity_repository::create_entity(&mut connection, EntityType::Idea)
-                .await
-                .unwrap(),
-        )
+        entity_repository::create_entity(&mut connection, EntityType::Idea)
+            .await
+            .unwrap()
     };
     set_contexts(&pool, task_id, &[context_a]).await.unwrap();
     assert!(
@@ -154,4 +160,119 @@ async fn goal_relations_follow_entity_lifecycle() {
         .await
         .unwrap();
     assert_eq!(relation_count, 0);
+}
+
+async fn task_contexts(pool: &PgPool, task_id: i32) -> Vec<i32> {
+    task_repository::get_tasks(pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|task| task.id == task_id)
+        .unwrap()
+        .context_ids
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL via MISA_TEST_DATABASE_URL"]
+async fn domain_task_inherits_context_for_listing_and_goal_links() {
+    let pool = test_pool().await;
+    let context_a = create_context(&pool, "A").await;
+    let context_b = create_context(&pool, "B").await;
+    let goal = SaveGoalRequest {
+        name: "Ziel".into(),
+        description: None,
+        deadline: None,
+    };
+    let goal_a = create_goal(&pool, context_a, &goal).await.unwrap().unwrap();
+    let goal_b = create_goal(&pool, context_b, &goal).await.unwrap().unwrap();
+    let node = domain_repository::create_root_domain_node(&pool, 1, "Aufschrieb")
+        .await
+        .unwrap()
+        .unwrap();
+
+    let mut task = CreateTaskRequest {
+        name: "Verschachtelte Aufgabe".into(),
+        context_ids: vec![context_b],
+        priority_id: 1,
+        domain_node_id: Some(node.id),
+        due_at: None,
+    };
+    assert!(matches!(
+        task_handler::create_task(State(pool.clone()), Json(task)).await,
+        Err(ApiError::BadRequest)
+    ));
+    task = CreateTaskRequest {
+        name: "Verschachtelte Aufgabe".into(),
+        context_ids: vec![],
+        priority_id: 1,
+        domain_node_id: Some(node.id),
+        due_at: None,
+    };
+    let (status, Json(created)) = task_handler::create_task(State(pool.clone()), Json(task))
+        .await
+        .unwrap();
+    let task_id = created.id;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(task_contexts(&pool, task_id).await.is_empty());
+    assert!(!link_entity(&pool, goal_a, task_id).await.unwrap());
+
+    let assignment = Json(TaskContextsRequest {
+        context_ids: vec![context_b],
+    });
+    assert!(matches!(
+        task_handler::update_task_contexts(State(pool.clone()), Path(task_id), assignment).await,
+        Err(ApiError::BadRequest)
+    ));
+    assert!(
+        domain_repository::update_domain_node_context(&pool, node.id, Some(context_a))
+            .await
+            .unwrap()
+    );
+    assert_eq!(task_contexts(&pool, task_id).await, [context_a]);
+    assert!(link_entity(&pool, goal_a, task_id).await.unwrap());
+
+    // Old databases may still have a direct assignment before the cleanup migration.
+    set_contexts(&pool, task_id, &[context_b]).await.unwrap();
+    assert_eq!(task_contexts(&pool, task_id).await, [context_a]);
+    assert!(!link_entity(&pool, goal_b, task_id).await.unwrap());
+    set_contexts(&pool, task_id, &[]).await.unwrap();
+
+    assert!(
+        domain_repository::update_domain_node_context(&pool, node.id, Some(context_b))
+            .await
+            .unwrap()
+    );
+    assert_eq!(task_contexts(&pool, task_id).await, [context_b]);
+    assert!(link_entity(&pool, goal_b, task_id).await.unwrap());
+    assert!(
+        domain_repository::update_domain_node_context(&pool, node.id, None)
+            .await
+            .unwrap()
+    );
+    assert!(task_contexts(&pool, task_id).await.is_empty());
+    assert_eq!(load_goal(&pool, goal_a).await.entity_ids, [task_id]);
+    assert_eq!(load_goal(&pool, goal_b).await.entity_ids, [task_id]);
+
+    let standalone =
+        task_repository::create_task(&pool, "Eigenständige Aufgabe", &[context_a], 1, None, None)
+            .await
+            .unwrap();
+    let assignment = Json(TaskContextsRequest {
+        context_ids: vec![context_b],
+    });
+    assert_eq!(
+        task_handler::update_task_contexts(State(pool.clone()), Path(standalone), assignment)
+            .await
+            .unwrap(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(task_contexts(&pool, standalone).await, [context_b]);
+
+    let nested_assignments: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM context_entities WHERE entity_id = $1")
+            .bind(task_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(nested_assignments, 0);
 }

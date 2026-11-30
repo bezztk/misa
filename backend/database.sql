@@ -540,6 +540,10 @@ CREATE TABLE systemtasks
 CREATE INDEX idx_systemtasks_domain_node
     ON systemtasks (domain_node_id);
 
+DELETE FROM context_entities assignment
+USING systemtasks task
+WHERE assignment.entity_id = task.entity_id AND task.domain_node_id IS NOT NULL;
+
 --region Routinen der Systemaufgaben
 CREATE TABLE systemtask_routines
 (
