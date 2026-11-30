@@ -2,13 +2,15 @@
 
 #include "../api/ApiClient.h"
 #include "../books/Epub.h"
+#include "ListUi.h"
 #include "LiteraryView.h"
 #include "MediaImages.h"
+#include "NavigationSidebar.h"
 #include "Theme.h"
 
 #include <QAbstractTextDocumentLayout>
+#include <QAction>
 #include <QApplication>
-#include <QBrush>
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QElapsedTimer>
@@ -18,21 +20,20 @@
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
-#include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPixmap>
 #include <QPointer>
 #include <QPropertyAnimation>
-#include <QPushButton>
 #include <QScopedValueRollback>
 #include <QScrollBar>
-#include <QSortFilterProxyModel>
 #include <QStackedLayout>
 #include <QStandardItemModel>
 #include <QStandardPaths>
+#include <QStyledItemDelegate>
 #include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextDocument>
@@ -50,7 +51,9 @@
 #include <utility>
 
 namespace {
-const QSize coverSize(120, 180);
+constexpr QSize coverSize(170, 272);
+constexpr QSize bookCardSize(186, 336);
+constexpr QSize bookCardGap(12, 12);
 constexpr int readingWidth = 800;
 constexpr int readingInset = 24;
 constexpr int readingFontSize = 18;
@@ -62,11 +65,57 @@ struct ReaderChapter {
     int textStart = 0;
 };
 
+class BookCardDelegate final : public QStyledItemDelegate {
+public:
+    explicit BookCardDelegate(QObject *parent)
+        : QStyledItemDelegate(parent), placeholder(NavigationIcons::tabIcon(NavigationIcons::books)) {}
+
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
+        return bookCardSize;
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        const QRect card(option.rect.topLeft(), bookCardSize);
+        const int inset = Theme::metric("spaceSm");
+        const QRect coverArea(card.topLeft() + QPoint(inset, inset), coverSize);
+        const QPixmap cover = index.data(Qt::DecorationRole).value<QPixmap>();
+        painter->save();
+        painter->fillRect(card, Theme::color("surfaceRaised"));
+        paintListItemState(*painter, card, option);
+
+        if (cover.isNull()) {
+            QRect iconArea(QPoint(), Theme::iconSize("tabIconSourceSize"));
+            iconArea.moveCenter(coverArea.center());
+            placeholder.paint(painter, iconArea);
+        } else {
+            QRect imageArea(QPoint(), cover.size().scaled(coverSize, Qt::KeepAspectRatio));
+            imageArea.moveCenter(coverArea.center());
+            imageArea.moveBottom(coverArea.bottom());
+            painter->setRenderHint(QPainter::SmoothPixmapTransform);
+            painter->drawPixmap(imageArea, cover);
+        }
+
+        auto title = option;
+        title.rect = card.adjusted(inset, coverSize.height() + 2 * inset, -inset, -inset);
+        title.font.setPixelSize(Theme::metric("fontBody"));
+        title.fontMetrics = QFontMetrics(title.font);
+        title.state = QStyle::State_Enabled;
+        title.features = QStyleOptionViewItem::HasDisplay | QStyleOptionViewItem::WrapText;
+        title.displayAlignment = Qt::AlignHCenter | Qt::AlignTop;
+        title.text = index.data(Qt::DisplayRole).toString();
+        option.widget->style()->drawControl(QStyle::CE_ItemViewItem, &title, painter, option.widget);
+        painter->restore();
+    }
+
+private:
+    const QIcon placeholder;
+};
+
 QDir booksDirectory() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/Books");
 }
 
-int formatChapter(QTextDocument &document, const QString &title, const QColor &text, const QColor &heading) {
+int formatChapter(QTextDocument &document, const QString &title, const QColor &text) {
     document.setDocumentMargin(readingInset);
     auto root = document.rootFrame()->frameFormat();
     root.setTopMargin(48);
@@ -123,7 +172,7 @@ int formatChapter(QTextDocument &document, const QString &title, const QColor &t
             format.clearProperty(QTextFormat::FontSizeAdjustment);
             format.clearBackground();
             format.setProperty(QTextFormat::FontPixelSize, chapterTitle ? 30 : sectionHeading ? 23 : readingFontSize);
-            format.setForeground(chapterTitle || sectionHeading ? heading : text);
+            format.setForeground(text);
             if (chapterTitle || sectionHeading) {
                 format.setFontWeight(QFont::DemiBold);
             }
@@ -153,11 +202,13 @@ QString annotationLabel(const std::optional<LiteraryEntryKind> kind) {
     return kind == LiteraryEntryKind::Quote ? "Zitat" : "Gedicht";
 }
 
-QToolButton *readerButton(QWidget *parent, const QString &symbol, const QString &label) {
+QToolButton *readerButton(QWidget *parent, const QString &iconPath, const QString &label) {
     auto *button = new QToolButton(parent);
     button->setObjectName("bookReaderButton");
     button->setFixedSize(32, 32);
-    button->setText(symbol);
+    button->setIcon(NavigationIcons::controlIcon(iconPath));
+    button->setIconSize(Theme::iconSize("iconStandard"));
+    button->setAutoRaise(true);
     button->setToolTip(label);
     button->setAccessibleName(label);
     return button;
@@ -360,8 +411,8 @@ public:
             return;
         }
         if (highlighted >= 0) {
-            chapterItems[highlighted]->setBackground(QBrush());
-            chapterItems[highlighted]->setForeground(QBrush());
+            chapterItems[highlighted]->setData({}, Qt::BackgroundRole);
+            chapterItems[highlighted]->setData({}, Qt::ForegroundRole);
         }
         chapterItems[row]->setBackground(Theme::color("stateSelected"));
         chapterItems[row]->setForeground(Theme::color("textPrimary"));
@@ -374,53 +425,11 @@ private:
     int highlighted = -1;
 };
 
-class ChapterSearchModel final : public QSortFilterProxyModel {
-public:
-    explicit ChapterSearchModel(QObject *parent) : QSortFilterProxyModel(parent) {
-        setFilterCaseSensitivity(Qt::CaseInsensitive);
-        setRecursiveFilteringEnabled(true);
-        setAutoAcceptChildRows(true);
-    }
-
-    void setCurrentChapter(const int chapter) {
-        if (chapter == currentChapter) {
-            return;
-        }
-        const bool searchActive = !filterRegularExpression().pattern().isEmpty();
-        if (searchActive) {
-            beginFilterChange();
-        }
-        currentChapter = chapter;
-        if (searchActive) {
-            endFilterChange(Direction::Rows);
-        }
-    }
-
-protected:
-    bool filterAcceptsRow(const int row, const QModelIndex &parent) const override {
-        if (filterRegularExpression().pattern().isEmpty()) {
-            return true;
-        }
-        const auto chapter = sourceModel()->index(row, 0, parent).data(ChapterTreeModel::chapterRole);
-        return (chapter.isValid() && chapter.toInt() == currentChapter)
-            || QSortFilterProxyModel::filterAcceptsRow(row, parent);
-    }
-
-private:
-    int currentChapter = -1;
-};
-
 BooksView::BooksView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
     auto *layout = new QVBoxLayout(this);
     const int padding = Theme::metric("spaceLg");
     layout->setContentsMargins(padding, padding, padding, padding);
-
-    auto *importButton = new QPushButton(QIcon(":/assets/icons/add.png"), "EPUB importieren", this);
-    layout->addWidget(importButton, 0, Qt::AlignLeft);
-    connect(importButton, &QPushButton::clicked, this, [this, importButton] {
-        importBook(*importButton);
-    });
 
     emptyLabel = new QLabel("Noch keine Bücher importiert.", this);
     emptyLabel->hide();
@@ -431,10 +440,17 @@ BooksView::BooksView(ApiClient &apiClient, QWidget *parent)
     list->setMovement(QListView::Static);
     list->setResizeMode(QListView::Adjust);
     list->setUniformItemSizes(true);
-    list->setWordWrap(true);
-    list->setIconSize(coverSize);
-    list->setGridSize({156, 228});
+    list->setSelectionMode(QAbstractItemView::NoSelection);
+    list->setGridSize(bookCardSize + bookCardGap);
+    list->setItemDelegate(new BookCardDelegate(list));
     list->setStyleSheet(Theme::style(Theme::flatList));
+    list->setMouseTracking(true);
+    auto *viewport = list->viewport();
+    viewport->setAttribute(Qt::WA_Hover);
+    connect(list, &QListWidget::itemEntered, viewport, [viewport] {
+        viewport->setCursor(Qt::PointingHandCursor);
+    });
+    connect(list, &QListWidget::viewportEntered, viewport, &QWidget::unsetCursor);
     layout->addWidget(list, 1);
 
     const auto openBook = [this](const QListWidgetItem *item) {
@@ -456,14 +472,14 @@ void BooksView::refresh() {
         emptyLabel->setVisible(books.isEmpty());
         const QDir directory = booksDirectory();
         for (const Book &book : books) {
-            auto *item = new QListWidgetItem(QIcon(":/assets/icons/file.png"), book.title, list);
+            auto *item = new QListWidgetItem(book.title, list);
             item->setData(Qt::UserRole, book.id);
             item->setToolTip(book.author.isEmpty() ? book.title : book.title + '\n' + book.author);
             if (!book.coverFilePath.isEmpty()) {
                 loadMediaPixmap(*this, directory.filePath(book.coverFilePath), coverSize,
                     [this, request, item](const QPixmap &cover) {
                         if (request == listRequest && !cover.isNull()) {
-                            item->setIcon(QIcon(cover));
+                            item->setData(Qt::DecorationRole, cover);
                         }
                     });
             }
@@ -471,7 +487,7 @@ void BooksView::refresh() {
     });
 }
 
-void BooksView::importBook(QPushButton &importButton) {
+void BooksView::importBook(QAction &action) {
     const QString source = QFileDialog::getOpenFileName(this, "EPUB importieren", {}, "EPUB (*.epub)");
     if (source.isEmpty()) {
         return;
@@ -480,20 +496,20 @@ void BooksView::importBook(QPushButton &importButton) {
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString epubPath = directory.filePath(id + ".epub");
     const QString coverPath = directory.filePath(id + ".png");
-    importButton.setEnabled(false);
-    importButton.setText("EPUB wird importiert …");
+    action.setEnabled(false);
+    action.setText("EPUB wird importiert …");
     auto *watcher = new QFutureWatcher<EpubImport>(&apiClient);
     connect(watcher, &QFutureWatcher<EpubImport>::finished, &apiClient,
-        [watcher, client = &apiClient, button = QPointer(&importButton), id, epubPath, coverPath] {
+        [watcher, client = &apiClient, action = QPointer(&action), view = QPointer(this), id, epubPath, coverPath] {
             const EpubImport result = watcher->result();
             watcher->deleteLater();
-            if (button) {
-                button->setText("EPUB importieren");
-                button->setEnabled(true);
+            if (action) {
+                action->setText("EPUB importieren");
+                action->setEnabled(true);
             }
             if (!result.error.isEmpty()) {
-                if (button) {
-                    QMessageBox::warning(button, "EPUB importieren", result.error);
+                if (view) {
+                    QMessageBox::warning(view, "EPUB importieren", result.error);
                 } else {
                     emit client->requestFailed(result.error);
                 }
@@ -510,34 +526,25 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     : QWidget(parent), apiClient(apiClient), bookId(id) {
     setStyleSheet(Theme::style(Theme::bookReader));
     auto *layout = new QVBoxLayout(this);
-    const int padding = Theme::metric("spaceLg");
-    const int spacing = Theme::metric("spaceSm");
-    layout->setContentsMargins(padding, padding, padding, padding);
-    layout->setSpacing(spacing);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
     auto *toolbar = new QWidget(this);
     toolbar->setObjectName("bookReaderToolbar");
     toolbar->setAttribute(Qt::WA_StyledBackground);
     auto *tools = new QHBoxLayout(toolbar);
-    tools->setContentsMargins(spacing, Theme::metric("spaceXs"), spacing, Theme::metric("spaceXs"));
-    tools->setSpacing(spacing);
+    tools->setContentsMargins(0, 0, 0, Theme::metric("borderWidth"));
+    tools->setSpacing(0);
 
-    auto *sidebarToggle = readerButton(toolbar, "☰", "Kapitelnavigation einklappen");
+    auto *sidebarToggle = readerButton(toolbar, NavigationIcons::sidebar, "Kapitelnavigation einklappen");
     sidebarToggle->setCheckable(true);
     sidebarToggle->setChecked(true);
     tools->addWidget(sidebarToggle);
 
-    auto *search = new QLineEdit(toolbar);
-    search->setObjectName("bookChapterSearch");
-    search->setAccessibleName("Kapitel suchen");
-    search->setPlaceholderText("Kapitel suchen …");
-    search->setClearButtonEnabled(true);
-    search->setMaximumWidth(320);
-    tools->addWidget(search, 1);
     tools->addStretch();
 
-    previousButton = readerButton(toolbar, "‹", "Vorheriges Kapitel");
-    nextButton = readerButton(toolbar, "›", "Nächstes Kapitel");
+    previousButton = readerButton(toolbar, NavigationIcons::leftArrow, "Vorheriges Kapitel");
+    nextButton = readerButton(toolbar, NavigationIcons::rightArrow, "Nächstes Kapitel");
     previousButton->setEnabled(false);
     nextButton->setEnabled(false);
     tools->addWidget(previousButton);
@@ -545,18 +552,13 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     layout->addWidget(toolbar);
 
     auto *body = new QHBoxLayout;
-    body->setSpacing(spacing);
+    body->setSpacing(0);
     layout->addLayout(body, 1);
 
-    auto *sidebar = new QWidget(this);
-    sidebar->setObjectName("bookChapterSidebar");
-    sidebar->setAttribute(Qt::WA_StyledBackground);
-    sidebar->setFixedWidth(236);
-    auto *sidebarLayout = new QVBoxLayout(sidebar);
-    sidebarLayout->setContentsMargins(spacing, spacing, spacing, spacing);
-    navigation = new QTreeView(sidebar);
+    navigation = new QTreeView(this);
     navigation->setObjectName("bookChapters");
     navigation->setAccessibleName("Kapitel");
+    navigation->setFixedWidth(236);
     navigation->setHeaderHidden(true);
     navigation->setIndentation(16);
     navigation->setUniformRowHeights(true);
@@ -565,14 +567,11 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     chapters = new ChapterTreeModel(navigation);
-    chapterFilter = new ChapterSearchModel(navigation);
-    chapterFilter->setSourceModel(chapters);
-    navigation->setModel(chapterFilter);
-    sidebarLayout->addWidget(navigation);
-    body->addWidget(sidebar);
+    navigation->setModel(chapters);
+    body->addWidget(navigation);
 
-    connect(sidebarToggle, &QToolButton::toggled, this, [this, sidebar, sidebarToggle](const bool open) {
-        sidebar->setVisible(open);
+    connect(sidebarToggle, &QToolButton::toggled, this, [this, sidebarToggle](const bool open) {
+        navigation->setVisible(open);
         const QString label = open ? "Kapitelnavigation einklappen" : "Kapitelnavigation ausklappen";
         sidebarToggle->setToolTip(label);
         sidebarToggle->setAccessibleName(label);
@@ -585,6 +584,7 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     readingPane->setObjectName("bookReadingPane");
     readingPane->setAttribute(Qt::WA_StyledBackground);
     readingPages = new QStackedLayout(readingPane);
+    readingPages->setContentsMargins(0, 0, 0, 0);
     status = new QLabel("Buch wird geladen …", readingPane);
     status->setObjectName("bookStatus");
     status->setWordWrap(true);
@@ -603,25 +603,6 @@ BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
     });
     connect(&apiClient, &ApiClient::literaryEntryDeleted, this, &BookReader::refreshAnnotations);
 
-    search->setEnabled(false);
-    connect(chapters, &QAbstractItemModel::rowsInserted, search, [search] { search->setEnabled(true); });
-    connect(search, &QLineEdit::textChanged, this, [this, sidebarToggle](const QString &query) {
-        const QScopedValueRollback guard(syncingChapterSelection, true);
-        const QString term = query.trimmed();
-        chapterFilter->setFilterFixedString(term);
-        if (term.isEmpty()) {
-            navigation->collapseAll();
-        } else {
-            sidebarToggle->setChecked(true);
-            for (int row = 0; row < chapterFilter->rowCount(); ++row) {
-                const QModelIndex root = chapterFilter->index(row, 0);
-                if (chapterFilter->hasChildren(root)) {
-                    navigation->expand(root);
-                }
-            }
-        }
-        syncChapterSelection();
-    });
     connect(navigation->selectionModel(), &QItemSelectionModel::currentChanged, this,
         [this](const QModelIndex &index) {
             if (!syncingChapterSelection && index.isValid()) {
@@ -690,9 +671,8 @@ void BookReader::syncChapterSelection() {
         return;
     }
     const QScopedValueRollback guard(syncingChapterSelection, true);
-    chapterFilter->setCurrentChapter(selectedChapter);
     chapters->highlightChapter(selectedChapter);
-    const QModelIndex row = chapterFilter->mapFromSource(chapters->chapterIndex(selectedChapter));
+    const QModelIndex row = chapters->chapterIndex(selectedChapter);
     if (row.parent().isValid()) {
         navigation->expand(row.parent());
     }
@@ -743,10 +723,10 @@ void BookReader::loadSelectedChapter() {
         });
     watcher->setFuture(QtConcurrent::run(
         [file = epubFile, chapter = chapters->chapter(index), font = browser->font(),
-         text = Theme::color("bookText"), heading = Theme::color("bookHeading")] {
+         text = Theme::color("bookText")] {
             ReaderChapter loaded{loadEpubChapter(file, chapter, font)};
             if (loaded.document) {
-                loaded.textStart = formatChapter(*loaded.document, chapter.title, text, heading);
+                loaded.textStart = formatChapter(*loaded.document, chapter.title, text);
                 loaded.document->moveToThread(nullptr);
             }
             return loaded;

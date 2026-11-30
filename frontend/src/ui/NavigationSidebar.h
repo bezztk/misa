@@ -11,6 +11,7 @@
 
 class ApiClient;
 class DomainView;
+class QAction;
 class QLabel;
 class QContextMenuEvent;
 class QIcon;
@@ -32,9 +33,13 @@ inline constexpr auto media = ":/assets/icons/movie-clapper.png";
 inline constexpr auto files = ":/assets/icons/folder.png";
 inline constexpr auto notes = ":/assets/icons/quill-pen.png";
 inline constexpr auto quotes = ":/assets/icons/quotes.png";
-inline constexpr auto books = ":/assets/icons/file.png";
+inline constexpr auto books = ":/assets/icons/book.png";
+inline constexpr auto sidebar = ":/assets/icons/sidebar.png";
+inline constexpr auto leftArrow = ":/assets/icons/left-arrow.png";
+inline constexpr auto rightArrow = ":/assets/icons/right-arrow.png";
 
 QIcon tabIcon(const QString &path);
+QIcon controlIcon(const QString &path);
 }
 
 class NavigationCard : public QFrame {
@@ -197,6 +202,7 @@ signals:
     void createDocumentSourceRequested();
     void openLiteraryEntriesRequested();
     void openBooksRequested();
+    void importBookRequested(QAction &action);
     void createLiteraryEntryRequested(LiteraryEntryKind kind);
     void manageLiteraryCategoriesRequested();
     void openMediaRequested();

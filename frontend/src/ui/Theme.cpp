@@ -25,9 +25,8 @@ const QHash<QString, QString> &tokens() {
         {"primaryActionHover", "#E6E6E6"},
         {"primaryActionPressed", "#B8B8B8"},
         {"accent", "#7FA7E2"},
-        {"bookPaper", "#EEE9E1"},
-        {"bookText", "#514B44"},
-        {"bookHeading", "#39342E"},
+        {"bookPaper", "#DCE3D6"},
+        {"bookText", "#30382E"},
         {"bookSelection", "#D9D0C3"},
         {"bookHighlight", "#F0DDA0"},
         {"bookQuoteHighlight", "#C8DEEF"},
@@ -237,7 +236,7 @@ const char bookReader[] = R"(
     }
     QTextBrowser#bookText {
         color: ${bookText};
-        selection-color: ${bookHeading};
+        selection-color: ${bookText};
         selection-background-color: ${bookSelection};
         border: none;
     }
@@ -245,29 +244,19 @@ const char bookReader[] = R"(
         color: ${bookText};
         padding: ${spaceXl}px;
     }
-    QWidget#bookReaderToolbar, QWidget#bookChapterSidebar {
+    QWidget#bookReaderToolbar {
         background: ${surfaceRaised};
-        border-radius: ${radiusLg}px;
-    }
-    QLineEdit#bookChapterSearch {
-        color: ${textPrimary};
-        background: ${surfaceInput};
-        border: ${borderWidth}px solid transparent;
-        border-radius: ${radiusMd}px;
-        padding: ${spaceSm}px ${spaceMd}px;
-    }
-    QLineEdit#bookChapterSearch:focus {
-        border-color: ${borderFocus};
+        border-bottom: ${borderWidth}px solid ${borderSubtle};
     }
     QTreeView#bookChapters {
         background: ${surfaceRaised};
         color: ${textSecondary};
         border: none;
+        border-right: ${borderWidth}px solid ${borderSubtle};
         outline: none;
     }
     QTreeView#bookChapters::item {
         padding: ${spaceSm}px ${spaceMd}px;
-        border-radius: ${radiusMd}px;
     }
     QTreeView#bookChapters::item:hover {
         background: ${stateHover};
@@ -279,24 +268,17 @@ const char bookReader[] = R"(
     }
     QToolButton#bookReaderButton {
         background: transparent;
-        color: ${textSecondary};
-        font-size: ${fontHeading}px;
         border: ${borderWidth}px solid transparent;
-        border-radius: ${radiusMd}px;
+        padding: 0;
     }
     QToolButton#bookReaderButton:hover:enabled {
         background: ${stateHover};
-        color: ${textPrimary};
     }
     QToolButton#bookReaderButton:checked, QToolButton#bookReaderButton:pressed {
         background: ${stateSelected};
-        color: ${textPrimary};
     }
     QToolButton#bookReaderButton:focus {
         border-color: ${borderFocus};
-    }
-    QToolButton#bookReaderButton:disabled {
-        color: ${borderControl};
     }
     QScrollBar:vertical {
         width: 8px;
@@ -307,7 +289,6 @@ const char bookReader[] = R"(
         margin: 0 2px;
         min-height: ${scrollbarHandleMinHeight}px;
         background: ${borderControl};
-        border-radius: ${radiusSm}px;
     }
     QScrollBar::handle:vertical:hover {
         background: ${textDisabled};
@@ -321,7 +302,6 @@ const char bookReader[] = R"(
     }
     QTextBrowser#bookText QScrollBar::handle {
         background: ${bookScrollHandle};
-        border-radius: ${radiusSm}px;
     }
     QTextBrowser#bookText QScrollBar::handle:horizontal {
         margin: 2px 0;

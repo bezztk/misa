@@ -191,6 +191,10 @@ qt_add_resources(frontend "icons"
         assets/icons/layers.png
         assets/icons/checklist.png
         assets/icons/folder.png
+        assets/icons/book.png
+        assets/icons/sidebar.png
+        assets/icons/left-arrow.png
+        assets/icons/right-arrow.png
         assets/icons/routine.png
         assets/icons/close.png
         assets/icons/split-right.png

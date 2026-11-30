@@ -147,7 +147,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     auto *sidebarToggleLayout = new QVBoxLayout(sidebarToggleRail);
     sidebarToggleLayout->setContentsMargins(0, 0, 1, 0);
     auto *sidebarToggle = new QToolButton(sidebarToggleRail);
-    sidebarToggle->setArrowType(Qt::LeftArrow);
+    sidebarToggle->setIcon(NavigationIcons::controlIcon(NavigationIcons::sidebar));
+    sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
     sidebarToggle->setToolTip("Hauptnavigation einklappen");
     sidebarToggle->setFixedSize(27, 44);
     sidebarToggle->setAutoRaise(true);
@@ -165,7 +166,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             [navigation, sidebarToggle] {
                 const bool expanded = navigation->isHidden();
                 navigation->setVisible(expanded);
-                sidebarToggle->setArrowType(expanded ? Qt::LeftArrow : Qt::RightArrow);
                 sidebarToggle->setToolTip(expanded
                     ? "Hauptnavigation einklappen" : "Hauptnavigation ausklappen");
             });
@@ -201,6 +201,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, &MainWindow::openLiteraryEntries);
     connect(navigation, &NavigationSidebar::openBooksRequested,
             this, &MainWindow::openBooks);
+    connect(navigation, &NavigationSidebar::importBookRequested, this,
+            [this](QAction &action) { openBooks()->importBook(action); });
     connect(navigation, &NavigationSidebar::createLiteraryEntryRequested, this,
             [this](const LiteraryEntryKind kind) { openLiteraryEntries()->openCreateDialog(kind); });
     connect(navigation, &NavigationSidebar::manageLiteraryCategoriesRequested, this,
@@ -548,14 +550,14 @@ LiteraryView *MainWindow::openLiteraryEntries() {
     ));
 }
 
-void MainWindow::openBooks() {
-    workspaceManager->openView(
+BooksView *MainWindow::openBooks() {
+    return static_cast<BooksView *>(workspaceManager->openView(
         "books", "Bücher", NavigationIcons::tabIcon(NavigationIcons::books), [this] {
             auto *view = new BooksView(apiClient);
             connect(view, &BooksView::bookRequested, this, &MainWindow::openBook);
             return view;
         }
-    );
+    ));
 }
 
 void MainWindow::openBook(const QString &id, const QString &title) {

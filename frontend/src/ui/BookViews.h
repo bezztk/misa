@@ -9,12 +9,11 @@
 
 class ApiClient;
 class BookTextBrowser;
-class ChapterSearchModel;
 class ChapterTreeModel;
+class QAction;
 class QLabel;
 class QListWidget;
 class QMenu;
-class QPushButton;
 class QShowEvent;
 class QStackedLayout;
 class QToolButton;
@@ -25,12 +24,12 @@ class BooksView final : public QWidget {
 
 public:
     explicit BooksView(ApiClient &apiClient, QWidget *parent = nullptr);
+    void importBook(QAction &action);
 
 signals:
     void bookRequested(const QString &id, const QString &title);
 
 private:
-    void importBook(QPushButton &button);
     void refresh();
 
     ApiClient &apiClient;
@@ -65,7 +64,6 @@ private:
     QLabel *status;
     QTreeView *navigation;
     ChapterTreeModel *chapters;
-    ChapterSearchModel *chapterFilter;
     QToolButton *previousButton;
     QToolButton *nextButton;
     QStackedLayout *readingPages;

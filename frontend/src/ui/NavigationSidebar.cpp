@@ -4,6 +4,7 @@
 #include "DomainView.h"
 #include "../api/ApiClient.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QColor>
 #include <QContextMenuEvent>
@@ -32,6 +33,17 @@ static QPixmap navigationIcon(const QIcon &icon, const int size, const QColor &c
 
 QIcon NavigationIcons::tabIcon(const QString &path) {
     return QIcon(navigationIcon(QIcon(path), Theme::metric("tabIconSourceSize"), Theme::color("textSecondary")));
+}
+
+QIcon NavigationIcons::controlIcon(const QString &path) {
+    const QIcon source(path);
+    const int size = Theme::metric("tabIconSourceSize");
+    const QPixmap active = navigationIcon(source, size, Theme::color("textPrimary"));
+    QIcon icon(navigationIcon(source, size, Theme::color("textSecondary")));
+    icon.addPixmap(active, QIcon::Active);
+    icon.addPixmap(active, QIcon::Normal, QIcon::On);
+    icon.addPixmap(navigationIcon(source, size, Theme::color("borderControl")), QIcon::Disabled);
+    return icon;
 }
 
 NavigationCard::NavigationCard(
@@ -524,6 +536,16 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openLiteraryEntriesRequested);
     connect(booksSection, &NavigationCard::activated,
             this, &NavigationSidebar::openBooksRequested);
+    auto *importBook = new QAction("EPUB importieren", booksSection);
+    connect(importBook, &QAction::triggered, this, [this, importBook] {
+        emit importBookRequested(*importBook);
+    });
+    connect(booksSection, &NavigationCard::contextMenuRequested, this,
+            [this, importBook](const QPoint &position) {
+                QMenu menu(this);
+                menu.addAction(importBook);
+                menu.exec(position);
+            });
     connect(literarySection, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
                 QMenu menu(this);

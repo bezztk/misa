@@ -14,6 +14,7 @@ class QStackedWidget;
 class QTimer;
 class WorkspaceManager;
 class TaskView;
+class BooksView;
 class ContextView;
 class CalendarView;
 class RoutineView;
@@ -49,7 +50,7 @@ private:
     LearningArea *openLearning();
     RssView *openRss();
     SourceView *openSources();
-    void openBooks();
+    BooksView *openBooks();
     void openBook(const QString &id, const QString &title);
     LiteraryView *openLiteraryEntries();
     void openFiles();

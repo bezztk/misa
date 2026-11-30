@@ -4,6 +4,7 @@
 #include "CommentUi.h"
 #include "ContextMenuStyle.h"
 #include "DocumentEditor.h"
+#include "NavigationSidebar.h"
 #include "TaskEditDialog.h"
 #include "VersionHistoryDialog.h"
 #include "WorkspaceSplitter.h"
@@ -685,29 +686,6 @@ static const MetadataItem *findMetadataItem(
     return nullptr;
 }
 
-static QIcon documentDetailsIcon() {
-    const QSize size = Theme::iconSize("iconStandard");
-    QIcon icon;
-    for (const bool open : {false, true}) {
-        QPixmap pixmap(size * 2);
-        pixmap.setDevicePixelRatio(2);
-        pixmap.fill(Qt::transparent);
-
-        QPainter painter(&pixmap);
-        painter.scale(size.width() / 16.0, size.height() / 16.0);
-        if (open) {
-            painter.fillRect(QRectF(10, 3, 4, 10), Theme::color("textSecondary"));
-        }
-        painter.setPen(Theme::color(open ? "textPrimary" : "textSecondary"));
-        painter.drawRect(QRectF(1.5, 2.5, 13, 11));
-        painter.drawLine(QLineF(9.5, 3, 9.5, 13));
-        painter.end();
-
-        icon.addPixmap(pixmap, QIcon::Normal, open ? QIcon::On : QIcon::Off);
-    }
-    return icon;
-}
-
 static void setOptionalRole(
     QStandardItem *item,
     const int role,
@@ -1094,8 +1072,9 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
     detailsButton = new QToolButton(toolbar);
     detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    detailsButton->setIcon(documentDetailsIcon());
+    detailsButton->setIcon(NavigationIcons::controlIcon(NavigationIcons::sidebar));
     detailsButton->setIconSize(Theme::iconSize("iconStandard"));
+    detailsButton->setAutoRaise(true);
     detailsButton->setFixedSize(buttonHeight, buttonHeight);
     detailsButton->setCheckable(true);
     detailsButton->setAccessibleName("Details");
