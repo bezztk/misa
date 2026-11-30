@@ -4,8 +4,8 @@ project(frontend LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_AUTOMOC ON)
 
-if (WIN32 AND NOT MSVC)
-    message(FATAL_ERROR "The Misa frontend must be built with the MSVC toolchain.")
+if (WIN32 AND NOT MINGW)
+    message(FATAL_ERROR "The Misa frontend must be built with the MinGW toolchain on Windows.")
 endif()
 
 find_package(Qt6 COMPONENTS
@@ -17,8 +17,14 @@ find_package(Qt6 COMPONENTS
         Network
         REQUIRED)
 
+set(MISA_WINDOWS_ICON assets/icons/app/misa.ico)
+
 if (WIN32)
     set(APP_ICON_RESOURCE frontend.rc)
+    set_source_files_properties(frontend.rc PROPERTIES
+            COMPILE_DEFINITIONS "MISA_WINDOWS_ICON=\"${CMAKE_CURRENT_SOURCE_DIR}/${MISA_WINDOWS_ICON}\""
+            OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${MISA_WINDOWS_ICON}"
+    )
 endif()
 
 add_executable(frontend
@@ -41,6 +47,7 @@ add_executable(frontend
         src/books/Epub.h
         src/ui/Theme.cpp
         src/ui/Theme.h
+        src/ui/resources/Icons.h
         src/ui/UiLocale.h
         src/ui/ListUi.cpp
         src/ui/ListUi.h
@@ -150,15 +157,19 @@ if (WIN32)
     target_link_libraries(frontend Shell32 Dwmapi)
 endif()
 
-target_compile_options(frontend PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-
 if (WIN32)
     get_target_property(QT_QMAKE_EXECUTABLE Qt6::qmake IMPORTED_LOCATION)
     get_filename_component(QT_BIN_DIR "${QT_QMAKE_EXECUTABLE}" DIRECTORY)
+    get_filename_component(MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
     add_custom_target(deploy_frontend
-            COMMAND "${QT_BIN_DIR}/windeployqt.exe" "$<TARGET_FILE:${PROJECT_NAME}>"
+            COMMAND "${QT_BIN_DIR}/windeployqt.exe" --no-compiler-runtime "$<TARGET_FILE:${PROJECT_NAME}>"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${MINGW_BIN_DIR}/libgcc_s_seh-1.dll"
+                    "${MINGW_BIN_DIR}/libstdc++-6.dll"
+                    "${MINGW_BIN_DIR}/libwinpthread-1.dll"
+                    "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
             DEPENDS ${PROJECT_NAME}
-            COMMENT "Deploying Qt runtime files"
+            COMMENT "Deploying Qt and MinGW runtime files"
             VERBATIM
     )
 endif()
@@ -167,6 +178,7 @@ qt_add_resources(frontend "icons"
         PREFIX "/"
         FILES
         assets/icons/app/misa.png
+        ${MISA_WINDOWS_ICON}
         assets/icons/navigation/close.png
         assets/icons/navigation/left-arrow.png
         assets/icons/navigation/right-arrow.png
