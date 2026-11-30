@@ -463,13 +463,13 @@ const char contextSections[] = R"(
     QLabel#contextGoalDescription { color: ${textSecondary}; }
     QLabel#contextGoalDeadline { color: ${destructiveIcon}; }
     QLabel#contextHeaderDetail { color: ${textSecondary}; }
-    QWidget#contextPursuits QLabel {
-        color: ${textDisabled};
+    QLabel#contextPursuitProgress {
+        color: ${pursuitTarget};
         font-size: ${fontCaption}px;
+        font-weight: ${fontWeightEmphasis};
+        padding: 0 ${spaceXs}px;
     }
-    QWidget#contextPursuits QLabel#contextPursuitCurrent { color: ${textSecondary}; }
-    QWidget#contextPursuits QLabel#contextPursuitReached { color: ${statusCompleted}; }
-    QWidget#contextPursuits QLabel#contextPursuitTarget { color: ${pursuitTarget}; }
+    QLabel#contextPursuitProgress[completed="true"] { color: ${statusCompleted}; }
     QPushButton#contextTaskLink, QPushButton#contextNodeLink, QPushButton#contextIdeaLink {
         min-height: 30px;
         padding: 0 ${spaceSm}px;

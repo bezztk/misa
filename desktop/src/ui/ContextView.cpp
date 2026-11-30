@@ -17,7 +17,6 @@
 #include <QFontMetrics>
 #include <QFormLayout>
 #include <QFrame>
-#include <QGridLayout>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QImage>
@@ -37,6 +36,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace {
@@ -171,60 +171,31 @@ protected:
     }
 };
 
-class PursuitValueLabel final : public QLabel {
-public:
-    PursuitValueLabel(const QString &value, const char *role, QWidget *parent)
-        : QLabel(parent) {
-        setObjectName(role);
-        setTextFormat(Qt::PlainText);
-        setText(value);
-        setWordWrap(true);
-    }
-
-    QSize sizeHint() const override {
-        ensurePolished();
-        return {fontMetrics().horizontalAdvance(text()) + 1, fontMetrics().height()};
-    }
-};
-
-QWidget *createPursuitColumn(const std::vector<PursuitGoalDisplay> &pursuits, QWidget *parent) {
-    auto *column = new QWidget(parent);
-    column->setObjectName("contextPursuits");
-    auto *grid = new QGridLayout(column);
-    const int inset = Theme::metric("spaceXs");
-    grid->setContentsMargins(0, Theme::metric("spaceSm"), inset, 0);
-    grid->setHorizontalSpacing(inset);
-    grid->setVerticalSpacing(Theme::metric("spaceTight"));
-
-    static const QIcon checkIcon = Icons::get(Icons::Check, Theme::color("statusCompleted"));
-    static const QIcon arrowIcon = Icons::get(Icons::ArrowRight, Theme::color("textDisabled"));
-    const QSize iconSize = Theme::iconSize("iconSmall");
-    int row = 0;
+QString pursuitTooltip(const std::vector<PursuitGoalDisplay> &pursuits) {
+    const QString completedColor = Theme::color("statusCompleted").name();
+    const QString targetColor = Theme::color("pursuitTarget").name();
+    const QString currentColor = Theme::color("textSecondary").name();
+    const QString mutedColor = Theme::color("textDisabled").name();
+    const auto cell = [](const QString &text, const QString &color) {
+        return QStringLiteral("<td style='color:%1'><nobr>%2</nobr></td>").arg(color, text.toHtmlEscaped());
+    };
+    QString tooltip = QStringLiteral("<table cellspacing='%1' style='font-size:%2px'>")
+        .arg(Theme::metric("spaceXs")).arg(Theme::metric("fontCaption"));
     for (const auto &pursuit : pursuits) {
-        auto *label = new QLabel(pursuit.label, column);
-        grid->addWidget(label, row, 1, Qt::AlignTop);
-        auto *marker = new QLabel(column);
-        const QIcon &icon = pursuit.reached ? checkIcon : arrowIcon;
-        marker->setPixmap(icon.pixmap(iconSize, column->devicePixelRatioF()));
-
+        tooltip += QStringLiteral("<tr>");
+        tooltip += pursuit.reached ? cell(QStringLiteral("✓"), completedColor) : QStringLiteral("<td></td>");
+        tooltip += cell(pursuit.label, mutedColor);
         if (pursuit.reached) {
-            grid->addWidget(marker, row, 0, Qt::AlignTop);
-            auto *target = new PursuitValueLabel(pursuit.target, "contextPursuitReached", column);
-            target->setAccessibleName(QStringLiteral("%1: %2 (erreicht)").arg(pursuit.label, pursuit.target));
-            grid->addWidget(target, row, 2, 1, 3, Qt::AlignTop);
+            tooltip += QStringLiteral("<td colspan='3' style='color:%1'><nobr>%2</nobr></td>")
+                .arg(completedColor, pursuit.target.toHtmlEscaped());
         } else {
-            auto *current = new PursuitValueLabel(pursuit.current, "contextPursuitCurrent", column);
-            grid->addWidget(current, row, 2, Qt::AlignTop);
-            grid->addWidget(marker, row, 3, Qt::AlignTop);
-            auto *target = new PursuitValueLabel(pursuit.target, "contextPursuitTarget", column);
-            target->setAccessibleName(
-                QStringLiteral("%1: %2 → %3").arg(pursuit.label, pursuit.current, pursuit.target));
-            grid->addWidget(target, row, 4, Qt::AlignTop);
+            tooltip += cell(pursuit.current, currentColor);
+            tooltip += cell(QStringLiteral("→"), mutedColor);
+            tooltip += cell(pursuit.target, targetColor);
         }
-        ++row;
+        tooltip += QStringLiteral("</tr>");
     }
-
-    return column;
+    return tooltip + QStringLiteral("</table>");
 }
 
 class EntryActionsButton final : public QToolButton {
@@ -737,17 +708,12 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         const bool inContext = matchesContext(node.contextId);
         auto *nodeWidget = new FadingSurface(QColor(255, 255, 255, 15), layout.parentWidget());
         nodeWidget->setObjectName("contextNode");
-        auto *nodeLayout = new QHBoxLayout(nodeWidget);
+        auto *nodeLayout = new QVBoxLayout(nodeWidget);
         const int inset = Theme::metric("spaceXs");
         nodeLayout->setContentsMargins(inset, inset, inset, inset);
-        nodeLayout->setSpacing(Theme::metric("spaceSm"));
+        nodeLayout->setSpacing(inset);
 
-        auto *leftColumn = new QWidget(nodeWidget);
-        auto *leftLayout = new QVBoxLayout(leftColumn);
-        leftLayout->setContentsMargins(0, 0, 0, 0);
-        leftLayout->setSpacing(inset);
-        nodeLayout->addWidget(leftColumn, 1, Qt::AlignTop);
-        auto &row = addEntryRow(*leftLayout, inset);
+        auto &row = addEntryRow(*nodeLayout, inset);
         static const QIcon nodeIcon = Icons::get(Icons::QuillPen);
         auto *title = new ContextEntryButton(nodeIcon, node.name, row.parentWidget());
         title->setObjectName("contextNodeLink");
@@ -770,8 +736,21 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         }
 
         const auto pursuits = pursuitGoalValues(node, apiClient.metadata());
+        if (!pursuits.empty()) {
+            const auto reached = std::ranges::count(pursuits, true, &PursuitGoalDisplay::reached);
+            const auto total = std::ssize(pursuits);
+            auto *progress = new QLabel(QStringLiteral("%1/%2").arg(reached).arg(total), row.parentWidget());
+            progress->setObjectName("contextPursuitProgress");
+            progress->setProperty("completed", reached == total);
+            progress->setAlignment(Qt::AlignCenter);
+            progress->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+            progress->setAccessibleName(QStringLiteral("%1 von %2 Bestrebungen erfüllt").arg(reached).arg(total));
+            progress->setToolTip(pursuitTooltip(pursuits));
+            row.addWidget(progress);
+        }
+
         const int toggleSize = Theme::metric("spaceXl");
-        if (visibleTasks.empty() && pursuits.empty()) {
+        if (visibleTasks.empty()) {
             row.insertSpacing(0, toggleSize + row.spacing());
             continue;
         }
@@ -783,34 +762,19 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         toggle->setCursor(Qt::PointingHandCursor);
         row.insertWidget(0, toggle);
 
-        QWidget *pursuitColumn = nullptr;
-        if (!pursuits.empty()) {
-            title->setMinimumWidth(3 * toggleSize);
-            pursuitColumn = createPursuitColumn(pursuits, nodeWidget);
-            nodeLayout->addWidget(pursuitColumn, 0, Qt::AlignTop);
-        }
-
-        QWidget *taskSection = nullptr;
-        if (!visibleTasks.empty()) {
-            taskSection = new QWidget(leftColumn);
-            leftLayout->addWidget(taskSection);
-            auto *taskList = new QVBoxLayout(taskSection);
-            taskList->setContentsMargins(toggleSize + row.spacing() + Theme::metric("spaceMd"), 0, 0, 0);
-            taskList->setSpacing(Theme::metric("spaceTight"));
-            for (const Task *task : visibleTasks) {
-                addTask(*taskList, *task, inContext);
-            }
+        auto *taskSection = new QWidget(nodeWidget);
+        nodeLayout->addWidget(taskSection);
+        auto *taskList = new QVBoxLayout(taskSection);
+        taskList->setContentsMargins(toggleSize + row.spacing() + Theme::metric("spaceMd"), 0, 0, 0);
+        taskList->setSpacing(Theme::metric("spaceTight"));
+        for (const Task *task : visibleTasks) {
+            addTask(*taskList, *task, inContext);
         }
 
         const std::pair placement{goal ? goal->entityId : 0, node.id};
-        const auto applyExpansion = [toggle, pursuitColumn, taskSection, title = node.name](const bool open) {
+        const auto applyExpansion = [toggle, taskSection, title = node.name](const bool open) {
             updateExpansionButton(*toggle, title, open);
-            if (pursuitColumn) {
-                pursuitColumn->setVisible(open);
-            }
-            if (taskSection) {
-                taskSection->setVisible(open);
-            }
+            taskSection->setVisible(open);
         };
         const bool open = !collapsedNotes.contains(placement);
         toggle->setChecked(open);
