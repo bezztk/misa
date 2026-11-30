@@ -2,10 +2,10 @@ use crate::models::entity::EntityType;
 use crate::models::system_task::{
     OPEN_SYSTEM_TASK_STATE_ID, TaskField, TaskFieldUpdate, TaskListItem,
 };
-use crate::repositories::{comment_repository, entity_repository};
+use crate::repositories::{comment_repository, context_repository, entity_repository};
 use chrono::{DateTime, Utc};
 use serde_json::json;
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 
 pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> {
     let mut tasks = sqlx::query_as::<_, TaskListItem>(
@@ -66,25 +66,9 @@ pub async fn create_task(
     .bind(due_at)
     .execute(&mut *transaction)
     .await?;
-    insert_task_contexts(&mut transaction, entity_id, context_ids).await?;
+    context_repository::set_entity_contexts(&mut transaction, entity_id, context_ids).await?;
     transaction.commit().await?;
     Ok(entity_id)
-}
-
-async fn insert_task_contexts(
-    connection: &mut PgConnection,
-    id: i32,
-    context_ids: &[i32],
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO context_entities (context_id, entity_id)
-         SELECT DISTINCT context_id, $1 FROM unnest($2::integer[]) AS selection(context_id)",
-    )
-    .bind(id)
-    .bind(context_ids)
-    .execute(connection)
-    .await?;
-    Ok(())
 }
 
 pub async fn update_task_contexts(
@@ -105,11 +89,7 @@ pub async fn update_task_contexts(
         return Ok(false);
     }
 
-    sqlx::query("DELETE FROM context_entities WHERE entity_id = $1")
-        .bind(id)
-        .execute(&mut *transaction)
-        .await?;
-    insert_task_contexts(&mut transaction, id, context_ids).await?;
+    context_repository::set_entity_contexts(&mut transaction, id, context_ids).await?;
     transaction.commit().await?;
     Ok(true)
 }

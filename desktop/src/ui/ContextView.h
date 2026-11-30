@@ -3,6 +3,7 @@
 
 #include "../models/Context.h"
 #include "../models/DomainNode.h"
+#include "../models/Idea.h"
 #include "../models/Task.h"
 
 #include <QSet>
@@ -13,6 +14,7 @@
 
 class ApiClient;
 class QScrollArea;
+class QHBoxLayout;
 class QVBoxLayout;
 
 class ContextView final : public QWidget {
@@ -28,15 +30,21 @@ signals:
 
 private:
     void renderContexts();
-    void populateDetails(QVBoxLayout &layout, int contextId);
+    void populateDetails(QVBoxLayout &layout, const Context &context);
+    void addGoal(QVBoxLayout &layout, const Context &context, const Goal &goal);
+    void populateEntries(QVBoxLayout &layout, const Context &context, const Goal *goal);
+    void addGoalActions(QHBoxLayout &row, const Context &context, int entityId, const QString &name);
     void openContextDialog(std::optional<Context> context);
+    void openGoalDialog(int contextId, std::optional<Goal> goal);
 
     ApiClient &apiClient;
     QScrollArea *scroll;
-    QVBoxLayout *cardsLayout;
+    QVBoxLayout *contextsLayout;
     QSet<int> expandedContexts;
+    QSet<int> showCompletedGoals;
     std::vector<Task> tasks;
     std::vector<DomainNode> domainNodes;
+    std::vector<Idea> ideas;
 };
 
 #endif // DESKTOP_CONTEXTVIEW_H

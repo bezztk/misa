@@ -2,7 +2,7 @@ use crate::models::entity::EntityType;
 use crate::models::idea::{
     ACTIVE_IDEA_STATE_ID, BOOKMARKED_IDEA_PHASE_ID, Idea, IdeaField, IdeaFieldUpdate,
 };
-use crate::repositories::{comment_repository, entity_repository};
+use crate::repositories::{comment_repository, context_repository, entity_repository};
 use serde_json::json;
 use sqlx::PgPool;
 
@@ -61,17 +61,7 @@ pub async fn update_idea_context(
         return Ok(false);
     }
 
-    sqlx::query("DELETE FROM context_entities WHERE entity_id = $1")
-        .bind(id)
-        .execute(&mut *transaction)
-        .await?;
-    if let Some(context_id) = context_id {
-        sqlx::query("INSERT INTO context_entities (entity_id, context_id) VALUES ($1, $2)")
-            .bind(id)
-            .bind(context_id)
-            .execute(&mut *transaction)
-            .await?;
-    }
+    context_repository::set_entity_contexts(&mut transaction, id, context_id.as_slice()).await?;
     transaction.commit().await?;
     Ok(true)
 }

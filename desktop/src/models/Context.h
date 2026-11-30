@@ -1,6 +1,8 @@
 #ifndef DESKTOP_CONTEXT_H
 #define DESKTOP_CONTEXT_H
 
+#include "Goal.h"
+
 #include <QByteArray>
 #include <QColor>
 #include <QIcon>
@@ -13,6 +15,7 @@ struct Context {
     QByteArray icon;
     QColor color;
     qint64 entityCount;
+    std::vector<Goal> goals;
 };
 
 inline QIcon contextIcon(const QByteArray &png) {

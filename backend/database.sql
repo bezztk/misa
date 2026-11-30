@@ -11,7 +11,8 @@ VALUES (1, 'domain_node'),
        (7, 'calendar_entry'),
        (9, 'ideas'),
        (10, 'media'),
-       (11, 'routine');
+       (11, 'routine'),
+       (12, 'goal');
 
 CREATE TABLE entities
 (
@@ -30,14 +31,34 @@ CREATE TABLE contexts
     color varchar(7)
 );
 
+CREATE TABLE goals
+(
+    entity_id    integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    context_id   integer NOT NULL REFERENCES contexts (id),
+    name         varchar(150) NOT NULL,
+    description  text,
+    deadline     date,
+    completed_at timestamptz
+);
+CREATE INDEX idx_goals_context_id ON goals (context_id);
+
 CREATE TABLE context_entities
 (
-    context_id integer NOT NULL REFERENCES contexts (id) ON DELETE CASCADE,
-    entity_id  integer NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    context_id    integer REFERENCES contexts (id) ON DELETE CASCADE,
+    entity_id     integer REFERENCES entities (id) ON DELETE CASCADE,
+    goal_id       integer REFERENCES goals (entity_id) ON DELETE CASCADE,
+    assignment_id integer REFERENCES context_entities (id) ON DELETE CASCADE,
 
-    PRIMARY KEY (context_id, entity_id),
-    UNIQUE (entity_id)
+    UNIQUE (entity_id),
+    UNIQUE (goal_id, assignment_id),
+    CONSTRAINT context_entities_link_check CHECK (
+        (context_id IS NOT NULL AND entity_id IS NOT NULL AND goal_id IS NULL AND assignment_id IS NULL)
+        OR (context_id IS NULL AND entity_id IS NULL AND goal_id IS NOT NULL AND assignment_id IS NOT NULL)
+    )
 );
+CREATE INDEX idx_context_entities_context_id ON context_entities (context_id);
+CREATE INDEX idx_context_entities_assignment_id ON context_entities (assignment_id);
 
 CREATE TABLE entity_fields
 (

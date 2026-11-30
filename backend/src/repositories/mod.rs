@@ -7,6 +7,7 @@ pub mod domain_repository;
 pub mod entity_repository;
 pub mod flashcard_repository;
 pub mod flashcard_session_repository;
+pub mod goal_repository;
 pub mod idea_repository;
 pub mod media_repository;
 pub mod metadata_repository;

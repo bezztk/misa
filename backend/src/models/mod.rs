@@ -6,6 +6,7 @@ pub mod document;
 pub mod domain;
 pub mod entity;
 pub mod flashcard;
+pub mod goal;
 pub mod idea;
 pub mod media;
 pub mod metadata;

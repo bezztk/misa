@@ -42,6 +42,7 @@ signals:
     void taskDeleted();
     void contextsReceived(const std::vector<Context> &contexts);
     void contextsChanged();
+    void goalsChanged();
     void calendarEntriesReceived(const std::vector<CalendarEntry>& entries);
     void calendarEntryCreated();
     void calendarEntryUpdated();
@@ -139,6 +140,10 @@ public:
     void createContext(const QString &title, const QByteArray &icon, const QColor &color);
     void updateContext(int id, const QString &title, const QByteArray &icon, const QColor &color);
     void deleteContext(int id);
+    void createGoal(int contextId, const QString &name, const QString &description, const QDate &deadline);
+    void updateGoal(int id, const QString &name, const QString &description, const QDate &deadline);
+    void setGoalCompleted(int id, bool completed);
+    void setGoalEntityLinked(int goalId, int entityId, bool linked);
     void getCalendarEntries();
     void createCalendarEntry(const CreateCalendarEntry& entry);
     void updateCalendarEntry(int id, const CreateCalendarEntry& entry);

@@ -12,6 +12,7 @@ pub enum EntityType {
     Idea = 9,
     Media = 10,
     Routine = 11,
+    Goal = 12,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]

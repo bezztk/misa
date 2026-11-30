@@ -14,6 +14,35 @@ static QJsonObject contextJson(const QString &title, const QByteArray &icon, con
     };
 }
 
+static std::vector<Goal> parseGoals(const QJsonArray &items) {
+    std::vector<Goal> goals;
+    for (const QJsonValue &value : items) {
+        const QJsonObject object = value.toObject();
+        Goal goal{
+            .entityId = object["entity_id"].toInt(),
+            .contextId = object["context_id"].toInt(),
+            .name = object["name"].toString(),
+            .description = object["description"].toString(),
+            .deadline = QDate::fromString(object["deadline"].toString(), Qt::ISODate),
+            .completedAt = QDateTime::fromString(object["completed_at"].toString(), Qt::ISODate)
+        };
+        const QJsonArray entityIds = object["entity_ids"].toArray();
+        for (const QJsonValue &entityId : entityIds) {
+            goal.entityIds.push_back(entityId.toInt());
+        }
+        goals.push_back(std::move(goal));
+    }
+    return goals;
+}
+
+static QJsonObject goalJson(const QString &name, const QString &description, const QDate &deadline) {
+    return {
+        {"name", name},
+        {"description", description.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(description)},
+        {"deadline", deadline.isValid() ? QJsonValue(deadline.toString(Qt::ISODate)) : QJsonValue(QJsonValue::Null)}
+    };
+}
+
 const std::vector<Context> &ApiClient::contexts() const {
     return loadedContexts;
 }
@@ -33,7 +62,8 @@ void ApiClient::getContexts(LoadFinished finished) {
                     .title = context["title"].toString(),
                     .icon = ApiJson::toBytes(context["icon"]),
                     .color = QColor(context["color"].toString()),
-                    .entityCount = context["entity_count"].toInteger()
+                    .entityCount = context["entity_count"].toInteger(),
+                    .goals = parseGoals(context["goals"].toArray())
                 });
             }
             loadedContexts = std::move(contexts);
@@ -64,4 +94,28 @@ void ApiClient::deleteContext(const int id) {
     sendChange(
         QString("%1/%2").arg(PATH_CONTEXTS).arg(id), "DELETE", {}, &ApiClient::contextsChanged
     );
+}
+
+void ApiClient::createGoal(
+    const int contextId, const QString &name, const QString &description, const QDate &deadline
+) {
+    sendChange(
+        QString("%1/%2/goals").arg(PATH_CONTEXTS).arg(contextId), "POST",
+        goalJson(name, description, deadline), &ApiClient::goalsChanged
+    );
+}
+
+void ApiClient::updateGoal(
+    const int id, const QString &name, const QString &description, const QDate &deadline
+) {
+    sendChange(QString("/goals/%1").arg(id), "PUT", goalJson(name, description, deadline), &ApiClient::goalsChanged);
+}
+
+void ApiClient::setGoalCompleted(const int id, const bool completed) {
+    sendChange(QString("/goals/%1/completion").arg(id), "PUT", {{"completed", completed}}, &ApiClient::goalsChanged);
+}
+
+void ApiClient::setGoalEntityLinked(const int goalId, const int entityId, const bool linked) {
+    sendChange(QString("/goals/%1/entities/%2").arg(goalId).arg(entityId), linked ? "PUT" : "DELETE", {},
+        &ApiClient::goalsChanged);
 }

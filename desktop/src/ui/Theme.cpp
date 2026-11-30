@@ -451,15 +451,10 @@ const char comments[] = R"(
     }
 )";
 
-const char contextCard[] = R"(
-    QFrame#contextCard {
-        background-color: %1;
-        border: ${borderWidth}px solid ${borderSubtle};
+const char contextSections[] = R"(
+    QFrame#contextGoalHeader {
+        background-color: ${surfaceInput};
         border-radius: 0;
-    }
-    QFrame#contextNodeCard {
-        background-color: rgba(0, 0, 0, 24);
-        border: ${borderWidth}px solid rgba(255, 255, 255, 28);
     }
     QFrame#contextPursuitDivider {
         background-color: rgba(255, 255, 255, 28);
@@ -469,7 +464,8 @@ const char contextCard[] = R"(
         font-size: ${fontCaption}px;
         font-weight: ${fontWeightEmphasis};
     }
-    QLabel#contextGoalLabel { color: ${textSecondary}; }
+    QLabel#contextPursuitLabel, QLabel#contextHeaderDetail { color: ${textSecondary}; }
+    QLabel#contextIdeaTitle { min-height: 30px; padding: 0 ${spaceSm}px; font-size: ${fontBody}px; }
     QPushButton#contextTaskLink, QPushButton#contextNodeLink {
         min-height: 30px;
         padding: 0 ${spaceSm}px;
@@ -487,7 +483,7 @@ const char contextCard[] = R"(
     QPushButton#contextTaskLink:hover {
         background: ${stateHover};
     }
-    QFrame#contextNodeCard QPushButton#contextTaskLink:hover,
+    QWidget#contextNode QPushButton#contextTaskLink:hover,
     QPushButton#contextNodeLink:hover { background: rgba(255, 255, 255, 20); }
     QPushButton#contextTaskLink:focus, QPushButton#contextNodeLink:focus {
         border-color: ${borderFocus};

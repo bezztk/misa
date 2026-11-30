@@ -1,8 +1,8 @@
 use crate::api::handlers::{
     book_handler, calendar_entry_handler, comment_handler, context_handler, document_handler,
-    domain_handler, entity_handler, file_handler, flashcard_handler, idea_handler, media_handler,
-    metadata_handler, routine_handler, rss_handler, short_term_learning_handler, source_handler,
-    task_handler, text_entry_handler,
+    domain_handler, entity_handler, file_handler, flashcard_handler, goal_handler, idea_handler,
+    media_handler, metadata_handler, routine_handler, rss_handler, short_term_learning_handler,
+    source_handler, task_handler, text_entry_handler,
 };
 use axum::{
     Router,
@@ -247,6 +247,16 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route(
             "/contexts/{id}",
             put(context_handler::update_context).delete(context_handler::delete_context),
+        )
+        .route("/contexts/{id}/goals", post(goal_handler::create_goal))
+        .route("/goals/{id}", put(goal_handler::update_goal))
+        .route(
+            "/goals/{id}/completion",
+            put(goal_handler::set_goal_completion),
+        )
+        .route(
+            "/goals/{id}/entities/{entity_id}",
+            put(goal_handler::link_entity).delete(goal_handler::unlink_entity),
         )
         .route("/tasks/{id}", delete(task_handler::delete_task))
         .route(

@@ -252,6 +252,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
         apiClient.getTasks();
         apiClient.getIdeas();
     });
+    connect(&apiClient, &ApiClient::goalsChanged, this, [this] { apiClient.getContexts(); });
     const auto refreshIdeas = [this] { apiClient.getIdeas(); };
     connect(&apiClient, &ApiClient::ideaCreated, this, refreshIdeas);
     connect(&apiClient, &ApiClient::ideaUpdated, this, refreshIdeas);

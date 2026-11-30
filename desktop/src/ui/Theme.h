@@ -38,7 +38,7 @@ extern const char calendarWeekdayHeading[];
 extern const char chromeBar[];
 extern const char comboPopup[];
 extern const char comments[];
-extern const char contextCard[];
+extern const char contextSections[];
 extern const char datePicker[];
 extern const char dateTimeButton[];
 extern const char dateTimePreview[];

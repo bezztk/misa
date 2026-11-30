@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(desktop LANGUAGES CXX)
+project(desktop VERSION 0.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_AUTOMOC ON)
@@ -116,6 +116,7 @@ add_executable(desktop
         src/ui/MediaImportDialog.h
         src/models/Task.h
         src/models/Context.h
+        src/models/Goal.h
         src/models/Idea.h
         src/models/Book.h
         src/models/TextEntry.h
