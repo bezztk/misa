@@ -16,6 +16,7 @@
 #include "ShortTermLearningView.h"
 #include "SourceView.h"
 #include "TextCollectionView.h"
+#include "JournalView.h"
 #include "FileView.h"
 #include "TaskView.h"
 #include "WorkspaceManager.h"
@@ -169,6 +170,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, &MainWindow::openContexts);
     connect(navigation, &NavigationSidebar::openCalendarRequested,
             this, &MainWindow::openCalendar);
+    connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
+    connect(navigation, &NavigationSidebar::openJournalPromptsRequested, this, &MainWindow::openJournalPrompts);
     connect(navigation, &NavigationSidebar::openRoutinesRequested, this, &MainWindow::openRoutines);
     connect(navigation, &NavigationSidebar::createRoutineRequested, this,
             [this](const std::optional<SystemRoutineType> &type) { openRoutines()->openCreateDialog(type); });
@@ -483,6 +486,19 @@ CalendarView *MainWindow::openCalendar() {
             return view;
         }
     ));
+}
+
+void MainWindow::openJournal() {
+    workspaceManager->openView(
+        "journal", "Journal", Icons::get(Icons::Journal), [this] { return new JournalView(apiClient); }
+    );
+}
+
+void MainWindow::openJournalPrompts() {
+    workspaceManager->openView(
+        "journal-prompts", "Journal-Fragen", Icons::get(Icons::QuillPen),
+        [this] { return new JournalPromptView(apiClient); }
+    );
 }
 
 RoutineView *MainWindow::openRoutines() {

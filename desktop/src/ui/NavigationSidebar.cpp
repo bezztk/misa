@@ -422,6 +422,10 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         "Kontexte", Icons::get(Icons::Category), false, cardContainer
     );
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
+    auto *journalSection = new NavigationCard("Journal", Icons::get(Icons::Journal), false, cardContainer);
+    auto *journalPromptsSection = new NavigationCard(
+        "Journal-Fragen", Icons::get(Icons::QuillPen), false, cardContainer
+    );
     auto *routinesSection = new NavigationCard("Routinen", Icons::get(Icons::Routine), false, cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *learningSection = new LearningNavigationSection(apiClient, cardContainer);
@@ -440,7 +444,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     const std::pair<QString, NavigationCard *> mainSections[] = {
         {"tasks", tasksSection}, {"contexts", contextsSection},
-        {"calendar", calendarSection}, {"routines", routinesSection}, {"ideas", ideasSection},
+        {"calendar", calendarSection}, {"journal", journalSection}, {"journal-prompts", journalPromptsSection},
+        {"routines", routinesSection}, {"ideas", ideasSection},
         {"learning", learningSection}, {"rss", rssSection},
         {"sources", sourcesSection}, {"text-entries", textCollectionSection},
         {"books", booksSection}, {"media", mediaSection}, {"files", filesSection}
@@ -479,6 +484,9 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             });
     connect(calendarSection, &CalendarNavigationSection::openRequested,
             this, &NavigationSidebar::openCalendarRequested);
+    connect(journalSection, &NavigationCard::activated, this, &NavigationSidebar::openJournalRequested);
+    connect(journalPromptsSection, &NavigationCard::activated,
+            this, &NavigationSidebar::openJournalPromptsRequested);
     connect(routinesSection, &NavigationCard::activated, this, &NavigationSidebar::openRoutinesRequested);
     auto *routineMenu = new QMenu(routinesSection);
     routineMenu->addAction(Icons::get(Icons::Add), "Standardroutine erstellen", this, [this] {

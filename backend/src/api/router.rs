@@ -1,8 +1,8 @@
 use crate::api::handlers::{
     book_handler, calendar_entry_handler, comment_handler, context_handler, document_handler,
     domain_handler, entity_handler, file_handler, flashcard_handler, goal_handler, idea_handler,
-    media_handler, metadata_handler, routine_handler, rss_handler, short_term_learning_handler,
-    source_handler, task_handler, text_entry_handler,
+    journal_handler, media_handler, metadata_handler, routine_handler, rss_handler,
+    short_term_learning_handler, source_handler, task_handler, text_entry_handler,
 };
 use axum::{
     Router,
@@ -36,6 +36,20 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route(
             "/text-categories/{id}",
             put(text_entry_handler::update_category).delete(text_entry_handler::delete_category),
+        )
+        .route("/journal", get(journal_handler::get_journal))
+        .route(
+            "/journal/prompts",
+            get(journal_handler::get_prompts).post(journal_handler::create_prompt),
+        )
+        .route(
+            "/journal/prompts/{id}",
+            patch(journal_handler::update_prompt),
+        )
+        .route("/journal/entries", post(journal_handler::create_entry))
+        .route(
+            "/journal/entries/{id}",
+            patch(journal_handler::update_entry).delete(journal_handler::delete_entry),
         )
         .route(
             "/sources",

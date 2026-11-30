@@ -8,6 +8,7 @@ pub mod entity;
 pub mod flashcard;
 pub mod goal;
 pub mod idea;
+pub mod journal;
 pub mod media;
 pub mod metadata;
 pub mod routine;

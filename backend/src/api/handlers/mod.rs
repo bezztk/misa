@@ -9,6 +9,7 @@ pub mod file_handler;
 pub mod flashcard_handler;
 pub mod goal_handler;
 pub mod idea_handler;
+pub mod journal_handler;
 pub mod media_handler;
 pub mod metadata_handler;
 pub mod routine_handler;

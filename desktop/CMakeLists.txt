@@ -35,6 +35,7 @@ add_executable(desktop
         src/api/ApiClientContexts.cpp
         src/api/ApiClientFiles.cpp
         src/api/ApiClientIdeas.cpp
+        src/api/ApiClientJournal.cpp
         src/api/ApiClientTextEntries.cpp
         src/api/ApiClientMedia.cpp
         src/api/ApiClientRss.cpp
@@ -93,6 +94,8 @@ add_executable(desktop
         src/ui/ContextView.h
         src/ui/IdeaView.cpp
         src/ui/IdeaView.h
+        src/ui/JournalView.cpp
+        src/ui/JournalView.h
         src/ui/RssView.cpp
         src/ui/RssView.h
         src/ui/SourceView.cpp
@@ -118,6 +121,7 @@ add_executable(desktop
         src/models/Context.h
         src/models/Goal.h
         src/models/Idea.h
+        src/models/Journal.h
         src/models/Book.h
         src/models/TextEntry.h
         src/models/Media.h
@@ -209,6 +213,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/folder.png
         assets/icons/features/goal.png
         assets/icons/features/inbox.png
+        assets/icons/features/journal.png
         assets/icons/features/layers.png
         assets/icons/features/film.png
         assets/icons/features/node.png
