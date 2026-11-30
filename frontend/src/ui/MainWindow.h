@@ -12,6 +12,7 @@ class QPushButton;
 class QResizeEvent;
 class QStackedWidget;
 class QTimer;
+class ChromeBar;
 class WorkspaceManager;
 class TaskView;
 class BooksView;
@@ -34,6 +35,9 @@ public:
 protected:
     void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+#ifdef Q_OS_WIN
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
+#endif
 
 private:
     QWidget *createStartupPage();
@@ -59,6 +63,7 @@ private:
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);
 
     ApiClient apiClient;
+    ChromeBar *chromeBar = nullptr;
     QStackedWidget *pages;
     QWidget *workspacePage;
     QLabel *startupConnection;

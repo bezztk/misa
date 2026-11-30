@@ -53,6 +53,8 @@ add_executable(frontend
         src/ui/ListUi.h
         src/ui/MainWindow.cpp
         src/ui/MainWindow.h
+        src/ui/ChromeBar.cpp
+        src/ui/ChromeBar.h
         src/ui/ContextMenuStyle.cpp
         src/ui/ContextMenuStyle.h
         src/ui/NavigationSidebar.cpp
@@ -181,6 +183,8 @@ qt_add_resources(frontend "icons"
         ${MISA_WINDOWS_ICON}
         assets/icons/navigation/close.png
         assets/icons/navigation/left-arrow.png
+        assets/icons/navigation/maximize.png
+        assets/icons/navigation/minimize.png
         assets/icons/navigation/right-arrow.png
         assets/icons/navigation/sidebar.png
         assets/icons/navigation/split-down.png
@@ -188,6 +192,7 @@ qt_add_resources(frontend "icons"
         assets/icons/features/arrows-up-pursuit.png
         assets/icons/features/book.png
         assets/icons/features/bookmark.png
+        assets/icons/features/bookmark-selected.png
         assets/icons/features/calendar.png
         assets/icons/features/category.png
         assets/icons/features/checklist.png

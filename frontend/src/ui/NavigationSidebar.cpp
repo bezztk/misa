@@ -14,6 +14,7 @@
 #include <QMouseEvent>
 #include <QMenu>
 #include <QScrollArea>
+#include <QStackedWidget>
 #include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -23,10 +24,10 @@
 
 NavigationCard::NavigationCard(
     const QString &title,
-    const QIcon &cardIcon,
+    const QIcon &icon,
     const bool collapsible,
     QWidget *parent
-) : QFrame(parent), collapsible(collapsible) {
+) : QFrame(parent), title(title), cardIcon(icon), collapsible(collapsible) {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
 
     auto *layout = new QVBoxLayout(this);
@@ -44,14 +45,14 @@ NavigationCard::NavigationCard(
     headerLayout->setContentsMargins(inset, 0, inset, 0);
     headerLayout->setSpacing(Theme::metric("spaceMd"));
 
-    auto *icon = new QLabel(header);
-    icon->setObjectName("navigationCardIcon");
+    auto *iconLabel = new QLabel(header);
+    iconLabel->setObjectName("navigationCardIcon");
     const int iconSize = Theme::metric("iconNavigation");
-    icon->setFixedSize(Theme::metric("sidebarIconWidth"), iconSize);
-    icon->setAlignment(Qt::AlignCenter);
-    icon->setPixmap(cardIcon.pixmap(iconSize, iconSize));
-    icon->setAttribute(Qt::WA_TransparentForMouseEvents);
-    headerLayout->addWidget(icon, 0, Qt::AlignVCenter);
+    iconLabel->setFixedSize(Theme::metric("sidebarIconWidth"), iconSize);
+    iconLabel->setAlignment(Qt::AlignCenter);
+    iconLabel->setPixmap(cardIcon.pixmap(iconSize, iconSize));
+    iconLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+    headerLayout->addWidget(iconLabel, 0, Qt::AlignVCenter);
 
     auto *text = new QWidget(header);
     text->setObjectName("navigationCardText");
@@ -97,11 +98,29 @@ NavigationCard::NavigationCard(
     }
 }
 
+QToolButton *NavigationCard::createCompactButton(QWidget *parent) {
+    compactButton = new QToolButton(parent);
+    compactButton->setObjectName("compactNavigationButton");
+    compactButton->setIcon(cardIcon);
+    compactButton->setIconSize(Theme::iconSize("iconNavigation"));
+    compactButton->setAccessibleName(title);
+    compactButton->setToolTip(title);
+    compactButton->setCursor(Qt::PointingHandCursor);
+    compactButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    compactButton->setFixedHeight(Theme::metric("compactNavigationRowHeight"));
+    connect(compactButton, &QToolButton::clicked, this, &NavigationCard::activated);
+    return compactButton;
+}
+
 void NavigationCard::setActive(const bool active) {
-    header->setProperty("active", active);
-    header->style()->unpolish(header);
-    header->style()->polish(header);
-    header->update();
+    for (QWidget *widget : {header, static_cast<QWidget *>(compactButton)}) {
+        if (widget) {
+            widget->setProperty("active", active);
+            widget->style()->unpolish(widget);
+            widget->style()->polish(widget);
+            widget->update();
+        }
+    }
 }
 
 QVBoxLayout *NavigationCard::contentLayout() const {
@@ -365,7 +384,6 @@ void ActualizationNavigationSection::setBeforeNodeActionHandler(
 
 NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent) {
-    setFixedWidth(400);
     setAttribute(Qt::WA_StyledBackground);
     setStyleSheet(Theme::style(Theme::mainNavigation));
 
@@ -373,17 +391,31 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     layout->setContentsMargins(0, 0, 1, 0);
     layout->setSpacing(0);
 
-    auto *scrollArea = new QScrollArea(this);
+    navigationPages = new QStackedWidget(this);
+    layout->addWidget(navigationPages);
+
+    auto *scrollArea = new QScrollArea(navigationPages);
     scrollArea->setObjectName("navigationScrollArea");
-    scrollArea->setWidgetResizable(true);
-    scrollArea->setFrameShape(QFrame::NoFrame);
-    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *compactScrollArea = new QScrollArea(navigationPages);
+    compactScrollArea->setObjectName("compactNavigationScrollArea");
+    for (auto *area : {scrollArea, compactScrollArea}) {
+        area->setWidgetResizable(true);
+        area->setFrameShape(QFrame::NoFrame);
+        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        navigationPages->addWidget(area);
+    }
 
     auto *cardContainer = new QWidget(scrollArea);
     cardContainer->setObjectName("navigationCardContainer");
     auto *cardLayout = new QVBoxLayout(cardContainer);
     cardLayout->setContentsMargins(0, Theme::metric("spaceSm"), 0, Theme::metric("spaceLg"));
     cardLayout->setSpacing(0);
+
+    auto *compactContainer = new QWidget(compactScrollArea);
+    compactContainer->setObjectName("compactNavigationContainer");
+    auto *compactLayout = new QVBoxLayout(compactContainer);
+    compactLayout->setContentsMargins(0, Theme::metric("spaceSm"), 0, Theme::metric("spaceLg"));
+    compactLayout->setSpacing(0);
 
     auto *tasksSection = new TasksNavigationSection(apiClient, cardContainer);
     auto *contextsSection = new NavigationCard(
@@ -406,7 +438,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     actualizationSection = new ActualizationNavigationSection(
         apiClient, cardContainer
     );
-    sections = {
+    const std::pair<QString, NavigationCard *> mainSections[] = {
         {"tasks", tasksSection}, {"contexts", contextsSection},
         {"calendar", calendarSection}, {"routines", routinesSection}, {"ideas", ideasSection},
         {"learning", learningSection}, {"rss", rssSection},
@@ -414,18 +446,11 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"books", booksSection}, {"media", mediaSection}, {"files", filesSection}
     };
 
-    cardLayout->addWidget(tasksSection);
-    cardLayout->addWidget(contextsSection);
-    cardLayout->addWidget(calendarSection);
-    cardLayout->addWidget(routinesSection);
-    cardLayout->addWidget(ideasSection);
-    cardLayout->addWidget(learningSection);
-    cardLayout->addWidget(rssSection);
-    cardLayout->addWidget(sourcesSection);
-    cardLayout->addWidget(textCollectionSection);
-    cardLayout->addWidget(booksSection);
-    cardLayout->addWidget(mediaSection);
-    cardLayout->addWidget(filesSection);
+    for (const auto &[key, section] : mainSections) {
+        sections.insert(key, section);
+        cardLayout->addWidget(section);
+        compactLayout->addWidget(section->createCompactButton(compactContainer));
+    }
     auto *divider = new QFrame(cardContainer);
     divider->setObjectName("navigationSectionDivider");
     divider->setFixedHeight(1);
@@ -434,7 +459,9 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     cardLayout->addWidget(actualizationSection);
     cardLayout->addStretch();
     scrollArea->setWidget(cardContainer);
-    layout->addWidget(scrollArea);
+    compactLayout->addStretch();
+    compactScrollArea->setWidget(compactContainer);
+    setExpanded(true);
 
     connect(tasksSection, &TasksNavigationSection::openRequested,
             this, &NavigationSidebar::openTasksRequested);
@@ -545,6 +572,11 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(actualizationSection,
             &ActualizationNavigationSection::openDomainNodeRequested,
             this, &NavigationSidebar::openDomainNodeRequested);
+}
+
+void NavigationSidebar::setExpanded(const bool expanded) {
+    navigationPages->setCurrentIndex(expanded ? 0 : 1);
+    setFixedWidth(expanded ? 400 : Theme::metric("compactNavigationWidth"));
 }
 
 void NavigationSidebar::setActiveView(const QString &key) {

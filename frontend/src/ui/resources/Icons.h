@@ -7,7 +7,7 @@
 #include <QPixmap>
 
 namespace Icons {
-    enum class Appearance { MainTheme, Destructive };
+    enum class Appearance { MainTheme, Destructive, Original };
 
     struct Resource {
         const char *path{};
@@ -19,6 +19,8 @@ namespace Icons {
 
     inline constexpr Resource Close{.path = ":/assets/icons/navigation/close.png"};
     inline constexpr Resource LeftArrow{.path = ":/assets/icons/navigation/left-arrow.png"};
+    inline constexpr Resource Maximize{.path = ":/assets/icons/navigation/maximize.png"};
+    inline constexpr Resource Minimize{.path = ":/assets/icons/navigation/minimize.png"};
     inline constexpr Resource RightArrow{.path = ":/assets/icons/navigation/right-arrow.png"};
     inline constexpr Resource Sidebar{.path = ":/assets/icons/navigation/sidebar.png"};
     inline constexpr Resource SplitDown{.path = ":/assets/icons/navigation/split-down.png"};
@@ -27,6 +29,10 @@ namespace Icons {
     inline constexpr Resource Pursuit{.path = ":/assets/icons/features/arrows-up-pursuit.png"};
     inline constexpr Resource Book{.path = ":/assets/icons/features/book.png"};
     inline constexpr Resource Bookmark{.path = ":/assets/icons/features/bookmark.png"};
+    inline constexpr Resource BookmarkSelected{
+        .path = ":/assets/icons/features/bookmark-selected.png",
+        .appearance = Appearance::Original
+    };
     inline constexpr Resource Calendar{.path = ":/assets/icons/features/calendar.png"};
     inline constexpr Resource Category{.path = ":/assets/icons/features/category.png"};
     inline constexpr Resource Checklist{.path = ":/assets/icons/features/checklist.png"};
@@ -52,6 +58,9 @@ namespace Icons {
     inline constexpr Resource VersionHistory{.path = ":/assets/icons/actions/version_history.png"};
 
     inline QIcon get(const Resource &resource) {
+        if (resource.appearance == Appearance::Original) {
+            return QIcon(resource.path);
+        }
         const QColor color = resource.appearance == Appearance::Destructive
                                  ? Theme::color("destructiveIcon") : QColor(Qt::white);
         QPixmap pixmap(resource.path);

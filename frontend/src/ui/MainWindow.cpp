@@ -4,6 +4,7 @@
 
 #include "CalendarView.h"
 #include "BookViews.h"
+#include "ChromeBar.h"
 #include "ContextView.h"
 #include "DomainView.h"
 #include "IdeaView.h"
@@ -19,9 +20,9 @@
 #include "TaskView.h"
 #include "WorkspaceManager.h"
 
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCloseEvent>
-#include <QFrame>
 #include <QHBoxLayout>
 #include <QJsonValue>
 #include <QLabel>
@@ -125,50 +126,39 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     pages->addWidget(workspacePage);
     setCentralWidget(pages);
 
-    auto *mainLayout = new QVBoxLayout(workspacePage);
-    mainLayout->setContentsMargins(0, 0, 0, 0);
-    mainLayout->setSpacing(0);
+    chromeBar = new ChromeBar(this);
+    setMenuWidget(chromeBar);
+    auto *sidebarToggle = new QToolButton(chromeBar);
+    sidebarToggle->setIcon(Icons::get(Icons::Sidebar));
+    sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
+    sidebarToggle->setAccessibleName("Hauptnavigation umschalten");
+    sidebarToggle->setToolTip("Hauptnavigation einklappen");
+    const int chromeButtonSize = Theme::metric("chromeBarHeight");
+    sidebarToggle->setFixedSize(chromeButtonSize, chromeButtonSize);
+    sidebarToggle->setCheckable(true);
+    sidebarToggle->setFocusPolicy(Qt::TabFocus);
+    chromeBar->addControl(sidebarToggle);
+    sidebarToggle->hide();
+    connect(pages, &QStackedWidget::currentChanged, sidebarToggle,
+            [this, sidebarToggle] { sidebarToggle->setVisible(pages->currentWidget() == workspacePage); });
 
-    auto *chromeSeparator = new QFrame(workspacePage);
-    chromeSeparator->setFixedHeight(1);
-    chromeSeparator->setStyleSheet(
-        Theme::style(Theme::chromeSeparator)
-    );
-    mainLayout->addWidget(chromeSeparator);
-
-    auto *body = new QWidget(workspacePage);
-    auto *bodyLayout = new QHBoxLayout(body);
+    auto *bodyLayout = new QHBoxLayout(workspacePage);
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->setSpacing(0);
 
-    auto *sidebarToggleRail = new QWidget(body);
-    sidebarToggleRail->setObjectName("sidebarToggleRail");
-    sidebarToggleRail->setFixedWidth(28);
-    sidebarToggleRail->setStyleSheet(Theme::style(Theme::sidebarRail));
-    auto *sidebarToggleLayout = new QVBoxLayout(sidebarToggleRail);
-    sidebarToggleLayout->setContentsMargins(0, 0, 1, 0);
-    auto *sidebarToggle = new QToolButton(sidebarToggleRail);
-    sidebarToggle->setIcon(Icons::get(Icons::Sidebar));
-    sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
-    sidebarToggle->setToolTip("Hauptnavigation einklappen");
-    sidebarToggle->setFixedSize(27, 44);
-    sidebarToggle->setAutoRaise(true);
-    sidebarToggleLayout->addWidget(sidebarToggle, 0, Qt::AlignTop);
-    sidebarToggleLayout->addStretch();
-    bodyLayout->addWidget(sidebarToggleRail);
-
-    auto *navigation = new NavigationSidebar(apiClient, body);
-    workspaceManager = new WorkspaceManager(body);
+    auto *navigation = new NavigationSidebar(apiClient, workspacePage);
+    workspaceManager = new WorkspaceManager(workspacePage);
     bodyLayout->addWidget(navigation);
     bodyLayout->addWidget(workspaceManager, 1);
-    mainLayout->addWidget(body, 1);
 
-    connect(sidebarToggle, &QToolButton::clicked, this,
-            [navigation, sidebarToggle] {
-                const bool expanded = navigation->isHidden();
-                navigation->setVisible(expanded);
-                sidebarToggle->setToolTip(expanded
-                    ? "Hauptnavigation einklappen" : "Hauptnavigation ausklappen");
+    connect(sidebarToggle, &QToolButton::toggled, this,
+            [navigation, sidebarToggle](const bool collapsed) {
+                if (navigation->isAncestorOf(QApplication::focusWidget())) {
+                    sidebarToggle->setFocus();
+                }
+                navigation->setExpanded(!collapsed);
+                sidebarToggle->setToolTip(collapsed
+                    ? "Hauptnavigation ausklappen" : "Hauptnavigation einklappen");
             });
 
     connect(workspaceManager, &WorkspaceManager::activeViewChanged,
@@ -638,13 +628,22 @@ void MainWindow::showToast(const QString &message) {
 }
 
 void MainWindow::positionToast() {
-    toastLabel->move((width() - toastLabel->width()) / 2, 24);
+    toastLabel->move((width() - toastLabel->width()) / 2, chromeBar->height() + 24);
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event) {
     QMainWindow::resizeEvent(event);
     positionToast();
 }
+
+#ifdef Q_OS_WIN
+bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result) {
+    if (chromeBar && eventType == "windows_generic_MSG" && chromeBar->handleNativeEvent(message, result)) {
+        return true;
+    }
+    return QMainWindow::nativeEvent(eventType, message, result);
+}
+#endif
 
 void MainWindow::closeEvent(QCloseEvent *event) {
     if (closeAfterSave) {

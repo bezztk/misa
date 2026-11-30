@@ -103,7 +103,9 @@ const QHash<QString, QString> &tokens() {
         {"comboArrowWidth", "32"},
         {"navigationCardHeight", "54"},
         {"compactNavigationWidth", "48"},
-        {"compactNavigationRowHeight", "36"},
+        {"compactNavigationRowHeight", "44"},
+        {"chromeBarHeight", "34"},
+        {"chromeWindowButtonWidth", "46"},
         {"tabHeight", "37"},
         {"sidebarIconWidth", "26"},
         {"tabIconSourceSize", "32"},
@@ -362,11 +364,12 @@ const char chromeBar[] = R"(
     }
     QWidget#chromeBar QToolButton {
         background: transparent;
-        border: ${borderWidth}px solid transparent;
+        border: none;
         padding: 0;
     }
     QWidget#chromeBar QToolButton:hover { background: ${stateHover}; }
-    QWidget#chromeBar QToolButton:focus { border-color: ${borderFocus}; }
+    QWidget#chromeBar QToolButton:pressed { background: ${statePressed}; }
+    QWidget#chromeBar QToolButton#chromeCloseButton:hover { background: ${error}; }
 )";
 
 const char comboPopup[] = "QAbstractItemView { background: ${surfaceRaised}; border: ${borderWidth}px solid ${borderControl}; border-radius: 0; }";

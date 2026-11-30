@@ -5,6 +5,7 @@
 
 #include <QFrame>
 #include <QHash>
+#include <QIcon>
 
 #include <functional>
 
@@ -13,8 +14,8 @@ class DomainView;
 class QAction;
 class QLabel;
 class QContextMenuEvent;
-class QIcon;
 class QMouseEvent;
+class QStackedWidget;
 class QToolButton;
 class QVBoxLayout;
 class QWidget;
@@ -29,6 +30,7 @@ public:
         bool collapsible,
         QWidget *parent
     );
+    QToolButton *createCompactButton(QWidget *parent);
     void setActive(bool active);
 
 protected:
@@ -46,12 +48,15 @@ private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void setExpanded(bool expanded);
 
+    QString title;
+    QIcon cardIcon;
     bool collapsible;
     bool expanded = true;
     QWidget *header;
     QWidget *content;
     QLabel *subtextLabel;
     QToolButton *expandButton = nullptr;
+    QToolButton *compactButton = nullptr;
     QVBoxLayout *moduleContentLayout;
 };
 
@@ -153,6 +158,7 @@ public:
         ActualizationNavigationSection::BeforeNodeActionHandler;
 
     explicit NavigationSidebar(ApiClient &apiClient, QWidget *parent = nullptr);
+    void setExpanded(bool expanded);
     void setActiveView(const QString &key);
     void setBeforeNodeActionHandler(BeforeNodeActionHandler handler);
 
@@ -188,6 +194,7 @@ signals:
     void openDomainNodeRequested(int nodeId, const QString &title, const DomainView *navigation);
 
 private:
+    QStackedWidget *navigationPages;
     ActualizationNavigationSection *actualizationSection;
     QHash<QString, NavigationCard *> sections;
     NavigationCard *activeSection = nullptr;
