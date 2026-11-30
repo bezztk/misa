@@ -737,19 +737,17 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         const bool inContext = matchesContext(node.contextId);
         auto *nodeWidget = new FadingSurface(QColor(255, 255, 255, 15), layout.parentWidget());
         nodeWidget->setObjectName("contextNode");
-        auto *nodeLayout = new QVBoxLayout(nodeWidget);
+        auto *nodeLayout = new QHBoxLayout(nodeWidget);
         const int inset = Theme::metric("spaceXs");
         nodeLayout->setContentsMargins(inset, inset, inset, inset);
-        nodeLayout->setSpacing(inset);
+        nodeLayout->setSpacing(Theme::metric("spaceSm"));
 
-        auto *header = new QHBoxLayout;
-        header->setSpacing(Theme::metric("spaceSm"));
-        nodeLayout->addLayout(header);
-        auto *titleRow = new QWidget(nodeWidget);
-        auto &row = *new QHBoxLayout(titleRow);
-        row.setContentsMargins(0, 0, 0, 0);
-        row.setSpacing(inset);
-        header->addWidget(titleRow, 1, Qt::AlignTop);
+        auto *leftColumn = new QWidget(nodeWidget);
+        auto *leftLayout = new QVBoxLayout(leftColumn);
+        leftLayout->setContentsMargins(0, 0, 0, 0);
+        leftLayout->setSpacing(inset);
+        nodeLayout->addWidget(leftColumn, 1, Qt::AlignTop);
+        auto &row = addEntryRow(*leftLayout, inset);
         static const QIcon nodeIcon = Icons::get(Icons::QuillPen);
         auto *title = new ContextEntryButton(nodeIcon, node.name, row.parentWidget());
         title->setObjectName("contextNodeLink");
@@ -789,13 +787,13 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         if (!pursuits.empty()) {
             title->setMinimumWidth(3 * toggleSize);
             pursuitColumn = createPursuitColumn(pursuits, nodeWidget);
-            header->addWidget(pursuitColumn, 0, Qt::AlignTop);
+            nodeLayout->addWidget(pursuitColumn, 0, Qt::AlignTop);
         }
 
         QWidget *taskSection = nullptr;
         if (!visibleTasks.empty()) {
-            taskSection = new QWidget(nodeWidget);
-            nodeLayout->addWidget(taskSection);
+            taskSection = new QWidget(leftColumn);
+            leftLayout->addWidget(taskSection);
             auto *taskList = new QVBoxLayout(taskSection);
             taskList->setContentsMargins(toggleSize + row.spacing() + Theme::metric("spaceMd"), 0, 0, 0);
             taskList->setSpacing(Theme::metric("spaceTight"));
