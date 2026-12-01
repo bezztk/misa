@@ -122,7 +122,6 @@ signals:
     void textEntriesReceived(const std::vector<TextEntry> &entries,
                                  const std::vector<TextCategory> &categories);
     void textEntriesChanged();
-    void journalPromptsChanged();
     void journalEntriesChanged();
     void bookCreated();
 
@@ -194,8 +193,6 @@ public:
     void saveTextCategory(int id, const QString &name);
     void deleteTextCategory(int id);
     void getJournal(const QDate &date, QObject &context, std::function<void(JournalDay)> received);
-    void getJournalPrompts(QObject &context, std::function<void(JournalPrompts)> received);
-    void saveJournalPrompt(const JournalPrompt &prompt);
     void saveJournalEntry(const JournalEntry &entry);
     void deleteJournalEntry(int id);
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
@@ -282,7 +279,6 @@ private:
     static constexpr auto PATH_TEXT_ENTRIES = "/text-entries";
     static constexpr auto PATH_TEXT_CATEGORIES = "/text-categories";
     static constexpr auto PATH_JOURNAL = "/journal";
-    static constexpr auto PATH_JOURNAL_PROMPTS = "/journal/prompts";
     static constexpr auto PATH_JOURNAL_ENTRIES = "/journal/entries";
     static constexpr auto PATH_BOOKS = "/books";
 

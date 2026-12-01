@@ -168,7 +168,6 @@ signals:
     void createContextRequested();
     void openCalendarRequested();
     void openJournalRequested();
-    void openJournalPromptsRequested();
     void openRoutinesRequested();
     void createRoutineRequested(const std::optional<SystemRoutineType> &type);
     void openIdeasRequested();

@@ -9,19 +9,16 @@
 #include <utility>
 
 namespace {
-JournalPrompts journalPromptsFromJson(const QJsonObject &data) {
-    JournalPrompts result;
-    for (const auto &value : data["period_types"].toArray()) {
-        const auto period = value.toObject();
-        result.periodTypes.push_back({period["id"].toInt(), period["name"].toString()});
-    }
-    for (const auto &value : data["prompts"].toArray()) {
-        const auto prompt = value.toObject();
-        result.prompts.push_back({
-            prompt["id"].toInt(), prompt["period_type_id"].toInt(), prompt["title"].toString()
-        });
-    }
-    return result;
+JournalPrompt journalPromptFromJson(const QJsonObject &data) {
+    return {
+        .id = data["id"].toInt(),
+        .periodType = static_cast<JournalPeriodType>(data["period_type"].toInt(-1)),
+        .title = data["title"].toString(),
+        .icon = data["icon"].toString(),
+        .backgroundColor = QColor(data["background_color"].toString()),
+        .promptTextColor = QColor(data["prompt_text_color"].toString()),
+        .entryTextColor = QColor(data["entry_text_color"].toString())
+    };
 }
 
 JournalEntry journalEntryFromJson(const QJsonObject &data) {
@@ -48,37 +45,18 @@ void ApiClient::getJournal(
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
         QJsonDocument response;
-        if (readJson(reply, "Journal laden", response) && response.isObject()) {
+        if (readJson(reply, "Tagebuch laden", response) && response.isObject()) {
             const auto journal = response.object();
-            JournalDay day{.prompts = journalPromptsFromJson(journal)};
+            JournalDay day;
+            for (const auto &value : journal["prompts"].toArray()) {
+                day.prompts.push_back(journalPromptFromJson(value.toObject()));
+            }
             for (const auto &value : journal["entries"].toArray()) {
                 day.entries.push_back(journalEntryFromJson(value.toObject()));
             }
             received(std::move(day));
         }
     });
-}
-
-void ApiClient::getJournalPrompts(QObject &context, std::function<void(JournalPrompts)> received) {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(PATH_JOURNAL_PROMPTS)));
-    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
-        QJsonDocument response;
-        if (readJson(reply, "Journal-Fragen laden", response) && response.isObject()) {
-            received(journalPromptsFromJson(response.object()));
-        }
-    });
-}
-
-void ApiClient::saveJournalPrompt(const JournalPrompt &prompt) {
-    QJsonObject body{{"title", prompt.title}};
-    if (prompt.id == 0) {
-        body.insert("period_type_id", prompt.periodTypeId);
-        sendChange(PATH_JOURNAL_PROMPTS, "POST", body, &ApiClient::journalPromptsChanged);
-    } else {
-        sendChange(QString("%1/%2").arg(PATH_JOURNAL_PROMPTS).arg(prompt.id),
-                   "PATCH", body, &ApiClient::journalPromptsChanged);
-    }
 }
 
 void ApiClient::saveJournalEntry(const JournalEntry &entry) {

@@ -51,7 +51,6 @@ private:
     ContextView *openContexts();
     CalendarView *openCalendar();
     void openJournal();
-    void openJournalPrompts();
     RoutineView *openRoutines();
     IdeaView *openIdeas();
     LearningArea *openLearning();

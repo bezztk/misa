@@ -1,21 +1,23 @@
 #ifndef DESKTOP_JOURNAL_H
 #define DESKTOP_JOURNAL_H
 
+#include <QColor>
 #include <QDateTime>
 #include <QString>
 
 #include <optional>
 #include <vector>
 
-struct JournalPeriodType {
-    int id;
-    QString name;
-};
+enum class JournalPeriodType { Daily = 0, Weekly = 1, Monthly = 2, Yearly = 3 };
 
 struct JournalPrompt {
-    int id = 0;
-    int periodTypeId = 0;
+    int id;
+    JournalPeriodType periodType;
     QString title;
+    QString icon;
+    QColor backgroundColor;
+    QColor promptTextColor;
+    QColor entryTextColor;
 };
 
 struct JournalEntry {
@@ -27,13 +29,8 @@ struct JournalEntry {
     QDateTime updatedAt;
 };
 
-struct JournalPrompts {
-    std::vector<JournalPeriodType> periodTypes;
-    std::vector<JournalPrompt> prompts;
-};
-
 struct JournalDay {
-    JournalPrompts prompts;
+    std::vector<JournalPrompt> prompts;
     std::vector<JournalEntry> entries;
 };
 

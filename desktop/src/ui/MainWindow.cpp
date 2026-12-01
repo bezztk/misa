@@ -171,7 +171,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(navigation, &NavigationSidebar::openCalendarRequested,
             this, &MainWindow::openCalendar);
     connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
-    connect(navigation, &NavigationSidebar::openJournalPromptsRequested, this, &MainWindow::openJournalPrompts);
     connect(navigation, &NavigationSidebar::openRoutinesRequested, this, &MainWindow::openRoutines);
     connect(navigation, &NavigationSidebar::createRoutineRequested, this,
             [this](const std::optional<SystemRoutineType> &type) { openRoutines()->openCreateDialog(type); });
@@ -490,14 +489,7 @@ CalendarView *MainWindow::openCalendar() {
 
 void MainWindow::openJournal() {
     workspaceManager->openView(
-        "journal", "Journal", Icons::get(Icons::Journal), [this] { return new JournalView(apiClient); }
-    );
-}
-
-void MainWindow::openJournalPrompts() {
-    workspaceManager->openView(
-        "journal-prompts", "Journal-Fragen", Icons::get(Icons::QuillPen),
-        [this] { return new JournalPromptView(apiClient); }
+        "journal", "Tagebuch", Icons::get(Icons::Journal), [this] { return new JournalView(apiClient); }
     );
 }
 

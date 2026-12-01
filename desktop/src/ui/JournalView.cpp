@@ -7,14 +7,11 @@
 #include "UiLocale.h"
 #include "resources/Icons.h"
 
-#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
-#include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -23,17 +20,16 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-#include <algorithm>
 #include <utility>
 
 namespace {
-QString periodLabel(const JournalPeriodType &period) {
-    if (period.name == "Daily") return "Täglich";
-    if (period.name == "Weekly") return "Wöchentlich";
-    if (period.name == "Monthly") return "Monatlich";
-    if (period.name == "Yearly") return "Jährlich";
-    return period.name;
-}
+constexpr int journalContentWidth = 1000;
+constexpr std::pair<JournalPeriodType, const char *> periodHeadings[] = {
+    {JournalPeriodType::Daily, "Täglich – Erfahrungen und Gedanken"},
+    {JournalPeriodType::Weekly, "Wöchentlich – Fortschritte und Herausforderungen"},
+    {JournalPeriodType::Monthly, "Monatlich – Entwicklung und Zufriedenheit"},
+    {JournalPeriodType::Yearly, "Jährlich – Rückblick und Ausblick"}
+};
 
 QToolButton *actionButton(const Icons::Resource &icon, const QString &label, QWidget *parent) {
     auto *button = new QToolButton(parent);
@@ -57,23 +53,23 @@ QLabel *heading(const QString &text, const char *fontSize, QWidget *parent) {
     return label;
 }
 
-QDialogButtonBox *formButtons(QDialog &dialog, const bool creating) {
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText(creating ? "Erstellen" : "Speichern");
-    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    prepareFormDialog(dialog, *buttons);
-    return buttons;
-}
 }
 
 JournalView::JournalView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client),
-      dateButton(new DateTimeButton("Journaldatum auswählen", QDate::currentDate().startOfDay(),
+      dateButton(new DateTimeButton("Tagebuchdatum auswählen", QDate::currentDate().startOfDay(),
                                    this, DateTimeButton::Mode::Date)),
       scroll(new QScrollArea(this)) {
-    auto *layout = new QVBoxLayout(this);
+    auto *band = new QHBoxLayout(this);
+    band->setContentsMargins(0, 0, 0, 0);
+    band->setSpacing(0);
+    auto *column = new QWidget(this);
+    column->setMaximumWidth(journalContentWidth);
+    band->addStretch();
+    band->addWidget(column, 1);
+    band->addStretch();
+
+    auto *layout = new QVBoxLayout(column);
     const int margin = Theme::metric("spaceMd");
     layout->setContentsMargins(margin, margin, margin, margin);
     layout->setSpacing(margin);
@@ -104,7 +100,6 @@ JournalView::JournalView(ApiClient &client, QWidget *parent)
         clearContent();
         refresh();
     });
-    connect(&apiClient, &ApiClient::journalPromptsChanged, this, &JournalView::refresh);
     connect(&apiClient, &ApiClient::journalEntriesChanged, this, &JournalView::refresh);
 }
 
@@ -134,8 +129,8 @@ void JournalView::render(const JournalDay &day) {
     const int margin = Theme::metric("spaceMd");
     layout->setContentsMargins(margin, margin, margin, margin);
     layout->setSpacing(Theme::metric("spaceXl"));
-    for (const auto &period : day.prompts.periodTypes) {
-        renderPeriod(*layout, period, day);
+    for (const auto &[period, title] : periodHeadings) {
+        renderPeriod(*layout, period, title, day);
     }
     layout->addStretch();
 
@@ -146,39 +141,59 @@ void JournalView::render(const JournalDay &day) {
     scroll->verticalScrollBar()->setValue(scrollPosition);
 }
 
-void JournalView::renderPeriod(QVBoxLayout &layout, const JournalPeriodType &period, const JournalDay &day) {
+void JournalView::renderPeriod(
+    QVBoxLayout &layout, const JournalPeriodType period, const QString &title, const JournalDay &day
+) {
     auto *section = new QWidget(layout.parentWidget());
     auto *sectionLayout = new QVBoxLayout(section);
     sectionLayout->setContentsMargins(0, 0, 0, 0);
     sectionLayout->setSpacing(Theme::metric("spaceMd"));
-    sectionLayout->addWidget(heading(periodLabel(period), "fontHeading", section));
+    sectionLayout->addWidget(heading(title, "fontHeading", section));
 
-    const bool daily = period.name == "Daily";
-    for (const auto &prompt : day.prompts.prompts) {
-        if (prompt.periodTypeId == period.id) {
-            renderPrompt(*sectionLayout, prompt.title, prompt.id, !daily, day.entries);
+    for (const auto &prompt : day.prompts) {
+        if (prompt.periodType == period) {
+            renderPrompt(*sectionLayout, &prompt, day.entries);
         }
     }
-    if (daily) {
-        renderPrompt(*sectionLayout, "Freie Gedanken", std::nullopt, false, day.entries);
+    if (period == JournalPeriodType::Daily) {
+        renderPrompt(*sectionLayout, nullptr, day.entries);
     }
     layout.addWidget(section);
 }
 
 void JournalView::renderPrompt(
-    QVBoxLayout &layout, const QString &title, const std::optional<int> promptId,
-    const bool showDate, const std::vector<JournalEntry> &entries
+    QVBoxLayout &layout, const JournalPrompt *prompt, const std::vector<JournalEntry> &entries
 ) {
+    const auto promptId = prompt ? std::optional{prompt->id} : std::nullopt;
     auto *group = new QWidget(layout.parentWidget());
     auto *groupLayout = new QVBoxLayout(group);
     groupLayout->setContentsMargins(Theme::metric("spaceMd"), 0, 0, 0);
     groupLayout->setSpacing(Theme::metric("spaceSm"));
-    auto *header = new QHBoxLayout;
-    auto *add = actionButton(Icons::Add, "Eintrag erstellen", group);
-    header->addWidget(heading(title, "fontTitle", group));
+    auto *question = new QWidget(group);
+    auto *header = new QHBoxLayout(question);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *title = heading(prompt ? prompt->title : "Freie Gedanken", "fontTitle", question);
+    if (prompt) {
+        question->setObjectName("journalPromptHeader");
+        question->setAttribute(Qt::WA_StyledBackground);
+        question->setStyleSheet(QString("QWidget#journalPromptHeader { background-color: %1; }")
+                                    .arg(prompt->backgroundColor.name()));
+        title->setStyleSheet(QString("color: %1;").arg(prompt->promptTextColor.name()));
+
+        const int inset = Theme::metric("spaceSm");
+        header->setContentsMargins(inset, 0, inset, 0);
+        auto *icon = new QLabel(question);
+        const auto iconPath = QString(":/assets/icons/features/%1.png").arg(prompt->icon).toUtf8();
+        icon->setPixmap(Icons::get({.path = iconPath.constData()}, prompt->promptTextColor)
+                            .pixmap(Theme::iconSize("iconStandard")));
+        header->addWidget(icon);
+    }
+
+    auto *add = actionButton(Icons::Add, "Eintrag erstellen", question);
+    header->addWidget(title);
     header->addWidget(add);
     header->addStretch();
-    groupLayout->addLayout(header);
+    groupLayout->addWidget(question);
     connect(add, &QToolButton::clicked, this, [this, promptId] {
         editEntry({.promptId = promptId, .date = dateButton->dateTime().date()});
     });
@@ -191,7 +206,7 @@ void JournalView::renderPrompt(
         auto *row = new QHBoxLayout;
         auto *text = new QVBoxLayout;
         text->setSpacing(Theme::metric("spaceXs"));
-        if (showDate) {
+        if (prompt && prompt->periodType != JournalPeriodType::Daily) {
             auto *date = new QLabel(germanUiLocale().toString(entry.date, "dd.MM.yyyy"), group);
             date->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
             text->addWidget(date);
@@ -200,6 +215,9 @@ void JournalView::renderPrompt(
         content->setTextFormat(Qt::PlainText);
         content->setWordWrap(true);
         content->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        if (prompt) {
+            content->setStyleSheet(QString("color: %1;").arg(prompt->entryTextColor.name()));
+        }
         text->addWidget(content);
         row->addLayout(text, 1);
 
@@ -217,13 +235,19 @@ void JournalView::renderPrompt(
 void JournalView::editEntry(JournalEntry entry) {
     const bool creating = entry.id == 0;
     QDialog dialog(this);
-    dialog.setWindowTitle(creating ? "Journaleintrag erstellen" : "Journaleintrag bearbeiten");
+    dialog.setWindowTitle(creating ? "Tagebucheintrag erstellen" : "Tagebucheintrag bearbeiten");
     auto *form = new QFormLayout(&dialog);
     auto *content = new QPlainTextEdit(entry.content, &dialog);
     content->setMinimumHeight(130);
     form->addRow("Inhalt", content);
 
-    auto *save = formButtons(dialog, creating)->button(QDialogButtonBox::Ok);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto *save = buttons->button(QDialogButtonBox::Ok);
+    save->setText(creating ? "Erstellen" : "Speichern");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    prepareFormDialog(dialog, *buttons);
     const auto updateSave = [content, save] {
         save->setEnabled(!content->toPlainText().trimmed().isEmpty());
     };
@@ -237,107 +261,8 @@ void JournalView::editEntry(JournalEntry entry) {
 }
 
 void JournalView::deleteEntry(const int id) {
-    if (QMessageBox::question(this, "Journaleintrag löschen", "Diesen Eintrag löschen?",
+    if (QMessageBox::question(this, "Tagebucheintrag löschen", "Diesen Eintrag löschen?",
                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
         apiClient.deleteJournalEntry(id);
-    }
-}
-
-JournalPromptView::JournalPromptView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client),
-      list(new QListWidget(this)),
-      createButton(new QPushButton(Icons::get(Icons::Add), "Frage erstellen", this)),
-      editButton(new QPushButton(Icons::get(Icons::Edit), "Bearbeiten", this)) {
-    auto *layout = new QVBoxLayout(this);
-    const int margin = Theme::metric("spaceMd");
-    layout->setContentsMargins(margin, margin, margin, margin);
-    layout->setSpacing(margin);
-
-    auto *actions = new QHBoxLayout;
-    actions->addWidget(createButton);
-    actions->addWidget(editButton);
-    actions->addStretch();
-    layout->addLayout(actions);
-    list->setAccessibleName("Journal-Fragen");
-    list->setStyleSheet(Theme::style(Theme::flatList));
-    layout->addWidget(list, 1);
-    createButton->setEnabled(false);
-    editButton->setEnabled(false);
-
-    connect(createButton, &QPushButton::clicked, this, [this] { editPrompt(); });
-    connect(editButton, &QPushButton::clicked, this, &JournalPromptView::editSelectedPrompt);
-    connect(list, &QListWidget::itemDoubleClicked, this, &JournalPromptView::editSelectedPrompt);
-    connect(list, &QListWidget::currentRowChanged, this, [this](const int row) {
-        editButton->setEnabled(row >= 0);
-    });
-    connect(&apiClient, &ApiClient::journalPromptsChanged, this, &JournalPromptView::refresh);
-}
-
-void JournalPromptView::showEvent(QShowEvent *event) {
-    QWidget::showEvent(event);
-    refresh();
-}
-
-void JournalPromptView::refresh() {
-    apiClient.getJournalPrompts(*this, [this, request = ++requestId](JournalPrompts prompts) {
-        if (request != requestId) {
-            return;
-        }
-        const int row = list->currentRow();
-        const int selectedId = row >= 0 ? data.prompts[row].id : 0;
-        data = std::move(prompts);
-        list->clear();
-        for (const auto &prompt : data.prompts) {
-            const auto period = std::ranges::find(data.periodTypes, prompt.periodTypeId, &JournalPeriodType::id);
-            list->addItem(prompt.title + "  ·  " + periodLabel(*period));
-            if (prompt.id == selectedId) {
-                list->setCurrentRow(list->count() - 1);
-            }
-        }
-        createButton->setEnabled(!data.periodTypes.empty());
-    });
-}
-
-void JournalPromptView::editSelectedPrompt() {
-    if (const int row = list->currentRow(); row >= 0) {
-        editPrompt(data.prompts[row]);
-    }
-}
-
-void JournalPromptView::editPrompt(JournalPrompt prompt) {
-    const bool creating = prompt.id == 0;
-    QDialog dialog(this);
-    dialog.setWindowTitle(creating ? "Journal-Frage erstellen" : "Journal-Frage bearbeiten");
-    auto *form = new QFormLayout(&dialog);
-    auto *title = new QLineEdit(prompt.title, &dialog);
-    form->addRow("Frage", title);
-    QComboBox *period = nullptr;
-    if (creating) {
-        period = new QComboBox(&dialog);
-        period->setMinimumHeight(Theme::metric("formFieldHeight"));
-        period->setPlaceholderText("Periodentyp auswählen");
-        for (const auto &type : data.periodTypes) {
-            period->addItem(periodLabel(type), type.id);
-        }
-        period->setCurrentIndex(-1);
-        form->addRow("Periodentyp", period);
-    }
-
-    auto *save = formButtons(dialog, creating)->button(QDialogButtonBox::Ok);
-    const auto updateSave = [title, period, save] {
-        save->setEnabled(!title->text().trimmed().isEmpty() && (!period || period->currentIndex() >= 0));
-    };
-    connect(title, &QLineEdit::textChanged, &dialog, updateSave);
-    if (period) {
-        connect(period, &QComboBox::currentIndexChanged, &dialog, updateSave);
-    }
-    updateSave();
-    title->setFocus();
-    if (dialog.exec() == QDialog::Accepted) {
-        prompt.title = title->text().trimmed();
-        if (period) {
-            prompt.periodTypeId = period->currentData().toInt();
-        }
-        apiClient.saveJournalPrompt(prompt);
     }
 }

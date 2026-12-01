@@ -1,7 +1,6 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::journal::{
-    CreateJournalEntry, CreateJournalPrompt, JournalDateQuery, JournalDay, JournalPrompts,
-    UpdateJournalEntry, UpdateJournalPrompt,
+    CreateJournalEntry, JournalDateQuery, JournalDay, UpdateJournalEntry,
 };
 use crate::repositories::journal_repository;
 use axum::Json;
@@ -16,39 +15,6 @@ pub async fn get_journal(
     let entries = journal_repository::get_entries(&pool, query.date).await?;
     let prompts = journal_repository::get_prompts(&pool).await?;
     Ok(Json(JournalDay { prompts, entries }))
-}
-
-pub async fn get_prompts(State(pool): State<PgPool>) -> ApiResult<Json<JournalPrompts>> {
-    Ok(Json(journal_repository::get_prompts(&pool).await?))
-}
-
-pub async fn create_prompt(
-    State(pool): State<PgPool>,
-    Json(prompt): Json<CreateJournalPrompt>,
-) -> ApiResult<StatusCode> {
-    let title = prompt.title.trim();
-    if title.is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-    journal_repository::create_prompt(&pool, prompt.period_type_id, title)
-        .await
-        .map_err(invalid_reference)?;
-    Ok(StatusCode::CREATED)
-}
-
-pub async fn update_prompt(
-    State(pool): State<PgPool>,
-    Path(id): Path<i32>,
-    Json(prompt): Json<UpdateJournalPrompt>,
-) -> ApiResult<StatusCode> {
-    let title = prompt.title.trim();
-    if title.is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-    if !journal_repository::update_prompt(&pool, id, title).await? {
-        return Err(ApiError::NotFound);
-    }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn create_entry(
