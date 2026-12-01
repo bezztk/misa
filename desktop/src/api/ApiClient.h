@@ -195,7 +195,7 @@ public:
     void deleteTextCategory(int id);
     void getJournal(const QDate &date, QObject &context, std::function<void(JournalDay)> received);
     void updateJournalPromptAppearance(const JournalPrompt &prompt);
-    void saveJournalEntry(const JournalEntry &entry);
+    void saveJournalEntry(const JournalEntry &entry, std::function<void(bool)> finished = {});
     void deleteJournalEntry(int id);
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
     void getBook(const QString &id, QObject &context,

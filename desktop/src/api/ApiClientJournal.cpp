@@ -74,15 +74,15 @@ void ApiClient::updateJournalPromptAppearance(const JournalPrompt &prompt) {
                "PUT", body, &ApiClient::journalPromptAppearanceChanged);
 }
 
-void ApiClient::saveJournalEntry(const JournalEntry &entry) {
+void ApiClient::saveJournalEntry(const JournalEntry &entry, std::function<void(bool)> finished) {
     QJsonObject body{{"content", entry.content}};
     if (entry.id == 0) {
         body.insert("prompt_id", entry.promptId ? QJsonValue(*entry.promptId) : QJsonValue::Null);
         body.insert("date", entry.date.toString(Qt::ISODate));
-        sendChange(PATH_JOURNAL_ENTRIES, "POST", body, &ApiClient::journalEntriesChanged);
+        sendChange(PATH_JOURNAL_ENTRIES, "POST", body, &ApiClient::journalEntriesChanged, std::move(finished));
     } else {
         sendChange(QString("%1/%2").arg(PATH_JOURNAL_ENTRIES).arg(entry.id),
-                   "PATCH", body, &ApiClient::journalEntriesChanged);
+                   "PATCH", body, &ApiClient::journalEntriesChanged, std::move(finished));
     }
 }
 
