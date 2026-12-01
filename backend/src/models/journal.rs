@@ -23,10 +23,34 @@ pub struct JournalPrompt {
     pub id: i32,
     pub period_type: JournalPeriodType,
     pub title: String,
-    pub icon: String,
-    pub background_color: String,
-    pub prompt_text_color: String,
-    pub entry_text_color: String,
+    #[sqlx(flatten)]
+    #[serde(flatten)]
+    pub appearance: JournalPromptAppearance,
+}
+
+#[derive(Deserialize, FromRow, Serialize)]
+pub struct JournalPromptAppearance {
+    pub icon: Option<Vec<u8>>,
+    pub background_color: Option<String>,
+    pub prompt_text_color: Option<String>,
+    pub entry_text_color: Option<String>,
+}
+
+impl JournalPromptAppearance {
+    pub fn has_valid_colors(&self) -> bool {
+        [
+            self.background_color.as_deref(),
+            self.prompt_text_color.as_deref(),
+            self.entry_text_color.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .all(|color| {
+            color.strip_prefix('#').is_some_and(|rgb| {
+                rgb.len() == 6 && rgb.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+        })
+    }
 }
 
 #[derive(FromRow, Serialize)]

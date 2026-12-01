@@ -1,4 +1,6 @@
-use crate::models::journal::{CreateJournalEntry, JournalEntry, JournalPeriodType, JournalPrompt};
+use crate::models::journal::{
+    CreateJournalEntry, JournalEntry, JournalPeriodType, JournalPrompt, JournalPromptAppearance,
+};
 use chrono::NaiveDate;
 use sqlx::PgPool;
 
@@ -39,6 +41,26 @@ pub async fn get_entries(pool: &PgPool, date: NaiveDate) -> Result<Vec<JournalEn
     .bind(JournalPeriodType::Yearly)
     .fetch_all(pool)
     .await
+}
+
+pub async fn update_prompt_appearance(
+    pool: &PgPool,
+    id: i32,
+    appearance: &JournalPromptAppearance,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE journal_prompts
+         SET icon = $2, background_color = $3, prompt_text_color = $4, entry_text_color = $5
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(appearance.icon.as_deref())
+    .bind(appearance.background_color.as_deref())
+    .bind(appearance.prompt_text_color.as_deref())
+    .bind(appearance.entry_text_color.as_deref())
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() != 0)
 }
 
 pub async fn create_entry(pool: &PgPool, entry: &CreateJournalEntry) -> Result<(), sqlx::Error> {

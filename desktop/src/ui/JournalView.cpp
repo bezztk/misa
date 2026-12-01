@@ -7,11 +7,15 @@
 #include "UiLocale.h"
 #include "resources/Icons.h"
 
+#include <QBuffer>
+#include <QColorDialog>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -51,6 +55,36 @@ QLabel *heading(const QString &text, const char *fontSize, QWidget *parent) {
     font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
     label->setFont(font);
     return label;
+}
+
+void addColorPicker(QFormLayout &form, QDialog &dialog, const QString &label, QColor &color,
+                    const QColor &defaultColor) {
+    auto *row = new QHBoxLayout;
+    auto *select = new QPushButton(&dialog);
+    auto *reset = createRemoveButton(&dialog, label + " zurücksetzen");
+    row->addWidget(select, 1);
+    row->addWidget(reset);
+    form.addRow(label, row);
+
+    const auto update = [select, reset, &color, defaultColor] {
+        QPixmap swatch(16, 16);
+        swatch.fill(color.isValid() ? color : defaultColor);
+        select->setIcon(QIcon(swatch));
+        select->setText(color.isValid() ? color.name().toUpper() : "Standard");
+        reset->setEnabled(color.isValid());
+    };
+    QObject::connect(select, &QPushButton::clicked, &dialog, [&dialog, &color, defaultColor, label, update] {
+        const QColor selected = QColorDialog::getColor(color.isValid() ? color : defaultColor, &dialog, label);
+        if (selected.isValid()) {
+            color = selected;
+            update();
+        }
+    });
+    QObject::connect(reset, &QToolButton::clicked, &dialog, [&color, update] {
+        color = QColor();
+        update();
+    });
+    update();
 }
 
 }
@@ -101,6 +135,7 @@ JournalView::JournalView(ApiClient &client, QWidget *parent)
         refresh();
     });
     connect(&apiClient, &ApiClient::journalEntriesChanged, this, &JournalView::refresh);
+    connect(&apiClient, &ApiClient::journalPromptAppearanceChanged, this, &JournalView::refresh);
 }
 
 void JournalView::showEvent(QShowEvent *event) {
@@ -173,26 +208,54 @@ void JournalView::renderPrompt(
     auto *header = new QHBoxLayout(question);
     header->setContentsMargins(0, 0, 0, 0);
     auto *title = heading(prompt ? prompt->title : "Freie Gedanken", "fontTitle", question);
+    const bool lightBackground = prompt && prompt->backgroundColor.isValid() &&
+                                 qGray(prompt->backgroundColor.rgb()) > 128;
+    const QColor darkText = Theme::color("textOnAction");
     if (prompt) {
-        question->setObjectName("journalPromptHeader");
-        question->setAttribute(Qt::WA_StyledBackground);
-        question->setStyleSheet(QString("QWidget#journalPromptHeader { background-color: %1; }")
-                                    .arg(prompt->backgroundColor.name()));
-        title->setStyleSheet(QString("color: %1;").arg(prompt->promptTextColor.name()));
+        if (prompt->backgroundColor.isValid()) {
+            question->setObjectName("journalPromptHeader");
+            question->setAttribute(Qt::WA_StyledBackground);
+            question->setStyleSheet(QString("QWidget#journalPromptHeader { background-color: %1; }")
+                                        .arg(prompt->backgroundColor.name()));
+        }
+        if (prompt->promptTextColor.isValid()) {
+            title->setStyleSheet(QString("color: %1;").arg(prompt->promptTextColor.name()));
+        } else if (lightBackground) {
+            title->setStyleSheet(QString("color: %1;").arg(darkText.name()));
+        }
 
         const int inset = Theme::metric("spaceSm");
         header->setContentsMargins(inset, 0, inset, 0);
-        auto *icon = new QLabel(question);
-        const auto iconPath = QString(":/assets/icons/features/%1.png").arg(prompt->icon).toUtf8();
-        icon->setPixmap(Icons::get({.path = iconPath.constData()}, prompt->promptTextColor)
-                            .pixmap(Theme::iconSize("iconStandard")));
-        header->addWidget(icon);
+        QPixmap pixmap;
+        if (!prompt->icon.isEmpty() && pixmap.loadFromData(prompt->icon, "PNG")) {
+            auto *icon = new QLabel(question);
+            icon->setPixmap(pixmap.scaled(Theme::iconSize("iconStandard"), Qt::KeepAspectRatio,
+                                          Qt::SmoothTransformation));
+            header->addWidget(icon);
+        }
     }
 
     auto *add = actionButton(Icons::Add, "Eintrag erstellen", question);
+    if (lightBackground) {
+        add->setIcon(Icons::get(Icons::Add, darkText));
+    }
     header->addWidget(title);
     header->addWidget(add);
     header->addStretch();
+    if (prompt) {
+        auto *options = actionButton(Icons::Options, "Fragenoptionen", question);
+        if (lightBackground) {
+            options->setIcon(Icons::get(Icons::Options, darkText));
+        }
+        options->setStyleSheet(Theme::style(Theme::flatToolButton) +
+                               Theme::style(Theme::toolButtonWithoutMenuIndicator));
+        auto *menu = new QMenu(options);
+        menu->addAction(Icons::get(Icons::Edit), "Darstellung bearbeiten", this,
+                        [this, prompt = *prompt] { editPromptAppearance(prompt); });
+        options->setMenu(menu);
+        options->setPopupMode(QToolButton::InstantPopup);
+        header->addWidget(options);
+    }
     groupLayout->addWidget(question);
     connect(add, &QToolButton::clicked, this, [this, promptId] {
         editEntry({.promptId = promptId, .date = dateButton->dateTime().date()});
@@ -215,7 +278,7 @@ void JournalView::renderPrompt(
         content->setTextFormat(Qt::PlainText);
         content->setWordWrap(true);
         content->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        if (prompt) {
+        if (prompt && prompt->entryTextColor.isValid()) {
             content->setStyleSheet(QString("color: %1;").arg(prompt->entryTextColor.name()));
         }
         text->addWidget(content);
@@ -230,6 +293,65 @@ void JournalView::renderPrompt(
         groupLayout->addLayout(row);
     }
     layout.addWidget(group);
+}
+
+void JournalView::editPromptAppearance(JournalPrompt prompt) {
+    QDialog dialog(this);
+    dialog.setWindowTitle("Darstellung der Tagebuchfrage bearbeiten");
+    auto *form = new QFormLayout(&dialog);
+    form->addRow(heading(prompt.title, "fontTitle", &dialog));
+
+    auto *iconRow = new QHBoxLayout;
+    auto *selectIcon = new QPushButton(&dialog);
+    auto *removeIcon = createRemoveButton(&dialog, "Icon entfernen");
+    iconRow->addWidget(selectIcon, 1);
+    iconRow->addWidget(removeIcon);
+    form->addRow("Icon", iconRow);
+    const auto updateIcon = [&prompt, selectIcon, removeIcon] {
+        QPixmap pixmap;
+        if (!prompt.icon.isEmpty()) {
+            pixmap.loadFromData(prompt.icon, "PNG");
+        }
+        selectIcon->setText(prompt.icon.isEmpty() ? "Icon auswählen" : "Icon ersetzen");
+        selectIcon->setIcon(QIcon(pixmap));
+        removeIcon->setEnabled(!prompt.icon.isEmpty());
+    };
+    connect(selectIcon, &QPushButton::clicked, &dialog, [&dialog, &prompt, updateIcon] {
+        const QString file = QFileDialog::getOpenFileName(&dialog, "Icon auswählen", {}, "Icons (*.png *.ico)");
+        if (file.isEmpty()) {
+            return;
+        }
+        const QPixmap selected(file);
+        QByteArray icon;
+        QBuffer png(&icon);
+        if (selected.isNull() || !png.open(QIODevice::WriteOnly) ||
+            !selected.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(&png, "PNG")) {
+            QMessageBox::warning(&dialog, "Icon auswählen", "Die ausgewählte Datei konnte nicht als Icon geladen werden.");
+            return;
+        }
+        prompt.icon = std::move(icon);
+        updateIcon();
+    });
+    connect(removeIcon, &QToolButton::clicked, &dialog, [&prompt, updateIcon] {
+        prompt.icon.clear();
+        updateIcon();
+    });
+    updateIcon();
+
+    addColorPicker(*form, dialog, "Hintergrundfarbe der Frage", prompt.backgroundColor, Theme::color("surfaceBase"));
+    addColorPicker(*form, dialog, "Textfarbe der Frage", prompt.promptTextColor, Theme::color("textPrimary"));
+    addColorPicker(*form, dialog, "Textfarbe der Einträge", prompt.entryTextColor, Theme::color("textPrimary"));
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Save)->setText("Speichern");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    prepareFormDialog(dialog, *buttons);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        apiClient.updateJournalPromptAppearance(prompt);
+    }
 }
 
 void JournalView::editEntry(JournalEntry entry) {

@@ -38,6 +38,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             put(text_entry_handler::update_category).delete(text_entry_handler::delete_category),
         )
         .route("/journal", get(journal_handler::get_journal))
+        .route(
+            "/journal/prompts/{id}/appearance",
+            put(journal_handler::update_prompt_appearance),
+        )
         .route("/journal/entries", post(journal_handler::create_entry))
         .route(
             "/journal/entries/{id}",

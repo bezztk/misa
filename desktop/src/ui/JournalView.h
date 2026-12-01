@@ -23,6 +23,7 @@ private:
     void render(const JournalDay &day);
     void renderPeriod(QVBoxLayout &layout, JournalPeriodType period, const QString &title, const JournalDay &day);
     void renderPrompt(QVBoxLayout &layout, const JournalPrompt *prompt, const std::vector<JournalEntry> &entries);
+    void editPromptAppearance(JournalPrompt prompt);
     void editEntry(JournalEntry entry);
     void deleteEntry(int id);
 

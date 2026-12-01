@@ -1,6 +1,6 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::journal::{
-    CreateJournalEntry, JournalDateQuery, JournalDay, UpdateJournalEntry,
+    CreateJournalEntry, JournalDateQuery, JournalDay, JournalPromptAppearance, UpdateJournalEntry,
 };
 use crate::repositories::journal_repository;
 use axum::Json;
@@ -15,6 +15,20 @@ pub async fn get_journal(
     let entries = journal_repository::get_entries(&pool, query.date).await?;
     let prompts = journal_repository::get_prompts(&pool).await?;
     Ok(Json(JournalDay { prompts, entries }))
+}
+
+pub async fn update_prompt_appearance(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(appearance): Json<JournalPromptAppearance>,
+) -> ApiResult<StatusCode> {
+    if !appearance.has_valid_colors() {
+        return Err(ApiError::BadRequest);
+    }
+    if !journal_repository::update_prompt_appearance(&pool, id, &appearance).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn create_entry(
