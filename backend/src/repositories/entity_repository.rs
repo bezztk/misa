@@ -32,6 +32,19 @@ pub async fn create_entity(
         .await
 }
 
+pub async fn delete_entity(
+    pool: &PgPool,
+    id: i32,
+    entity_type: EntityType,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("DELETE FROM entities WHERE id = $1 AND type_id = $2")
+        .bind(id)
+        .bind(entity_type as i32)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 pub async fn create_field_version(
     transaction: &mut Transaction<'_, Postgres>,
     entity_id: i32,

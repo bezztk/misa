@@ -280,12 +280,7 @@ pub async fn update_media(
 }
 
 pub async fn delete_media(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("DELETE FROM entities WHERE id = $1 AND type_id = $2")
-        .bind(id)
-        .bind(EntityType::Media as i32)
-        .execute(pool)
-        .await?;
-    Ok(result.rows_affected() > 0)
+    entity_repository::delete_entity(pool, id, EntityType::Media).await
 }
 
 pub async fn get_seasons(

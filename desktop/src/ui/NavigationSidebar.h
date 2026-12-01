@@ -164,6 +164,8 @@ public:
 
 signals:
     void openTasksRequested();
+    void openPersonsRequested();
+    void createPersonRequested();
     void openContextsRequested();
     void createContextRequested();
     void openCalendarRequested();

@@ -425,6 +425,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), false, cardContainer);
     auto *routinesSection = new NavigationCard("Routinen", Icons::get(Icons::Routine), false, cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
+    auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), false, cardContainer);
     auto *learningSection = new LearningNavigationSection(apiClient, cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
     auto *sourcesSection = new NavigationCard(
@@ -443,15 +444,31 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"tasks", tasksSection}, {"contexts", contextsSection},
         {"calendar", calendarSection}, {"journal", journalSection},
         {"routines", routinesSection}, {"ideas", ideasSection},
+        {"persons", personsSection},
         {"learning", learningSection}, {"rss", rssSection},
         {"sources", sourcesSection}, {"text-entries", textCollectionSection},
         {"books", booksSection}, {"media", mediaSection}, {"files", filesSection}
     };
 
+    const auto showPersonMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        const auto *create = menu.addAction(Icons::get(Icons::Add), "Neue Person erstellen");
+        if (menu.exec(position) == create) {
+            emit createPersonRequested();
+        }
+    };
     for (const auto &[key, section] : mainSections) {
         sections.insert(key, section);
         cardLayout->addWidget(section);
-        compactLayout->addWidget(section->createCompactButton(compactContainer));
+        auto *button = section->createCompactButton(compactContainer);
+        compactLayout->addWidget(button);
+        if (section == personsSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showPersonMenu](const QPoint &position) {
+                        showPersonMenu(button->mapToGlobal(position));
+                    });
+        }
     }
     auto *divider = new QFrame(cardContainer);
     divider->setObjectName("navigationSectionDivider");
@@ -467,6 +484,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
 
     connect(tasksSection, &TasksNavigationSection::openRequested,
             this, &NavigationSidebar::openTasksRequested);
+    connect(personsSection, &NavigationCard::activated, this, &NavigationSidebar::openPersonsRequested);
+    connect(personsSection, &NavigationCard::contextMenuRequested, this, showPersonMenu);
     connect(contextsSection, &NavigationCard::activated,
             this, &NavigationSidebar::openContextsRequested);
     connect(contextsSection, &NavigationCard::contextMenuRequested, this,

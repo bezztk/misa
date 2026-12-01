@@ -38,6 +38,7 @@ add_executable(desktop
         src/api/ApiClientJournal.cpp
         src/api/ApiClientTextEntries.cpp
         src/api/ApiClientMedia.cpp
+        src/api/ApiClientPersons.cpp
         src/api/ApiClientRss.cpp
         src/api/ApiClientShortTermLearning.cpp
         src/api/ApiClientSources.cpp
@@ -89,6 +90,10 @@ add_executable(desktop
         src/ui/CommentUi.h
         src/ui/TaskView.cpp
         src/ui/TaskView.h
+        src/ui/PersonView.cpp
+        src/ui/PersonView.h
+        src/ui/PersonEditDialog.cpp
+        src/ui/PersonEditDialog.h
         src/ui/TaskPriority.h
         src/ui/ContextView.cpp
         src/ui/ContextView.h
@@ -118,6 +123,7 @@ add_executable(desktop
         src/ui/MediaImportDialog.cpp
         src/ui/MediaImportDialog.h
         src/models/Task.h
+        src/models/Person.h
         src/models/Context.h
         src/models/Goal.h
         src/models/Idea.h
@@ -215,6 +221,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/inbox.png
         assets/icons/features/journal.png
         assets/icons/features/layers.png
+        assets/icons/features/multiple-users-silhouette.png
         assets/icons/features/film.png
         assets/icons/features/node.png
         assets/icons/features/quill-pen.png

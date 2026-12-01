@@ -13,6 +13,7 @@ pub enum EntityType {
     Media = 10,
     Routine = 11,
     Goal = 12,
+    Person = 13,
 }
 
 #[repr(i32)]

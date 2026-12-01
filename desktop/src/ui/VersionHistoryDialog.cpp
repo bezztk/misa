@@ -6,11 +6,14 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QPushButton>
+#include <QStringList>
 
 static QString metadataName(
     const std::vector<MetadataItem> &items,
@@ -69,6 +72,22 @@ static QString fieldName(const QString &name, const bool idea) {
     if (name == "back") return "Rückseite";
     if (name == "personal_relevance_id") return "Persönliche Relevanz";
     if (name == "lasting_impact_id") return "Langfristige Auswirkung";
+    if (name == "first_name") return "Vorname";
+    if (name == "last_name") return "Nachname";
+    if (name == "display_name") return "Anzeigename";
+    if (name == "birth_date") return "Geburtsdatum";
+    if (name == "death_date") return "Sterbedatum";
+    if (name == "gender") return "Geschlecht";
+    if (name == "birthplace") return "Geburtsort";
+    if (name == "nationality") return "Nationalität";
+    if (name == "description") return "Beschreibung";
+    if (name == "email") return "E-Mail";
+    if (name == "phone_number") return "Telefonnummer";
+    if (name == "residence") return "Wohnort";
+    if (name == "address") return "Adresse";
+    if (name == "website") return "Website";
+    if (name == "category_id") return "Kategorie";
+    if (name == "social_accounts") return "Social-Media-Konten";
     return name;
 }
 
@@ -114,6 +133,9 @@ static QString fieldValue(
     if (field == "lasting_impact_id") {
         return metadataName(metadata.lastingImpacts, value);
     }
+    if (field == "category_id") {
+        return metadataName(metadata.personCategories, value);
+    }
     if (value.isNull()) {
         return "—";
     }
@@ -124,8 +146,23 @@ static QString fieldValue(
     if (field == "start_at") {
         return QDateTime::fromString(value.toString(), Qt::ISODate).toString("dd.MM.yyyy HH:mm");
     }
-    if (field == "end_on") {
+    if (field == "end_on" || field == "birth_date" || field == "death_date") {
         return QDate::fromString(value.toString(), Qt::ISODate).toString("dd.MM.yyyy");
+    }
+    if (field == "social_accounts") {
+        QStringList accounts;
+        for (const QJsonValue &entry : value.toArray()) {
+            const auto account = entry.toObject();
+            QStringList parts{account["platform"].toString()};
+            for (const auto *key : {"username", "url"}) {
+                const QString part = account[key].toString();
+                if (!part.isEmpty()) {
+                    parts.append(part);
+                }
+            }
+            accounts.append(parts.join(" · "));
+        }
+        return accounts.isEmpty() ? QStringLiteral("—") : accounts.join("  |  ");
     }
     if (field == "estimated_duration_minutes") {
         return QString::number(value.toInt()) + " Minuten";
@@ -205,6 +242,10 @@ void showVersionHistoryDialog(
                         apiClient.metadata(), version.fieldName, version.newValue, idea
                     )
                 );
+                if (version.fieldName == "social_accounts") {
+                    item->setToolTip(3, "<qt>" + item->text(3).toHtmlEscaped() + "</qt>");
+                    item->setToolTip(4, "<qt>" + item->text(4).toHtmlEscaped() + "</qt>");
+                }
             }
         }
     );

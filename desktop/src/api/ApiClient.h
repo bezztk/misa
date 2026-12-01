@@ -4,6 +4,7 @@
 #include "../models/Context.h"
 #include "../models/Flashcard.h"
 #include "../models/Metadata.h"
+#include "../models/Person.h"
 #include "../models/DomainNode.h"
 #include "../models/Document.h"
 #include "../models/CalendarEntry.h"
@@ -37,6 +38,8 @@ signals:
     void metadataReceived();
     void requestFailed(const QString& message);
     void taskReceived(const std::vector<Task>& tasks);
+    void personsReceived(const std::vector<Person> &persons);
+    void personsChanged();
     void tasksLoadFailed();
     void taskCreated();
     void taskUpdated();
@@ -135,6 +138,9 @@ public:
     const std::vector<Context> &contexts() const;
     void getMetadata(LoadFinished finished = {});
     void getTasks(LoadFinished finished = {});
+    void getPersons();
+    void savePerson(const Person &person, LoadFinished finished);
+    void deletePerson(int id);
     void createTask(const CreateTask& task);
     void updateTaskField(int id, TaskField field, const QJsonValue& value);
     void updateTaskContexts(int id, const std::vector<int> &contextIds);
@@ -269,6 +275,7 @@ private:
     static constexpr int PORT = 3000;
     static constexpr auto BASE_PATH = "/api";
     static constexpr auto PATH_TASKS = "/tasks";
+    static constexpr auto PATH_PERSONS = "/persons";
     static constexpr auto PATH_CONTEXTS = "/contexts";
     static constexpr auto PATH_METADATA = "/metadata";
     static constexpr auto PATH_CALENDAR_ENTRIES = "/calendar-entries";

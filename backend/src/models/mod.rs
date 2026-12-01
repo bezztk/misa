@@ -11,6 +11,7 @@ pub mod idea;
 pub mod journal;
 pub mod media;
 pub mod metadata;
+pub mod person;
 pub mod routine;
 pub mod rss;
 pub mod session;

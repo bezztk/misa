@@ -1,7 +1,7 @@
 use crate::api::handlers::{
     book_handler, calendar_entry_handler, comment_handler, context_handler, document_handler,
     domain_handler, entity_handler, file_handler, flashcard_handler, goal_handler, idea_handler,
-    journal_handler, media_handler, metadata_handler, routine_handler, rss_handler,
+    journal_handler, media_handler, metadata_handler, person_handler, routine_handler, rss_handler,
     short_term_learning_handler, source_handler, task_handler, text_entry_handler,
 };
 use axum::{
@@ -250,6 +250,14 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             put(source_handler::link_node_source).delete(source_handler::unlink_node_source),
         )
         .route("/metadata", get(metadata_handler::get_metadata))
+        .route(
+            "/persons",
+            get(person_handler::list).post(person_handler::create),
+        )
+        .route(
+            "/persons/{id}",
+            put(person_handler::update).delete(person_handler::delete),
+        )
         .route(
             "/contexts",
             get(context_handler::get_contexts).post(context_handler::create_context),

@@ -19,6 +19,7 @@
 #include "JournalView.h"
 #include "FileView.h"
 #include "TaskView.h"
+#include "PersonView.h"
 #include "WorkspaceManager.h"
 
 #include <QApplication>
@@ -166,6 +167,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             navigation, &NavigationSidebar::setActiveView);
     connect(navigation, &NavigationSidebar::openTasksRequested,
             this, &MainWindow::openTasks);
+    connect(navigation, &NavigationSidebar::openPersonsRequested, this, &MainWindow::openPersons);
+    connect(navigation, &NavigationSidebar::createPersonRequested,
+            this, [this] { openPersons()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::openContextsRequested,
             this, &MainWindow::openContexts);
     connect(navigation, &NavigationSidebar::openCalendarRequested,
@@ -454,6 +458,12 @@ TaskView *MainWindow::openTasks() {
         apiClient.getTasks();
     }
     return view;
+}
+
+PersonView *MainWindow::openPersons() {
+    return static_cast<PersonView *>(workspaceManager->openView(
+        "persons", "Personen", Icons::get(Icons::Persons), [this] { return new PersonView(apiClient); }
+    ));
 }
 
 ContextView *MainWindow::openContexts() {
