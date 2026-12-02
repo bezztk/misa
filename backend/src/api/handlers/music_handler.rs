@@ -1,6 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::music::{
-    ImportTrackRequest, Rating, Track, TrackEditDetails, TrackListItem, UpdateTrackRequest,
+    CreateGenreRequest, Genre, ImportTrackRequest, Rating, Track, TrackEditDetails, TrackListItem,
+    UpdateTrackRequest,
 };
 use crate::repositories::music_repository;
 use crate::services::{file_storage, music_service};
@@ -21,6 +22,21 @@ pub async fn list_tracks(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Track
 
 pub async fn list_ratings(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Rating>>> {
     Ok(Json(music_repository::list_ratings(&pool).await?))
+}
+
+pub async fn list_genre_parents(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Genre>>> {
+    Ok(Json(music_repository::list_genre_parents(&pool).await?))
+}
+
+pub async fn create_genre(
+    State(pool): State<PgPool>,
+    Json(payload): Json<CreateGenreRequest>,
+) -> ApiResult<StatusCode> {
+    let name = payload.name.trim();
+    if name.is_empty() || !music_repository::create_genre(&pool, name, payload.parent_id).await? {
+        return Err(ApiError::BadRequest);
+    }
+    Ok(StatusCode::CREATED)
 }
 
 pub async fn get_track(

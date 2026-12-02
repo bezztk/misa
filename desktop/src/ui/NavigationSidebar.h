@@ -189,6 +189,7 @@ signals:
     void importMediaRequested();
     void openMusicRequested();
     void importMusicRequested();
+    void createMusicGenreRequested();
     void createRssFeedRequested();
     void refreshAllRssRequested();
     void createTaskRequested();

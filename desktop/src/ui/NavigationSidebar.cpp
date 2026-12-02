@@ -462,8 +462,12 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     const auto showMusicMenu = [this](const QPoint &position) {
         QMenu menu(this);
         const auto *import = menu.addAction(Icons::get(Icons::Add), "Titel importieren …");
-        if (menu.exec(position) == import) {
+        const auto *createGenre = menu.addAction(Icons::get(Icons::Add), "Genre hinzufügen …");
+        const auto *selected = menu.exec(position);
+        if (selected == import) {
             emit importMusicRequested();
+        } else if (selected == createGenre) {
+            emit createMusicGenreRequested();
         }
     };
     for (const auto &[key, section] : mainSections) {

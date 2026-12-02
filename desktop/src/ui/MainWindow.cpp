@@ -212,6 +212,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(navigation, &NavigationSidebar::openMusicRequested, this, &MainWindow::openMusic);
     connect(navigation, &NavigationSidebar::importMusicRequested,
             this, [this] { openMusic()->openImportDialog(); });
+    connect(navigation, &NavigationSidebar::createMusicGenreRequested,
+            this, [this] { openMusic()->openCreateGenreDialog(); });
     connect(navigation, &NavigationSidebar::createRssFeedRequested,
             this, [this] { openRss()->openCreateFeedDialog(); });
     connect(navigation, &NavigationSidebar::refreshAllRssRequested,

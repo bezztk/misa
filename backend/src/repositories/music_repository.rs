@@ -1,6 +1,7 @@
 use crate::models::entity::EntityType;
 use crate::models::music::{
-    NewTrack, Rating, Track, TrackDetails, TrackEditDetails, TrackListItem, UpdateTrackRequest,
+    Genre, NewTrack, Rating, Track, TrackDetails, TrackEditDetails, TrackListItem,
+    UpdateTrackRequest,
 };
 use crate::repositories::entity_repository;
 use serde_json::json;
@@ -16,6 +17,29 @@ pub async fn list_ratings(pool: &PgPool) -> Result<Vec<Rating>, sqlx::Error> {
     sqlx::query_as("SELECT id, name FROM music_ratings ORDER BY id")
         .fetch_all(pool)
         .await
+}
+
+pub async fn list_genre_parents(pool: &PgPool) -> Result<Vec<Genre>, sqlx::Error> {
+    sqlx::query_as("SELECT id, name, parent_id FROM music_genres WHERE is_parent ORDER BY name, id")
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn create_genre(
+    pool: &PgPool,
+    name: &str,
+    parent_id: Option<i32>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "INSERT INTO music_genres (name, parent_id)
+         SELECT $1::text, $2::integer
+         WHERE $2 IS NULL OR EXISTS (SELECT 1 FROM music_genres WHERE id = $2 AND is_parent)",
+    )
+    .bind(name)
+    .bind(parent_id)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
 }
 
 pub async fn track_file_path(pool: &PgPool, entity_id: i32) -> Result<Option<String>, sqlx::Error> {

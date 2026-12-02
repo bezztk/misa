@@ -669,3 +669,56 @@ void MusicView::openImportDialog() {
     MusicImportDialog dialog(apiClient, window());
     dialog.exec();
 }
+
+void MusicView::openCreateGenreDialog() {
+    apiClient.getMusicGenreParents(*this, [this](const std::vector<TrackOption> &parents) {
+        QDialog dialog(window());
+        dialog.setWindowTitle("Genre hinzufügen");
+        auto *form = new QFormLayout(&dialog);
+
+        auto *name = new QLineEdit(&dialog);
+        form->addRow("&Name", name);
+        auto *parentGenre = new QComboBox(&dialog);
+        parentGenre->addItem("Ohne Parent");
+        for (const auto &parent : parents) {
+            parentGenre->addItem(parent.title, parent.id);
+        }
+        form->addRow("&Parent-Genre", parentGenre);
+        auto *hint = new QLabel("Mit „Ohne Parent“ wird ein eigenständiges Genre angelegt.", &dialog);
+        hint->setWordWrap(true);
+        form->addRow(hint);
+
+        auto *buttons = new QDialogButtonBox(&dialog);
+        auto *save = buttons->addButton("Hinzufügen", QDialogButtonBox::AcceptRole);
+        buttons->addButton("Abbrechen", QDialogButtonBox::RejectRole);
+        prepareFormDialog(dialog, *buttons);
+        save->setEnabled(false);
+
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        connect(name, &QLineEdit::textChanged, &dialog, [save](const QString &text) {
+            save->setEnabled(!text.trimmed().isEmpty());
+        });
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, [&, this] {
+            const auto data = parentGenre->currentData();
+            const auto parentId = data.isValid() ? std::optional{data.toInt()} : std::nullopt;
+            save->setEnabled(false);
+            name->setEnabled(false);
+            parentGenre->setEnabled(false);
+            apiClient.createMusicGenre(name->text().trimmed(), parentId,
+                                       [guard = QPointer(&dialog), save, name, parentGenre](const bool saved) {
+                if (!guard) {
+                    return;
+                }
+                if (saved) {
+                    guard->accept();
+                } else {
+                    save->setEnabled(true);
+                    name->setEnabled(true);
+                    parentGenre->setEnabled(true);
+                }
+            });
+        });
+        name->setFocus();
+        dialog.exec();
+    });
+}

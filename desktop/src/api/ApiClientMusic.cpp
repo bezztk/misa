@@ -16,13 +16,6 @@ std::vector<TrackOption> parseOptions(const QJsonArray &options) {
     }
     return parsed;
 }
-
-std::optional<qint64> readCount(const QJsonValue &value) {
-    if (value.isDouble()) {
-        return value.toInteger();
-    }
-    return std::nullopt;
-}
 }
 
 void ApiClient::getMusicTracks(QObject &context,
@@ -70,6 +63,30 @@ void ApiClient::getMusicRatings(QObject &context,
     });
 }
 
+void ApiClient::getMusicGenreParents(QObject &context,
+                                     std::function<void(const std::vector<TrackOption> &)> received) {
+    auto *reply = getData(QString(PATH_MUSIC) + "/genres/parents", false);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Parent-Genres laden", response)) {
+            return;
+        }
+        if (!response.isArray()) {
+            emit requestFailed("Parent-Genres laden: Unerwartetes Datenformat");
+            return;
+        }
+        received(parseOptions(response.array()));
+    });
+}
+
+void ApiClient::createMusicGenre(const QString &name, const std::optional<int> parentId, LoadFinished finished) {
+    sendChange(QString(PATH_MUSIC) + "/genres", "POST", {
+        {"name", name},
+        {"parent_id", parentId ? QJsonValue(*parentId) : QJsonValue(QJsonValue::Null)},
+    }, nullptr, std::move(finished));
+}
+
 QNetworkReply *ApiClient::getTrackAudio(const int id, QObject &context,
                                         std::function<void(QByteArray)> received) {
     QNetworkRequest request(buildUrl(QString("%1/%2/audio").arg(PATH_MUSIC).arg(id)));
@@ -97,7 +114,6 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
             return;
         }
         const QJsonObject track = details["track"].toObject();
-        const QJsonObject metadata = track["metadata"].toObject();
         TrackEditDetails parsed{
             .fields = {
                 .title = track["title"].toString(),
@@ -105,11 +121,6 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
                 .needsReview = track["needs_review"].toBool(),
                 .genreIds = {},
             },
-            .originalTitle = metadata["original_title"].toString(),
-            .uploadDate = metadata["upload_date"].toString(),
-            .channelUrl = track["channel_url"].toString(),
-            .viewCount = readCount(track["view_count"]),
-            .likeCount = readCount(track["like_count"]),
             .ratings = parseOptions(details["ratings"].toArray()),
             .genres = parseOptions(details["genres"].toArray()),
         };

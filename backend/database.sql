@@ -936,10 +936,26 @@ CREATE TABLE music_genres
     id        integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name      text NOT NULL,
     parent_id integer REFERENCES music_genres (id),
+    is_parent boolean NOT NULL DEFAULT FALSE,
 
     CHECK (id <> parent_id)
 );
 CREATE INDEX idx_music_genres_parent_id ON music_genres (parent_id);
+
+INSERT INTO music_genres (name, is_parent)
+VALUES ('Folk', FALSE),
+       ('Soundtrack', FALSE),
+       ('Jazz', FALSE),
+       ('Latin', FALSE),
+       ('Contemporary R&B', FALSE),
+       ('Soul', FALSE),
+       ('Funk', FALSE),
+       ('Disco', FALSE),
+       ('Classical', TRUE),
+       ('Electronic', TRUE),
+       ('Hip Hop', TRUE),
+       ('Pop', TRUE),
+       ('Rock', TRUE);
 
 CREATE TABLE music_channels
 (

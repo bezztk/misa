@@ -76,6 +76,13 @@ pub struct Genre {
     pub parent_id: Option<i32>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateGenreRequest {
+    pub name: String,
+    pub parent_id: Option<i32>,
+}
+
 #[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct Rating {
     pub id: i32,

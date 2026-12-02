@@ -26,6 +26,7 @@ public:
     explicit MusicView(ApiClient &apiClient, QWidget *parent = nullptr);
     void refresh();
     void openImportDialog();
+    void openCreateGenreDialog();
 
 private:
     QWidget *createPlayerBar();

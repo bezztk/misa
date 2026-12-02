@@ -27,11 +27,6 @@ struct TrackEditFields {
 
 struct TrackEditDetails {
     TrackEditFields fields;
-    QString originalTitle;
-    QString uploadDate;
-    QString channelUrl;
-    std::optional<qint64> viewCount;
-    std::optional<qint64> likeCount;
     std::vector<TrackOption> ratings;
     std::vector<TrackOption> genres;
 };

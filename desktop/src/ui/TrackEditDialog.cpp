@@ -2,15 +2,12 @@
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
-#include "UiLocale.h"
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QDate>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
-#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPointer>
@@ -50,21 +47,6 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
     auto *needsReview = new QCheckBox("Überprüfung erforderlich", &dialog);
     needsReview->setChecked(details.fields.needsReview);
     form->addRow(needsReview);
-
-    const auto addSourceField = [form, &dialog](const QString &name, const QString &value) {
-        auto *label = new QLabel(value.isEmpty() ? QString("—") : value, &dialog);
-        label->setTextFormat(Qt::PlainText);
-        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        label->setWordWrap(true);
-        form->addRow(name, label);
-    };
-    const auto &locale = germanUiLocale();
-    const QDate date = QDate::fromString(details.uploadDate, "yyyyMMdd");
-    addSourceField("YouTube-Originaltitel", details.originalTitle);
-    addSourceField("Upload-Datum", locale.toString(date, QLocale::ShortFormat));
-    addSourceField("YouTube-Kanal", details.channelUrl);
-    addSourceField("Aufrufe", details.viewCount ? locale.toString(*details.viewCount) : QString{});
-    addSourceField("Likes", details.likeCount ? locale.toString(*details.likeCount) : QString{});
 
     auto *buttons = new QDialogButtonBox(&dialog);
     auto *save = buttons->addButton("Speichern", QDialogButtonBox::AcceptRole);

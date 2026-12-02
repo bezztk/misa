@@ -175,6 +175,8 @@ public:
     int importMedia(const QString &url);
     void getMusicTracks(QObject &context, std::function<void(const std::vector<TrackListItem> &)> received);
     void getMusicRatings(QObject &context, std::function<void(const std::vector<TrackOption> &)> received);
+    void getMusicGenreParents(QObject &context, std::function<void(const std::vector<TrackOption> &)> received);
+    void createMusicGenre(const QString &name, std::optional<int> parentId, LoadFinished finished);
     QNetworkReply *getTrackAudio(int id, QObject &context, std::function<void(QByteArray)> received);
     void getTrackDetails(int id, QObject &context, std::function<void(const TrackEditDetails &)> received);
     void updateTrack(int id, const TrackEditFields &fields, LoadFinished finished);
