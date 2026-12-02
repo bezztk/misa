@@ -82,6 +82,8 @@ add_executable(desktop
         src/ui/NumberPicker.h
         src/ui/DialogUtils.cpp
         src/ui/DialogUtils.h
+        src/ui/ContentEditor.cpp
+        src/ui/ContentEditor.h
         src/ui/TaskEditDialog.cpp
         src/ui/TaskEditDialog.h
         src/ui/VersionHistoryDialog.cpp

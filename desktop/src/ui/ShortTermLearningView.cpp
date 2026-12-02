@@ -3,6 +3,7 @@
 #include "LearningUi.h"
 
 #include "../api/ApiClient.h"
+#include "ContentEditor.h"
 #include "DialogUtils.h"
 
 #include <QCheckBox>
@@ -158,15 +159,16 @@ QWidget *makeSetCard(const ShortTermLearningSet &set, QWidget *parent) {
     return card;
 }
 
-bool editCardText(QWidget *parent, ShortTermLearningCard &card, const bool creating) {
+bool editCardText(QWidget *parent, ApiClient &apiClient, ShortTermLearningCard &card, const bool creating) {
     QDialog dialog(parent);
     dialog.setWindowTitle(creating ? "Lernkarte erstellen" : "Lernkarte bearbeiten");
     auto *layout = new QVBoxLayout(&dialog);
     auto *form = new QFormLayout;
-    auto *front = new QPlainTextEdit(card.front, &dialog);
+    auto *front = new ContentEditor(apiClient, card.front, &dialog);
     auto *cardHint = new QPlainTextEdit(card.hint, &dialog);
-    auto *back = new QPlainTextEdit(card.back, &dialog);
-    for (auto *edit : {front, cardHint, back}) {
+    auto *back = new ContentEditor(apiClient, card.back, &dialog);
+    const std::array<QPlainTextEdit *, 3> edits{front, cardHint, back};
+    for (auto *edit : edits) {
         edit->setFixedHeight(72);
     }
     form->addRow("Vorderseite", front);
@@ -689,7 +691,7 @@ void ShortTermLearningView::saveCards(const int setId, const QJsonArray &entries
 
 void ShortTermLearningView::createCard(const int setId) {
     ShortTermLearningCard card{};
-    if (editCardText(this, card, true)) {
+    if (editCardText(this, apiClient, card, true)) {
         saveCards(setId, QJsonArray{QJsonObject{
             {"front", card.front},
             {"hint", card.hint.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(card.hint)},
@@ -700,7 +702,7 @@ void ShortTermLearningView::createCard(const int setId) {
 
 void ShortTermLearningView::editCard(const int row) {
     auto card = cards[row];
-    if (!editCardText(this, card, false)) {
+    if (!editCardText(this, apiClient, card, false)) {
         return;
     }
     setBusy(true);

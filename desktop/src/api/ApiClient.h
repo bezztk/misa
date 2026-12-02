@@ -138,6 +138,7 @@ public:
     const std::vector<Context> &contexts() const;
     void getMetadata(LoadFinished finished = {});
     void getTasks(LoadFinished finished = {});
+    void getTasks(QObject &context, std::function<void(std::optional<std::vector<Task>>)> finished);
     void getPersons();
     void savePerson(const Person &person, LoadFinished finished);
     void deletePerson(int id);
@@ -293,6 +294,9 @@ private:
 
     static QUrl buildUrl(const QString& path);
     QNetworkReply *getData(const QString &path, const LoadFinished &finished);
+    QNetworkReply *getData(const QString &path, bool handleErrorLocally);
+    void requestTasks(QObject &context, bool handleErrorLocally,
+                      std::function<void(std::optional<std::vector<Task>>)> finished);
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);

@@ -361,8 +361,12 @@ void ApiClient::checkServer(LoadFinished finished) {
 }
 
 QNetworkReply *ApiClient::getData(const QString &path, const LoadFinished &finished) {
+    return getData(path, static_cast<bool>(finished));
+}
+
+QNetworkReply *ApiClient::getData(const QString &path, const bool handleErrorLocally) {
     QNetworkRequest request(buildUrl(path));
-    if (finished) {
+    if (handleErrorLocally) {
         request.setAttribute(HANDLE_ERROR_LOCALLY, true);
         request.setTransferTimeout(10000);
     }

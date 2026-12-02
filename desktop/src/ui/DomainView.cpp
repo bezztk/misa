@@ -3,6 +3,7 @@
 #include "Theme.h"
 #include "DialogUtils.h"
 #include "CommentUi.h"
+#include "ContentEditor.h"
 #include "DocumentEditor.h"
 #include "TaskEditDialog.h"
 #include "VersionHistoryDialog.h"
@@ -39,7 +40,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
-#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSet>
@@ -867,6 +867,7 @@ static void showDomainNodeDialog(
 
 static bool showFlashcardDialog(
     QWidget *parent,
+    ApiClient &apiClient,
     const QString &title,
     QString &front,
     QString &back
@@ -877,8 +878,8 @@ static bool showFlashcardDialog(
 
     auto *layout = new QVBoxLayout(&dialog);
     auto *form = new QFormLayout();
-    auto *frontEdit = new QPlainTextEdit(front, &dialog);
-    auto *backEdit = new QPlainTextEdit(back, &dialog);
+    auto *frontEdit = new ContentEditor(apiClient, front, &dialog);
+    auto *backEdit = new ContentEditor(apiClient, back, &dialog);
     form->addRow("Front", frontEdit);
     form->addRow("Back", backEdit);
     layout->addLayout(form);
@@ -914,8 +915,8 @@ static void showFlashcardEditDialog(
 
     auto *layout = new QVBoxLayout(&dialog);
     auto *form = new QFormLayout();
-    auto *frontEdit = new QPlainTextEdit(flashcard.front, &dialog);
-    auto *backEdit = new QPlainTextEdit(flashcard.back, &dialog);
+    auto *frontEdit = new ContentEditor(apiClient, flashcard.front, &dialog);
+    auto *backEdit = new ContentEditor(apiClient, flashcard.back, &dialog);
     form->addRow("Front", frontEdit);
     form->addRow("Back", backEdit);
     layout->addLayout(form);
@@ -2194,7 +2195,7 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
 void DomainView::createFlashcard(const int nodeId) {
     QString front;
     QString back;
-    if (showFlashcardDialog(this, "Lernkarte erstellen", front, back)) {
+    if (showFlashcardDialog(this, apiClient, "Lernkarte erstellen", front, back)) {
         apiClient.createFlashcard(nodeId, front, back);
     }
 }

@@ -15,17 +15,35 @@ static QJsonArray contextIdsJson(const std::vector<int> &contextIds) {
 }
 
 void ApiClient::getTasks(LoadFinished finished) {
-    auto *reply = getData(PATH_TASKS, finished);
+    const bool handleErrorLocally = static_cast<bool>(finished);
+    requestTasks(*this, handleErrorLocally, [this, finished = std::move(finished)](auto tasks) {
+        if (tasks) {
+            emit taskReceived(*tasks);
+        } else {
+            emit tasksLoadFailed();
+        }
+        if (finished) finished(tasks.has_value());
+    });
+}
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)]() {
+void ApiClient::getTasks(QObject &context, std::function<void(std::optional<std::vector<Task>>)> finished) {
+    requestTasks(context, true, std::move(finished));
+}
+
+void ApiClient::requestTasks(
+    QObject &context,
+    const bool handleErrorLocally,
+    std::function<void(std::optional<std::vector<Task>>)> finished
+) {
+    auto *reply = getData(PATH_TASKS, handleErrorLocally);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, handleErrorLocally, finished = std::move(finished)] {
         QJsonDocument response;
         if (!readJson(reply, "Aufgaben laden", response) || !response.isArray()) {
-            if (!finished && !response.isNull() && !response.isArray()) {
+            if (!handleErrorLocally && !response.isNull() && !response.isArray()) {
                 emit requestFailed("Aufgaben laden: Unerwartetes Datenformat");
             }
-            emit tasksLoadFailed();
-            reply->deleteLater();
-            if (finished) finished(false);
+            finished(std::nullopt);
             return;
         }
 
@@ -56,10 +74,7 @@ void ApiClient::getTasks(LoadFinished finished) {
             tasks.push_back(task);
         }
 
-        emit taskReceived(tasks);
-
-        reply->deleteLater();
-        if (finished) finished(true);
+        finished(std::move(tasks));
     });
 }
 
