@@ -10,6 +10,7 @@
 #include "IdeaView.h"
 #include "LearningView.h"
 #include "MediaView.h"
+#include "MusicView.h"
 #include "NavigationSidebar.h"
 #include "RssView.h"
 #include "RoutineView.h"
@@ -208,6 +209,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, &MainWindow::openMedia);
     connect(navigation, &NavigationSidebar::importMediaRequested,
             this, [this] { openMedia()->openImportDialog(); });
+    connect(navigation, &NavigationSidebar::openMusicRequested, this, &MainWindow::openMusic);
+    connect(navigation, &NavigationSidebar::importMusicRequested,
+            this, [this] { openMusic()->openImportDialog(); });
     connect(navigation, &NavigationSidebar::createRssFeedRequested,
             this, [this] { openRss()->openCreateFeedDialog(); });
     connect(navigation, &NavigationSidebar::refreshAllRssRequested,
@@ -612,6 +616,14 @@ MediaView *MainWindow::openMedia() {
         }
     ));
     view->showOverview();
+    view->refresh();
+    return view;
+}
+
+MusicView *MainWindow::openMusic() {
+    auto *view = static_cast<MusicView *>(workspaceManager->openView(
+        "music", "Musik", Icons::get(Icons::Music), [this] { return new MusicView(apiClient); }
+    ));
     view->refresh();
     return view;
 }

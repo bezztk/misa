@@ -187,6 +187,8 @@ signals:
     void manageTextCategoriesRequested();
     void openMediaRequested();
     void importMediaRequested();
+    void openMusicRequested();
+    void importMusicRequested();
     void createRssFeedRequested();
     void refreshAllRssRequested();
     void createTaskRequested();

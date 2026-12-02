@@ -53,6 +53,7 @@ namespace Icons {
     inline constexpr Resource Journal{.path = ":/assets/icons/features/journal.png"};
     inline constexpr Resource Layers{.path = ":/assets/icons/features/layers.png"};
     inline constexpr Resource Media{.path = ":/assets/icons/features/film.png"};
+    inline constexpr Resource Music{.path = ":/assets/icons/features/sound.png"};
     inline constexpr Resource Persons{.path = ":/assets/icons/features/multiple-users-silhouette.png"};
     inline constexpr Resource Node{.path = ":/assets/icons/features/node.png"};
     inline constexpr Resource QuillPen{.path = ":/assets/icons/features/quill-pen.png"};

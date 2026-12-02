@@ -23,6 +23,7 @@
 #include <QJsonValue>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
+#include <QStringList>
 
 #include <functional>
 
@@ -64,6 +65,7 @@ signals:
     void mediaLoadFailed(int requestId);
     void mediaImported(int requestId);
     void mediaImportFailed(int requestId, const QString &message);
+    void musicChanged();
     void mediaSeasonsReceived(int requestId, const std::vector<MediaSeason> &seasons);
     void mediaEpisodesReceived(int requestId, const std::vector<MediaEpisode> &episodes);
     void mediaSeriesProgressReceived(int requestId, const MediaSeriesProgress &progress);
@@ -171,6 +173,8 @@ public:
     void deleteIdea(int id);
     int getMedia();
     int importMedia(const QString &url);
+    void getMusicTitles(QObject &context, std::function<void(const QStringList &)> received);
+    void importMusic(const QString &url, QObject &context, std::function<void(const QString &)> finished);
     int getMediaSeasons(int entityId);
     int getMediaEpisodes(int entityId, int seasonId);
     int getMediaSeriesProgress(int entityId);
@@ -282,6 +286,7 @@ private:
     static constexpr auto PATH_CALENDAR_ENTRIES = "/calendar-entries";
     static constexpr auto PATH_IDEAS = "/ideas";
     static constexpr auto PATH_MEDIA = "/media";
+    static constexpr auto PATH_MUSIC = "/music";
     static constexpr auto PATH_FLASHCARDS = "/flashcards/due";
     static constexpr auto PATH_RSS_FEEDS = "/rss/feeds";
     static constexpr auto PATH_RSS_ENTRIES = "/rss/entries";

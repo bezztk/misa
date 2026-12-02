@@ -26,6 +26,7 @@ class IdeaView;
 class LearningArea;
 class TextCollectionView;
 class MediaView;
+class MusicView;
 class RssView;
 class SourceView;
 
@@ -63,6 +64,7 @@ private:
     TextCollectionView *openTextEntries();
     void openFiles();
     MediaView *openMedia();
+    MusicView *openMusic();
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);
 
     ApiClient apiClient;

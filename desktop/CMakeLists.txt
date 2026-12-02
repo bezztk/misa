@@ -38,6 +38,7 @@ add_executable(desktop
         src/api/ApiClientJournal.cpp
         src/api/ApiClientTextEntries.cpp
         src/api/ApiClientMedia.cpp
+        src/api/ApiClientMusic.cpp
         src/api/ApiClientPersons.cpp
         src/api/ApiClientRss.cpp
         src/api/ApiClientShortTermLearning.cpp
@@ -124,6 +125,8 @@ add_executable(desktop
         src/ui/MediaUi.h
         src/ui/MediaImportDialog.cpp
         src/ui/MediaImportDialog.h
+        src/ui/MusicView.cpp
+        src/ui/MusicView.h
         src/models/Task.h
         src/models/Person.h
         src/models/Context.h
@@ -225,6 +228,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/layers.png
         assets/icons/features/multiple-users-silhouette.png
         assets/icons/features/film.png
+        assets/icons/features/sound.png
         assets/icons/features/node.png
         assets/icons/features/quill-pen.png
         assets/icons/features/quotes.png

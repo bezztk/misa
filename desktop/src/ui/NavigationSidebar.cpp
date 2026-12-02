@@ -436,6 +436,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), false, cardContainer);
     auto *mediaSection = new MediaNavigationSection(cardContainer);
+    auto *musicSection = new NavigationCard("Musik", Icons::get(Icons::Music), false, cardContainer);
     auto *filesSection = new NavigationCard("Dateien", Icons::get(Icons::Folder), false, cardContainer);
     actualizationSection = new ActualizationNavigationSection(
         apiClient, cardContainer
@@ -447,7 +448,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"persons", personsSection},
         {"learning", learningSection}, {"rss", rssSection},
         {"sources", sourcesSection}, {"text-entries", textCollectionSection},
-        {"books", booksSection}, {"media", mediaSection}, {"files", filesSection}
+        {"books", booksSection}, {"media", mediaSection},
+        {"music", musicSection}, {"files", filesSection}
     };
 
     const auto showPersonMenu = [this](const QPoint &position) {
@@ -455,6 +457,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         const auto *create = menu.addAction(Icons::get(Icons::Add), "Neue Person erstellen");
         if (menu.exec(position) == create) {
             emit createPersonRequested();
+        }
+    };
+    const auto showMusicMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        const auto *import = menu.addAction(Icons::get(Icons::Add), "Titel importieren …");
+        if (menu.exec(position) == import) {
+            emit importMusicRequested();
         }
     };
     for (const auto &[key, section] : mainSections) {
@@ -467,6 +476,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             connect(button, &QToolButton::customContextMenuRequested, this,
                     [button, showPersonMenu](const QPoint &position) {
                         showPersonMenu(button->mapToGlobal(position));
+                    });
+        }
+        if (section == musicSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showMusicMenu](const QPoint &position) {
+                        showMusicMenu(button->mapToGlobal(position));
                     });
         }
     }
@@ -577,6 +593,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openFilesRequested);
     connect(mediaSection, &MediaNavigationSection::importRequested,
             this, &NavigationSidebar::importMediaRequested);
+    connect(musicSection, &NavigationCard::activated, this, &NavigationSidebar::openMusicRequested);
+    connect(musicSection, &NavigationCard::contextMenuRequested, this, showMusicMenu);
     connect(rssSection, &RssNavigationSection::createFeedRequested,
             this, &NavigationSidebar::createRssFeedRequested);
     connect(rssSection, &RssNavigationSection::refreshAllRequested,
