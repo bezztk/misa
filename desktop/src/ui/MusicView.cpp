@@ -61,7 +61,7 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         painter->save();
         painter->setClipRect(option.rect);
-        paintListItemState(*painter, option.rect, option);
+        paintListItemState(*painter, option.rect, option, false);
 
         const int margin = Theme::metric("spaceXl");
         const QRect bounds(option.rect.left() + margin, option.rect.top(),

@@ -49,7 +49,7 @@ public:
         const QColor foreground = option.palette.text().color();
         painter->save();
         painter->setClipRect(row);
-        paintListItemState(*painter, row, option);
+        paintListItemState(*painter, row, option, false);
         if (!fileIcon.isNull()) {
             fileIcon.paint(painter, QRect(row.left() + 24, row.center().y() - 15, 32, 32));
         }

@@ -11,7 +11,8 @@ class QStyleOptionViewItem;
 class QString;
 
 void prepareNavigationList(QListWidget &list);
-void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option);
+void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option,
+                        bool showSelectedFocusBorder = true);
 QLineEdit *addSearchField(QHBoxLayout &layout, const QString &label);
 QComboBox *addFilterComboBox(QHBoxLayout &layout, const QString &label);
 

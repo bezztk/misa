@@ -118,7 +118,7 @@ public:
         painter->save();
         painter->setClipRect(option.rect);
 
-        paintListItemState(*painter, option.rect, option);
+        paintListItemState(*painter, option.rect, option, false);
 
         const QColor textColor = option.palette.text().color();
         const QColor detailColor = Theme::color("textSecondary");

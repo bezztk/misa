@@ -23,14 +23,16 @@ void prepareNavigationList(QListWidget &list) {
     list.setStyleSheet(Theme::style(Theme::navigationList));
 }
 
-void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option) {
-    if (option.state.testFlag(QStyle::State_Selected)) {
+void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option,
+                        const bool showSelectedFocusBorder) {
+    const bool selected = option.state.testFlag(QStyle::State_Selected);
+    if (selected) {
         painter.fillRect(bounds, Theme::color("stateSelected"));
     } else if (option.state.testFlag(QStyle::State_MouseOver)) {
         painter.fillRect(bounds, Theme::color("stateHover"));
     }
 
-    if (option.state.testFlag(QStyle::State_HasFocus)) {
+    if (option.state.testFlag(QStyle::State_HasFocus) && (!selected || showSelectedFocusBorder)) {
         painter.save();
         painter.setPen(QPen(Theme::color("borderFocus"), Theme::metric("borderWidth")));
         painter.setBrush(Qt::NoBrush);
