@@ -27,6 +27,8 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QRandomGenerator>
+#include <QScrollBar>
+#include <QSet>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStyle>
@@ -300,11 +302,11 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
         }
     });
     connect(list, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
-        playTrack(*item, true);
+        playTrack(*item);
     });
     connect(list, &QListWidget::customContextMenuRequested, this, &MusicView::showTrackMenu);
-    connect(search, &QLineEdit::textChanged, this, &MusicView::renderTracks);
-    connect(ratingFilter, &QComboBox::currentIndexChanged, this, &MusicView::renderTracks);
+    connect(search, &QLineEdit::textChanged, this, [this] { renderTracks(); });
+    connect(ratingFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
 
     connect(&apiClient, &ApiClient::musicChanged, this, &MusicView::refresh);
     apiClient.getMusicRatings(*this, [this](const std::vector<TrackOption> &ratings) {
@@ -414,9 +416,13 @@ QWidget *MusicView::createPlayerBar() {
     connect(volumeSlider, &QSlider::valueChanged, this, [this](const int volume) {
         audioOutput.setVolume(volume / 100.0f);
     });
-    connect(shuffleButton, &QToolButton::toggled, this, [this] {
-        rebuildPlaybackOrder();
-        updatePlayerControls();
+    connect(shuffleButton, &QToolButton::toggled, this, [this](const bool enabled) {
+        if (enabled) {
+            shuffledTrackIds = sortedTrackIds;
+            std::shuffle(shuffledTrackIds.begin(), shuffledTrackIds.end(), *QRandomGenerator::global());
+        }
+        renderTracks(true);
+        list->scrollToTop();
     });
     connect(previousButton, &QToolButton::clicked, this, [this] { playAdjacentTrack(-1); });
     connect(playButton, &QToolButton::clicked, this, &MusicView::togglePlayback);
@@ -430,14 +436,11 @@ QWidget *MusicView::createPlayerBar() {
     return bar;
 }
 
-void MusicView::playTrack(const QListWidgetItem &item, const bool startNewOrder) {
+void MusicView::playTrack(const QListWidgetItem &item) {
     clearPlayback();
     const quint64 revision = audioRevision;
 
     currentTrackId = item.data(trackIdRole).toInt();
-    if (startNewOrder && shuffleButton->isChecked()) {
-        rebuildPlaybackOrder();
-    }
     list->setCurrentRow(list->row(&item));
     trackTitle->setText(item.text());
     trackTitle->setToolTip(item.text());
@@ -484,6 +487,17 @@ void MusicView::showTrackMenu(const QPoint &position) {
     const int id = item->data(trackIdRole).toInt();
     const QString title = item->text();
     QMenu menu(this);
+    auto *playNext = menu.addAction("Als Nächstes abspielen");
+    auto *moveUp = menu.addAction("Nach oben");
+    auto *moveDown = menu.addAction("Nach unten");
+    auto *removeFromQueue = menu.addAction("Aus Warteschlange entfernen");
+    const auto index = playbackOrder.indexOf(id);
+    const bool canEditOrder = id != activeTrackId();
+    playNext->setEnabled(canEditOrder);
+    moveUp->setEnabled(canEditOrder && index > 0);
+    moveDown->setEnabled(canEditOrder && index + 1 < playbackOrder.size());
+    removeFromQueue->setEnabled(canEditOrder);
+    menu.addSeparator();
     const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten …");
     const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen …");
     const auto *action = menu.exec(list->viewport()->mapToGlobal(position));
@@ -504,16 +518,30 @@ void MusicView::showTrackMenu(const QPoint &position) {
                 }
             });
         }
+    } else if (action && visibleTracks.contains(id) && id != activeTrackId()) {
+        const auto queueIndex = playbackOrder.indexOf(id);
+        if (action == playNext) {
+            playbackOrder.removeAt(queueIndex);
+            playbackOrder.insert(playbackOrder.indexOf(activeTrackId()) + 1, id);
+        } else if (action == moveUp && queueIndex > 0) {
+            playbackOrder.move(queueIndex, queueIndex - 1);
+        } else if (action == moveDown && queueIndex + 1 < playbackOrder.size()) {
+            playbackOrder.move(queueIndex, queueIndex + 1);
+        } else if (action == removeFromQueue) {
+            playbackOrder.removeAt(queueIndex);
+        }
+        renderPlaybackOrder();
+        if (auto *moved = visibleTracks.value(id)) {
+            list->scrollToItem(moved);
+        }
     }
 }
 
 void MusicView::togglePlayback() {
     if (player.isPlaying()) {
         player.pause();
-    } else if (audioBuffer.isOpen() && player.error() == QMediaPlayer::NoError) {
+    } else if (player.playbackState() == QMediaPlayer::PausedState) {
         player.play();
-    } else if (const auto *selected = list->currentItem()) {
-        playTrack(*selected, true);
     } else if (!playbackOrder.isEmpty()) {
         playTrack(*visibleTracks.value(playbackOrder.first()));
     }
@@ -526,27 +554,17 @@ void MusicView::playAdjacentTrack(const int offset) {
     }
 }
 
-void MusicView::rebuildPlaybackOrder() {
-    playbackOrder.clear();
-    playbackOrder.reserve(list->count());
-    for (int row = 0; row < list->count(); ++row) {
-        playbackOrder.append(list->item(row)->data(trackIdRole).toInt());
-    }
-    if (shuffleButton->isChecked()) {
-        std::shuffle(playbackOrder.begin(), playbackOrder.end(), *QRandomGenerator::global());
-        const auto playingIndex = playbackOrder.indexOf(currentTrackId);
-        if (playingIndex > 0) {
-            playbackOrder.swapItemsAt(0, playingIndex);
-        }
-    }
+int MusicView::activeTrackId() const {
+    return audioRequest || player.playbackState() != QMediaPlayer::StoppedState ? currentTrackId : 0;
 }
 
 void MusicView::updatePlayerControls() {
     const auto index = playbackOrder.indexOf(currentTrackId);
     previousButton->setEnabled(index > 0);
     nextButton->setEnabled(currentTrackId != 0 && index + 1 < playbackOrder.size());
-    playButton->setEnabled(!audioRequest && (!playbackOrder.isEmpty() || audioBuffer.isOpen()));
     const bool playing = player.isPlaying();
+    playButton->setEnabled(!audioRequest && (playing || player.playbackState() == QMediaPlayer::PausedState
+        || !playbackOrder.isEmpty()));
     const QString label = playing ? "Pausieren" : "Abspielen";
     playButton->setIcon(playButton->style()->standardIcon(playing ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
     playButton->setAccessibleName(label);
@@ -567,19 +585,36 @@ void MusicView::showTime(const qint64 position) {
     trackTime->setText(formatPlaybackTime(position) + " / " + formatPlaybackTime(player.duration()));
 }
 
-void MusicView::renderTracks() {
-    const auto *selected = list->currentItem();
-    const int selectedId = selected ? selected->data(trackIdRole).toInt() : currentTrackId;
+void MusicView::renderTracks(const bool resetPlaybackOrder) {
     const QString query = search->text().trimmed();
     const QVariant rating = ratingFilter->currentData();
+    QList<int> matches;
+    const auto &trackOrder = shuffleButton->isChecked() ? shuffledTrackIds : sortedTrackIds;
+    for (const int id : trackOrder) {
+        const auto &track = *tracks.constFind(id);
+        if (track.title.contains(query, Qt::CaseInsensitive)
+            && (!rating.isValid() || track.ratingId.value_or(0) == rating.toInt())) {
+            matches.append(id);
+        }
+    }
+    const QSet<int> matchSet(matches.cbegin(), matches.cend());
+    const bool sameSelection = matchingTrackIds.size() == matches.size()
+        && std::ranges::all_of(matchingTrackIds, [&matchSet](const int id) { return matchSet.contains(id); });
+    if (resetPlaybackOrder || !sameSelection || playbackOrder == matchingTrackIds) {
+        playbackOrder = matches;
+    }
+    matchingTrackIds = std::move(matches);
+    renderPlaybackOrder();
+}
 
+void MusicView::renderPlaybackOrder() {
+    const auto *selected = list->currentItem();
+    const int selectedId = selected ? selected->data(trackIdRole).toInt() : currentTrackId;
+    const int scrollPosition = list->verticalScrollBar()->value();
     visibleTracks.clear();
     list->clear();
-    for (const auto &track : tracks) {
-        if (!track.title.contains(query, Qt::CaseInsensitive)
-            || (rating.isValid() && track.ratingId.value_or(0) != rating.toInt())) {
-            continue;
-        }
+    for (const int id : playbackOrder) {
+        const auto &track = *tracks.constFind(id);
         QString details = formatPlaybackTime(qint64(track.durationSeconds) * 1000);
         if (track.ratingId) {
             const int ratingIndex = ratingFilter->findData(*track.ratingId);
@@ -596,11 +631,7 @@ void MusicView::renderTracks() {
         list->setCurrentItem(item);
     }
 
-    const bool keepShuffleOrder = shuffleButton->isChecked() && playbackOrder.size() == visibleTracks.size()
-        && std::ranges::all_of(playbackOrder, [this](const int id) { return visibleTracks.contains(id); });
-    if (!keepShuffleOrder) {
-        rebuildPlaybackOrder();
-    }
+    list->verticalScrollBar()->setValue(scrollPosition);
     updatePlayerControls();
 }
 
@@ -610,9 +641,23 @@ void MusicView::refresh() {
         if (revision != loadRevision) {
             return;
         }
-        tracks = received;
-        const auto playing = std::ranges::find(tracks, currentTrackId, &TrackListItem::id);
-        if (playing != tracks.end() && (audioRequest || player.error() == QMediaPlayer::NoError)) {
+        tracks.clear();
+        sortedTrackIds.clear();
+        for (const auto &track : received) {
+            tracks.insert(track.id, track);
+            sortedTrackIds.append(track.id);
+        }
+        if (shuffleButton->isChecked()) {
+            shuffledTrackIds.removeIf([this](const int id) { return !tracks.contains(id); });
+            const QSet<int> shuffledIds(shuffledTrackIds.cbegin(), shuffledTrackIds.cend());
+            for (const int id : sortedTrackIds) {
+                if (!shuffledIds.contains(id)) {
+                    shuffledTrackIds.append(id);
+                }
+            }
+        }
+        const auto playing = tracks.constFind(currentTrackId);
+        if (playing != tracks.cend() && (audioRequest || player.error() == QMediaPlayer::NoError)) {
             trackTitle->setText(playing->title);
             trackTitle->setToolTip(playing->title);
         }

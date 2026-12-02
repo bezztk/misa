@@ -29,13 +29,14 @@ public:
 
 private:
     QWidget *createPlayerBar();
-    void renderTracks();
-    void playTrack(const QListWidgetItem &item, bool startNewOrder = false);
+    void renderTracks(bool resetPlaybackOrder = false);
+    void renderPlaybackOrder();
+    void playTrack(const QListWidgetItem &item);
     void clearPlayback();
     void showTrackMenu(const QPoint &position);
     void togglePlayback();
     void playAdjacentTrack(int offset);
-    void rebuildPlaybackOrder();
+    int activeTrackId() const;
     void updatePlayerControls();
     void updateTimeline();
     void showTime(qint64 position);
@@ -51,8 +52,11 @@ private:
     QToolButton *playButton;
     QToolButton *nextButton;
     QToolButton *shuffleButton;
-    std::vector<TrackListItem> tracks;
+    QHash<int, TrackListItem> tracks;
+    QList<int> sortedTrackIds;
+    QList<int> shuffledTrackIds;
     QHash<int, QListWidgetItem *> visibleTracks;
+    QList<int> matchingTrackIds;
     QList<int> playbackOrder;
     QBuffer audioBuffer;
     QAudioOutput audioOutput;
