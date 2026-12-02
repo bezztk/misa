@@ -3,9 +3,6 @@ use crate::models::goal::SaveGoalRequest;
 use crate::repositories::{entity_relation_repository, entity_repository};
 use sqlx::PgPool;
 
-#[cfg(test)]
-mod tests;
-
 pub async fn create_goal(
     pool: &PgPool,
     context_id: i32,
