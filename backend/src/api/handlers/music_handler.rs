@@ -1,5 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
-use crate::models::music::{ImportTrackRequest, Track, TrackListItem};
+use crate::models::music::{
+    ImportTrackRequest, Track, TrackEditDetails, TrackListItem, UpdateTrackRequest,
+};
 use crate::repositories::music_repository;
 use crate::services::{file_storage, music_service};
 use axum::{
@@ -17,6 +19,42 @@ pub async fn list_tracks(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Track
     Ok(Json(music_repository::list_tracks(&pool).await?))
 }
 
+pub async fn get_track(
+    State(pool): State<PgPool>,
+    Path(entity_id): Path<i32>,
+) -> ApiResult<Json<TrackEditDetails>> {
+    let details = music_repository::track_edit_details(&pool, entity_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(details))
+}
+
+pub async fn update_track(
+    State(pool): State<PgPool>,
+    Path(entity_id): Path<i32>,
+    Json(fields): Json<UpdateTrackRequest>,
+) -> ApiResult<StatusCode> {
+    if fields.title.trim().is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+    match music_repository::update_track(&pool, entity_id, &fields).await {
+        Ok(true) => Ok(StatusCode::NO_CONTENT),
+        Ok(false) => Err(ApiError::NotFound),
+        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => {
+            Err(ApiError::BadRequest)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub async fn delete_track(
+    State(pool): State<PgPool>,
+    Path(entity_id): Path<i32>,
+) -> ApiResult<StatusCode> {
+    music_service::delete_track(&pool, entity_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn track_audio(
     State(pool): State<PgPool>,
     Path(entity_id): Path<i32>,
@@ -24,10 +62,7 @@ pub async fn track_audio(
     let path = music_repository::track_file_path(&pool, entity_id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let filename = path
-        .strip_prefix("music/")
-        .filter(|name| file_storage::valid_name(name) && name.ends_with(".m4a"))
-        .ok_or(ApiError::NotFound)?;
+    let filename = music_service::track_filename(&path).ok_or(ApiError::NotFound)?;
     let filename = filename.to_owned();
     let (file, size) = tokio::task::spawn_blocking(move || -> io::Result<_> {
         let root = file_storage::open_app_data()?;

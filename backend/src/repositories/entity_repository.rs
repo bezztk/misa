@@ -32,15 +32,15 @@ pub async fn create_entity(
         .await
 }
 
-pub async fn delete_entity(
-    pool: &PgPool,
+pub async fn delete_entity<'e>(
+    executor: impl sqlx::Executor<'e, Database = Postgres>,
     id: i32,
     entity_type: EntityType,
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query("DELETE FROM entities WHERE id = $1 AND type_id = $2")
         .bind(id)
         .bind(entity_type as i32)
-        .execute(pool)
+        .execute(executor)
         .await?;
     Ok(result.rows_affected() > 0)
 }

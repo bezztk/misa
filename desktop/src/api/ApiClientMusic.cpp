@@ -7,6 +7,24 @@
 
 #include <utility>
 
+namespace {
+std::vector<TrackListItem> parseOptions(const QJsonArray &options) {
+    std::vector<TrackListItem> parsed;
+    for (const auto &option : options) {
+        const QJsonObject item = option.toObject();
+        parsed.push_back({item["id"].toInt(), item["name"].toString()});
+    }
+    return parsed;
+}
+
+std::optional<qint64> readCount(const QJsonValue &value) {
+    if (value.isDouble()) {
+        return value.toInteger();
+    }
+    return std::nullopt;
+}
+}
+
 void ApiClient::getMusicTracks(QObject &context,
                                std::function<void(const std::vector<TrackListItem> &)> received) {
     auto *reply = getData(PATH_MUSIC, false);
@@ -40,6 +58,61 @@ QNetworkReply *ApiClient::getTrackAudio(const int id, QObject &context,
         received(requestSucceeded(reply) ? reply->readAll() : QByteArray{});
     });
     return reply;
+}
+
+void ApiClient::getTrackDetails(const int id, QObject &context,
+                                std::function<void(const TrackEditDetails &)> received) {
+    auto *reply = getData(QString("%1/%2").arg(PATH_MUSIC).arg(id), false);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Trackdetails laden", response)) {
+            return;
+        }
+        const QJsonObject details = response.object();
+        if (!details["track"].isObject()) {
+            emit requestFailed("Trackdetails laden: Unerwartetes Datenformat");
+            return;
+        }
+        const QJsonObject track = details["track"].toObject();
+        const QJsonObject metadata = track["metadata"].toObject();
+        TrackEditDetails parsed{
+            .fields = {
+                .title = track["title"].toString(),
+                .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
+                .needsReview = track["needs_review"].toBool(),
+                .genreIds = {},
+            },
+            .originalTitle = metadata["original_title"].toString(),
+            .uploadDate = metadata["upload_date"].toString(),
+            .channelUrl = track["channel_url"].toString(),
+            .viewCount = readCount(track["view_count"]),
+            .likeCount = readCount(track["like_count"]),
+            .ratings = parseOptions(details["ratings"].toArray()),
+            .genres = parseOptions(details["genres"].toArray()),
+        };
+        for (const auto &genreId : track["genre_ids"].toArray()) {
+            parsed.fields.genreIds.push_back(genreId.toInt());
+        }
+        received(parsed);
+    });
+}
+
+void ApiClient::updateTrack(const int id, const TrackEditFields &fields, LoadFinished finished) {
+    QJsonArray genreIds;
+    for (const int genreId : fields.genreIds) {
+        genreIds.append(genreId);
+    }
+    sendChange(QString("%1/%2").arg(PATH_MUSIC).arg(id), "PATCH", {
+        {"title", fields.title},
+        {"rating_id", fields.ratingId ? QJsonValue(*fields.ratingId) : QJsonValue(QJsonValue::Null)},
+        {"needs_review", fields.needsReview},
+        {"genre_ids", genreIds},
+    }, &ApiClient::musicChanged, std::move(finished));
+}
+
+void ApiClient::deleteTrack(const int id, LoadFinished finished) {
+    sendChange(QString("%1/%2").arg(PATH_MUSIC).arg(id), "DELETE", {}, &ApiClient::musicChanged, std::move(finished));
 }
 
 void ApiClient::importMusic(const QString &url, QObject &context,

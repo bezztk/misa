@@ -941,6 +941,12 @@ CREATE TABLE music_genres
 );
 CREATE INDEX idx_music_genres_parent_id ON music_genres (parent_id);
 
+CREATE TABLE music_channels
+(
+    id          integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    youtube_url text NOT NULL UNIQUE
+);
+
 CREATE TABLE tracks
 (
     entity_id    integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
@@ -950,7 +956,10 @@ CREATE TABLE tracks
     file_path    text NOT NULL,
     duration     integer NOT NULL CHECK (duration > 0), -- Whole seconds.
     needs_review boolean NOT NULL,
-    metadata     jsonb NOT NULL DEFAULT '{}'::jsonb
+    metadata     jsonb NOT NULL DEFAULT '{}'::jsonb,
+    channel_id   integer REFERENCES music_channels (id),
+    view_count   bigint CHECK (view_count >= 0),
+    like_count   bigint CHECK (like_count >= 0)
 );
 
 CREATE TABLE track_genre_assignments

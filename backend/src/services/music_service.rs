@@ -5,13 +5,13 @@ use std::process::{Command, Stdio};
 
 use reqwest::Url;
 use serde::Deserialize;
-use serde_json::{Map, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::api::error::{ApiError, ApiResult};
-use crate::models::music::Track;
-use crate::repositories::music_repository;
+use crate::models::entity::EntityType;
+use crate::models::music::{NewTrack, Track};
+use crate::repositories::{entity_repository, music_repository};
 use crate::services::file_storage;
 
 pub async fn import_track(pool: &PgPool, url: &str) -> ApiResult<Track> {
@@ -91,10 +91,8 @@ impl Drop for DownloadDirectory {
 struct DownloadedTrack {
     directory: DownloadDirectory,
     music_root: PathBuf,
-    youtube_id: String,
-    title: String,
+    info: DownloadInfo,
     duration: i32,
-    metadata: Value,
 }
 
 #[derive(Deserialize)]
@@ -102,15 +100,14 @@ struct DownloadInfo {
     id: String,
     title: String,
     duration: f64,
-    #[serde(flatten)]
-    metadata: Map<String, Value>,
+    channel_url: Option<String>,
+    upload_date: Option<String>,
+    view_count: Option<i64>,
+    like_count: Option<i64>,
 }
 
-const METADATA_OUTPUT: &str = concat!(
-    "after_move:%(.{id,title,duration,artist,artists,album,album_artist,album_artists,",
-    "track,track_number,disc_number,genre,genres,composer,composers,uploader,uploader_id,",
-    "channel,channel_id,description,release_date,release_year,upload_date})j",
-);
+const METADATA_OUTPUT: &str =
+    "after_move:%(.{id,title,duration,channel_url,upload_date,view_count,like_count})j";
 
 fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
     let music_root = file_storage::app_data_path()
@@ -184,24 +181,27 @@ fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
     Ok(DownloadedTrack {
         directory,
         music_root,
-        youtube_id,
-        title: info.title,
+        info,
         duration: duration as i32,
-        metadata: Value::Object(info.metadata),
     })
 }
 
 async fn store_track(pool: &PgPool, download: DownloadedTrack) -> ApiResult<Track> {
-    let filename = format!("{}.m4a", download.youtube_id);
+    let filename = format!("{}.m4a", download.info.id);
     let path = download.music_root.join(&filename);
     let mut transaction = pool.begin().await?;
     let track = music_repository::create_track(
         &mut transaction,
-        &download.youtube_id,
-        &download.title,
-        download.duration,
-        &format!("music/{filename}"),
-        &download.metadata,
+        &NewTrack {
+            youtube_id: &download.info.id,
+            title: &download.info.title,
+            duration: download.duration,
+            file_path: &format!("music/{filename}"),
+            channel_url: download.info.channel_url.as_deref(),
+            upload_date: download.info.upload_date.as_deref(),
+            view_count: download.info.view_count,
+            like_count: download.info.like_count,
+        },
     )
     .await?
     .ok_or(ApiError::Conflict)?;
@@ -224,4 +224,80 @@ async fn store_track(pool: &PgPool, download: DownloadedTrack) -> ApiResult<Trac
         return Err(error.into());
     }
     Ok(track)
+}
+
+pub fn track_filename(path: &str) -> Option<&str> {
+    path.strip_prefix("music/")
+        .filter(|name| file_storage::valid_name(name) && name.ends_with(".m4a"))
+}
+
+pub async fn delete_track(pool: &PgPool, entity_id: i32) -> ApiResult<()> {
+    let pool = pool.clone();
+    // Complete the deletion even if the request is cancelled while the file is staged.
+    tokio::spawn(async move {
+        let mut transaction = pool.begin().await?;
+        let (youtube_id, path) = music_repository::track_file_identity(&mut transaction, entity_id)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+        let filename = track_filename(&path)
+            .ok_or_else(|| ApiError::internal(io::Error::other("Invalid track path")))?
+            .to_owned();
+        music_repository::lock_track_file(&mut transaction, &youtube_id).await?;
+        if !entity_repository::delete_entity(&mut *transaction, entity_id, EntityType::Track)
+            .await?
+        {
+            return Err(ApiError::NotFound);
+        }
+
+        let staged = tokio::task::spawn_blocking(move || stage_track_deletion(&filename))
+            .await
+            .map_err(ApiError::internal)?
+            .map_err(ApiError::internal)?;
+        let result = transaction.commit().await;
+        if let Some((directory, filename, staged_name)) = staged {
+            tokio::task::spawn_blocking(move || {
+                let cleanup = match &result {
+                    Ok(()) => directory.remove_file(&staged_name),
+                    Err(sqlx::Error::Database(_)) => {
+                        directory.rename(&staged_name, &directory, &filename)
+                    }
+                    Err(_) => {
+                        eprintln!(
+                            "Track deletion commit unconfirmed. Audio retained as {staged_name}."
+                        );
+                        Ok(())
+                    }
+                };
+                if let Err(error) = cleanup {
+                    eprintln!("Could not finalize track file {staged_name}: {error}");
+                }
+                result
+            })
+            .await
+            .map_err(ApiError::internal)??;
+        } else {
+            result?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(ApiError::internal)?
+}
+
+fn stage_track_deletion(filename: &str) -> io::Result<Option<(cap_std::fs::Dir, String, String)>> {
+    let root = file_storage::open_app_data()?;
+    let directory = match file_storage::open_directory(&root, "music") {
+        Ok(directory) => directory,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    match file_storage::entry_metadata(&directory, filename) {
+        Ok(metadata) if metadata.is_file() => (),
+        Ok(_) => return Err(io::Error::other("Track path is not a file")),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    let staged_name = format!(".delete-{}.m4a", Uuid::new_v4());
+    file_storage::rename(&directory, filename, &staged_name)?;
+    Ok(Some((directory, filename.to_owned(), staged_name)))
 }

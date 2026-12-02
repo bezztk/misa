@@ -1,5 +1,6 @@
 ﻿#include <QApplication>
 #include <QFont>
+#include <QLoggingCategory>
 #include "src/ui/ContextMenuStyle.h"
 #include "src/ui/MainWindow.h"
 #include "src/ui/Theme.h"
@@ -16,6 +17,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     QApplication::setApplicationName("misa");
+    QLoggingCategory::setFilterRules("qt.multimedia.ffmpeg.mediadataholder.info=false");
     installWidgetStyle();
     app.setWindowIcon(Icons::get(Icons::Misa));
 

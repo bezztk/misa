@@ -3,6 +3,8 @@
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
 #include "Theme.h"
+#include "TrackEditDialog.h"
+#include "resources/Icons.h"
 
 #include <QCloseEvent>
 #include <QDialog>
@@ -14,6 +16,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
 #include <QNetworkReply>
 #include <QPropertyAnimation>
 #include <QPushButton>
@@ -167,6 +171,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     list->setAccessibleName("Musiktitel");
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    list->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(list, 1);
     layout->addWidget(createPlayerBar());
 
@@ -193,6 +198,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     connect(list, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
         playTrack(*item);
     });
+    connect(list, &QListWidget::customContextMenuRequested, this, &MusicView::showTrackMenu);
 
     connect(&apiClient, &ApiClient::musicChanged, this, &MusicView::refresh);
     updatePlayerControls();
@@ -260,13 +266,8 @@ QWidget *MusicView::createPlayerBar() {
 }
 
 void MusicView::playTrack(const QListWidgetItem &item) {
-    const quint64 revision = ++audioRevision;
-    if (audioRequest) {
-        audioRequest->abort();
-    }
-    player.setSource({});
-    audioBuffer.close();
-    audioBuffer.buffer().clear();
+    clearPlayback();
+    const quint64 revision = audioRevision;
 
     currentTrackId = item.data(Qt::UserRole).toInt();
     list->setCurrentRow(list->row(&item));
@@ -289,6 +290,53 @@ void MusicView::playTrack(const QListWidgetItem &item) {
     });
     updatePlayerControls();
     updateTimeline();
+}
+
+void MusicView::clearPlayback() {
+    ++audioRevision;
+    if (auto *reply = audioRequest.data()) {
+        audioRequest.clear();
+        reply->abort();
+    }
+    currentTrackId = 0;
+    player.setSource({});
+    audioBuffer.close();
+    audioBuffer.buffer().clear();
+    trackTitle->clear();
+    trackTitle->setToolTip({});
+    updatePlayerControls();
+    updateTimeline();
+}
+
+void MusicView::showTrackMenu(const QPoint &position) {
+    const auto *item = list->itemAt(position);
+    if (!item) {
+        return;
+    }
+    const int id = item->data(Qt::UserRole).toInt();
+    const QString title = item->text();
+    QMenu menu(this);
+    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten …");
+    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen …");
+    const auto *action = menu.exec(list->viewport()->mapToGlobal(position));
+    if (action == edit) {
+        apiClient.getTrackDetails(id, *this, [this, id](const TrackEditDetails &details) {
+            showTrackEditDialog(window(), apiClient, id, details);
+        });
+    } else if (action == remove) {
+        QMessageBox confirm(QMessageBox::Question, "Track löschen",
+            QString("„%1“ und die zugehörige Audiodatei löschen?").arg(title),
+            QMessageBox::Yes | QMessageBox::No, window());
+        confirm.setTextFormat(Qt::PlainText);
+        confirm.setDefaultButton(QMessageBox::No);
+        if (confirm.exec() == QMessageBox::Yes) {
+            apiClient.deleteTrack(id, [view = QPointer(this), id](const bool deleted) {
+                if (view && deleted && view->currentTrackId == id) {
+                    view->clearPlayback();
+                }
+            });
+        }
+    }
 }
 
 void MusicView::togglePlayback() {
@@ -359,6 +407,10 @@ void MusicView::refresh() {
             item->setData(Qt::UserRole, track.id);
             if (track.id == selectedId) {
                 list->setCurrentItem(item);
+            }
+            if (track.id == currentTrackId && (audioRequest || player.error() == QMediaPlayer::NoError)) {
+                trackTitle->setText(track.title);
+                trackTitle->setToolTip(track.title);
             }
         }
         updatePlayerControls();

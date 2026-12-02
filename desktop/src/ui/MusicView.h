@@ -24,6 +24,8 @@ public:
 private:
     QWidget *createPlayerBar();
     void playTrack(const QListWidgetItem &item);
+    void clearPlayback();
+    void showTrackMenu(const QPoint &position);
     void togglePlayback();
     void playAdjacentTrack(int offset);
     int currentTrackRow() const;

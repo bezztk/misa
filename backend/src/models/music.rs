@@ -23,6 +23,48 @@ pub struct Track {
     pub duration: i32,
     pub needs_review: bool,
     pub metadata: Value,
+    pub channel_id: Option<i32>,
+    pub view_count: Option<i64>,
+    pub like_count: Option<i64>,
+}
+
+pub struct NewTrack<'a> {
+    pub youtube_id: &'a str,
+    pub title: &'a str,
+    pub duration: i32,
+    pub file_path: &'a str,
+    pub channel_url: Option<&'a str>,
+    pub upload_date: Option<&'a str>,
+    pub view_count: Option<i64>,
+    pub like_count: Option<i64>,
+}
+
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct TrackDetails {
+    pub title: String,
+    pub rating_id: Option<i32>,
+    pub needs_review: bool,
+    pub metadata: Value,
+    pub channel_url: Option<String>,
+    pub view_count: Option<i64>,
+    pub like_count: Option<i64>,
+    pub genre_ids: Vec<i32>,
+}
+
+#[derive(Serialize)]
+pub struct TrackEditDetails {
+    pub track: TrackDetails,
+    pub ratings: Vec<Rating>,
+    pub genres: Vec<Genre>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateTrackRequest {
+    pub title: String,
+    pub rating_id: Option<i32>,
+    pub needs_review: bool,
+    pub genre_ids: Vec<i32>,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]

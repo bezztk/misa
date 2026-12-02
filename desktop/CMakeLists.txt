@@ -128,6 +128,8 @@ add_executable(desktop
         src/ui/MediaImportDialog.h
         src/ui/MusicView.cpp
         src/ui/MusicView.h
+        src/ui/TrackEditDialog.cpp
+        src/ui/TrackEditDialog.h
         src/models/Task.h
         src/models/Person.h
         src/models/Context.h

@@ -1,7 +1,9 @@
 use crate::models::entity::EntityType;
-use crate::models::music::{Track, TrackListItem};
+use crate::models::music::{
+    NewTrack, Track, TrackDetails, TrackEditDetails, TrackListItem, UpdateTrackRequest,
+};
 use crate::repositories::entity_repository;
-use serde_json::Value;
+use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 
 pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Error> {
@@ -24,34 +26,128 @@ pub async fn track_exists(pool: &PgPool, youtube_id: &str) -> Result<bool, sqlx:
         .await
 }
 
-pub async fn create_track(
+pub async fn track_edit_details(
+    pool: &PgPool,
+    entity_id: i32,
+) -> Result<Option<TrackEditDetails>, sqlx::Error> {
+    let track = sqlx::query_as::<_, TrackDetails>(
+        "SELECT tracks.title, tracks.rating_id, tracks.needs_review, tracks.metadata,
+                music_channels.youtube_url AS channel_url, tracks.view_count, tracks.like_count,
+                ARRAY(SELECT genre_id FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS genre_ids
+         FROM tracks LEFT JOIN music_channels ON music_channels.id = tracks.channel_id
+         WHERE tracks.entity_id = $1",
+    )
+    .bind(entity_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some(track) = track else { return Ok(None) };
+    let ratings = sqlx::query_as("SELECT id, name FROM music_ratings ORDER BY id")
+        .fetch_all(pool)
+        .await?;
+    let genres = sqlx::query_as("SELECT id, name, parent_id FROM music_genres ORDER BY name, id")
+        .fetch_all(pool)
+        .await?;
+    Ok(Some(TrackEditDetails {
+        track,
+        ratings,
+        genres,
+    }))
+}
+
+pub async fn update_track(
+    pool: &PgPool,
+    entity_id: i32,
+    fields: &UpdateTrackRequest,
+) -> Result<bool, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let result = sqlx::query(
+        "UPDATE tracks SET title = $2, rating_id = $3, needs_review = $4 WHERE entity_id = $1",
+    )
+    .bind(entity_id)
+    .bind(fields.title.trim())
+    .bind(fields.rating_id)
+    .bind(fields.needs_review)
+    .execute(&mut *transaction)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Ok(false);
+    }
+    sqlx::query("DELETE FROM track_genre_assignments WHERE track_id = $1")
+        .bind(entity_id)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query(
+        "INSERT INTO track_genre_assignments (track_id, genre_id)
+         SELECT DISTINCT $1::integer, genre_id FROM UNNEST($2::integer[]) AS genres(genre_id)",
+    )
+    .bind(entity_id)
+    .bind(&fields.genre_ids)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(true)
+}
+
+pub async fn track_file_identity(
+    transaction: &mut Transaction<'_, Postgres>,
+    entity_id: i32,
+) -> Result<Option<(String, String)>, sqlx::Error> {
+    sqlx::query_as("SELECT youtube_id, file_path FROM tracks WHERE entity_id = $1")
+        .bind(entity_id)
+        .fetch_optional(&mut **transaction)
+        .await
+}
+
+pub async fn lock_track_file(
     transaction: &mut Transaction<'_, Postgres>,
     youtube_id: &str,
-    title: &str,
-    duration: i32,
-    file_path: &str,
-    metadata: &Value,
-) -> Result<Option<Track>, sqlx::Error> {
+) -> Result<(), sqlx::Error> {
     // Distinct YouTube IDs can name the same file on a case-insensitive filesystem.
     sqlx::query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
         .bind(EntityType::Track as i32)
         .bind(youtube_id.to_ascii_lowercase())
         .execute(&mut **transaction)
         .await?;
+    Ok(())
+}
 
+pub async fn create_track(
+    transaction: &mut Transaction<'_, Postgres>,
+    track: &NewTrack<'_>,
+) -> Result<Option<Track>, sqlx::Error> {
+    lock_track_file(transaction, track.youtube_id).await?;
+    let channel_id: Option<i32> = if let Some(url) = track.channel_url {
+        Some(
+            sqlx::query_scalar(
+                "INSERT INTO music_channels (youtube_url) VALUES ($1)
+             ON CONFLICT (youtube_url) DO UPDATE SET youtube_url = EXCLUDED.youtube_url
+             RETURNING id",
+            )
+            .bind(url)
+            .fetch_one(&mut **transaction)
+            .await?,
+        )
+    } else {
+        None
+    };
     let entity_id = entity_repository::create_entity(transaction, EntityType::Track).await?;
     sqlx::query_as(
-        "INSERT INTO tracks (entity_id, youtube_id, title, duration, file_path, metadata, needs_review)
-         VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+        "INSERT INTO tracks (entity_id, youtube_id, title, duration, file_path, metadata, needs_review,
+                             channel_id, view_count, like_count)
+         VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7, $8, $9)
          ON CONFLICT (youtube_id) DO NOTHING
-         RETURNING entity_id, title, rating_id, youtube_id, file_path, duration, needs_review, metadata",
+         RETURNING entity_id, title, rating_id, youtube_id, file_path, duration, needs_review,
+                   metadata, channel_id, view_count, like_count",
     )
     .bind(entity_id)
-    .bind(youtube_id)
-    .bind(title)
-    .bind(duration)
-    .bind(file_path)
-    .bind(metadata)
+    .bind(track.youtube_id)
+    .bind(track.title)
+    .bind(track.duration)
+    .bind(track.file_path)
+    .bind(json!({"original_title": track.title, "upload_date": track.upload_date}))
+    .bind(channel_id)
+    .bind(track.view_count)
+    .bind(track.like_count)
     .fetch_optional(&mut **transaction)
     .await
 }
