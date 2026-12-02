@@ -12,6 +12,7 @@ pub mod idea_handler;
 pub mod journal_handler;
 pub mod media_handler;
 pub mod metadata_handler;
+pub mod music_handler;
 pub mod person_handler;
 pub mod routine_handler;
 pub mod rss_handler;

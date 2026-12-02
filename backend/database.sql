@@ -949,7 +949,8 @@ CREATE TABLE tracks
     youtube_id   text NOT NULL UNIQUE,
     file_path    text NOT NULL,
     duration     integer NOT NULL CHECK (duration > 0), -- Whole seconds.
-    needs_review boolean NOT NULL
+    needs_review boolean NOT NULL,
+    metadata     jsonb NOT NULL DEFAULT '{}'::jsonb
 );
 
 CREATE TABLE track_genre_assignments

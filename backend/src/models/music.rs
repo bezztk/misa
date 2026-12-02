@@ -1,4 +1,10 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Debug, Deserialize)]
+pub struct ImportTrackRequest {
+    pub url: String,
+}
 
 #[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct Track {
@@ -10,6 +16,7 @@ pub struct Track {
     /// Track length in whole seconds.
     pub duration: i32,
     pub needs_review: bool,
+    pub metadata: Value,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]

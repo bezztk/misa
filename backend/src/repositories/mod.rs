@@ -13,6 +13,7 @@ pub mod idea_repository;
 pub mod journal_repository;
 pub mod media_repository;
 pub mod metadata_repository;
+pub mod music_repository;
 pub mod person_repository;
 pub mod routine_repository;
 pub mod rss_repository;

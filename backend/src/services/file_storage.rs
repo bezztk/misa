@@ -7,12 +7,15 @@ use cap_std::ambient_authority;
 use cap_std::fs::{Dir, File, Metadata, OpenOptions};
 use cap_tempfile::TempDir;
 
-pub fn open_app_data() -> io::Result<Dir> {
-    let path = env::var_os("MISA_APP_DATA_DIR")
+pub fn app_data_path() -> io::Result<PathBuf> {
+    env::var_os("MISA_APP_DATA_DIR")
         .map(PathBuf::from)
         .or_else(|| env::var_os("LOCALAPPDATA").map(|path| PathBuf::from(path).join("misa")))
-        .ok_or_else(|| io::Error::other("MISA_APP_DATA_DIR or LOCALAPPDATA must be set"))?;
+        .ok_or_else(|| io::Error::other("MISA_APP_DATA_DIR or LOCALAPPDATA must be set"))
+}
 
+pub fn open_app_data() -> io::Result<Dir> {
+    let path = app_data_path()?;
     Dir::create_ambient_dir_all(&path, ambient_authority())?;
     Dir::open_ambient_dir(path, ambient_authority())
 }
