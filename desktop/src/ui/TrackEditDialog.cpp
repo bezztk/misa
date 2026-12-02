@@ -2,6 +2,7 @@
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
+#include "GenreSelector.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -9,11 +10,8 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QPointer>
 #include <QPushButton>
-
-#include <algorithm>
 
 void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, const TrackEditDetails &details) {
     QDialog dialog(parent);
@@ -30,19 +28,8 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
     rating->setCurrentIndex(qMax(0, rating->findData(details.fields.ratingId.value_or(0))));
     form->addRow("&Bewertung", rating);
 
-    auto *genres = new QListWidget(&dialog);
-    genres->setMaximumHeight(120);
-    for (const auto &genre : details.genres) {
-        auto *item = new QListWidgetItem(genre.title, genres);
-        item->setData(Qt::UserRole, genre.id);
-        const auto &selected = details.fields.genreIds;
-        item->setCheckState(std::ranges::find(selected, genre.id) != selected.end() ? Qt::Checked : Qt::Unchecked);
-    }
-    if (!details.genres.empty()) {
-        form->addRow("&Genres", genres);
-    } else {
-        genres->hide();
-    }
+    auto *genres = new GenreSelector(details.genres, details.fields.genreIds, &dialog);
+    form->addRow("Genres", genres);
 
     auto *needsReview = new QCheckBox("Überprüfung erforderlich", &dialog);
     needsReview->setChecked(details.fields.needsReview);
@@ -63,19 +50,12 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
             .title = title->text().trimmed(),
             .ratingId = std::nullopt,
             .needsReview = needsReview->isChecked(),
-            .genreIds = {},
+            .genreIds = genres->selectedGenreIds(),
         };
         const int ratingId = rating->currentData().toInt();
         if (ratingId != 0) {
             fields.ratingId = ratingId;
         }
-        for (int row = 0; row < genres->count(); ++row) {
-            const auto *item = genres->item(row);
-            if (item->checkState() == Qt::Checked) {
-                fields.genreIds.push_back(item->data(Qt::UserRole).toInt());
-            }
-        }
-
         save->setEnabled(false);
         title->setEnabled(false);
         rating->setEnabled(false);

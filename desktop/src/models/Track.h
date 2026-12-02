@@ -18,6 +18,13 @@ struct TrackOption {
     QString title;
 };
 
+struct MusicGenre {
+    int id;
+    QString name;
+    std::optional<int> parentId;
+    bool isParent;
+};
+
 struct TrackEditFields {
     QString title;
     std::optional<int> ratingId;
@@ -28,7 +35,7 @@ struct TrackEditFields {
 struct TrackEditDetails {
     TrackEditFields fields;
     std::vector<TrackOption> ratings;
-    std::vector<TrackOption> genres;
+    std::vector<MusicGenre> genres;
 };
 
 #endif // DESKTOP_TRACK_H

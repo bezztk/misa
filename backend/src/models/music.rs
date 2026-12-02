@@ -74,6 +74,7 @@ pub struct Genre {
     pub id: i32,
     pub name: String,
     pub parent_id: Option<i32>,
+    pub is_parent: bool,
 }
 
 #[derive(Deserialize)]

@@ -20,9 +20,11 @@ pub async fn list_ratings(pool: &PgPool) -> Result<Vec<Rating>, sqlx::Error> {
 }
 
 pub async fn list_genre_parents(pool: &PgPool) -> Result<Vec<Genre>, sqlx::Error> {
-    sqlx::query_as("SELECT id, name, parent_id FROM music_genres WHERE is_parent ORDER BY name, id")
-        .fetch_all(pool)
-        .await
+    sqlx::query_as(
+        "SELECT id, name, parent_id, is_parent FROM music_genres WHERE is_parent ORDER BY name, id",
+    )
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn create_genre(
@@ -72,9 +74,10 @@ pub async fn track_edit_details(
     .await?;
     let Some(track) = track else { return Ok(None) };
     let ratings = list_ratings(pool).await?;
-    let genres = sqlx::query_as("SELECT id, name, parent_id FROM music_genres ORDER BY name, id")
-        .fetch_all(pool)
-        .await?;
+    let genres =
+        sqlx::query_as("SELECT id, name, parent_id, is_parent FROM music_genres ORDER BY name, id")
+            .fetch_all(pool)
+            .await?;
     Ok(Some(TrackEditDetails {
         track,
         ratings,

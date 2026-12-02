@@ -16,6 +16,21 @@ std::vector<TrackOption> parseOptions(const QJsonArray &options) {
     }
     return parsed;
 }
+
+std::vector<MusicGenre> parseGenres(const QJsonArray &genres) {
+    std::vector<MusicGenre> parsed;
+    for (const auto &genre : genres) {
+        const QJsonObject item = genre.toObject();
+        const QJsonValue parentId = item["parent_id"];
+        parsed.push_back({
+            .id = item["id"].toInt(),
+            .name = item["name"].toString(),
+            .parentId = parentId.isDouble() ? std::optional{parentId.toInt()} : std::nullopt,
+            .isParent = item["is_parent"].toBool(),
+        });
+    }
+    return parsed;
+}
 }
 
 void ApiClient::getMusicTracks(QObject &context,
@@ -122,7 +137,7 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
                 .genreIds = {},
             },
             .ratings = parseOptions(details["ratings"].toArray()),
-            .genres = parseOptions(details["genres"].toArray()),
+            .genres = parseGenres(details["genres"].toArray()),
         };
         for (const auto &genreId : track["genre_ids"].toArray()) {
             parsed.fields.genreIds.push_back(genreId.toInt());
