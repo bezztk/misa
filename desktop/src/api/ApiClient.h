@@ -15,6 +15,7 @@
 #include "../models/Book.h"
 #include "../models/TextEntry.h"
 #include "../models/Media.h"
+#include "../models/Track.h"
 #include "../models/Rss.h"
 #include "../models/Routine.h"
 #include "../models/Source.h"
@@ -23,7 +24,6 @@
 #include <QJsonValue>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
-#include <QStringList>
 
 #include <functional>
 
@@ -173,7 +173,8 @@ public:
     void deleteIdea(int id);
     int getMedia();
     int importMedia(const QString &url);
-    void getMusicTitles(QObject &context, std::function<void(const QStringList &)> received);
+    void getMusicTracks(QObject &context, std::function<void(const std::vector<TrackListItem> &)> received);
+    QNetworkReply *getTrackAudio(int id, QObject &context, std::function<void(QByteArray)> received);
     void importMusic(const QString &url, QObject &context, std::function<void(const QString &)> finished);
     int getMediaSeasons(int entityId);
     int getMediaEpisodes(int entityId, int seasonId);

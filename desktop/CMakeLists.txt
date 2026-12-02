@@ -15,6 +15,7 @@ find_package(Qt6 COMPONENTS
         Gui
         Widgets
         Network
+        Multimedia
         REQUIRED)
 
 set(MISA_WINDOWS_ICON assets/icons/app/misa.ico)
@@ -136,6 +137,7 @@ add_executable(desktop
         src/models/Book.h
         src/models/TextEntry.h
         src/models/Media.h
+        src/models/Track.h
         src/models/Rss.h
         src/models/Source.h
         src/models/FileEntry.h
@@ -169,6 +171,7 @@ target_link_libraries(desktop
         Qt6::Gui
         Qt6::Widgets
         Qt6::Network
+        Qt6::Multimedia
 )
 
 if (WIN32)
@@ -179,13 +182,21 @@ if (WIN32)
     get_target_property(QT_QMAKE_EXECUTABLE Qt6::qmake IMPORTED_LOCATION)
     get_filename_component(QT_BIN_DIR "${QT_QMAKE_EXECUTABLE}" DIRECTORY)
     get_filename_component(MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
-    add_custom_target(deploy_desktop
+    set(MISA_DESKTOP_DEPLOY_COMMANDS
             COMMAND "${QT_BIN_DIR}/windeployqt.exe" --no-compiler-runtime "$<TARGET_FILE:${PROJECT_NAME}>"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                     "${MINGW_BIN_DIR}/libgcc_s_seh-1.dll"
                     "${MINGW_BIN_DIR}/libstdc++-6.dll"
                     "${MINGW_BIN_DIR}/libwinpthread-1.dll"
                     "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+    )
+    add_custom_command(TARGET desktop POST_BUILD
+            ${MISA_DESKTOP_DEPLOY_COMMANDS}
+            COMMENT "Deploying Qt and MinGW runtime files"
+            VERBATIM
+    )
+    add_custom_target(deploy_desktop
+            ${MISA_DESKTOP_DEPLOY_COMMANDS}
             DEPENDS ${PROJECT_NAME}
             COMMENT "Deploying Qt and MinGW runtime files"
             VERBATIM

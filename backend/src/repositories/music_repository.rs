@@ -1,8 +1,21 @@
 use crate::models::entity::EntityType;
-use crate::models::music::Track;
+use crate::models::music::{Track, TrackListItem};
 use crate::repositories::entity_repository;
 use serde_json::Value;
 use sqlx::{PgPool, Postgres, Transaction};
+
+pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Error> {
+    sqlx::query_as("SELECT entity_id, title FROM tracks ORDER BY title, entity_id")
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn track_file_path(pool: &PgPool, entity_id: i32) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT file_path FROM tracks WHERE entity_id = $1")
+        .bind(entity_id)
+        .fetch_optional(pool)
+        .await
+}
 
 pub async fn track_exists(pool: &PgPool, youtube_id: &str) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tracks WHERE youtube_id = $1)")

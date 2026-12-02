@@ -7,6 +7,12 @@ pub struct ImportTrackRequest {
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct TrackListItem {
+    pub entity_id: i32,
+    pub title: String,
+}
+
+#[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct Track {
     pub entity_id: i32,
     pub title: String,
