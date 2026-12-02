@@ -8,8 +8,8 @@
 #include <utility>
 
 namespace {
-std::vector<TrackListItem> parseOptions(const QJsonArray &options) {
-    std::vector<TrackListItem> parsed;
+std::vector<TrackOption> parseOptions(const QJsonArray &options) {
+    std::vector<TrackOption> parsed;
     for (const auto &option : options) {
         const QJsonObject item = option.toObject();
         parsed.push_back({item["id"].toInt(), item["name"].toString()});
@@ -42,9 +42,31 @@ void ApiClient::getMusicTracks(QObject &context,
         std::vector<TrackListItem> tracks;
         for (const auto &value : response.array()) {
             const QJsonObject track = value.toObject();
-            tracks.push_back({track["entity_id"].toInt(), track["title"].toString()});
+            tracks.push_back({
+                .id = track["entity_id"].toInt(),
+                .title = track["title"].toString(),
+                .durationSeconds = track["duration"].toInt(),
+                .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
+            });
         }
         received(tracks);
+    });
+}
+
+void ApiClient::getMusicRatings(QObject &context,
+                                std::function<void(const std::vector<TrackOption> &)> received) {
+    auto *reply = getData(QString(PATH_MUSIC) + "/ratings", false);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Musikbewertungen laden", response)) {
+            return;
+        }
+        if (!response.isArray()) {
+            emit requestFailed("Musikbewertungen laden: Unerwartetes Datenformat");
+            return;
+        }
+        received(parseOptions(response.array()));
     });
 }
 

@@ -2,15 +2,18 @@
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
+#include "ListUi.h"
 #include "Theme.h"
 #include "TrackEditDialog.h"
 #include "resources/Icons.h"
 
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QElapsedTimer>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -19,21 +22,104 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QNetworkReply>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPropertyAnimation>
 #include <QPushButton>
+#include <QRandomGenerator>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStyle>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <utility>
 
 namespace {
+constexpr int trackIdRole = Qt::UserRole;
+constexpr int trackDetailsRole = Qt::UserRole + 1;
+
 QString formatPlaybackTime(const qint64 milliseconds) {
     const qint64 seconds = milliseconds / 1000;
     return QString("%1:%2").arg(seconds / 60, 2, 10, QChar('0')).arg(seconds % 60, 2, 10, QChar('0'));
+}
+
+class TrackRowDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
+        return {0, 56};
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        painter->save();
+        painter->setClipRect(option.rect);
+        paintListItemState(*painter, option.rect, option);
+
+        const int margin = Theme::metric("spaceXl");
+        const QRect bounds(option.rect.left() + margin, option.rect.top(),
+            qMax(0, option.rect.width() - 2 * margin), option.rect.height());
+
+        auto detailFont = option.font;
+        detailFont.setPixelSize(Theme::metric("fontCaption"));
+        const QFontMetrics detailMetrics(detailFont);
+        const QString details = index.data(trackDetailsRole).toString();
+        const int detailsWidth = qMin(bounds.width(), detailMetrics.horizontalAdvance(details));
+        const QRect detailsRect(bounds.right() + 1 - detailsWidth, bounds.top(), detailsWidth, bounds.height());
+        painter->setFont(detailFont);
+        painter->setPen(Theme::color("textSecondary"));
+        painter->drawText(detailsRect, Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine,
+            detailMetrics.elidedText(details, Qt::ElideLeft, detailsWidth));
+
+        auto titleFont = option.font;
+        titleFont.setPixelSize(Theme::metric("fontBody"));
+        titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        const int titleWidth = qMax(0, bounds.width() - detailsWidth - Theme::metric("spaceLg"));
+        const QRect titleRect(bounds.left(), bounds.top(), titleWidth, bounds.height());
+        painter->setFont(titleFont);
+        painter->setPen(option.palette.text().color());
+        painter->drawText(titleRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+            QFontMetrics(titleFont).elidedText(index.data().toString(), Qt::ElideRight, titleWidth));
+
+        if (index.row() + 1 < index.model()->rowCount()) {
+            const int bottom = option.rect.bottom();
+            painter->setPen(Theme::color("borderSubtle"));
+            painter->drawLine(option.rect.left(), bottom, option.rect.right(), bottom);
+        }
+        painter->restore();
+    }
+};
+
+QPixmap shufflePixmap(const QColor &color, const qreal scale) {
+    QPixmap icon(qRound(16 * scale), qRound(16 * scale));
+    icon.setDevicePixelRatio(scale);
+    icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(color, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    QPainterPath arrows;
+    arrows.moveTo(2, 12);
+    arrows.lineTo(4, 12);
+    arrows.cubicTo(7, 12, 8, 4, 11, 4);
+    arrows.lineTo(14, 4);
+    arrows.moveTo(2, 4);
+    arrows.lineTo(4, 4);
+    arrows.quadTo(5.3, 4, 6.4, 6);
+    arrows.moveTo(8.6, 10);
+    arrows.quadTo(9.7, 12, 11, 12);
+    arrows.lineTo(14, 12);
+    for (const int y : {4, 12}) {
+        arrows.moveTo(12, y - 2);
+        arrows.lineTo(14, y);
+        arrows.lineTo(12, y + 2);
+    }
+    painter.drawPath(arrows);
+    return icon;
 }
 
 class MusicImportDialog final : public QDialog {
@@ -166,9 +252,27 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient), list(new QListWidget(this)) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    auto *toolbar = new QHBoxLayout;
+    layout->addLayout(toolbar);
+    const int horizontal = Theme::metric("spaceXl");
+    const int vertical = Theme::metric("spaceSm");
+    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
+    toolbar->setSpacing(vertical);
+    search = addSearchField(*toolbar, "Titel suchen");
+    ratingFilter = addFilterComboBox(*toolbar, "Bewertung");
+    ratingFilter->addItem("Alle Bewertungen");
+    ratingFilter->addItem("Keine Bewertung", 0);
+
+    list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     list->setFrameShape(QFrame::NoFrame);
     list->setStyleSheet(Theme::style(Theme::flatList));
     list->setAccessibleName("Musiktitel");
+    list->setMouseTracking(true);
+    list->viewport()->setAttribute(Qt::WA_Hover);
+    list->setUniformItemSizes(true);
+    list->setItemDelegate(new TrackRowDelegate(list));
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -196,11 +300,19 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
         }
     });
     connect(list, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
-        playTrack(*item);
+        playTrack(*item, true);
     });
     connect(list, &QListWidget::customContextMenuRequested, this, &MusicView::showTrackMenu);
+    connect(search, &QLineEdit::textChanged, this, &MusicView::renderTracks);
+    connect(ratingFilter, &QComboBox::currentIndexChanged, this, &MusicView::renderTracks);
 
     connect(&apiClient, &ApiClient::musicChanged, this, &MusicView::refresh);
+    apiClient.getMusicRatings(*this, [this](const std::vector<TrackOption> &ratings) {
+        for (const auto &rating : ratings) {
+            ratingFilter->addItem(rating.title, rating.id);
+        }
+        renderTracks();
+    });
     updatePlayerControls();
     updateTimeline();
 }
@@ -231,18 +343,19 @@ QWidget *MusicView::createPlayerBar() {
     auto *buttons = new QHBoxLayout(transport);
     buttons->setContentsMargins(0, 0, 0, 0);
     buttons->setSpacing(Theme::metric("spaceXs"));
-    const auto addButton = [transport, buttons](QStyle::StandardPixmap icon, const QString &label) {
-        auto *button = new QToolButton(transport);
-        button->setIcon(button->style()->standardIcon(icon));
+    const auto addButton = [](QHBoxLayout &row, const QString &label) {
+        auto *button = new QToolButton(row.parentWidget());
         button->setAccessibleName(label);
         button->setToolTip(label);
-        buttons->addWidget(button);
+        row.addWidget(button);
         return button;
     };
-    previousButton = addButton(QStyle::SP_MediaSkipBackward, "Vorheriger Titel");
-    playButton = addButton(QStyle::SP_MediaPlay, "Abspielen");
-    nextButton = addButton(QStyle::SP_MediaSkipForward, "Nächster Titel");
-    controls->addWidget(transport, 0, 0);
+    previousButton = addButton(*buttons, "Vorheriger Titel");
+    previousButton->setIcon(previousButton->style()->standardIcon(QStyle::SP_MediaSkipBackward));
+    playButton = addButton(*buttons, "Abspielen");
+    nextButton = addButton(*buttons, "Nächster Titel");
+    nextButton->setIcon(nextButton->style()->standardIcon(QStyle::SP_MediaSkipForward));
+    controls->addWidget(transport, 0, 0, Qt::AlignLeft);
 
     trackTitle = new QLabel(bar);
     trackTitle->setTextFormat(Qt::PlainText);
@@ -250,9 +363,61 @@ QWidget *MusicView::createPlayerBar() {
     trackTitle->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     controls->addWidget(trackTitle, 0, 1);
     controls->setColumnStretch(1, 1);
-    controls->setColumnMinimumWidth(2, transport->sizeHint().width());
+
+    auto *options = new QWidget(bar);
+    auto *optionButtons = new QHBoxLayout(options);
+    optionButtons->setContentsMargins(0, 0, 0, 0);
+    optionButtons->setSpacing(Theme::metric("spaceXs"));
+    auto *volumeButton = addButton(*optionButtons, "Lautstärke");
+    volumeButton->setAutoRaise(true);
+    volumeButton->setIcon(volumeButton->style()->standardIcon(QStyle::SP_MediaVolume));
+    shuffleButton = addButton(*optionButtons, "Zufallswiedergabe");
+    shuffleButton->setAutoRaise(true);
+    shuffleButton->setCheckable(true);
+    QIcon shuffleIcon;
+    shuffleIcon.addPixmap(shufflePixmap(Theme::color("textDisabled"), bar->devicePixelRatioF()),
+        QIcon::Normal, QIcon::Off);
+    shuffleIcon.addPixmap(shufflePixmap(Qt::white, bar->devicePixelRatioF()), QIcon::Normal, QIcon::On);
+    shuffleButton->setIcon(shuffleIcon);
+    controls->addWidget(options, 0, 2, Qt::AlignRight);
+    const int sideWidth = qMax(transport->sizeHint().width(), options->sizeHint().width());
+    controls->setColumnMinimumWidth(0, sideWidth);
+    controls->setColumnMinimumWidth(2, sideWidth);
     layout->addLayout(controls);
 
+    auto *volumePopup = new QFrame(volumeButton, Qt::Popup | Qt::FramelessWindowHint);
+    volumePopup->setObjectName("musicVolumePopup");
+    volumePopup->setStyleSheet(Theme::style(R"(
+        QFrame#musicVolumePopup {
+            background: ${surfaceRaised};
+            border: ${borderWidth}px solid ${borderControl};
+        }
+    )"));
+    auto *volumeLayout = new QVBoxLayout(volumePopup);
+    const int padding = Theme::metric("spaceSm");
+    volumeLayout->setContentsMargins(padding, padding, padding, padding);
+    auto *volumeSlider = new QSlider(Qt::Vertical, volumePopup);
+    volumeSlider->setAccessibleName("Lautstärke");
+    volumeSlider->setFixedHeight(110);
+    volumeSlider->setRange(0, 100);
+    volumeSlider->setValue(qRound(audioOutput.volume() * 100));
+    volumeLayout->addWidget(volumeSlider);
+
+    connect(volumeButton, &QToolButton::clicked, this, [volumeButton, volumePopup, volumeSlider] {
+        volumePopup->adjustSize();
+        volumePopup->move(volumeButton->mapToGlobal(QPoint(
+            (volumeButton->width() - volumePopup->width()) / 2, -volumePopup->height())));
+        volumePopup->setAttribute(Qt::WA_NoMouseReplay);
+        volumePopup->show();
+        volumeSlider->setFocus(Qt::PopupFocusReason);
+    });
+    connect(volumeSlider, &QSlider::valueChanged, this, [this](const int volume) {
+        audioOutput.setVolume(volume / 100.0f);
+    });
+    connect(shuffleButton, &QToolButton::toggled, this, [this] {
+        rebuildPlaybackOrder();
+        updatePlayerControls();
+    });
     connect(previousButton, &QToolButton::clicked, this, [this] { playAdjacentTrack(-1); });
     connect(playButton, &QToolButton::clicked, this, &MusicView::togglePlayback);
     connect(nextButton, &QToolButton::clicked, this, [this] { playAdjacentTrack(1); });
@@ -265,11 +430,14 @@ QWidget *MusicView::createPlayerBar() {
     return bar;
 }
 
-void MusicView::playTrack(const QListWidgetItem &item) {
+void MusicView::playTrack(const QListWidgetItem &item, const bool startNewOrder) {
     clearPlayback();
     const quint64 revision = audioRevision;
 
-    currentTrackId = item.data(Qt::UserRole).toInt();
+    currentTrackId = item.data(trackIdRole).toInt();
+    if (startNewOrder && shuffleButton->isChecked()) {
+        rebuildPlaybackOrder();
+    }
     list->setCurrentRow(list->row(&item));
     trackTitle->setText(item.text());
     trackTitle->setToolTip(item.text());
@@ -313,7 +481,7 @@ void MusicView::showTrackMenu(const QPoint &position) {
     if (!item) {
         return;
     }
-    const int id = item->data(Qt::UserRole).toInt();
+    const int id = item->data(trackIdRole).toInt();
     const QString title = item->text();
     QMenu menu(this);
     const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten …");
@@ -344,34 +512,40 @@ void MusicView::togglePlayback() {
         player.pause();
     } else if (audioBuffer.isOpen() && player.error() == QMediaPlayer::NoError) {
         player.play();
-    } else if (const auto *item = list->currentItem() ? list->currentItem() : list->item(0)) {
-        playTrack(*item);
+    } else if (const auto *selected = list->currentItem()) {
+        playTrack(*selected, true);
+    } else if (!playbackOrder.isEmpty()) {
+        playTrack(*visibleTracks.value(playbackOrder.first()));
     }
 }
 
 void MusicView::playAdjacentTrack(const int offset) {
-    const int row = currentTrackRow();
-    if (row >= 0) {
-        if (const auto *item = list->item(row + offset)) {
-            playTrack(*item);
-        }
+    const auto index = playbackOrder.indexOf(currentTrackId) + offset;
+    if (index >= 0 && index < playbackOrder.size()) {
+        playTrack(*visibleTracks.value(playbackOrder.at(index)));
     }
 }
 
-int MusicView::currentTrackRow() const {
+void MusicView::rebuildPlaybackOrder() {
+    playbackOrder.clear();
+    playbackOrder.reserve(list->count());
     for (int row = 0; row < list->count(); ++row) {
-        if (list->item(row)->data(Qt::UserRole).toInt() == currentTrackId) {
-            return row;
+        playbackOrder.append(list->item(row)->data(trackIdRole).toInt());
+    }
+    if (shuffleButton->isChecked()) {
+        std::shuffle(playbackOrder.begin(), playbackOrder.end(), *QRandomGenerator::global());
+        const auto playingIndex = playbackOrder.indexOf(currentTrackId);
+        if (playingIndex > 0) {
+            playbackOrder.swapItemsAt(0, playingIndex);
         }
     }
-    return -1;
 }
 
 void MusicView::updatePlayerControls() {
-    const int row = currentTrackRow();
-    previousButton->setEnabled(row > 0);
-    nextButton->setEnabled(row >= 0 && row + 1 < list->count());
-    playButton->setEnabled(!audioRequest && (list->count() > 0 || audioBuffer.isOpen()));
+    const auto index = playbackOrder.indexOf(currentTrackId);
+    previousButton->setEnabled(index > 0);
+    nextButton->setEnabled(currentTrackId != 0 && index + 1 < playbackOrder.size());
+    playButton->setEnabled(!audioRequest && (!playbackOrder.isEmpty() || audioBuffer.isOpen()));
     const bool playing = player.isPlaying();
     const QString label = playing ? "Pausieren" : "Abspielen";
     playButton->setIcon(playButton->style()->standardIcon(playing ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
@@ -393,27 +567,56 @@ void MusicView::showTime(const qint64 position) {
     trackTime->setText(formatPlaybackTime(position) + " / " + formatPlaybackTime(player.duration()));
 }
 
+void MusicView::renderTracks() {
+    const auto *selected = list->currentItem();
+    const int selectedId = selected ? selected->data(trackIdRole).toInt() : currentTrackId;
+    const QString query = search->text().trimmed();
+    const QVariant rating = ratingFilter->currentData();
+
+    visibleTracks.clear();
+    list->clear();
+    for (const auto &track : tracks) {
+        if (!track.title.contains(query, Qt::CaseInsensitive)
+            || (rating.isValid() && track.ratingId.value_or(0) != rating.toInt())) {
+            continue;
+        }
+        QString details = formatPlaybackTime(qint64(track.durationSeconds) * 1000);
+        if (track.ratingId) {
+            const int ratingIndex = ratingFilter->findData(*track.ratingId);
+            if (ratingIndex >= 0) {
+                details.prepend(ratingFilter->itemText(ratingIndex) + " · ");
+            }
+        }
+        auto *item = new QListWidgetItem(track.title, list);
+        item->setData(trackIdRole, track.id);
+        item->setData(trackDetailsRole, details);
+        visibleTracks.insert(track.id, item);
+    }
+    if (auto *item = visibleTracks.value(selectedId)) {
+        list->setCurrentItem(item);
+    }
+
+    const bool keepShuffleOrder = shuffleButton->isChecked() && playbackOrder.size() == visibleTracks.size()
+        && std::ranges::all_of(playbackOrder, [this](const int id) { return visibleTracks.contains(id); });
+    if (!keepShuffleOrder) {
+        rebuildPlaybackOrder();
+    }
+    updatePlayerControls();
+}
+
 void MusicView::refresh() {
     const quint64 revision = ++loadRevision;
-    apiClient.getMusicTracks(*this, [this, revision](const std::vector<TrackListItem> &tracks) {
+    apiClient.getMusicTracks(*this, [this, revision](const std::vector<TrackListItem> &received) {
         if (revision != loadRevision) {
             return;
         }
-        const auto *selected = list->currentItem();
-        const int selectedId = selected ? selected->data(Qt::UserRole).toInt() : currentTrackId;
-        list->clear();
-        for (const auto &track : tracks) {
-            auto *item = new QListWidgetItem(track.title, list);
-            item->setData(Qt::UserRole, track.id);
-            if (track.id == selectedId) {
-                list->setCurrentItem(item);
-            }
-            if (track.id == currentTrackId && (audioRequest || player.error() == QMediaPlayer::NoError)) {
-                trackTitle->setText(track.title);
-                trackTitle->setToolTip(track.title);
-            }
+        tracks = received;
+        const auto playing = std::ranges::find(tracks, currentTrackId, &TrackListItem::id);
+        if (playing != tracks.end() && (audioRequest || player.error() == QMediaPlayer::NoError)) {
+            trackTitle->setText(playing->title);
+            trackTitle->setToolTip(playing->title);
         }
-        updatePlayerControls();
+        renderTracks();
     });
 }
 

@@ -1,6 +1,6 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::music::{
-    ImportTrackRequest, Track, TrackEditDetails, TrackListItem, UpdateTrackRequest,
+    ImportTrackRequest, Rating, Track, TrackEditDetails, TrackListItem, UpdateTrackRequest,
 };
 use crate::repositories::music_repository;
 use crate::services::{file_storage, music_service};
@@ -17,6 +17,10 @@ use tokio_util::io::ReaderStream;
 
 pub async fn list_tracks(State(pool): State<PgPool>) -> ApiResult<Json<Vec<TrackListItem>>> {
     Ok(Json(music_repository::list_tracks(&pool).await?))
+}
+
+pub async fn list_ratings(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Rating>>> {
+    Ok(Json(music_repository::list_ratings(&pool).await?))
 }
 
 pub async fn get_track(

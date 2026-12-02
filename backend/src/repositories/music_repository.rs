@@ -1,13 +1,19 @@
 use crate::models::entity::EntityType;
 use crate::models::music::{
-    NewTrack, Track, TrackDetails, TrackEditDetails, TrackListItem, UpdateTrackRequest,
+    NewTrack, Rating, Track, TrackDetails, TrackEditDetails, TrackListItem, UpdateTrackRequest,
 };
 use crate::repositories::entity_repository;
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 
 pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Error> {
-    sqlx::query_as("SELECT entity_id, title FROM tracks ORDER BY title, entity_id")
+    sqlx::query_as("SELECT entity_id, title, duration, rating_id FROM tracks ORDER BY title, entity_id")
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn list_ratings(pool: &PgPool) -> Result<Vec<Rating>, sqlx::Error> {
+    sqlx::query_as("SELECT id, name FROM music_ratings ORDER BY id")
         .fetch_all(pool)
         .await
 }
@@ -41,9 +47,7 @@ pub async fn track_edit_details(
     .fetch_optional(pool)
     .await?;
     let Some(track) = track else { return Ok(None) };
-    let ratings = sqlx::query_as("SELECT id, name FROM music_ratings ORDER BY id")
-        .fetch_all(pool)
-        .await?;
+    let ratings = list_ratings(pool).await?;
     let genres = sqlx::query_as("SELECT id, name, parent_id FROM music_genres ORDER BY name, id")
         .fetch_all(pool)
         .await?;

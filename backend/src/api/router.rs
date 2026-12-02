@@ -61,6 +61,7 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/media", get(media_handler::get_all))
         .route("/media/import", post(media_handler::import_media))
         .route("/music", get(music_handler::list_tracks))
+        .route("/music/ratings", get(music_handler::list_ratings))
         .route("/music/import", post(music_handler::import_track))
         .route(
             "/music/{id}",

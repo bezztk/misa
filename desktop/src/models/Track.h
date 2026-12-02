@@ -9,6 +9,13 @@
 struct TrackListItem {
     int id;
     QString title;
+    int durationSeconds;
+    std::optional<int> ratingId;
+};
+
+struct TrackOption {
+    int id;
+    QString title;
 };
 
 struct TrackEditFields {
@@ -25,8 +32,8 @@ struct TrackEditDetails {
     QString channelUrl;
     std::optional<qint64> viewCount;
     std::optional<qint64> likeCount;
-    std::vector<TrackListItem> ratings;
-    std::vector<TrackListItem> genres;
+    std::vector<TrackOption> ratings;
+    std::vector<TrackOption> genres;
 };
 
 #endif // DESKTOP_TRACK_H
