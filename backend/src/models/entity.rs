@@ -14,6 +14,7 @@ pub enum EntityType {
     Routine = 11,
     Goal = 12,
     Person = 13,
+    Track = 14,
 }
 
 #[repr(i32)]
