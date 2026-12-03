@@ -5,6 +5,7 @@
 #include "CommentUi.h"
 #include "ContentEditor.h"
 #include "DocumentEditor.h"
+#include "EmptyState.h"
 #include "TaskEditDialog.h"
 #include "TaskRelationsDialog.h"
 #include "VersionHistoryDialog.h"
@@ -47,6 +48,7 @@
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QStyledItemDelegate>
 #include <QStyle>
@@ -1085,8 +1087,25 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     editorLayout->addWidget(toolbar);
 
     auto *documentSplitter = new WorkspaceSplitter(Qt::Horizontal, editorWidget);
-    documentEditor = new DocumentEditor(documentSplitter);
+    documentContent = new QStackedWidget(documentSplitter);
+    documentEditor = new DocumentEditor(documentContent);
     documentEditor->setObjectName("documentEditor");
+    emptyDocumentState = new EmptyState(
+        Icons::get(Icons::File, Theme::color("textDisabled")),
+        "Kein Aufschrieb vorhanden",
+        "Für dieses Thema wurde noch kein Aufschrieb erstellt.",
+        documentContent
+    );
+    auto *createDocumentButton = emptyDocumentState->addAction(
+        Icons::get(Icons::Add, Theme::color("textOnAction")), "Aufschrieb erstellen"
+    );
+    documentContent->addWidget(documentEditor);
+    documentContent->addWidget(emptyDocumentState);
+    connect(createDocumentButton, &QPushButton::clicked, this, [this, createDocumentButton] {
+        creatingDocumentNodeId = currentNodeId;
+        createDocumentButton->setEnabled(false);
+        apiClient.createDocument(currentNodeId);
+    });
     autosaveTimer = new QTimer(this);
     autosaveTimer->setInterval(1000);
     autosaveTimer->setSingleShot(true);
@@ -1289,7 +1308,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sidebarContentLayout->addStretch();
     sidebarScrollArea->setWidget(sidebarContent);
     sidebarLayout->addWidget(sidebarScrollArea);
-    documentSplitter->addWidget(documentEditor);
+    documentSplitter->addWidget(documentContent);
     documentSplitter->addWidget(sidebarWidget);
     documentSplitter->setStretchFactor(0, 1);
     documentSplitter->setStretchFactor(1, 0);
@@ -1423,23 +1442,10 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                     return;
                 }
 
-                documentLoadPending = false;
                 QStandardItem *item = findDomainNodeItem(document.domainNodeId);
                 item->setData(true, HAS_DOCUMENT_ROLE);
                 item->setIcon(Icons::get(Icons::File));
-                treeView->setCurrentIndex(item->index());
-                currentDocumentNodeId = document.domainNodeId;
-                savedContent = document.content;
-                documentEditor->setMarkdown(document.content);
-                updateFlashcardStatus(document.flashcardStatusId);
-                updateDocumentStatus(
-                    document.completenessLevelId,
-                    document.verificationStatusId,
-                    document.verificationLevelId
-                );
-                saveStatus->setState(SaveStatus::Saved);
-                viewModes->show();
-                editorWidget->show();
+                showDocument(document, item);
             });
     connect(&apiClient, &ApiClient::documentLoadFailed, this,
             [this](const int nodeId) {
@@ -1452,11 +1458,33 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 documentMetadataWidget->hide();
             });
     connect(&apiClient, &ApiClient::documentCreated, this,
-            [this](const Document &document) {
+            [this, createDocumentButton, editModeButton](const Document &document) {
+                const bool createdHere = document.domainNodeId == creatingDocumentNodeId;
+                if (createdHere) {
+                    creatingDocumentNodeId = -1;
+                    createDocumentButton->setEnabled(true);
+                }
+
                 QStandardItem *item = findDomainNodeItem(document.domainNodeId);
+                if (!item) {
+                    return;
+                }
                 item->setData(true, HAS_DOCUMENT_ROLE);
                 item->setIcon(Icons::get(Icons::File));
-                requestDocumentChange(document.domainNodeId, true);
+
+                if (document.domainNodeId == currentNodeId && !documentChangePending) {
+                    showDocument(document, item);
+                    if (createdHere) {
+                        editModeButton->setChecked(true);
+                    }
+                }
+            });
+    connect(&apiClient, &ApiClient::documentCreationFailed, this,
+            [this, createDocumentButton](const int nodeId) {
+                if (nodeId == creatingDocumentNodeId) {
+                    creatingDocumentNodeId = -1;
+                    createDocumentButton->setEnabled(true);
+                }
             });
     connect(&apiClient, &ApiClient::documentDeleted, this,
             [this](const int nodeId) {
@@ -1831,6 +1859,9 @@ void DomainView::continueDocumentChange() {
     detailsButton->setChecked(false);
     documentEditor->setMarkdown({});
     documentMetadataWidget->hide();
+    documentContent->setCurrentWidget(
+        nodeId != -1 && !hasDocument ? static_cast<QWidget *>(emptyDocumentState) : documentEditor
+    );
     editorWidget->setVisible(nodeId != -1);
     updateFlashcardView();
     renderSources({});
@@ -1846,6 +1877,24 @@ void DomainView::continueDocumentChange() {
     } else {
         updateFlashcardStatus(std::nullopt);
     }
+}
+
+void DomainView::showDocument(const Document &document, QStandardItem *item) {
+    documentLoadPending = false;
+    treeView->setCurrentIndex(item->index());
+    currentDocumentNodeId = document.domainNodeId;
+    savedContent = document.content;
+    documentEditor->setMarkdown(document.content);
+    updateFlashcardStatus(document.flashcardStatusId);
+    updateDocumentStatus(
+        document.completenessLevelId,
+        document.verificationStatusId,
+        document.verificationLevelId
+    );
+    saveStatus->setState(SaveStatus::Saved);
+    viewModes->show();
+    documentContent->setCurrentWidget(documentEditor);
+    editorWidget->show();
 }
 
 void DomainView::startSave() {

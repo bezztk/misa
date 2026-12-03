@@ -1,4 +1,5 @@
 #include "BookViews.h"
+#include "WorkspaceManager.h"
 #include "resources/Icons.h"
 
 #include "../api/ApiClient.h"
@@ -759,7 +760,9 @@ void BookReader::selectChapter(const int index, const bool advanceBookmark) {
 
 void BookReader::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
-    syncChapterSelection();
+    if (!WorkspaceManager::isTransferringView(this)) {
+        syncChapterSelection();
+    }
 }
 
 void BookReader::syncChapterSelection() {

@@ -5,6 +5,8 @@
 
 #include <QWidget>
 
+#include <array>
+
 class ApiClient;
 class DateTimeButton;
 class QPlainTextEdit;
@@ -30,8 +32,7 @@ private:
     void refresh();
     void clearContent();
     void render(const JournalDay &day);
-    void renderPeriod(QVBoxLayout &layout, JournalPeriodType period, const QString &title,
-                      const QString &subtitle, const JournalDay &day);
+    void renderPeriod(QVBoxLayout &layout, JournalPeriodType period, const QString &title, const JournalDay &day);
     void renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt, const std::vector<JournalEntry> &entries);
     void editPromptAppearance(JournalPrompt prompt);
     void editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton &trigger, JournalEntry entry);
@@ -43,6 +44,7 @@ private:
     QDate selectedDate;
     DateTimeButton *dateButton;
     QScrollArea *scroll;
+    std::array<bool, 4> expandedPeriods{true, true, true, false};
     std::optional<EntryEditor> entryEditor;
     bool refreshAfterEditing = false;
     quint64 requestId = 0;

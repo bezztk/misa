@@ -97,6 +97,7 @@ signals:
     void pursuitUpdated(int nodeId, const PursuitGoals &goals);
     void domainNodeDeleted(int nodeId);
     void documentCreated(const Document& document);
+    void documentCreationFailed(int nodeId);
     void documentReceived(const Document& document);
     void documentLoadFailed(int nodeId);
     void documentUpdated(int nodeId, bool successful);

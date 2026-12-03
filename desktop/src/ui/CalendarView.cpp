@@ -1,4 +1,5 @@
 #include "CalendarView.h"
+#include "WorkspaceManager.h"
 #include "resources/Icons.h"
 #include "Theme.h"
 #include "UiLocale.h"
@@ -792,7 +793,9 @@ void CalendarView::refresh() {
 
 void CalendarView::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
-    apiClient.getFlashcardSessions();
+    if (!WorkspaceManager::isTransferringView(this)) {
+        apiClient.getFlashcardSessions();
+    }
 }
 
 void CalendarView::openEditDialog(const int id) {

@@ -1,4 +1,5 @@
 #include "JournalView.h"
+#include "WorkspaceManager.h"
 
 #include "../api/ApiClient.h"
 #include "DateTimePicker.h"
@@ -27,28 +28,32 @@
 #include <QTextDocument>
 #include <QTimer>
 #include <QToolButton>
+#include <QTransform>
 #include <QVBoxLayout>
 
 #include <utility>
 
 namespace {
-constexpr int journalContentWidth = 1000;
+constexpr int journalContentWidth = 900;
+const QColor journalQuestionText("#D4D4D4");
+const QColor journalEntryText("#B8B8B8");
+const QColor journalActionIcon("#909090");
+
 struct PeriodHeading {
     JournalPeriodType period;
     const char *title;
-    const char *subtitle;
 };
 constexpr PeriodHeading periodHeadings[] = {
-    {JournalPeriodType::Daily, "Täglich", "Erfahrungen und Gedanken"},
-    {JournalPeriodType::Weekly, "Wöchentlich", "Fortschritte und Herausforderungen"},
-    {JournalPeriodType::Monthly, "Monatlich", "Entwicklung und Zufriedenheit"},
-    {JournalPeriodType::Yearly, "Jährlich", "Rückblick und Ausblick"}
+    {JournalPeriodType::Daily, "Täglich"},
+    {JournalPeriodType::Weekly, "Wöchentlich"},
+    {JournalPeriodType::Monthly, "Monatlich"},
+    {JournalPeriodType::Yearly, "Jährlich"}
 };
 
 QToolButton *actionButton(const Icons::Resource &icon, const QString &label, QWidget *parent,
                           const bool lightBackground = false) {
     auto *button = new QToolButton(parent);
-    button->setIcon(lightBackground ? Icons::get(icon, Theme::color("textOnAction")) : Icons::get(icon));
+    button->setIcon(Icons::get(icon, lightBackground ? Theme::color("textOnAction") : journalActionIcon));
     button->setIconSize(Theme::iconSize("iconStandard"));
     button->setFixedSize(28, 28);
     button->setToolTip(label);
@@ -200,7 +205,9 @@ JournalView::JournalView(ApiClient &client, QWidget *parent)
 
 void JournalView::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
-    refresh();
+    if (!WorkspaceManager::isTransferringView(this)) {
+        refresh();
+    }
 }
 
 void JournalView::refresh() {
@@ -232,10 +239,11 @@ void JournalView::render(const JournalDay &day) {
     auto *content = new QWidget;
     auto *layout = new QVBoxLayout(content);
     const int margin = Theme::metric("spaceMd");
-    layout->setContentsMargins(margin, margin, margin, margin);
-    layout->setSpacing(Theme::metric("spaceXl") + Theme::metric("spaceSm"));
-    for (const auto &[period, title, subtitle] : periodHeadings) {
-        renderPeriod(*layout, period, title, subtitle, day);
+    const int inset = Theme::metric("spaceSm");
+    layout->setContentsMargins(inset, margin, inset, margin);
+    layout->setSpacing(Theme::metric("spaceXl") + inset);
+    for (const auto &[period, title] : periodHeadings) {
+        renderPeriod(*layout, period, title, day);
     }
     layout->addStretch();
 
@@ -247,31 +255,66 @@ void JournalView::render(const JournalDay &day) {
 }
 
 void JournalView::renderPeriod(
-    QVBoxLayout &layout, const JournalPeriodType period, const QString &title,
-    const QString &subtitle, const JournalDay &day
+    QVBoxLayout &layout, const JournalPeriodType period, const QString &title, const JournalDay &day
 ) {
     auto *section = new QWidget(layout.parentWidget());
     auto *sectionLayout = new QVBoxLayout(section);
     sectionLayout->setContentsMargins(0, 0, 0, 0);
     sectionLayout->setSpacing(Theme::metric("spaceMd"));
-    auto *headings = new QVBoxLayout;
-    headings->setSpacing(Theme::metric("spaceTight"));
-    headings->addWidget(journalLabel(title, Theme::metric("fontHeading"), QFont::DemiBold, section));
-    auto *subtitleLabel = journalLabel(subtitle, 13, QFont::Normal, section);
-    subtitleLabel->setStyleSheet(Theme::style("color: ${textSecondary};"));
-    headings->addWidget(subtitleLabel);
-    sectionLayout->addLayout(headings);
 
-    auto *separator = new QFrame(section);
-    separator->setFixedHeight(Theme::metric("borderWidth"));
-    separator->setStyleSheet(Theme::style("background: ${borderSubtle}; border: 0;"));
-    sectionLayout->addWidget(separator);
+    auto &expanded = expandedPeriods[static_cast<std::size_t>(period)];
+    auto *header = new QToolButton(section);
+    header->setAccessibleName(title);
+    header->setCheckable(true);
+    header->setChecked(expanded);
+    header->setFocusPolicy(Qt::StrongFocus);
+    header->setCursor(Qt::PointingHandCursor);
+    header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    header->setStyleSheet(Theme::style(R"(
+        QToolButton {
+            background: #282828;
+            border: ${borderWidth}px solid transparent;
+            border-radius: ${radiusMd}px;
+        }
+        QToolButton:hover { background: ${stateHover}; }
+        QToolButton:pressed { background: ${statePressed}; }
+        QToolButton:focus { border-color: ${borderFocus}; }
+    )"));
+    auto *headerLayout = new QHBoxLayout(header);
+    const int inset = Theme::metric("spaceMd");
+    const int padding = Theme::metric("spaceSm");
+    headerLayout->setContentsMargins(inset, padding, inset, padding);
+    headerLayout->setSpacing(padding);
+    auto *chevron = new QLabel(header);
+    chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
+    auto *titleLabel = journalLabel(title, Theme::metric("fontSection"), QFont::DemiBold, header);
+    titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+    headerLayout->addWidget(chevron);
+    headerLayout->addWidget(titleLabel, 1);
+    header->setMinimumHeight(headerLayout->minimumSize().height());
+    sectionLayout->addWidget(header);
 
+    auto *body = new QWidget(section);
+    auto *bodyLayout = new QVBoxLayout(body);
+    bodyLayout->setContentsMargins(0, 0, 0, 0);
+    bodyLayout->setSpacing(Theme::metric("spaceLg"));
     for (const auto &prompt : day.prompts) {
         if (prompt.periodType == period) {
-            renderPrompt(*sectionLayout, prompt, day.entries);
+            renderPrompt(*bodyLayout, prompt, day.entries);
         }
     }
+    sectionLayout->addWidget(body);
+
+    const QPixmap rightChevron = Icons::get(Icons::ChevronRight, journalActionIcon)
+                                     .pixmap(Theme::iconSize("iconStandard"));
+    const QPixmap downChevron = rightChevron.transformed(QTransform().rotate(90));
+    const auto setExpanded = [&expanded, chevron, body, bodyLayout, rightChevron, downChevron](const bool open) {
+        expanded = open;
+        chevron->setPixmap(open ? downChevron : rightChevron);
+        body->setVisible(open && bodyLayout->count() > 0);
+    };
+    connect(header, &QToolButton::toggled, section, setExpanded);
+    setExpanded(expanded);
     layout.addWidget(section);
 }
 
@@ -282,15 +325,14 @@ void JournalView::renderPrompt(
     auto *group = new QWidget(layout.parentWidget());
     auto *groupLayout = new QVBoxLayout(group);
     groupLayout->setContentsMargins(0, 0, 0, 0);
-    groupLayout->setSpacing(Theme::metric("spaceSm"));
+    groupLayout->setSpacing(0);
     auto *question = new QWidget(group);
     auto *header = new QHBoxLayout(question);
     header->setContentsMargins(0, 0, 0, 0);
     header->setSpacing(Theme::metric("spaceSm"));
-    auto *title = journalLabel(prompt.title, Theme::metric("fontTitle"), QFont::Medium, question);
+    auto *title = journalLabel(prompt.title, Theme::metric("fontBody"), QFont::Medium, question);
     title->setAttribute(Qt::WA_TransparentForMouseEvents);
     const bool lightBackground = prompt.backgroundColor.isValid() && qGray(prompt.backgroundColor.rgb()) > 128;
-    const QColor darkText = Theme::color("textOnAction");
     if (prompt.backgroundColor.isValid()) {
         question->setObjectName("journalPromptHeader");
         question->setAttribute(Qt::WA_StyledBackground);
@@ -298,11 +340,11 @@ void JournalView::renderPrompt(
                                     .arg(prompt.backgroundColor.name()));
         header->setContentsMargins(Theme::metric("spaceSm"), 0, 0, 0);
     }
+    QColor questionText = lightBackground ? Theme::color("textOnAction") : journalQuestionText;
     if (prompt.promptTextColor.isValid()) {
-        title->setStyleSheet(QString("color: %1;").arg(prompt.promptTextColor.name()));
-    } else if (lightBackground) {
-        title->setStyleSheet(QString("color: %1;").arg(darkText.name()));
+        questionText = prompt.promptTextColor;
     }
+    title->setStyleSheet(QString("color: %1;").arg(questionText.name()));
 
     QPixmap pixmap;
     if (!prompt.icon.isEmpty() && pixmap.loadFromData(prompt.icon, "PNG")) {
@@ -315,7 +357,7 @@ void JournalView::renderPrompt(
 
     question->setContextMenuPolicy(Qt::CustomContextMenu);
     auto *menu = new QMenu(question);
-    menu->addAction(Icons::get(Icons::Edit), "Darstellung bearbeiten", this,
+    menu->addAction(Icons::get(Icons::Edit, journalActionIcon), "Darstellung bearbeiten", this,
                     [this, prompt] { editPromptAppearance(prompt); });
     connect(question, &QWidget::customContextMenuRequested, menu, [question, menu](const QPoint &position) {
         menu->popup(question->mapToGlobal(position));
@@ -326,10 +368,16 @@ void JournalView::renderPrompt(
     header->addWidget(add, 0, Qt::AlignVCenter);
     groupLayout->addWidget(question);
 
-    auto *entryLayout = new QVBoxLayout;
-    entryLayout->setContentsMargins(Theme::metric("spaceMd"), 0, 0, 0);
+    auto *entryGroup = new QWidget(group);
+    entryGroup->setObjectName("journalEntries");
+    entryGroup->setAttribute(Qt::WA_StyledBackground);
+    entryGroup->setStyleSheet(Theme::style(R"(
+        QWidget#journalEntries { border-left: ${borderWidth}px solid #404040; }
+    )"));
+    auto *entryLayout = new QVBoxLayout(entryGroup);
+    entryLayout->setContentsMargins(Theme::metric("spaceLg"), 0, 0, 0);
     entryLayout->setSpacing(Theme::metric("spaceSm"));
-    groupLayout->addLayout(entryLayout);
+    groupLayout->addWidget(entryGroup);
     connect(add, &QToolButton::clicked, this, [this, entryLayout, add, promptId] {
         editEntry(*entryLayout, nullptr, *add, {.promptId = promptId, .date = selectedDate});
     });
@@ -339,7 +387,7 @@ void JournalView::renderPrompt(
             continue;
         }
 
-        auto *row = new JournalEntryRow(group);
+        auto *row = new JournalEntryRow(entryGroup);
         auto *rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(0, 0, 0, 0);
         rowLayout->setSpacing(Theme::metric("spaceSm"));
@@ -353,9 +401,8 @@ void JournalView::renderPrompt(
         }
         auto *content = journalLabel(entry.content, Theme::metric("fontBody"), QFont::Normal, row);
         content->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        if (prompt.entryTextColor.isValid()) {
-            content->setStyleSheet(QString("color: %1;").arg(prompt.entryTextColor.name()));
-        }
+        const QColor entryText = prompt.entryTextColor.isValid() ? prompt.entryTextColor : journalEntryText;
+        content->setStyleSheet(QString("color: %1;").arg(entryText.name()));
         text->addWidget(content);
         rowLayout->addLayout(text, 1);
 
@@ -427,8 +474,10 @@ void JournalView::editPromptAppearance(JournalPrompt prompt) {
     updateIcon();
 
     addColorPicker(*form, dialog, "Hintergrundfarbe der Frage", prompt.backgroundColor, Theme::color("surfaceBase"));
-    addColorPicker(*form, dialog, "Textfarbe der Frage", prompt.promptTextColor, Theme::color("textPrimary"));
-    addColorPicker(*form, dialog, "Textfarbe der Einträge", prompt.entryTextColor, Theme::color("textPrimary"));
+    const QColor questionText = prompt.backgroundColor.isValid() && qGray(prompt.backgroundColor.rgb()) > 128
+                                    ? Theme::color("textOnAction") : journalQuestionText;
+    addColorPicker(*form, dialog, "Textfarbe der Frage", prompt.promptTextColor, questionText);
+    addColorPicker(*form, dialog, "Textfarbe der Einträge", prompt.entryTextColor, journalEntryText);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Save)->setText("Speichern");

@@ -1,4 +1,5 @@
 #include "RoutineView.h"
+#include "WorkspaceManager.h"
 #include "resources/Icons.h"
 
 #include "CommentUi.h"
@@ -117,7 +118,9 @@ RoutineView::RoutineView(ApiClient &client, QWidget *parent)
 
 void RoutineView::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
-    apiClient.getRoutines();
+    if (!WorkspaceManager::isTransferringView(this)) {
+        apiClient.getRoutines();
+    }
 }
 
 void RoutineView::openCreateDialog(const std::optional<SystemRoutineType> &type) {

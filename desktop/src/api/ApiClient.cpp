@@ -672,12 +672,13 @@ void ApiClient::createDocument(const int nodeId) {
     ));
     QNetworkReply *reply = manager.post(request, QByteArray());
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, nodeId] {
         QJsonDocument response;
         if (!readJson(reply, "Aufschrieb erstellen", response) || !response.isObject()) {
             if (!response.isNull() && !response.isObject()) {
                 emit requestFailed("Aufschrieb erstellen: Unerwartetes Datenformat");
             }
+            emit documentCreationFailed(nodeId);
             reply->deleteLater();
             return;
         }

@@ -16,8 +16,10 @@ class QTimer;
 class QToolButton;
 class QStandardItem;
 class QStandardItemModel;
+class QStackedWidget;
 class DocumentEditor;
 class DocumentStatus;
+class EmptyState;
 class SaveStatus;
 class QListView;
 class QTreeView;
@@ -52,6 +54,7 @@ private:
     QStandardItem *findDomainNodeItem(int nodeId);
     void requestDocumentChange(int nodeId, bool hasDocument = false);
     void continueDocumentChange();
+    void showDocument(const Document &document, QStandardItem *item);
     void startSave();
     void finishPendingActions();
     void createFlashcard(int nodeId);
@@ -77,6 +80,8 @@ private:
     QStandardItemModel *model;
     std::vector<DomainNode> domainNodes;
     QWidget *editorWidget;
+    QStackedWidget *documentContent;
+    EmptyState *emptyDocumentState;
     QWidget *documentMetadataWidget;
     DocumentStatus *documentStatus;
     SaveStatus *saveStatus;
@@ -101,6 +106,7 @@ private:
     int currentNodeId = -1;
     int currentDocumentNodeId = -1;
     int pendingDocumentNodeId = -1;
+    int creatingDocumentNodeId = -1;
     bool pendingNodeHasDocument = false;
     bool documentChangePending = false;
     bool documentLoadPending = false;

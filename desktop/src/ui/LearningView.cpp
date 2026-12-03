@@ -4,6 +4,7 @@
 
 #include "CommentUi.h"
 #include "UiLocale.h"
+#include "WorkspaceManager.h"
 
 #include <algorithm>
 
@@ -552,11 +553,15 @@ void LearningView::updateSessionActions() {
 
 void LearningView::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
-    apiClient.getFlashcardSessions();
+    if (!WorkspaceManager::isTransferringView(this)) {
+        apiClient.getFlashcardSessions();
+    }
 }
 
 void LearningView::hideEvent(QHideEvent* event) {
-    endSession();
+    if (!WorkspaceManager::isTransferringView(this)) {
+        endSession();
+    }
     QWidget::hideEvent(event);
 }
 

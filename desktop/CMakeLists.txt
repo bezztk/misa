@@ -157,6 +157,8 @@ add_executable(desktop
         src/ui/ShortTermLearningView.h
         src/ui/DomainView.cpp
         src/ui/DomainView.h
+        src/ui/EmptyState.cpp
+        src/ui/EmptyState.h
         src/ui/DocumentEditor.cpp
         src/ui/DocumentEditor.h
         src/models/Flashcard.h

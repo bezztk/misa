@@ -5,6 +5,7 @@
 #include "../api/ApiClient.h"
 #include "ContentEditor.h"
 #include "DialogUtils.h"
+#include "WorkspaceManager.h"
 
 #include <QCheckBox>
 #include <QDialog>
@@ -446,13 +447,13 @@ QWidget *ShortTermLearningView::createSession() {
 
 void ShortTermLearningView::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
-    if (screens->currentWidget() == overview && !busy) {
+    if (screens->currentWidget() == overview && !busy && !WorkspaceManager::isTransferringView(this)) {
         loadSets();
     }
 }
 
 void ShortTermLearningView::hideEvent(QHideEvent *event) {
-    if (!event->spontaneous() && screens->currentWidget() == session) {
+    if (!event->spontaneous() && screens->currentWidget() == session && !WorkspaceManager::isTransferringView(this)) {
         endSession();
     }
     QWidget::hideEvent(event);
