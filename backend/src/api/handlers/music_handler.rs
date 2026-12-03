@@ -1,9 +1,9 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::music::{
-    CreateGenreRequest, Genre, ImportTrackRequest, Rating, Track, TrackEditDetails, TrackListItem,
-    UpdateTrackRequest,
+    CreateGenreRequest, Genre, ImportTrackRequest, PlaybackEvent, PlaybackIdKind, Rating, Track,
+    TrackEditDetails, TrackListItem, UpdateTrackRequest,
 };
-use crate::repositories::music_repository;
+use crate::repositories::{music_repository, playback_repository};
 use crate::services::{file_storage, music_service};
 use axum::{
     Json,
@@ -12,12 +12,40 @@ use axum::{
     http::{StatusCode, header},
     response::Response,
 };
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::io::{self, ErrorKind};
 use tokio_util::io::ReaderStream;
 
 pub async fn list_tracks(State(pool): State<PgPool>) -> ApiResult<Json<Vec<TrackListItem>>> {
     Ok(Json(music_repository::list_tracks(&pool).await?))
+}
+
+pub async fn log_playback(
+    State(pool): State<PgPool>,
+    Path(session_id): Path<i32>,
+    Json(event): Json<PlaybackEvent>,
+) -> ApiResult<StatusCode> {
+    match playback_repository::apply_event(&pool, session_id, event).await {
+        Ok(true) => Ok(StatusCode::NO_CONTENT),
+        Ok(false) => Err(ApiError::Conflict),
+        Err(sqlx::Error::RowNotFound) => Err(ApiError::NotFound),
+        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => {
+            Err(ApiError::NotFound)
+        }
+        Err(sqlx::Error::Database(error)) if error.is_check_violation() => {
+            Err(ApiError::BadRequest)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub async fn reserve_playback_id(
+    State(pool): State<PgPool>,
+    Path(kind): Path<PlaybackIdKind>,
+) -> ApiResult<Json<Value>> {
+    let id = playback_repository::reserve_id(&pool, kind).await?;
+    Ok(Json(json!({ "id": id })))
 }
 
 pub async fn list_ratings(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Rating>>> {

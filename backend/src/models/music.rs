@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -65,6 +66,8 @@ pub struct TrackDetails {
     pub view_count: Option<i64>,
     pub like_count: Option<i64>,
     pub genre_ids: Vec<i32>,
+    pub play_count: i64,
+    pub listening_duration_ms: i64,
 }
 
 #[derive(Serialize)]
@@ -132,4 +135,35 @@ pub struct TrackOption {
 pub struct TrackGenreAssignment {
     pub track_id: i32,
     pub genre_id: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaybackIdKind {
+    Session,
+    Segment,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum PlaybackEvent {
+    SessionStarted {
+        track_id: i32,
+        started_at: DateTime<Utc>,
+    },
+    SessionEnded {
+        ended_at: DateTime<Utc>,
+        is_completed: bool,
+    },
+    SegmentStarted {
+        segment_id: i32,
+        started_at: DateTime<Utc>,
+        start_position_ms: i64,
+    },
+    SegmentUpdated {
+        segment_id: i32,
+        observed_at: DateTime<Utc>,
+        end_position_ms: i64,
+        ended: bool,
+    },
 }

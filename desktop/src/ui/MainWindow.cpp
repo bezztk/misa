@@ -623,8 +623,19 @@ MediaView *MainWindow::openMedia() {
 }
 
 MusicView *MainWindow::openMusic() {
+    auto music = std::make_shared<QPointer<MusicView>>();
     auto *view = static_cast<MusicView *>(workspaceManager->openView(
-        "music", "Musik", Icons::get(Icons::Music), [this] { return new MusicView(apiClient); }
+        "music", "Musik", Icons::get(Icons::Music),
+        [this, music] {
+            *music = new MusicView(apiClient);
+            return music->data();
+        },
+        [music](std::function<void()> continuation) {
+            if (*music) {
+                (*music)->prepareToClose();
+            }
+            continuation();
+        }
     ));
     view->refresh();
     return view;
@@ -689,7 +700,10 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 
     event->ignore();
     workspaceManager->prepareToClose([this] {
-        closeAfterSave = true;
-        close();
+        setEnabled(false);
+        apiClient.flushPlaybackEvents([this] {
+            closeAfterSave = true;
+            close();
+        });
     });
 }

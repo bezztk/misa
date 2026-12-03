@@ -16,6 +16,7 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -326,18 +327,38 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     libraryLayout->addWidget(list, 1);
     layout->addWidget(createPlayerBar());
 
+    playbackClockEpoch = QDateTime::currentDateTimeUtc();
+    playbackClock.start();
+    playbackSyncTimer.setInterval(20000);
+    connect(&playbackSyncTimer, &QTimer::timeout, this, [this] {
+        syncPlaybackSegment(player.position(), false);
+    });
+
     player.setAudioOutput(&audioOutput);
-    connect(&player, &QMediaPlayer::playingChanged, this, &MusicView::updatePlayerControls);
+    connect(&player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState state) {
+        if (state == QMediaPlayer::PlayingState) {
+            startPlaybackSegment();
+        } else if (state == QMediaPlayer::PausedState) {
+            syncPlaybackSegment(player.position(), true);
+        }
+        updatePlayerControls();
+    });
     connect(&player, &QMediaPlayer::positionChanged, this, &MusicView::updateTimeline);
     connect(&player, &QMediaPlayer::durationChanged, this, &MusicView::updateTimeline);
     connect(&player, &QMediaPlayer::seekableChanged, this, &MusicView::updateTimeline);
     connect(&player, &QMediaPlayer::errorOccurred, this, [this] {
+        finishPlaybackSession(false);
+        updateTimeline();
         if (audioBuffer.isOpen()) {
             trackTitle->setText("Titel konnte nicht abgespielt werden.");
         }
     });
     connect(&player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
         if (status == QMediaPlayer::EndOfMedia) {
+            // Seeking directly to the end leaves no segment playing.
+            finishPlaybackSession(hasPlaybackSegment);
+            updatePlayerControls();
+            updateTimeline();
             const quint64 revision = audioRevision;
             QTimer::singleShot(0, this, [this, revision] {
                 if (revision == audioRevision && player.mediaStatus() == QMediaPlayer::EndOfMedia) {
@@ -509,7 +530,7 @@ QWidget *MusicView::createPlayerBar() {
         showTime(qint64(seconds) * 1000);
     });
     connect(positionSlider, &QSlider::valueChanged, this, [this](const int seconds) {
-        player.setPosition(qint64(seconds) * 1000);
+        seekPlayback(qint64(seconds) * 1000);
     });
     return bar;
 }
@@ -519,6 +540,7 @@ void MusicView::playTrack(const QListWidgetItem &item) {
     const quint64 revision = audioRevision;
 
     currentTrackId = item.data(trackIdRole).toInt();
+    startPlaybackSession();
     list->setCurrentRow(list->row(&item));
     trackTitle->setText(item.text());
     trackTitle->setToolTip(item.text());
@@ -528,6 +550,7 @@ void MusicView::playTrack(const QListWidgetItem &item) {
         }
         audioRequest.clear();
         if (bytes.isEmpty()) {
+            finishPlaybackSession(false);
             trackTitle->setText("Titel konnte nicht geladen werden.");
         } else {
             audioBuffer.buffer() = std::move(bytes);
@@ -541,7 +564,13 @@ void MusicView::playTrack(const QListWidgetItem &item) {
     updateTimeline();
 }
 
+void MusicView::prepareToClose() {
+    setEnabled(false);
+    clearPlayback();
+}
+
 void MusicView::clearPlayback() {
+    finishPlaybackSession(false);
     ++audioRevision;
     if (auto *reply = audioRequest.data()) {
         audioRequest.clear();
@@ -555,6 +584,78 @@ void MusicView::clearPlayback() {
     trackTitle->setToolTip({});
     updatePlayerControls();
     updateTimeline();
+}
+
+void MusicView::seekPlayback(const qint64 position) {
+    if (!player.isSeekable() || !hasPlaybackSession || position == player.position()) {
+        return;
+    }
+    syncPlaybackSegment(player.position(), true);
+    player.setPosition(position);
+    if (player.isPlaying()) {
+        startPlaybackSegment();
+    }
+}
+
+QString MusicView::playbackTimestamp() const {
+    return playbackClockEpoch.addMSecs(playbackClock.elapsed()).toString(Qt::ISODateWithMs);
+}
+
+void MusicView::startPlaybackSession() {
+    hasPlaybackSession = true;
+    apiClient.logPlayback({
+        {"event", "session_started"},
+        {"track_id", currentTrackId},
+        {"started_at", playbackTimestamp()},
+    });
+}
+
+void MusicView::startPlaybackSegment() {
+    if (!hasPlaybackSession || hasPlaybackSegment) {
+        return;
+    }
+    const qint64 position = player.position();
+    if (player.duration() > 0 && position >= player.duration()) {
+        return;
+    }
+    hasPlaybackSegment = true;
+    lastPlaybackPosition = position;
+    apiClient.logPlayback({
+        {"event", "segment_started"},
+        {"started_at", playbackTimestamp()},
+        {"start_position_ms", lastPlaybackPosition},
+    });
+    playbackSyncTimer.start();
+}
+
+void MusicView::syncPlaybackSegment(const qint64 position, const bool ended) {
+    if (!hasPlaybackSegment) {
+        return;
+    }
+    lastPlaybackPosition = qMax(lastPlaybackPosition, position);
+    apiClient.logPlayback({
+        {"event", "segment_updated"},
+        {"observed_at", playbackTimestamp()},
+        {"end_position_ms", lastPlaybackPosition},
+        {"ended", ended},
+    });
+    if (ended) {
+        playbackSyncTimer.stop();
+        hasPlaybackSegment = false;
+    }
+}
+
+void MusicView::finishPlaybackSession(const bool isCompleted) {
+    if (!hasPlaybackSession) {
+        return;
+    }
+    syncPlaybackSegment(isCompleted ? player.duration() : player.position(), true);
+    apiClient.logPlayback({
+        {"event", "session_ended"},
+        {"ended_at", playbackTimestamp()},
+        {"is_completed", isCompleted},
+    });
+    hasPlaybackSession = false;
 }
 
 void MusicView::showTrackMenu(const QPoint &position) {
@@ -644,6 +745,10 @@ void MusicView::togglePlayback() {
         player.pause();
     } else if (player.playbackState() == QMediaPlayer::PausedState) {
         player.play();
+    } else if (player.mediaStatus() == QMediaPlayer::EndOfMedia) {
+        startPlaybackSession();
+        player.play();
+        updateTimeline();
     } else if (!playbackOrder.isEmpty()) {
         playTrack(*visibleTracks.value(playbackOrder.first()));
     }
@@ -666,7 +771,7 @@ void MusicView::updatePlayerControls() {
     nextButton->setEnabled(currentTrackId != 0 && index + 1 < playbackOrder.size());
     const bool playing = player.isPlaying();
     playButton->setEnabled(!audioRequest && (playing || player.playbackState() == QMediaPlayer::PausedState
-        || !playbackOrder.isEmpty()));
+        || player.mediaStatus() == QMediaPlayer::EndOfMedia || !playbackOrder.isEmpty()));
     const QString label = playing ? "Pausieren" : "Abspielen";
     playButton->setIcon(Icons::get(playing ? Icons::Pause : Icons::Play));
     playButton->setAccessibleName(label);
@@ -676,7 +781,7 @@ void MusicView::updatePlayerControls() {
 void MusicView::updateTimeline() {
     const QSignalBlocker blocker(positionSlider);
     positionSlider->setMaximum(static_cast<int>(player.duration() / 1000));
-    positionSlider->setEnabled(player.isSeekable() && player.duration() > 0);
+    positionSlider->setEnabled(hasPlaybackSession && player.isSeekable() && player.duration() > 0);
     if (!positionSlider->isSliderDown()) {
         positionSlider->setValue(static_cast<int>(player.position() / 1000));
         showTime(player.position());

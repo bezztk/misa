@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QTimer>
 
 #include <utility>
 
@@ -127,6 +128,106 @@ QNetworkReply *ApiClient::getTrackAudio(const int id, QObject &context,
     return reply;
 }
 
+void ApiClient::logPlayback(const QJsonObject &event) {
+    playbackEvents.enqueue({event});
+    if (playbackEvents.size() == 1) {
+        sendNextPlaybackEvent();
+    }
+}
+
+void ApiClient::sendNextPlaybackEvent() {
+    const auto &[payload, reservedId] = playbackEvents.head();
+    const QString event = payload["event"].toString();
+    const bool startsSession = event == "session_started";
+    const bool startsSegment = event == "segment_started";
+    const bool updatesSegment = event == "segment_updated";
+    if ((!startsSession && playbackSessionId == 0) || (updatesSegment && playbackSegmentId == 0)) {
+        advancePlaybackEvent();
+        return;
+    }
+
+    const bool reservesId = (startsSession || startsSegment) && reservedId == 0;
+    const int sessionId = startsSession ? reservedId : playbackSessionId;
+    const QString playbackPath = QString(PATH_MUSIC) + "/playback/";
+    const QString path = reservesId
+        ? playbackPath + (startsSession ? "ids/session" : "ids/segment")
+        : playbackPath + QString::number(sessionId);
+    QNetworkRequest request(buildUrl(path));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+    request.setTransferTimeout(2000);
+
+    QByteArray data;
+    if (!reservesId) {
+        QJsonObject body = payload;
+        if (startsSegment || updatesSegment) {
+            body["segment_id"] = startsSegment ? reservedId : playbackSegmentId;
+        }
+        data = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    }
+    auto *reply = manager.post(request, data);
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, startsSession, startsSegment, reservesId, reservedId] {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        bool succeeded = requestSucceeded(reply);
+        reply->deleteLater();
+        if (!succeeded && (status == 0 || status >= 500)) {
+            QTimer::singleShot(2000, this, &ApiClient::sendNextPlaybackEvent);
+            return;
+        }
+
+        if (succeeded && reservesId) {
+            const int id = QJsonDocument::fromJson(reply->readAll()).object()["id"].toInt();
+            if (id > 0) {
+                // Retries of the start event reuse the reserved ID.
+                playbackEvents.head().reservedId = id;
+                sendNextPlaybackEvent();
+                return;
+            }
+            succeeded = false;
+        }
+
+        const auto &payload = playbackEvents.head().payload;
+        if (startsSession || payload["event"].toString() == "session_ended") {
+            playbackSessionId = startsSession && succeeded ? reservedId : 0;
+            playbackSegmentId = 0;
+        } else if (startsSegment || payload["ended"].toBool()) {
+            playbackSegmentId = startsSegment && succeeded ? reservedId : 0;
+        }
+        advancePlaybackEvent();
+        if (!succeeded && status != 404) {
+            const QString detail = status >= 200 && status < 300
+                ? QString("Ungültige Serverantwort")
+                : QString("HTTP %1").arg(status);
+            emit requestFailed(QString("Wiedergabe protokollieren: %1").arg(detail));
+        }
+    });
+}
+
+void ApiClient::advancePlaybackEvent() {
+    playbackEvents.dequeue();
+    if (playbackEvents.isEmpty()) {
+        emit playbackEventsFlushed();
+    } else {
+        QTimer::singleShot(0, this, &ApiClient::sendNextPlaybackEvent);
+    }
+}
+
+void ApiClient::flushPlaybackEvents(std::function<void()> finished) {
+    if (playbackEvents.isEmpty()) {
+        finished();
+        return;
+    }
+    auto *timer = new QTimer(this);
+    timer->setSingleShot(true);
+    connect(this, &ApiClient::playbackEventsFlushed, timer, [timer] { timer->start(0); });
+    connect(timer, &QTimer::timeout, this, [timer, finished = std::move(finished)] {
+        timer->deleteLater();
+        finished();
+    });
+    timer->start(3000);
+}
+
 void ApiClient::getTrackDetails(const int id, QObject &context,
                                 std::function<void(const TrackEditDetails &)> received) {
     auto *reply = getData(QString("%1/%2").arg(PATH_MUSIC).arg(id), false);
@@ -159,6 +260,8 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
             .youtubeId = track["youtube_id"].toString(),
             .channelName = track["channel_name"].toString(),
             .channelUrl = track["channel_url"].toString(),
+            .playCount = track["play_count"].toInteger(),
+            .listeningDurationMs = track["listening_duration_ms"].toInteger(),
             .ratings = parseOptions(details["ratings"].toArray()),
             .languages = parseOptions(details["languages"].toArray(), "display_name"),
             .variants = parseOptions(details["variants"].toArray()),

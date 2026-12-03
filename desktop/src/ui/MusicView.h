@@ -5,10 +5,13 @@
 
 #include <QAudioOutput>
 #include <QBuffer>
+#include <QDateTime>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QList>
 #include <QMediaPlayer>
 #include <QPointer>
+#include <QTimer>
 #include <QWidget>
 
 class ApiClient;
@@ -28,6 +31,7 @@ public:
     void refresh();
     void openImportDialog();
     void openCreateGenreDialog();
+    void prepareToClose();
 
 private:
     QWidget *createPlayerBar();
@@ -35,6 +39,12 @@ private:
     void renderPlaybackOrder();
     void playTrack(const QListWidgetItem &item);
     void clearPlayback();
+    void seekPlayback(qint64 position);
+    void startPlaybackSession();
+    void startPlaybackSegment();
+    void syncPlaybackSegment(qint64 position, bool ended);
+    void finishPlaybackSession(bool isCompleted);
+    QString playbackTimestamp() const;
     void showTrackMenu(const QPoint &position);
     void openTrackInformation(int id);
     void togglePlayback();
@@ -65,6 +75,12 @@ private:
     QBuffer audioBuffer;
     QAudioOutput audioOutput;
     QMediaPlayer player;
+    QTimer playbackSyncTimer;
+    QDateTime playbackClockEpoch;
+    QElapsedTimer playbackClock;
+    bool hasPlaybackSession = false;
+    bool hasPlaybackSegment = false;
+    qint64 lastPlaybackPosition = 0;
     QPointer<QNetworkReply> audioRequest;
     int currentTrackId = 0;
     quint64 audioRevision = 0;

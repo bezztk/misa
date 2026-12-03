@@ -21,15 +21,16 @@
 #include "../models/Source.h"
 #include "../models/FileEntry.h"
 #include "../models/ShortTermLearning.h"
+#include <QJsonObject>
 #include <QJsonValue>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
+#include <QQueue>
 
 #include <functional>
 
 class QJsonArray;
 class QJsonDocument;
-class QJsonObject;
 class QNetworkReply;
 
 class ApiClient : public QObject {
@@ -38,6 +39,7 @@ class ApiClient : public QObject {
 signals:
     void metadataReceived();
     void requestFailed(const QString& message);
+    void playbackEventsFlushed();
     void taskReceived(const std::vector<Task>& tasks);
     void personsReceived(const std::vector<Person> &persons);
     void personsChanged();
@@ -178,6 +180,8 @@ public:
     void getMusicGenreParents(QObject &context, std::function<void(const std::vector<TrackOption> &)> received);
     void createMusicGenre(const QString &name, std::optional<int> parentId, LoadFinished finished);
     QNetworkReply *getTrackAudio(int id, QObject &context, std::function<void(QByteArray)> received);
+    void logPlayback(const QJsonObject &event);
+    void flushPlaybackEvents(std::function<void()> finished);
     void getTrackDetails(int id, QObject &context, std::function<void(const TrackEditDetails &)> received);
     void updateTrack(int id, const TrackEditFields &fields, LoadFinished finished);
     void deleteTrack(int id, LoadFinished finished);
@@ -320,6 +324,8 @@ private:
     void sendFileChange(const QUrl &url, const QByteArray &method, const QJsonObject &body,
                         QObject &context, LoadFinished finished);
     void finishFileChange(QNetworkReply *reply, QObject &context, LoadFinished finished);
+    void sendNextPlaybackEvent();
+    void advancePlaybackEvent();
     void sendShortTermLearningChange(const QString &path, const QByteArray &method,
         const QJsonDocument &body, QObject &context, std::function<void(bool)> finished);
     int getMediaJson(const QString &path, const QString &operation,
@@ -328,6 +334,13 @@ private:
                        std::function<void(int, bool)> finished);
 
     QNetworkAccessManager manager;
+    struct PendingPlaybackEvent {
+        QJsonObject payload;
+        int reservedId = 0;
+    };
+    QQueue<PendingPlaybackEvent> playbackEvents;
+    int playbackSessionId = 0;
+    int playbackSegmentId = 0;
     Metadata loadedMetadata;
     std::vector<Context> loadedContexts;
     bool metadataLoaded = false;

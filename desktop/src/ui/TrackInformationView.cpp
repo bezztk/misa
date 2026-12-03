@@ -182,6 +182,13 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     videoUrl.setQuery(videoQuery);
     addRow(*form, "Originaltitel", linkLabel(body, details.originalTitle, videoUrl));
     addRow(*form, "Kanalname", linkLabel(body, details.channelName, QUrl(details.channelUrl)));
+    addRow(*form, "Wiedergaben", new QLabel(QString::number(details.playCount), body));
+    const qint64 seconds = details.listeningDurationMs / 1000;
+    const QString listeningTime = QString("%1:%2:%3")
+        .arg(seconds / 3600)
+        .arg(seconds / 60 % 60, 2, 10, QChar('0'))
+        .arg(seconds % 60, 2, 10, QChar('0'));
+    addRow(*form, "Hördauer", new QLabel(listeningTime, body));
     auto *rating = addOptions(*form, "&Bewertung", "Keine Bewertung", details.ratings, details.fields.ratingId);
     auto *language = addOptions(*form, "&Sprache", "Keine Sprache", details.languages, details.fields.languageId);
     auto *variant = addOptions(*form, "&Variante", "Keine Variante", details.variants, details.fields.variantId);

@@ -47,6 +47,8 @@ struct TrackEditDetails {
     QString youtubeId;
     QString channelName;
     QString channelUrl;
+    qint64 playCount;
+    qint64 listeningDurationMs;
     std::vector<TrackOption> ratings;
     std::vector<TrackOption> languages;
     std::vector<TrackOption> variants;
