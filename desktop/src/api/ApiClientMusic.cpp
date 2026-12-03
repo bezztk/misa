@@ -143,16 +143,22 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
         }
         const QJsonObject track = details["track"].toObject();
         const QJsonValue languageId = track["language_id"];
+        const QJsonValue variantId = track["variant_id"];
+        const QJsonValue parentTrackId = track["parent_track_id"];
         TrackEditDetails parsed{
             .fields = {
                 .title = track["title"].toString(),
                 .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
                 .languageId = languageId.isDouble() ? std::optional{languageId.toInt()} : std::nullopt,
+                .variantId = variantId.isDouble() ? std::optional{variantId.toInt()} : std::nullopt,
+                .parentTrackId = parentTrackId.isDouble() ? std::optional{parentTrackId.toInt()} : std::nullopt,
                 .needsReview = track["needs_review"].toBool(),
                 .genreIds = {},
             },
             .ratings = parseOptions(details["ratings"].toArray()),
             .languages = parseOptions(details["languages"].toArray(), "display_name"),
+            .variants = parseOptions(details["variants"].toArray()),
+            .parentTracks = parseOptions(details["parent_tracks"].toArray(), "title"),
             .genres = parseGenres(details["genres"].toArray()),
         };
         for (const auto &genreId : track["genre_ids"].toArray()) {
@@ -171,6 +177,8 @@ void ApiClient::updateTrack(const int id, const TrackEditFields &fields, LoadFin
         {"title", fields.title},
         {"rating_id", fields.ratingId ? QJsonValue(*fields.ratingId) : QJsonValue(QJsonValue::Null)},
         {"language_id", fields.languageId ? QJsonValue(*fields.languageId) : QJsonValue(QJsonValue::Null)},
+        {"variant_id", fields.variantId ? QJsonValue(*fields.variantId) : QJsonValue(QJsonValue::Null)},
+        {"parent_track_id", fields.parentTrackId ? QJsonValue(*fields.parentTrackId) : QJsonValue(QJsonValue::Null)},
         {"needs_review", fields.needsReview},
         {"genre_ids", genreIds},
     }, &ApiClient::musicChanged, std::move(finished));

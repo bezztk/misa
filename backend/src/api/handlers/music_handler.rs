@@ -60,7 +60,9 @@ pub async fn update_track(
     match music_repository::update_track(&pool, entity_id, &fields).await {
         Ok(true) => Ok(StatusCode::NO_CONTENT),
         Ok(false) => Err(ApiError::NotFound),
-        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => {
+        Err(sqlx::Error::Database(error))
+            if error.is_foreign_key_violation() || error.is_check_violation() =>
+        {
             Err(ApiError::BadRequest)
         }
         Err(error) => Err(error.into()),

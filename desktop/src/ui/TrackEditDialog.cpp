@@ -38,6 +38,24 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
     }
     form->addRow("&Sprache", language);
 
+    auto *variant = new QComboBox(&dialog);
+    variant->addItem("Keine Variante", 0);
+    for (const auto &option : details.variants) {
+        variant->addItem(option.title, option.id);
+    }
+    variant->setCurrentIndex(qMax(0, variant->findData(details.fields.variantId.value_or(0))));
+    form->addRow("&Variante", variant);
+
+    auto *parentTrack = new QComboBox(&dialog);
+    parentTrack->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    parentTrack->addItem("Kein Parent-Track", 0);
+    for (const auto &option : details.parentTracks) {
+        parentTrack->addItem(option.title, option.id);
+    }
+    parentTrack->setCurrentIndex(qMax(0, parentTrack->findData(details.fields.parentTrackId.value_or(0))));
+    parentTrack->setEnabled(variant->currentIndex() > 0);
+    form->addRow("&Parent-Track", parentTrack);
+
     auto *genres = new GenreSelector(details.genres, details.fields.genreIds, &dialog);
     form->addRow("Genres", genres);
 
@@ -55,12 +73,22 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
     QObject::connect(title, &QLineEdit::textChanged, &dialog, [save](const QString &text) {
         save->setEnabled(!text.trimmed().isEmpty());
     });
+    QObject::connect(variant, &QComboBox::currentIndexChanged, &dialog, [parentTrack](const int index) {
+        parentTrack->setEnabled(index > 0);
+        if (index == 0) {
+            parentTrack->setCurrentIndex(0);
+        }
+    });
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         const auto languageId = language->currentData();
+        const int variantId = variant->currentData().toInt();
+        const int parentTrackId = parentTrack->currentData().toInt();
         TrackEditFields fields{
             .title = title->text().trimmed(),
             .ratingId = std::nullopt,
             .languageId = languageId.isValid() ? std::optional{languageId.toInt()} : std::nullopt,
+            .variantId = variantId != 0 ? std::optional{variantId} : std::nullopt,
+            .parentTrackId = parentTrackId != 0 ? std::optional{parentTrackId} : std::nullopt,
             .needsReview = needsReview->isChecked(),
             .genreIds = genres->selectedGenreIds(),
         };
@@ -72,9 +100,12 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
         title->setEnabled(false);
         rating->setEnabled(false);
         language->setEnabled(false);
+        variant->setEnabled(false);
+        parentTrack->setEnabled(false);
         genres->setEnabled(false);
         needsReview->setEnabled(false);
-        apiClient.updateTrack(id, fields, [dialogGuard = QPointer(&dialog), save, title, rating, language, genres, needsReview](const bool saved) {
+        apiClient.updateTrack(id, fields, [dialogGuard = QPointer(&dialog), save, title, rating, language,
+                                           variant, parentTrack, genres, needsReview](const bool saved) {
             if (!dialogGuard) {
                 return;
             }
@@ -85,6 +116,8 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
                 title->setEnabled(true);
                 rating->setEnabled(true);
                 language->setEnabled(true);
+                variant->setEnabled(true);
+                parentTrack->setEnabled(variant->currentIndex() > 0);
                 genres->setEnabled(true);
                 needsReview->setEnabled(true);
             }
