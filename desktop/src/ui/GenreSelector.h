@@ -8,6 +8,7 @@
 class QComboBox;
 class QGridLayout;
 class QLineEdit;
+class QResizeEvent;
 class QScrollArea;
 
 class GenreSelector final : public QWidget {
@@ -16,6 +17,7 @@ public:
     const std::vector<int> &selectedGenreIds() const;
 
 private:
+    void resizeEvent(QResizeEvent *event) override;
     void refreshSelected();
     void refreshAvailable();
 
@@ -27,6 +29,7 @@ private:
     QScrollArea *availableArea;
     QGridLayout *selectedCards;
     QGridLayout *availableCards;
+    int columns = 1;
 };
 
 #endif // DESKTOP_GENRESELECTOR_H

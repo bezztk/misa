@@ -53,12 +53,14 @@ pub struct NewTrack<'a> {
 #[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct TrackDetails {
     pub title: String,
+    pub youtube_id: String,
     pub rating_id: Option<i32>,
     pub language_id: Option<i32>,
     pub variant_id: Option<i32>,
     pub parent_track_id: Option<i32>,
     pub needs_review: bool,
     pub metadata: Value,
+    pub channel_name: Option<String>,
     pub channel_url: Option<String>,
     pub view_count: Option<i64>,
     pub like_count: Option<i64>,

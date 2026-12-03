@@ -130,8 +130,8 @@ add_executable(desktop
         src/ui/MusicView.h
         src/ui/GenreSelector.cpp
         src/ui/GenreSelector.h
-        src/ui/TrackEditDialog.cpp
-        src/ui/TrackEditDialog.h
+        src/ui/TrackInformationView.cpp
+        src/ui/TrackInformationView.h
         src/models/Task.h
         src/models/Person.h
         src/models/Context.h
@@ -236,6 +236,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/document-verification-completeness.png
         assets/icons/features/document-verification-grade.png
         assets/icons/features/file.png
+        assets/icons/features/flag.png
         assets/icons/features/folder.png
         assets/icons/features/goal.png
         assets/icons/features/inbox.png
@@ -253,6 +254,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/quotes.png
         assets/icons/features/routine.png
         assets/icons/features/rss.png
+        assets/icons/features/save.png
         assets/icons/features/search.png
         assets/icons/features/shuffle.png
         assets/icons/features/sprout.png

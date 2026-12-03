@@ -75,8 +75,8 @@ pub async fn track_edit_details(
     entity_id: i32,
 ) -> Result<Option<TrackEditDetails>, sqlx::Error> {
     let track = sqlx::query_as::<_, TrackDetails>(
-        "SELECT tracks.title, tracks.rating_id, tracks.language_id, tracks.variant_id, tracks.parent_track_id,
-                tracks.needs_review, tracks.metadata,
+        "SELECT tracks.title, tracks.youtube_id, tracks.rating_id, tracks.language_id, tracks.variant_id,
+                tracks.parent_track_id, tracks.needs_review, tracks.metadata, music_channels.name AS channel_name,
                 music_channels.youtube_url AS channel_url, tracks.view_count, tracks.like_count,
                 ARRAY(SELECT genre_id FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS genre_ids
          FROM tracks LEFT JOIN music_channels ON music_channels.id = tracks.channel_id

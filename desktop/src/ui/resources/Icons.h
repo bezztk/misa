@@ -47,6 +47,7 @@ namespace Icons {
     };
     inline constexpr Resource DocumentVerificationGrade{.path = ":/assets/icons/features/document-verification-grade.png"};
     inline constexpr Resource File{.path = ":/assets/icons/features/file.png"};
+    inline constexpr Resource Flag{.path = ":/assets/icons/features/flag.png"};
     inline constexpr Resource Folder{.path = ":/assets/icons/features/folder.png"};
     inline constexpr Resource Goal{.path = ":/assets/icons/features/goal.png"};
     inline constexpr Resource Inbox{.path = ":/assets/icons/features/inbox.png"};
@@ -64,6 +65,7 @@ namespace Icons {
     inline constexpr Resource Quotes{.path = ":/assets/icons/features/quotes.png"};
     inline constexpr Resource Routine{.path = ":/assets/icons/features/routine.png"};
     inline constexpr Resource Rss{.path = ":/assets/icons/features/rss.png"};
+    inline constexpr Resource Save{.path = ":/assets/icons/features/save.png"};
     inline constexpr Resource Search{.path = ":/assets/icons/features/search.png"};
     inline constexpr Resource Shuffle{.path = ":/assets/icons/features/shuffle.png"};
     inline constexpr Resource Sprout{.path = ":/assets/icons/features/sprout.png"};

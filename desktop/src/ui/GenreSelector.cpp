@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -19,8 +20,9 @@
 #include <utility>
 
 namespace {
-constexpr int columns = 2;
-constexpr int cardHeight = 28;
+constexpr int maxColumns = 4;
+constexpr int columnWidth = 180;
+constexpr int cardHeight = 26;
 constexpr int allIndex = 0;
 constexpr int standaloneIndex = 1;
 
@@ -56,9 +58,7 @@ QGridLayout *createCardGrid(QScrollArea &area) {
     grid->setContentsMargins(0, 0, 0, 0);
     grid->setSpacing(Theme::metric("spaceXs"));
     grid->setAlignment(Qt::AlignTop);
-    for (int column = 0; column < columns; ++column) {
-        grid->setColumnStretch(column, 1);
-    }
+    grid->setColumnStretch(0, 1);
     area.setWidget(content);
     return grid;
 }
@@ -72,7 +72,7 @@ void clearCards(QGridLayout &grid) {
     }
 }
 
-void fitCards(QScrollArea &area, const QGridLayout &grid, const int cardCount, const int maxRows) {
+void fitCards(QScrollArea &area, const QGridLayout &grid, const int columns, const int cardCount, const int maxRows) {
     const int rows = std::clamp((cardCount + columns - 1) / columns, 1, maxRows);
     area.setFixedHeight(rows * cardHeight + (rows - 1) * grid.verticalSpacing());
 }
@@ -92,9 +92,12 @@ GenreSelector::GenreSelector(std::vector<MusicGenre> genres, std::vector<int> se
     layout->addWidget(selectedArea);
 
     auto *controls = new QHBoxLayout;
+    controls->setSpacing(Theme::metric("spaceSm"));
     layout->addLayout(controls);
     search = addSearchField(*controls, "Genres suchen");
     filter = addFilterComboBox(*controls, "Genres filtern");
+    filter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    filter->setMinimumContentsLength(12);
     filter->addItem("All");
     filter->addItem("Eigenständige Genres");
     for (const auto &genre : this->genres) {
@@ -113,6 +116,23 @@ GenreSelector::GenreSelector(std::vector<MusicGenre> genres, std::vector<int> se
 
 const std::vector<int> &GenreSelector::selectedGenreIds() const {
     return selectedIds;
+}
+
+void GenreSelector::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    const int newColumns = std::clamp(event->size().width() / columnWidth, 1, maxColumns);
+    if (newColumns == columns) {
+        return;
+    }
+
+    columns = newColumns;
+    for (int column = 0; column < maxColumns; ++column) {
+        const int stretch = column < columns ? 1 : 0;
+        selectedCards->setColumnStretch(column, stretch);
+        availableCards->setColumnStretch(column, stretch);
+    }
+    refreshSelected();
+    refreshAvailable();
 }
 
 void GenreSelector::refreshSelected() {
@@ -147,7 +167,7 @@ void GenreSelector::refreshSelected() {
         selectedCards->addWidget(card, index / columns, index % columns);
         ++index;
     }
-    fitCards(*selectedArea, *selectedCards, index, 2);
+    fitCards(*selectedArea, *selectedCards, columns, index, 2);
     selectedArea->setVisible(index > 0);
 }
 
@@ -188,5 +208,5 @@ void GenreSelector::refreshAvailable() {
         empty->setFixedHeight(cardHeight);
         availableCards->addWidget(empty, 0, 0, 1, columns);
     }
-    fitCards(*availableArea, *availableCards, index, 4);
+    fitCards(*availableArea, *availableCards, columns, index, 4);
 }

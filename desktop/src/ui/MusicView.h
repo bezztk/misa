@@ -19,6 +19,7 @@ class QListWidget;
 class QListWidgetItem;
 class QNetworkReply;
 class QSlider;
+class QStackedLayout;
 class QToolButton;
 
 class MusicView final : public QWidget {
@@ -35,6 +36,7 @@ private:
     void playTrack(const QListWidgetItem &item);
     void clearPlayback();
     void showTrackMenu(const QPoint &position);
+    void openTrackInformation(int id);
     void togglePlayback();
     void playAdjacentTrack(int offset);
     int activeTrackId() const;
@@ -43,6 +45,7 @@ private:
     void showTime(qint64 position);
 
     ApiClient &apiClient;
+    QStackedLayout *libraryStack;
     QLineEdit *search;
     QComboBox *ratingFilter;
     QListWidget *list;
@@ -66,6 +69,7 @@ private:
     int currentTrackId = 0;
     quint64 audioRevision = 0;
     quint64 loadRevision = 0;
+    quint64 trackDetailsRevision = 0;
 };
 
 #endif // DESKTOP_MUSICVIEW_H

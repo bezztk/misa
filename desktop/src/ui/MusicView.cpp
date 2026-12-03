@@ -4,7 +4,7 @@
 #include "DialogUtils.h"
 #include "ListUi.h"
 #include "Theme.h"
-#include "TrackEditDialog.h"
+#include "TrackInformationView.h"
 #include "resources/Icons.h"
 
 #include <QCloseEvent>
@@ -31,6 +31,7 @@
 #include <QSet>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStackedLayout>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <QTimer>
@@ -286,13 +287,22 @@ private:
 }
 
 MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), list(new QListWidget(this)) {
+    : QWidget(parent), apiClient(apiClient), libraryStack(new QStackedLayout), list(new QListWidget(this)) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
+    libraryStack->setStackingMode(QStackedLayout::StackAll);
+    layout->addLayout(libraryStack, 1);
+
+    auto *library = new QWidget(this);
+    auto *libraryLayout = new QVBoxLayout(library);
+    libraryLayout->setContentsMargins(0, 0, 0, 0);
+    libraryLayout->setSpacing(0);
+    libraryStack->addWidget(library);
+
     auto *toolbar = new QHBoxLayout;
-    layout->addLayout(toolbar);
+    libraryLayout->addLayout(toolbar);
     const int horizontal = Theme::metric("spaceXl");
     const int vertical = Theme::metric("spaceSm");
     toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
@@ -313,7 +323,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
-    layout->addWidget(list, 1);
+    libraryLayout->addWidget(list, 1);
     layout->addWidget(createPlayerBar());
 
     player.setAudioOutput(&audioOutput);
@@ -566,13 +576,11 @@ void MusicView::showTrackMenu(const QPoint &position) {
     moveDown->setEnabled(canEditOrder && index + 1 < playbackOrder.size());
     removeFromQueue->setEnabled(canEditOrder);
     menu.addSeparator();
-    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten …");
-    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen …");
+    const auto *information = menu.addAction(Icons::get(Icons::Edit), "Informationen");
+    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
     const auto *action = menu.exec(list->viewport()->mapToGlobal(position));
-    if (action == edit) {
-        apiClient.getTrackDetails(id, *this, [this, id](const TrackEditDetails &details) {
-            showTrackEditDialog(window(), apiClient, id, details);
-        });
+    if (action == information) {
+        openTrackInformation(id);
     } else if (action == remove) {
         QMessageBox confirm(QMessageBox::Question, "Track löschen",
             QString("„%1“ und die zugehörige Audiodatei löschen?").arg(title),
@@ -603,6 +611,32 @@ void MusicView::showTrackMenu(const QPoint &position) {
             list->scrollToItem(moved);
         }
     }
+}
+
+void MusicView::openTrackInformation(const int id) {
+    const quint64 revision = ++trackDetailsRevision;
+    apiClient.getTrackDetails(id, *this, [this, id, revision](const TrackEditDetails &details) {
+        if (revision != trackDetailsRevision) {
+            return;
+        }
+
+        auto *library = libraryStack->currentWidget();
+        auto *information = new TrackInformationView(apiClient, id, details, this);
+        connect(information, &TrackInformationView::finished, this, [this, library, information] {
+            const bool hadFocus = information->isAncestorOf(window()->focusWidget());
+            information->hide();
+            libraryStack->removeWidget(information);
+            information->deleteLater();
+            library->setEnabled(true);
+            if (hadFocus) {
+                list->setFocus();
+            }
+        });
+        libraryStack->addWidget(information);
+        libraryStack->setCurrentWidget(information);
+        library->setEnabled(false);
+        information->setFocus(Qt::OtherFocusReason);
+    });
 }
 
 void MusicView::togglePlayback() {

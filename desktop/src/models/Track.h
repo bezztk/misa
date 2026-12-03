@@ -43,6 +43,10 @@ struct TrackEditFields {
 
 struct TrackEditDetails {
     TrackEditFields fields;
+    QString originalTitle;
+    QString youtubeId;
+    QString channelName;
+    QString channelUrl;
     std::vector<TrackOption> ratings;
     std::vector<TrackOption> languages;
     std::vector<TrackOption> variants;
