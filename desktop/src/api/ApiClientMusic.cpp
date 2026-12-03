@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -50,11 +51,23 @@ void ApiClient::getMusicTracks(QObject &context,
         std::vector<TrackListItem> tracks;
         for (const auto &value : response.array()) {
             const QJsonObject track = value.toObject();
+            QStringList genres;
+            for (const auto &genre : track["genres"].toArray()) {
+                genres.append(genre.toString());
+            }
+            QPixmap thumbnail;
+            if (const auto bytes = ApiJson::toBytes(track["thumbnail"]); !bytes.isEmpty()) {
+                thumbnail.loadFromData(bytes);
+            }
             tracks.push_back({
                 .id = track["entity_id"].toInt(),
                 .title = track["title"].toString(),
                 .durationSeconds = track["duration"].toInt(),
                 .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
+                .needsReview = track["needs_review"].toBool(),
+                .channelName = track["channel_name"].toString(),
+                .genres = std::move(genres),
+                .thumbnail = std::move(thumbnail),
             });
         }
         received(tracks);

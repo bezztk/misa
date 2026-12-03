@@ -8,9 +8,21 @@ use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 
 pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Error> {
-    sqlx::query_as("SELECT entity_id, title, duration, rating_id FROM tracks ORDER BY title, entity_id")
-        .fetch_all(pool)
-        .await
+    sqlx::query_as(
+        "SELECT tracks.entity_id, tracks.title, tracks.duration, tracks.rating_id,
+                tracks.needs_review, music_channels.name AS channel_name, tracks.thumbnail,
+                ARRAY(
+                    SELECT music_genres.name
+                    FROM track_genre_assignments
+                    JOIN music_genres ON music_genres.id = track_genre_assignments.genre_id
+                    WHERE track_genre_assignments.track_id = tracks.entity_id
+                    ORDER BY music_genres.name, music_genres.id
+                ) AS genres
+         FROM tracks LEFT JOIN music_channels ON music_channels.id = tracks.channel_id
+         ORDER BY tracks.title, tracks.entity_id",
+    )
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn list_ratings(pool: &PgPool) -> Result<Vec<Rating>, sqlx::Error> {
@@ -150,11 +162,12 @@ pub async fn create_track(
     let channel_id: Option<i32> = if let Some(url) = track.channel_url {
         Some(
             sqlx::query_scalar(
-                "INSERT INTO music_channels (youtube_url) VALUES ($1)
-             ON CONFLICT (youtube_url) DO UPDATE SET youtube_url = EXCLUDED.youtube_url
-             RETURNING id",
+                "INSERT INTO music_channels (youtube_url, name) VALUES ($1, $2)
+                 ON CONFLICT (youtube_url) DO UPDATE SET name = COALESCE(EXCLUDED.name, music_channels.name)
+                 RETURNING id",
             )
             .bind(url)
+            .bind(track.channel_name)
             .fetch_one(&mut **transaction)
             .await?,
         )
@@ -164,8 +177,8 @@ pub async fn create_track(
     let entity_id = entity_repository::create_entity(transaction, EntityType::Track).await?;
     sqlx::query_as(
         "INSERT INTO tracks (entity_id, youtube_id, title, duration, file_path, metadata, needs_review,
-                             channel_id, view_count, like_count)
-         VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7, $8, $9)
+                             channel_id, view_count, like_count, thumbnail)
+         VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7, $8, $9, $10)
          ON CONFLICT (youtube_id) DO NOTHING
          RETURNING entity_id, title, rating_id, youtube_id, file_path, duration, needs_review,
                    metadata, channel_id, view_count, like_count",
@@ -179,6 +192,7 @@ pub async fn create_track(
     .bind(channel_id)
     .bind(track.view_count)
     .bind(track.like_count)
+    .bind(track.thumbnail)
     .fetch_optional(&mut **transaction)
     .await
 }

@@ -43,11 +43,40 @@
 
 namespace {
 constexpr int trackIdRole = Qt::UserRole;
-constexpr int trackDetailsRole = Qt::UserRole + 1;
+enum TrackRole {
+    TrackMetadataRole = Qt::UserRole + 1,
+    TrackDurationRole,
+    TrackRatingRole,
+    TrackRatingIdRole,
+};
 
 QString formatPlaybackTime(const qint64 milliseconds) {
     const qint64 seconds = milliseconds / 1000;
     return QString("%1:%2").arg(seconds / 60, 2, 10, QChar('0')).arg(seconds % 60, 2, 10, QChar('0'));
+}
+
+QString trackMetadata(const TrackListItem &track) {
+    auto genres = track.genres;
+    QString genreText;
+    if (genres.size() > 1) {
+        const QString last = genres.takeLast();
+        genreText = genres.join(", ") + " and " + last;
+    } else {
+        genreText = genres.value(0);
+    }
+    if (genreText.isEmpty()) {
+        return track.channelName;
+    }
+    return track.channelName.isEmpty() ? genreText : track.channelName + " · " + genreText;
+}
+
+QColor trackRatingColor(const int ratingId) {
+    switch (ratingId) {
+        case 1: return QColor("#B2BECA");
+        case 2: return QColor("#B6BEA1");
+        case 3: return QColor("#C9BBDE");
+        default: return Theme::color("textSecondary");
+    }
 }
 
 class TrackRowDelegate final : public QStyledItemDelegate {
@@ -64,29 +93,53 @@ public:
         paintListItemState(*painter, option.rect, option, false);
 
         const int margin = Theme::metric("spaceXl");
-        const QRect bounds(option.rect.left() + margin, option.rect.top(),
-            qMax(0, option.rect.width() - 2 * margin), option.rect.height());
+        const int gap = Theme::metric("spaceMd");
+        const QRect bounds = option.rect.adjusted(margin, 8, -margin, -8);
+        const int lineHeight = bounds.height() / 2;
+        const int thumbnailSize = bounds.height();
+        const QRect thumbnailRect(bounds.topLeft(), QSize(thumbnailSize, thumbnailSize));
+        if (const auto thumbnail = index.data(Qt::DecorationRole).value<QPixmap>(); !thumbnail.isNull()) {
+            painter->save();
+            QPainterPath clip;
+            const int radius = Theme::metric("radiusMd");
+            clip.addRoundedRect(thumbnailRect, radius, radius);
+            painter->setClipPath(clip, Qt::IntersectClip);
+            painter->setRenderHint(QPainter::SmoothPixmapTransform);
+            painter->drawPixmap(thumbnailRect, thumbnail);
+            painter->restore();
+        }
 
         auto detailFont = option.font;
         detailFont.setPixelSize(Theme::metric("fontCaption"));
         const QFontMetrics detailMetrics(detailFont);
-        const QString details = index.data(trackDetailsRole).toString();
-        const int detailsWidth = qMin(bounds.width(), detailMetrics.horizontalAdvance(details));
-        const QRect detailsRect(bounds.right() + 1 - detailsWidth, bounds.top(), detailsWidth, bounds.height());
+        const QString duration = index.data(TrackDurationRole).toString();
+        const QString rating = index.data(TrackRatingRole).toString();
+        const int detailsWidth = qMax(detailMetrics.horizontalAdvance(duration), detailMetrics.horizontalAdvance(rating));
+        const int detailsLeft = bounds.right() + 1 - detailsWidth;
+        const QRect durationRect(detailsLeft, bounds.top(), detailsWidth, lineHeight);
+        const QRect ratingRect = durationRect.translated(0, lineHeight);
         painter->setFont(detailFont);
         painter->setPen(Theme::color("textSecondary"));
-        painter->drawText(detailsRect, Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine,
-            detailMetrics.elidedText(details, Qt::ElideLeft, detailsWidth));
+        painter->drawText(durationRect, Qt::AlignCenter | Qt::TextSingleLine, duration);
+        painter->setPen(trackRatingColor(index.data(TrackRatingIdRole).toInt()));
+        painter->drawText(ratingRect, Qt::AlignCenter | Qt::TextSingleLine, rating);
 
+        const int textLeft = thumbnailRect.right() + 1 + gap;
+        const int textWidth = qMax(0, detailsLeft - gap - textLeft);
+        const QRect titleRect(textLeft, bounds.top(), textWidth, lineHeight);
+        const QRect metadataRect = titleRect.translated(0, lineHeight);
+        const auto textFlags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine;
+        painter->setPen(Theme::color("textSecondary"));
+        painter->drawText(metadataRect, textFlags,
+            detailMetrics.elidedText(index.data(TrackMetadataRole).toString(), Qt::ElideRight, textWidth));
         auto titleFont = option.font;
-        titleFont.setPixelSize(Theme::metric("fontBody"));
+        titleFont.setPixelSize(Theme::metric("fontTitle"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-        const int titleWidth = qMax(0, bounds.width() - detailsWidth - Theme::metric("spaceLg"));
-        const QRect titleRect(bounds.left(), bounds.top(), titleWidth, bounds.height());
         painter->setFont(titleFont);
-        painter->setPen(option.palette.text().color());
-        painter->drawText(titleRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
-            QFontMetrics(titleFont).elidedText(index.data().toString(), Qt::ElideRight, titleWidth));
+        const auto titleColor = index.data(Qt::ForegroundRole).value<QBrush>();
+        painter->setPen(titleColor.style() == Qt::NoBrush ? option.palette.text().color() : titleColor.color());
+        painter->drawText(titleRect, textFlags,
+            QFontMetrics(titleFont).elidedText(index.data().toString(), Qt::ElideRight, textWidth));
 
         if (index.row() + 1 < index.model()->rowCount()) {
             const int bottom = option.rect.bottom();
@@ -615,16 +668,18 @@ void MusicView::renderPlaybackOrder() {
     list->clear();
     for (const int id : playbackOrder) {
         const auto &track = *tracks.constFind(id);
-        QString details = formatPlaybackTime(qint64(track.durationSeconds) * 1000);
-        if (track.ratingId) {
-            const int ratingIndex = ratingFilter->findData(*track.ratingId);
-            if (ratingIndex >= 0) {
-                details.prepend(ratingFilter->itemText(ratingIndex) + " · ");
-            }
-        }
         auto *item = new QListWidgetItem(track.title, list);
         item->setData(trackIdRole, track.id);
-        item->setData(trackDetailsRole, details);
+        item->setData(TrackMetadataRole, trackMetadata(track));
+        item->setData(TrackDurationRole, formatPlaybackTime(qint64(track.durationSeconds) * 1000));
+        if (const int ratingIndex = ratingFilter->findData(track.ratingId.value_or(0)); track.ratingId && ratingIndex >= 0) {
+            item->setData(TrackRatingRole, ratingFilter->itemText(ratingIndex));
+            item->setData(TrackRatingIdRole, *track.ratingId);
+        }
+        if (track.needsReview) {
+            item->setForeground(Theme::color("warning"));
+        }
+        item->setData(Qt::DecorationRole, track.thumbnail);
         visibleTracks.insert(track.id, item);
     }
     if (auto *item = visibleTracks.value(selectedId)) {

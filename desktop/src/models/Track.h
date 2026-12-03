@@ -1,7 +1,9 @@
 #ifndef DESKTOP_TRACK_H
 #define DESKTOP_TRACK_H
 
+#include <QPixmap>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 #include <vector>
@@ -11,6 +13,10 @@ struct TrackListItem {
     QString title;
     int durationSeconds;
     std::optional<int> ratingId;
+    bool needsReview;
+    QString channelName;
+    QStringList genres;
+    QPixmap thumbnail;
 };
 
 struct TrackOption {

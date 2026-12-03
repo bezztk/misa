@@ -93,6 +93,7 @@ struct DownloadedTrack {
     music_root: PathBuf,
     info: DownloadInfo,
     duration: i32,
+    thumbnail: Option<Vec<u8>>,
 }
 
 #[derive(Deserialize)]
@@ -101,13 +102,14 @@ struct DownloadInfo {
     title: String,
     duration: f64,
     channel_url: Option<String>,
+    channel: Option<String>,
     upload_date: Option<String>,
     view_count: Option<i64>,
     like_count: Option<i64>,
 }
 
 const METADATA_OUTPUT: &str =
-    "after_move:%(.{id,title,duration,channel_url,upload_date,view_count,like_count})j";
+    "after_move:%(.{id,title,duration,channel_url,channel,upload_date,view_count,like_count})j";
 
 fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
     let music_root = file_storage::app_data_path()
@@ -169,7 +171,8 @@ fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
         return Err(ApiError::BadGateway);
     }
 
-    let file = match fs::symlink_metadata(directory.0.join(&filename)) {
+    let path = directory.0.join(&filename);
+    let file = match fs::symlink_metadata(&path) {
         Ok(file) => file,
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(ApiError::BadGateway),
         Err(error) => return Err(ApiError::internal(error)),
@@ -178,12 +181,47 @@ fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
         return Err(ApiError::BadGateway);
     }
 
+    let thumbnail = extract_thumbnail(&path).map_err(ApiError::internal)?;
     Ok(DownloadedTrack {
         directory,
         music_root,
         info,
         duration: duration as i32,
+        thumbnail,
     })
+}
+
+fn extract_thumbnail(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    let output = Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-i"])
+        .arg(path)
+        .args([
+            "-map",
+            "0:v:disp:attached_pic?",
+            "-an",
+            "-sn",
+            "-dn",
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=128:128:force_original_aspect_ratio=increase,crop=128:128,setsar=1",
+            "-c:v",
+            "mjpeg",
+            "-q:v",
+            "3",
+            "-f",
+            "image2pipe",
+            "pipe:1",
+        ])
+        .output()?;
+    if !output.status.success() {
+        eprintln!(
+            "Could not extract track thumbnail: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return Ok(None);
+    }
+    Ok((!output.stdout.is_empty()).then_some(output.stdout))
 }
 
 async fn store_track(pool: &PgPool, download: DownloadedTrack) -> ApiResult<Track> {
@@ -198,6 +236,8 @@ async fn store_track(pool: &PgPool, download: DownloadedTrack) -> ApiResult<Trac
             duration: download.duration,
             file_path: &format!("music/{filename}"),
             channel_url: download.info.channel_url.as_deref(),
+            channel_name: download.info.channel.as_deref(),
+            thumbnail: download.thumbnail.as_deref(),
             upload_date: download.info.upload_date.as_deref(),
             view_count: download.info.view_count,
             like_count: download.info.like_count,

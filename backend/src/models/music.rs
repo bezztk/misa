@@ -12,6 +12,10 @@ pub struct TrackListItem {
     pub title: String,
     pub duration: i32,
     pub rating_id: Option<i32>,
+    pub needs_review: bool,
+    pub channel_name: Option<String>,
+    pub genres: Vec<String>,
+    pub thumbnail: Option<Vec<u8>>,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]
@@ -36,6 +40,8 @@ pub struct NewTrack<'a> {
     pub duration: i32,
     pub file_path: &'a str,
     pub channel_url: Option<&'a str>,
+    pub channel_name: Option<&'a str>,
+    pub thumbnail: Option<&'a [u8]>,
     pub upload_date: Option<&'a str>,
     pub view_count: Option<i64>,
     pub like_count: Option<i64>,

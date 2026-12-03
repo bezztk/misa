@@ -960,7 +960,8 @@ VALUES ('Folk', FALSE),
 CREATE TABLE music_channels
 (
     id          integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    youtube_url text NOT NULL UNIQUE
+    youtube_url text NOT NULL UNIQUE,
+    name        text
 );
 
 CREATE TABLE tracks
@@ -975,7 +976,8 @@ CREATE TABLE tracks
     metadata     jsonb NOT NULL DEFAULT '{}'::jsonb,
     channel_id   integer REFERENCES music_channels (id),
     view_count   bigint CHECK (view_count >= 0),
-    like_count   bigint CHECK (like_count >= 0)
+    like_count   bigint CHECK (like_count >= 0),
+    thumbnail    bytea
 );
 
 CREATE TABLE track_genre_assignments
