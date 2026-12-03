@@ -34,7 +34,7 @@ POINT clientPoint(const MSG &message) {
 #endif
 }
 
-ChromeBar::ChromeBar(QWidget *window) : QWidget(window) {
+ChromeBar::ChromeBar(QWidget *window, const bool showWindowTitle) : QWidget(window) {
     setObjectName("chromeBar");
     setAttribute(Qt::WA_StyledBackground);
     setStyleSheet(Theme::style(Theme::chromeBar));
@@ -54,6 +54,16 @@ ChromeBar::ChromeBar(QWidget *window) : QWidget(window) {
 
     dragArea = new QWidget(this);
     barLayout->addWidget(dragArea, 1);
+    if (showWindowTitle) {
+        auto *title = new QLabel(window->windowTitle(), dragArea);
+        title->setTextFormat(Qt::PlainText);
+        title->setAttribute(Qt::WA_TransparentForMouseEvents);
+        title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        auto *titleLayout = new QHBoxLayout(dragArea);
+        titleLayout->setContentsMargins(0, 0, Theme::metric("spaceSm"), 0);
+        titleLayout->addWidget(title);
+        connect(window, &QWidget::windowTitleChanged, title, &QLabel::setText);
+    }
 
     auto *minimizeButton = createWindowButton("Minimieren");
     minimizeButton->setIcon(Icons::get(Icons::Minimize));

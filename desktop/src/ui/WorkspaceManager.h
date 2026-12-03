@@ -8,6 +8,7 @@
 
 #include <functional>
 
+class QMainWindow;
 class QVBoxLayout;
 class TabGroup;
 class WorkspaceSplitter;
@@ -32,6 +33,7 @@ public:
     void setViewTitle(const QString &key, const QString &title);
     void prepareView(const QString &key, std::function<void()> continuation);
     void prepareToClose(std::function<void()> continuation);
+    static bool isTransferringView(const QWidget *widget);
 
 signals:
     void activeViewChanged(const QString &key);
@@ -40,6 +42,7 @@ private:
     struct ViewRecord {
         QPointer<QWidget> view;
         QPointer<TabGroup> group;
+        QPointer<QMainWindow> detachedWindow;
         QString title;
         QIcon icon;
         CloseHandler closeHandler;
@@ -50,6 +53,8 @@ private:
     TabGroup *targetGroup();
     TabGroup *splitGroup(TabGroup *group, Qt::Orientation orientation);
     void moveView(QWidget *view, TabGroup *target);
+    void detachView(const QString &key);
+    void restoreView(const QString &key);
     void requestClose(QWidget *view);
     void finishClose(const QString &key);
     void removeEmptyGroup(TabGroup *group);

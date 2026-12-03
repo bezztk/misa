@@ -9,7 +9,7 @@ class QToolButton;
 
 class ChromeBar final : public QWidget {
 public:
-    explicit ChromeBar(QWidget *window);
+    explicit ChromeBar(QWidget *window, bool showWindowTitle = false);
 
     void addControl(QWidget *control);
 

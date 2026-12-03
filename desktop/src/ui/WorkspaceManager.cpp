@@ -1,15 +1,55 @@
 #include "WorkspaceManager.h"
 #include "resources/Icons.h"
 
+#include "ChromeBar.h"
 #include "TabGroup.h"
 #include "WorkspaceSplitter.h"
 
 #include <QApplication>
+#include <QMainWindow>
 #include <QMenu>
+#include <QVariant>
 #include <QVBoxLayout>
 
 #include <memory>
 #include <utility>
+
+namespace {
+
+constexpr auto transferringViewProperty = "misaTransferringView";
+
+class DetachedViewWindow final : public QMainWindow {
+public:
+    DetachedViewWindow(QWidget *parent, std::function<void()> onClose)
+        : QMainWindow(parent, Qt::Window), onClose(std::move(onClose)) {
+        setAttribute(Qt::WA_DeleteOnClose);
+        setAttribute(Qt::WA_QuitOnClose, false);
+        setWindowIcon(QApplication::windowIcon());
+        chromeBar = new ChromeBar(this, true);
+        setMenuWidget(chromeBar);
+    }
+
+protected:
+    void closeEvent(QCloseEvent *event) override {
+        onClose();
+        QMainWindow::closeEvent(event);
+    }
+
+#ifdef Q_OS_WIN
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override {
+        if (chromeBar && eventType == "windows_generic_MSG" && chromeBar->handleNativeEvent(message, result)) {
+            return true;
+        }
+        return QMainWindow::nativeEvent(eventType, message, result);
+    }
+#endif
+
+private:
+    std::function<void()> onClose;
+    ChromeBar *chromeBar = nullptr;
+};
+
+} // namespace
 
 WorkspaceManager::WorkspaceManager(QWidget *parent) : QWidget(parent) {
     workspaceLayout = new QVBoxLayout(this);
@@ -43,9 +83,17 @@ QWidget *WorkspaceManager::openView(
 ) {
     if (views.contains(key)) {
         ViewRecord &record = views[key];
-        if (record.view && record.group) {
-            focusedGroup = record.group;
-            record.group->setCurrentView(record.view);
+        if (record.view) {
+            if (auto *detached = record.detachedWindow.data()) {
+                if (detached->isMinimized()) {
+                    detached->setWindowState(detached->windowState() & ~Qt::WindowMinimized);
+                }
+                detached->raise();
+                detached->activateWindow();
+            } else {
+                focusedGroup = record.group;
+                record.group->setCurrentView(record.view);
+            }
             return record.view;
         }
     }
@@ -75,7 +123,9 @@ void WorkspaceManager::setViewTitle(const QString &key, const QString &title) {
     }
     ViewRecord &record = views[key];
     record.title = title;
-    if (record.group && record.view) {
+    if (record.detachedWindow) {
+        record.detachedWindow->setWindowTitle(title);
+    } else if (record.group && record.view) {
         record.group->setViewTitle(record.view, title);
     }
 }
@@ -107,6 +157,15 @@ void WorkspaceManager::prepareToClose(std::function<void()> continuation) {
         views[key].closeHandler([next, index] { (*next)(index + 1); });
     };
     (*next)(0);
+}
+
+bool WorkspaceManager::isTransferringView(const QWidget *widget) {
+    for (; widget; widget = widget->parentWidget()) {
+        if (widget->property(transferringViewProperty).toBool()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 TabGroup *WorkspaceManager::createGroup() {
@@ -187,6 +246,52 @@ void WorkspaceManager::moveView(QWidget *view, TabGroup *target) {
     removeEmptyGroup(source);
 }
 
+void WorkspaceManager::detachView(const QString &key) {
+    ViewRecord &record = views[key];
+    QWidget *view = record.view;
+    TabGroup *source = record.group;
+    const QPointer<QWidget> focus = view->focusWidget();
+
+    auto *detached = new DetachedViewWindow(this, [this, key] { restoreView(key); });
+    detached->setWindowTitle(record.title);
+    detached->resize(view->size() + QSize(0, detached->menuWidget()->height()));
+    record.detachedWindow = detached;
+
+    // Reparenting sends hide and show events to the view and its children.
+    view->setProperty(transferringViewProperty, true);
+    source->removeView(view);
+    detached->setCentralWidget(view);
+    removeEmptyGroup(source);
+    view->show();
+    detached->show();
+    view->setProperty(transferringViewProperty, {});
+    if (focus) {
+        focus->setFocus(Qt::OtherFocusReason);
+    }
+}
+
+void WorkspaceManager::restoreView(const QString &key) {
+    auto record = views.find(key);
+    if (record == views.end()) {
+        return;
+    }
+
+    auto *detached = record->detachedWindow.data();
+    QWidget *view = record->view;
+    const QPointer<QWidget> focus = view->focusWidget();
+    TabGroup *group = groups.contains(record->group) ? record->group.data() : targetGroup();
+    record->group = group;
+    record->detachedWindow = nullptr;
+
+    view->setProperty(transferringViewProperty, true);
+    detached->takeCentralWidget();
+    group->addView(view, record->title, record->icon);
+    view->setProperty(transferringViewProperty, {});
+    if (focus) {
+        focus->setFocus(Qt::OtherFocusReason);
+    }
+}
+
 void WorkspaceManager::requestClose(QWidget *view) {
     const QString key = keyForView(view);
     if (key.isEmpty() || views[key].closing) {
@@ -205,6 +310,10 @@ void WorkspaceManager::finishClose(const QString &key) {
         return;
     }
     const ViewRecord record = views.take(key);
+    if (record.detachedWindow) {
+        record.detachedWindow->close();
+        return;
+    }
     if (!record.view || !record.group) {
         return;
     }
@@ -239,7 +348,7 @@ void WorkspaceManager::removeEmptyGroup(TabGroup *group) {
     QWidget *remaining = splitter->widget(0);
     remaining->setParent(nullptr);
     if (splitter == root) {
-        workspaceLayout->replaceWidget(splitter, remaining);
+        delete workspaceLayout->replaceWidget(splitter, remaining);
         root = remaining;
     } else {
         auto *parent = qobject_cast<WorkspaceSplitter *>(splitter->parentWidget());
@@ -258,12 +367,15 @@ void WorkspaceManager::showTabContextMenu(
     QWidget *view,
     const QPoint &globalPosition
 ) {
+    const QString key = keyForView(view);
+    const QPointer<QWidget> menuView = view;
     QMenu menu(this);
     QAction *closeAction = menu.addAction(
         Icons::get(Icons::Close),
         "Schließen"
     );
     menu.addSeparator();
+    QAction *detachAction = menu.addAction("In neuem Fenster öffnen");
     QAction *splitRightAction = menu.addAction(
         Icons::get(Icons::SplitRight),
         "Rechts teilen"
@@ -275,7 +387,7 @@ void WorkspaceManager::showTabContextMenu(
 
     QMenu *moveMenu = menu.addMenu("In Tabgruppe verschieben");
     int groupNumber = 1;
-    QHash<QAction *, TabGroup *> moveTargets;
+    QHash<QAction *, QPointer<TabGroup>> moveTargets;
     for (const QPointer<TabGroup> &target : std::as_const(groups)) {
         if (!target || target == group) {
             ++groupNumber;
@@ -290,14 +402,21 @@ void WorkspaceManager::showTabContextMenu(
     moveMenu->setEnabled(!moveTargets.isEmpty());
 
     QAction *selected = menu.exec(globalPosition);
+    const auto record = views.constFind(key);
+    if (!selected || !menuView || record == views.cend() || record->view != menuView
+        || record->group != group || record->detachedWindow || record->closing) {
+        return;
+    }
     if (selected == closeAction) {
         requestClose(view);
+    } else if (selected == detachAction) {
+        detachView(key);
     } else if (selected == splitRightAction) {
         moveView(view, splitGroup(group, Qt::Horizontal));
     } else if (selected == splitDownAction) {
         moveView(view, splitGroup(group, Qt::Vertical));
-    } else if (moveTargets.contains(selected)) {
-        moveView(view, moveTargets[selected]);
+    } else if (const auto target = moveTargets.value(selected); target && groups.contains(target)) {
+        moveView(view, target);
     }
 }
 
