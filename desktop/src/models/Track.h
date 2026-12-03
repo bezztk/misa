@@ -34,6 +34,7 @@ struct MusicGenre {
 struct TrackEditFields {
     QString title;
     std::optional<int> ratingId;
+    std::optional<int> languageId;
     bool needsReview;
     std::vector<int> genreIds;
 };
@@ -41,6 +42,7 @@ struct TrackEditFields {
 struct TrackEditDetails {
     TrackEditFields fields;
     std::vector<TrackOption> ratings;
+    std::vector<TrackOption> languages;
     std::vector<MusicGenre> genres;
 };
 

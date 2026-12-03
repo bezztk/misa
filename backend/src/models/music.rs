@@ -23,6 +23,7 @@ pub struct Track {
     pub entity_id: i32,
     pub title: String,
     pub rating_id: Option<i32>,
+    pub language_id: Option<i32>,
     pub youtube_id: String,
     pub file_path: String,
     /// Track length in whole seconds.
@@ -51,6 +52,7 @@ pub struct NewTrack<'a> {
 pub struct TrackDetails {
     pub title: String,
     pub rating_id: Option<i32>,
+    pub language_id: Option<i32>,
     pub needs_review: bool,
     pub metadata: Value,
     pub channel_url: Option<String>,
@@ -63,6 +65,7 @@ pub struct TrackDetails {
 pub struct TrackEditDetails {
     pub track: TrackDetails,
     pub ratings: Vec<Rating>,
+    pub languages: Vec<MusicLanguage>,
     pub genres: Vec<Genre>,
 }
 
@@ -71,6 +74,7 @@ pub struct TrackEditDetails {
 pub struct UpdateTrackRequest {
     pub title: String,
     pub rating_id: Option<i32>,
+    pub language_id: Option<i32>,
     pub needs_review: bool,
     pub genre_ids: Vec<i32>,
 }
@@ -94,6 +98,12 @@ pub struct CreateGenreRequest {
 pub struct Rating {
     pub id: i32,
     pub name: String,
+}
+
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct MusicLanguage {
+    pub id: i32,
+    pub display_name: String,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]

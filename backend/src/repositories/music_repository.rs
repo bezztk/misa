@@ -75,7 +75,7 @@ pub async fn track_edit_details(
     entity_id: i32,
 ) -> Result<Option<TrackEditDetails>, sqlx::Error> {
     let track = sqlx::query_as::<_, TrackDetails>(
-        "SELECT tracks.title, tracks.rating_id, tracks.needs_review, tracks.metadata,
+        "SELECT tracks.title, tracks.rating_id, tracks.language_id, tracks.needs_review, tracks.metadata,
                 music_channels.youtube_url AS channel_url, tracks.view_count, tracks.like_count,
                 ARRAY(SELECT genre_id FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS genre_ids
          FROM tracks LEFT JOIN music_channels ON music_channels.id = tracks.channel_id
@@ -86,6 +86,10 @@ pub async fn track_edit_details(
     .await?;
     let Some(track) = track else { return Ok(None) };
     let ratings = list_ratings(pool).await?;
+    let languages =
+        sqlx::query_as("SELECT id, display_name FROM music_languages ORDER BY display_name")
+            .fetch_all(pool)
+            .await?;
     let genres =
         sqlx::query_as("SELECT id, name, parent_id, is_parent FROM music_genres ORDER BY name, id")
             .fetch_all(pool)
@@ -93,6 +97,7 @@ pub async fn track_edit_details(
     Ok(Some(TrackEditDetails {
         track,
         ratings,
+        languages,
         genres,
     }))
 }
@@ -104,11 +109,13 @@ pub async fn update_track(
 ) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let result = sqlx::query(
-        "UPDATE tracks SET title = $2, rating_id = $3, needs_review = $4 WHERE entity_id = $1",
+        "UPDATE tracks SET title = $2, rating_id = $3, language_id = $4, needs_review = $5
+         WHERE entity_id = $1",
     )
     .bind(entity_id)
     .bind(fields.title.trim())
     .bind(fields.rating_id)
+    .bind(fields.language_id)
     .bind(fields.needs_review)
     .execute(&mut *transaction)
     .await?;
@@ -180,7 +187,7 @@ pub async fn create_track(
                              channel_id, view_count, like_count, thumbnail)
          VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7, $8, $9, $10)
          ON CONFLICT (youtube_id) DO NOTHING
-         RETURNING entity_id, title, rating_id, youtube_id, file_path, duration, needs_review,
+         RETURNING entity_id, title, rating_id, language_id, youtube_id, file_path, duration, needs_review,
                    metadata, channel_id, view_count, like_count",
     )
     .bind(entity_id)

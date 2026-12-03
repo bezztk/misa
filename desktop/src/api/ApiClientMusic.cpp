@@ -9,11 +9,11 @@
 #include <utility>
 
 namespace {
-std::vector<TrackOption> parseOptions(const QJsonArray &options) {
+std::vector<TrackOption> parseOptions(const QJsonArray &options, const char *nameKey = "name") {
     std::vector<TrackOption> parsed;
     for (const auto &option : options) {
         const QJsonObject item = option.toObject();
-        parsed.push_back({item["id"].toInt(), item["name"].toString()});
+        parsed.push_back({item["id"].toInt(), item[nameKey].toString()});
     }
     return parsed;
 }
@@ -142,14 +142,17 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
             return;
         }
         const QJsonObject track = details["track"].toObject();
+        const QJsonValue languageId = track["language_id"];
         TrackEditDetails parsed{
             .fields = {
                 .title = track["title"].toString(),
                 .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
+                .languageId = languageId.isDouble() ? std::optional{languageId.toInt()} : std::nullopt,
                 .needsReview = track["needs_review"].toBool(),
                 .genreIds = {},
             },
             .ratings = parseOptions(details["ratings"].toArray()),
+            .languages = parseOptions(details["languages"].toArray(), "display_name"),
             .genres = parseGenres(details["genres"].toArray()),
         };
         for (const auto &genreId : track["genre_ids"].toArray()) {
@@ -167,6 +170,7 @@ void ApiClient::updateTrack(const int id, const TrackEditFields &fields, LoadFin
     sendChange(QString("%1/%2").arg(PATH_MUSIC).arg(id), "PATCH", {
         {"title", fields.title},
         {"rating_id", fields.ratingId ? QJsonValue(*fields.ratingId) : QJsonValue(QJsonValue::Null)},
+        {"language_id", fields.languageId ? QJsonValue(*fields.languageId) : QJsonValue(QJsonValue::Null)},
         {"needs_review", fields.needsReview},
         {"genre_ids", genreIds},
     }, &ApiClient::musicChanged, std::move(finished));

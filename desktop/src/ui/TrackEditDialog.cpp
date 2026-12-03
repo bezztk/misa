@@ -28,6 +28,16 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
     rating->setCurrentIndex(qMax(0, rating->findData(details.fields.ratingId.value_or(0))));
     form->addRow("&Bewertung", rating);
 
+    auto *language = new QComboBox(&dialog);
+    language->addItem("Keine Sprache");
+    for (const auto &option : details.languages) {
+        language->addItem(option.title, option.id);
+    }
+    if (details.fields.languageId) {
+        language->setCurrentIndex(language->findData(*details.fields.languageId));
+    }
+    form->addRow("&Sprache", language);
+
     auto *genres = new GenreSelector(details.genres, details.fields.genreIds, &dialog);
     form->addRow("Genres", genres);
 
@@ -46,9 +56,11 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
         save->setEnabled(!text.trimmed().isEmpty());
     });
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        const auto languageId = language->currentData();
         TrackEditFields fields{
             .title = title->text().trimmed(),
             .ratingId = std::nullopt,
+            .languageId = languageId.isValid() ? std::optional{languageId.toInt()} : std::nullopt,
             .needsReview = needsReview->isChecked(),
             .genreIds = genres->selectedGenreIds(),
         };
@@ -59,9 +71,10 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
         save->setEnabled(false);
         title->setEnabled(false);
         rating->setEnabled(false);
+        language->setEnabled(false);
         genres->setEnabled(false);
         needsReview->setEnabled(false);
-        apiClient.updateTrack(id, fields, [dialogGuard = QPointer(&dialog), save, title, rating, genres, needsReview](const bool saved) {
+        apiClient.updateTrack(id, fields, [dialogGuard = QPointer(&dialog), save, title, rating, language, genres, needsReview](const bool saved) {
             if (!dialogGuard) {
                 return;
             }
@@ -71,6 +84,7 @@ void showTrackEditDialog(QWidget *parent, ApiClient &apiClient, const int id, co
                 save->setEnabled(true);
                 title->setEnabled(true);
                 rating->setEnabled(true);
+                language->setEnabled(true);
                 genres->setEnabled(true);
                 needsReview->setEnabled(true);
             }

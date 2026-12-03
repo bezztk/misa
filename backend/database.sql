@@ -964,11 +964,33 @@ CREATE TABLE music_channels
     name        text
 );
 
+CREATE TABLE music_languages
+(
+    id           integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code         text NOT NULL UNIQUE,
+    display_name text NOT NULL
+);
+INSERT INTO music_languages (code, display_name)
+VALUES ('OTHER', 'Andere Sprache'),
+       ('AR', 'Arabisch'),
+       ('ZH', 'Chinesisch'),
+       ('DE', 'Deutsch'),
+       ('EN', 'Englisch'),
+       ('FR', 'Französisch'),
+       ('JA', 'Japanisch'),
+       ('KO', 'Koreanisch'),
+       ('MUL', 'Mehrsprachig'),
+       ('FA', 'Persisch'),
+       ('RU', 'Russisch'),
+       ('ES', 'Spanisch'),
+       ('TR', 'Türkisch');
+
 CREATE TABLE tracks
 (
     entity_id    integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     title        text NOT NULL,
     rating_id    integer REFERENCES music_ratings (id),
+    language_id  integer REFERENCES music_languages (id),
     youtube_id   text NOT NULL UNIQUE,
     file_path    text NOT NULL,
     duration     integer NOT NULL CHECK (duration > 0), -- Whole seconds.
