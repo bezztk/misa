@@ -32,6 +32,20 @@ struct TaskRelation {
     TaskRelationType type;
 };
 
+struct RoutineTask {
+    int executionId;
+    int routineId;
+    QString systemTypeKey;
+    QDateTime windowStart;
+    QDateTime windowEnd;
+    QDateTime scheduledAt;
+    bool canUnschedule;
+
+    bool isCurrent(const QDateTime &now) const {
+        return windowStart <= now && now < windowEnd;
+    }
+};
+
 struct Task {
     int id;
     std::vector<int> contextIds;
@@ -44,6 +58,8 @@ struct Task {
     qint64 planningCount;
     std::vector<Comment> comments;
     std::vector<TaskRelation> relations;
+    std::optional<int> estimatedEffortMinutes;
+    std::optional<RoutineTask> routine;
 
     bool isOpen() const {
         return stateId == 1 || stateId == 2;

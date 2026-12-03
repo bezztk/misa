@@ -132,10 +132,13 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             "/routines/generate-executions",
             post(routine_handler::generate_executions),
         )
-        .route("/routines/{id}", delete(routine_handler::delete_routine))
         .route(
-            "/routines/{id}/fields/{field_id}",
-            patch(routine_handler::update_routine_field),
+            "/routines/{id}",
+            put(routine_handler::update_routine).delete(routine_handler::delete_routine),
+        )
+        .route(
+            "/routine-executions/{id}/schedule",
+            put(routine_handler::schedule_execution),
         )
         .route(
             "/calendar-entries",

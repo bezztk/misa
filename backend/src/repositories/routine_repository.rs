@@ -1,20 +1,19 @@
+use crate::api::error::{ApiError, ApiResult};
 use crate::models::entity::EntityType;
-use crate::models::routine::{
-    CreateRoutineRequest, Routine, RoutineFieldUpdate, RoutineListItem, SystemRoutineType,
-};
+use crate::models::routine::{CreateRoutineRequest, Routine, RoutineListItem, SystemRoutineType};
+use crate::models::system_task::{EXPIRED_SYSTEM_TASK_STATE_ID, TaskField};
 use crate::repositories::{comment_repository, entity_repository};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 
 const PENDING_ROUTINE_EXECUTION_STATE_ID: i32 = 1;
 
-#[derive(sqlx::FromRow)]
-pub struct RoutineSchedule {
-    pub recurrence_rule: String,
-    pub start_at: NaiveDateTime,
-    pub end_on: Option<NaiveDate>,
-    pub max_occurrences: Option<i32>,
-    pub today: NaiveDate,
+pub struct ExecutionWindow {
+    pub start: NaiveDateTime,
+    pub end: NaiveDateTime,
+    pub has_next: bool,
+    pub count: Option<i32>,
 }
 
 pub async fn get_routines(pool: &PgPool) -> Result<Vec<RoutineListItem>, sqlx::Error> {
@@ -23,7 +22,7 @@ pub async fn get_routines(pool: &PgPool) -> Result<Vec<RoutineListItem>, sqlx::E
          FROM routines routine
          CROSS JOIN LATERAL (
              SELECT min(scheduled_at) FILTER (WHERE scheduled_at >= NOW()) AS next_scheduled_at,
-                    count(*) FILTER (WHERE scheduled_at < NOW()) AS past_execution_count
+                    count(*) FILTER (WHERE window_end <= NOW()) AS past_execution_count
              FROM routine_executions WHERE routine_id = routine.id
          ) schedule
          ORDER BY routine.name, routine.id",
@@ -45,130 +44,115 @@ pub async fn get_routines(pool: &PgPool) -> Result<Vec<RoutineListItem>, sqlx::E
     Ok(routines)
 }
 
-pub async fn create_routine(
-    pool: &PgPool,
+pub async fn save_routine(
+    transaction: &mut Transaction<'_, Postgres>,
+    existing: Option<&Routine>,
     routine: &CreateRoutineRequest,
     name: &str,
 ) -> Result<Option<i32>, sqlx::Error> {
-    let mut transaction = pool.begin().await?;
-    let entity_id = entity_repository::create_entity(&mut transaction, EntityType::Routine).await?;
-    let id = sqlx::query_scalar(
-        "INSERT INTO routines
+    let (query, identity) = if let Some(existing) = existing {
+        (
+            "UPDATE routines SET name = $1, recurrence_rule = $2, start_at = $3, end_on = $4,
+             max_occurrences = $5, estimated_duration_minutes = $6, flexible_period = $7,
+             occurrences_per_period = $8, expiration_policy = $9
+          WHERE id = $10 AND system_routine_type_key IS NOT DISTINCT FROM $11
+          RETURNING id",
+            existing.id,
+        )
+    } else {
+        let entity_id = entity_repository::create_entity(transaction, EntityType::Routine).await?;
+        ("INSERT INTO routines
             (name, recurrence_rule, start_at, end_on, max_occurrences, estimated_duration_minutes,
-             system_routine_type_key, entity_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         ON CONFLICT (system_routine_type_key) DO NOTHING
-         RETURNING id",
-    )
-    .bind(name)
-    .bind(&routine.recurrence_rule)
-    .bind(routine.start_at)
-    .bind(routine.end_on)
-    .bind(routine.max_occurrences)
-    .bind(routine.estimated_duration_minutes)
-    .bind(routine.system_routine_type_key.as_deref())
-    .bind(entity_id)
-    .fetch_optional(&mut *transaction)
-    .await?;
-    if id.is_some() {
-        transaction.commit().await?;
-    }
-    Ok(id)
+             flexible_period, occurrences_per_period, expiration_policy, entity_id, system_routine_type_key)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          ON CONFLICT (system_routine_type_key) DO NOTHING RETURNING id", entity_id)
+    };
+    sqlx::query_scalar(query)
+        .bind(name)
+        .bind(&routine.recurrence_rule)
+        .bind(routine.start_at)
+        .bind(routine.end_on)
+        .bind(routine.max_occurrences)
+        .bind(routine.estimated_duration_minutes)
+        .bind(&routine.flexible_period)
+        .bind(routine.occurrences_per_period)
+        .bind(&routine.expiration_policy)
+        .bind(identity)
+        .bind(&routine.system_routine_type_key)
+        .fetch_optional(&mut **transaction)
+        .await
 }
 
 pub async fn lock_routine(
     transaction: &mut Transaction<'_, Postgres>,
     id: i32,
 ) -> Result<Option<Routine>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT id, entity_id, name, system_routine_type_key, recurrence_rule, start_at, end_on,
-                max_occurrences, estimated_duration_minutes, is_active
-         FROM routines WHERE id = $1 FOR UPDATE",
-    )
-    .bind(id)
-    .fetch_optional(&mut **transaction)
-    .await
-}
-
-pub async fn update_routine_field(
-    transaction: &mut Transaction<'_, Postgres>,
-    id: i32,
-    update: &RoutineFieldUpdate,
-) -> Result<(), sqlx::Error> {
-    let query = match update {
-        RoutineFieldUpdate::Name(value) => {
-            sqlx::query("UPDATE routines SET name = $1 WHERE id = $2").bind(value)
-        }
-        RoutineFieldUpdate::RecurrenceRule(value) => {
-            sqlx::query("UPDATE routines SET recurrence_rule = $1 WHERE id = $2").bind(value)
-        }
-        RoutineFieldUpdate::StartAt(value) => {
-            sqlx::query("UPDATE routines SET start_at = $1 WHERE id = $2").bind(value)
-        }
-        RoutineFieldUpdate::EndOn(value) => {
-            sqlx::query("UPDATE routines SET end_on = $1 WHERE id = $2").bind(value)
-        }
-        RoutineFieldUpdate::MaxOccurrences(value) => {
-            sqlx::query("UPDATE routines SET max_occurrences = $1 WHERE id = $2").bind(value)
-        }
-        RoutineFieldUpdate::EstimatedDurationMinutes(value) => {
-            sqlx::query("UPDATE routines SET estimated_duration_minutes = $1 WHERE id = $2")
-                .bind(value)
-        }
-    };
-    query.bind(id).execute(&mut **transaction).await?;
-    Ok(())
+    sqlx::query_as("SELECT * FROM routines WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut **transaction)
+        .await
 }
 
 pub async fn delete_routine(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    let entity_id: Option<i32> =
-        sqlx::query_scalar("SELECT entity_id FROM routines WHERE id = $1 FOR UPDATE")
-            .bind(id)
-            .fetch_optional(&mut *transaction)
-            .await?;
-    let Some(entity_id) = entity_id else {
+    let Some(routine) = lock_routine(&mut transaction, id).await? else {
         return Ok(false);
     };
-
-    delete_execution_calendar_entities(&mut transaction, id, false).await?;
-    sqlx::query("DELETE FROM routines WHERE id = $1")
-        .bind(id)
+    let task_ids: Vec<i32> = sqlx::query_scalar(
+        "SELECT task.entity_id FROM systemtasks task
+         JOIN routine_executions execution ON execution.id = task.routine_execution_id
+         WHERE execution.routine_id = $1 FOR UPDATE OF task",
+    )
+    .bind(id)
+    .fetch_all(&mut *transaction)
+    .await?;
+    sqlx::query("DELETE FROM systemtask_sessions WHERE systemtask_id = ANY($1)")
+        .bind(&task_ids)
         .execute(&mut *transaction)
         .await?;
-    sqlx::query("DELETE FROM entities WHERE id = $1")
-        .bind(entity_id)
+    sqlx::query(
+        "DELETE FROM entities USING calendar_entries entry
+                 WHERE entities.id = entry.entity_id AND entry.systemtask_id = ANY($1)",
+    )
+    .bind(&task_ids)
+    .execute(&mut *transaction)
+    .await?;
+    sqlx::query("DELETE FROM entities WHERE id = ANY($1)")
+        .bind(&task_ids)
         .execute(&mut *transaction)
+        .await?;
+    entity_repository::delete_entity(&mut *transaction, routine.entity_id, EntityType::Routine)
         .await?;
     transaction.commit().await?;
     Ok(true)
 }
 
-pub async fn delete_future_executions(
+pub async fn delete_untouched_future_executions(
     transaction: &mut Transaction<'_, Postgres>,
     id: i32,
-) -> Result<(), sqlx::Error> {
-    delete_execution_calendar_entities(transaction, id, true).await?;
-    sqlx::query("DELETE FROM routine_executions WHERE routine_id = $1 AND scheduled_at >= NOW()")
-        .bind(id)
-        .execute(&mut **transaction)
-        .await?;
-    Ok(())
-}
-
-async fn delete_execution_calendar_entities(
-    transaction: &mut Transaction<'_, Postgres>,
-    id: i32,
-    future_only: bool,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "DELETE FROM entities
-         USING calendar_entries entry, routine_executions execution
-         WHERE execution.routine_id = $1 AND (NOT $2 OR execution.scheduled_at >= NOW())
-           AND entry.standalone_routine_execution_id = execution.id AND entities.id = entry.entity_id",
+        "WITH candidates AS (
+             SELECT task.entity_id, execution.id
+             FROM routine_executions execution
+             JOIN systemtasks task ON task.routine_execution_id = execution.id
+             JOIN entities entity ON entity.id = task.entity_id
+             WHERE execution.routine_id = $1 AND execution.window_start > NOW()
+               AND entity.version = 1
+               AND NOT EXISTS (SELECT 1 FROM comments WHERE entity_id = task.entity_id)
+               AND NOT EXISTS (SELECT 1 FROM entity_relations
+                               WHERE task.entity_id IN (source_entity_id, target_entity_id))
+               AND NOT EXISTS (SELECT 1 FROM context_entities WHERE entity_id = task.entity_id)
+               AND NOT EXISTS (SELECT 1 FROM calendar_entries WHERE systemtask_id = task.entity_id)
+               AND NOT EXISTS (SELECT 1 FROM systemtask_sessions WHERE systemtask_id = task.entity_id)
+             FOR UPDATE OF task, entity
+         ), removed AS (
+             DELETE FROM entities USING candidates
+             WHERE entities.id = candidates.entity_id RETURNING candidates.id AS execution_id
+         )
+         DELETE FROM routine_executions USING removed WHERE id = removed.execution_id",
     )
     .bind(id)
-    .bind(future_only)
     .execute(&mut **transaction)
     .await?;
     Ok(())
@@ -203,67 +187,161 @@ pub async fn get_active_routine_ids(pool: &PgPool) -> Result<Vec<i32>, sqlx::Err
         .await
 }
 
-pub async fn lock_active_routine_schedule(
+pub async fn create_execution_windows(
     transaction: &mut Transaction<'_, Postgres>,
-    id: i32,
-) -> Result<Option<RoutineSchedule>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT recurrence_rule, start_at, end_on, max_occurrences,
-                (NOW() AT TIME ZONE 'Europe/Berlin')::date AS today
-         FROM routines WHERE id = $1 AND is_active FOR UPDATE",
-    )
-    .bind(id)
-    .fetch_optional(&mut **transaction)
-    .await
-}
-
-pub async fn create_scheduled_executions(
-    transaction: &mut Transaction<'_, Postgres>,
-    routine_id: i32,
-    starts: &[NaiveDateTime],
+    routine: &Routine,
+    windows: &[ExecutionWindow],
 ) -> Result<usize, sqlx::Error> {
-    let missing: Vec<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT start_at AT TIME ZONE 'Europe/Berlin'
-         FROM unnest($1::timestamp[]) AS candidate(start_at)
-         WHERE start_at AT TIME ZONE 'Europe/Berlin' >= NOW()
-         EXCEPT
-         SELECT scheduled_at FROM routine_executions WHERE routine_id = $2
-         ORDER BY 1",
+    if windows.is_empty() {
+        return Ok(0);
+    }
+    let starts: Vec<_> = windows.iter().map(|window| window.start).collect();
+    let ends: Vec<_> = windows.iter().map(|window| window.end).collect();
+    let has_next: Vec<_> = windows.iter().map(|window| window.has_next).collect();
+    let count = windows[0].count;
+    let ids: Vec<i32> = sqlx::query_scalar(
+        "WITH bounds AS (
+             SELECT starts_at AT TIME ZONE 'Europe/Berlin' AS start_at,
+                    ends_at AT TIME ZONE 'Europe/Berlin' AS end_at, has_next
+             FROM unnest($2::timestamp[], $3::timestamp[], $4::boolean[])
+                  AS input(starts_at, ends_at, has_next)
+         ), candidate AS (
+             SELECT CASE WHEN $5::integer IS NULL THEN start_at ELSE
+                        GREATEST(start_at, (
+                            SELECT max(window_end) FROM routine_executions
+                            WHERE routine_id = $1 AND window_end <= NOW()
+                        )) END AS start_at, end_at, has_next
+             FROM bounds
+             WHERE start_at < end_at
+               AND (($5::integer IS NULL AND start_at >= NOW())
+                    OR ($5::integer IS NOT NULL AND start_at <= NOW() AND end_at > NOW()
+                        AND NOT EXISTS (
+                            SELECT 1 FROM routine_executions
+                            WHERE routine_id = $1 AND window_start <= NOW() AND window_end > NOW()
+                        )))
+         )
+         INSERT INTO routine_executions
+             (routine_id, window_start, window_end, slot, has_next_occurrence, scheduled_at)
+         SELECT $1, start_at, end_at, slot, has_next, CASE WHEN slot = 0 THEN start_at END
+         FROM candidate CROSS JOIN generate_series(
+             CASE WHEN $5::integer IS NULL THEN 0 ELSE 1 END, COALESCE($5::integer, 0)
+         ) AS slots(slot)
+         ON CONFLICT (routine_id, window_start, slot) DO NOTHING
+         RETURNING id",
     )
-    .bind(starts)
-    .bind(routine_id)
+    .bind(routine.id)
+    .bind(&starts)
+    .bind(&ends)
+    .bind(&has_next)
+    .bind(count)
     .fetch_all(&mut **transaction)
     .await?;
-    let mut created = 0;
-    for scheduled_at in missing {
-        let result = sqlx::query(
-            "WITH new_execution AS (
-                 INSERT INTO routine_executions (routine_id, scheduled_at)
-                 VALUES ($1, $2)
-                 ON CONFLICT (routine_id, scheduled_at) DO NOTHING
-                 RETURNING id, routine_id, scheduled_at
-             ), new_entity AS (
-                 INSERT INTO entities (type_id)
-                 SELECT $3 FROM new_execution
-                 RETURNING id
-             )
-             INSERT INTO calendar_entries
-                 (entity_id, standalone_routine_execution_id, name, start_at, end_at, is_locked)
-             SELECT new_entity.id, new_execution.id, routine.name, new_execution.scheduled_at,
-                    new_execution.scheduled_at + routine.estimated_duration_minutes * INTERVAL '1 minute',
-                    false
-             FROM new_execution
-             JOIN routines routine ON routine.id = new_execution.routine_id
-             CROSS JOIN new_entity",
+
+    for id in &ids {
+        let task_id = entity_repository::create_entity(transaction, EntityType::SystemTask).await?;
+        sqlx::query(
+            "INSERT INTO systemtasks
+                 (entity_id, name, state_id, priority_id, estimated_effort_minutes, routine_execution_id)
+             VALUES ($1, $2, 1, 2, $3, $4)",
         )
-        .bind(routine_id)
-        .bind(scheduled_at)
-        .bind(EntityType::CalendarEntry as i32)
+        .bind(task_id)
+        .bind(&routine.name)
+        .bind(routine.estimated_duration_minutes)
+        .bind(id)
         .execute(&mut **transaction)
         .await?;
-        created += result.rows_affected() as usize;
     }
-    Ok(created)
+
+    Ok(ids.len())
+}
+
+pub async fn expire_executions(
+    transaction: &mut Transaction<'_, Postgres>,
+    routine: &Routine,
+) -> Result<(), sqlx::Error> {
+    if routine.expiration_policy == "Never" {
+        return Ok(());
+    }
+
+    let expired: Vec<(i32, i32)> = sqlx::query_as(
+        "SELECT task.entity_id, task.state_id
+         FROM systemtasks task JOIN routine_executions execution ON execution.id = task.routine_execution_id
+         WHERE execution.routine_id = $1 AND task.state_id IN (1, 2)
+           AND CASE WHEN $2::boolean THEN execution.window_end <= NOW()
+                    ELSE (execution.has_next_occurrence AND execution.window_end <= NOW())
+                         OR EXISTS (
+                             SELECT 1 FROM routine_executions later
+                             WHERE later.routine_id = execution.routine_id
+                               AND later.window_start > execution.window_start
+                               AND later.window_start <= NOW()
+                         )
+               END
+         FOR NO KEY UPDATE OF task",
+    )
+    .bind(routine.id)
+    .bind(routine.expiration_policy == "OnWindowEnd")
+    .fetch_all(&mut **transaction)
+    .await?;
+
+    for (id, state) in expired {
+        sqlx::query("UPDATE systemtasks SET state_id = $2 WHERE entity_id = $1")
+            .bind(id)
+            .bind(EXPIRED_SYSTEM_TASK_STATE_ID)
+            .execute(&mut **transaction)
+            .await?;
+        entity_repository::create_field_version(
+            transaction,
+            id,
+            EntityType::SystemTask,
+            TaskField::StateId as i32,
+            json!(state),
+            json!(EXPIRED_SYSTEM_TASK_STATE_ID),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn schedule_execution(
+    pool: &PgPool,
+    id: i32,
+    scheduled_at: Option<DateTime<Utc>>,
+) -> ApiResult<()> {
+    let mut transaction = pool.begin().await?;
+    let (task_id, valid, previous): (i32, bool, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT task.entity_id, task.state_id IN (1, 2) AND execution.window_end > NOW()
+             AND CASE WHEN $2::timestamptz IS NULL THEN execution.slot > 0
+                      ELSE $2 >= GREATEST(execution.window_start, NOW()) AND $2 < execution.window_end
+                           AND $2 + COALESCE(task.estimated_effort_minutes, 0) * INTERVAL '1 minute'
+                               <= execution.window_end
+                 END AS valid,
+                execution.scheduled_at
+         FROM routine_executions execution
+         JOIN systemtasks task ON task.routine_execution_id = execution.id
+         WHERE execution.id = $1 FOR UPDATE OF task, execution",
+    )
+    .bind(id)
+    .bind(scheduled_at)
+    .fetch_optional(&mut *transaction)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    if previous == scheduled_at {
+        return Ok(());
+    }
+    if !valid {
+        return Err(ApiError::BadRequest);
+    }
+    sqlx::query("UPDATE routine_executions SET scheduled_at = $2 WHERE id = $1")
+        .bind(id)
+        .bind(scheduled_at)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query("UPDATE entities SET version = version + 1, updated_at = NOW() WHERE id = $1")
+        .bind(task_id)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 #[derive(sqlx::FromRow)]

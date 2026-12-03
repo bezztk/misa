@@ -6,8 +6,10 @@
 
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
+#include "RoutineView.h"
 #include "LearningUi.h"
 #include "TaskPriority.h"
+#include "TaskView.h"
 
 #include <QAbstractButton>
 #include <QButtonGroup>
@@ -16,6 +18,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStackedWidget>
@@ -80,7 +83,7 @@ public:
           important(important),
           showCompactRange((entry.isFlashcardSession || entry.routineExecutionId) && entry.endAt.has_value()),
           isFlashcardSession(entry.isFlashcardSession),
-          taskIsTypeIcon(entry.systemTaskId.has_value()),
+          taskIsTypeIcon(entry.systemTaskId.has_value() && !entry.routineExecutionId),
           taskAction(task ? createLink(Icons::get(Icons::Checklist), "Aufgabe öffnen · " + task->name)
                           : nullptr),
           nodeAction(task && task->domainNodeId
@@ -535,6 +538,20 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         viewButtons->addButton(button, index);
         header->addWidget(button);
     }
+    auto *planner = new QPushButton(Icons::get(Icons::Routine), "Routinen einplanen", this);
+    connect(planner, &QPushButton::clicked, this, [this] {
+        QDate first = selectedDate;
+        QDate last = selectedDate;
+        if (viewMode == ViewMode::Week) {
+            first = selectedDate.addDays(1 - selectedDate.dayOfWeek());
+            last = first.addDays(6);
+        } else if (viewMode == ViewMode::Month) {
+            first = QDate(selectedDate.year(), selectedDate.month(), 1);
+            last = first.addDays(first.daysInMonth() - 1);
+        }
+        showRoutinePlanner(this, apiClient, first, last);
+    });
+    header->addWidget(planner);
     layout->addLayout(header);
 
     auto *timeScroll = new QScrollArea(pages);
@@ -610,6 +627,8 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::calendarEntryUpdated, this, reloadEntries);
     connect(&apiClient, &ApiClient::calendarEntryDeleted, this, reloadEntries);
     connect(&apiClient, &ApiClient::taskDeleted, this, reloadEntries);
+    connect(&apiClient, &ApiClient::taskUpdated, this, reloadEntries);
+    connect(&apiClient, &ApiClient::routineCreated, this, reloadEntries);
     connect(&apiClient, &ApiClient::domainNodeDeleted, this, reloadEntries);
     connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, reloadEntries);
     connect(&apiClient, &ApiClient::routinesChanged, this, reloadEntries);
@@ -758,7 +777,7 @@ QAbstractButton *CalendarView::createEntryButton(const CalendarEntry &entry, QWi
                     });
         }
     }
-    if (entry.isFlashcardSession || (entry.routineExecutionId && !entry.routineSystemTaskId)) {
+    if (entry.isFlashcardSession || (entry.routineExecutionId && !entry.routineSystemTaskId && !entry.systemTaskId)) {
         button->setCursor(Qt::ArrowCursor);
         button->setContextMenuPolicy(Qt::NoContextMenu);
     } else {
@@ -800,7 +819,14 @@ void CalendarView::showEvent(QShowEvent *event) {
 
 void CalendarView::openEditDialog(const int id) {
     if (const auto *entry = findEntry(id)) {
-        editCalendarEntry(this, apiClient, *entry);
+        if (entry->routineExecutionId && entry->systemTaskId) {
+            if (const auto *task = findLinkedTask(*entry); task && task->routine) {
+                const Task selected = *task;
+                showRoutineScheduleDialog(this, apiClient, selected);
+            }
+        } else {
+            editCalendarEntry(this, apiClient, *entry);
+        }
     }
 }
 
@@ -810,6 +836,14 @@ void CalendarView::showEntryContextMenu(const int id, const QPoint &position) {
         return;
     }
     const CalendarEntry entry = *entryPointer;
+    if (entry.routineExecutionId && entry.systemTaskId) {
+        if (const auto *task = findLinkedTask(entry); task && task->routine) {
+            showTaskActions(this, apiClient, *task, position, [this](const int taskId) {
+                emit openTaskRequested(taskId);
+            });
+        }
+        return;
+    }
 
     QMenu menu(this);
     if (const Task *task = findLinkedTask(entry)) {

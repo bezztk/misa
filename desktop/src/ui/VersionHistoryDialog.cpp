@@ -68,6 +68,9 @@ static QString fieldName(const QString &name, const bool idea) {
     if (name == "estimated_duration_minutes") return "Dauer";
     if (name == "is_active") return "Aktiv";
     if (name == "system_routine_type_key") return "Systemroutine";
+    if (name == "flexible_period") return "Flexibler Zeitraum";
+    if (name == "occurrences_per_period") return "Ausführungen je Zeitraum";
+    if (name == "expiration_policy") return "Verfallsregel";
     if (name == "front") return "Vorderseite";
     if (name == "back") return "Rückseite";
     if (name == "personal_relevance_id") return "Persönliche Relevanz";

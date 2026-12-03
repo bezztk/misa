@@ -1,11 +1,13 @@
 #include "TaskView.h"
 #include "resources/Icons.h"
 #include "Theme.h"
+#include "UiLocale.h"
 
 #include "CalendarEntryDialog.h"
 #include "CommentUi.h"
 #include "ContextMenuStyle.h"
 #include "ListUi.h"
+#include "RoutineView.h"
 #include "TaskEditDialog.h"
 #include "TaskPriority.h"
 #include "TaskRelationsDialog.h"
@@ -14,6 +16,7 @@
 
 #include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -26,6 +29,7 @@
 #include <QStringList>
 #include <QStyledItemDelegate>
 #include <QTextLayout>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -46,6 +50,8 @@ constexpr int TASK_COMMENT_COUNT_ROLE = Qt::UserRole + 4;
 constexpr int TASK_PLANNING_COUNT_ROLE = Qt::UserRole + 5;
 constexpr int TASK_DETAILS_ROLE = Qt::UserRole + 6;
 constexpr int TASK_RELATIONS_ROLE = Qt::UserRole + 7;
+constexpr int routineHeaderRole = Qt::UserRole + 8;
+constexpr int routineChildRole = Qt::UserRole + 9;
 
 
 constexpr int taskLineHeight = 22;
@@ -69,7 +75,10 @@ struct TaskCardLine {
 
         const int lineTop = option.rect.top() + (details.isEmpty() && relations.empty()
             ? (option.rect.height() - taskLineHeight) / 2 : 12);
-        bounds = QRect(option.rect.left() + 24, lineTop, qMax(0, option.rect.width() - 48), taskLineHeight);
+        const int indent = index.data(routineChildRole).toBool() ? 28 : 0;
+        const int iconSpace = index.data(routineHeaderRole).toBool() ? 24 : 0;
+        bounds = QRect(option.rect.left() + 24 + indent + iconSpace, lineTop,
+            qMax(0, option.rect.width() - 48 - indent - iconSpace), taskLineHeight);
         const int statusWidth = qMin(detailMetrics.horizontalAdvance(status), bounds.width());
         statusRect = QRect(bounds.right() + 1 - statusWidth, lineTop, statusWidth, taskLineHeight);
         const int titleRight = status.isEmpty() ? bounds.right() + 1 : statusRect.left() - 16;
@@ -207,6 +216,9 @@ public:
         const QColor textColor = option.palette.text().color();
         const QColor detailColor = Theme::color("textSecondary");
         const TaskCardLine line(option, index);
+        if (index.data(routineHeaderRole).toBool()) {
+            Icons::get(Icons::Routine).paint(painter, QRect(line.bounds.left() - 24, line.bounds.top() + 2, 18, 18));
+        }
         const QFontMetrics detailMetrics(line.detailFont);
         if (!line.status.isEmpty()) {
             painter->setFont(line.detailFont);
@@ -345,7 +357,7 @@ private:
 QColor taskStatusColor(const QString &name) {
     if (name == "in_progress") return Theme::color("statusInProgress");
     if (name == "completed") return Theme::color("statusCompleted");
-    if (name == "cancelled") return Theme::color("statusCancelled");
+    if (name == "cancelled" || name == "expired") return Theme::color("statusCancelled");
     return {};
 }
 }
@@ -400,7 +412,14 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(priorityFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(taskList, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
-        showTaskEditDialog(this, apiClient, taskById(item->data(Qt::UserRole).toInt()));
+        if (const int id = item->data(routineHeaderRole).toInt()) {
+            const auto routine = std::ranges::find(routines, id, &Routine::id);
+            if (routine != routines.end()) {
+                showRoutineDetail(this, apiClient, *routine);
+            }
+        } else {
+            showTaskEditDialog(this, apiClient, taskById(item->data(Qt::UserRole).toInt()));
+        }
     });
     connect(taskList, &QListWidget::customContextMenuRequested, this, &TaskView::showTaskMenu);
     connect(&apiClient, &ApiClient::taskReceived, this,
@@ -408,7 +427,27 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
                 tasks = received;
                 updateContextCounts();
                 renderTasks();
+                if (taskToShow) {
+                    QMetaObject::invokeMethod(this, [this, id = *taskToShow] { showTask(id); }, Qt::QueuedConnection);
+                }
             });
+    connect(&apiClient, &ApiClient::routinesReceived, this, [this](const std::vector<Routine> &received) {
+        routines = received;
+        renderTasks();
+    });
+    const auto refreshRoutines = [this] { apiClient.getRoutines(); };
+    connect(&apiClient, &ApiClient::routineCreated, this, refreshRoutines);
+    connect(&apiClient, &ApiClient::routinesChanged, this, refreshRoutines);
+    connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, refreshRoutines);
+    apiClient.getRoutines();
+    auto *clock = new QTimer(this);
+    connect(clock, &QTimer::timeout, this, [this] {
+        if (isVisible()) {
+            updateContextCounts();
+            renderTasks();
+        }
+    });
+    clock->start(60'000);
     connect(&apiClient, &ApiClient::contextsReceived, this,
             [this](const std::vector<Context> &received) {
                 contexts = received;
@@ -472,8 +511,9 @@ void TaskView::renderFilters() {
 
 void TaskView::updateContextCounts() {
     QHash<int, int> openCounts;
+    const auto now = QDateTime::currentDateTimeUtc();
     for (const Task &task : tasks) {
-        if (!task.isOpen()) {
+        if (!task.isOpen() || (task.routine && !task.routine->isCurrent(now))) {
             continue;
         }
         ++openCounts[ALL_TASKS];
@@ -500,22 +540,22 @@ void TaskView::renderTasks() {
     const int priorityId = priorityFilter->currentData().toInt();
     const auto &metadata = apiClient.metadata();
     const auto *currentItem = taskList->currentItem();
+    const int selectedRoutine = currentItem ? currentItem->data(routineHeaderRole).toInt() : 0;
     const std::optional<int> selectedId = taskToShow ? taskToShow
         : currentItem ? std::optional(currentItem->data(Qt::UserRole).toInt()) : std::nullopt;
     QListWidgetItem *selectedItem = nullptr;
     taskList->clear();
-    for (const Task &task : tasks) {
+    const auto matchesTask = [&](const Task &task) {
         const bool matchesContext = contextId == ALL_TASKS
             || (contextId == WITHOUT_CONTEXT && task.contextIds.empty())
             || std::ranges::contains(task.contextIds, contextId);
-        const bool matchesStatus = statusId == ALL_FILTER_VALUES || task.stateId == statusId;
-        const bool matchesPriority = priorityId == ALL_FILTER_VALUES || task.priorityId == priorityId;
-        if (!matchesContext || !matchesStatus || !matchesPriority || !task.name.contains(query, Qt::CaseInsensitive)) {
-            continue;
-        }
-
+        return matchesContext && (statusId == ALL_FILTER_VALUES || task.stateId == statusId)
+            && (priorityId == ALL_FILTER_VALUES || task.priorityId == priorityId);
+    };
+    const auto appendTask = [&](const Task &task) {
         auto *item = new QListWidgetItem(task.name);
         item->setData(Qt::UserRole, task.id);
+        item->setData(routineChildRole, task.routine.has_value());
 
         QStringList details;
         const auto state = std::ranges::find(metadata.systemTaskStates, task.stateId, &MetadataItem::id);
@@ -543,6 +583,9 @@ void TaskView::renderTasks() {
                 : QString("%1 Planungen").arg(task.planningCount));
         }
         QStringList cardDetails;
+        if (task.routine) {
+            cardDetails.append(routineTaskTimeText(task));
+        }
         if (!task.domainNodeName.isEmpty()) {
             cardDetails.append("Aufschrieb: " + task.domainNodeName);
         }
@@ -560,6 +603,69 @@ void TaskView::renderTasks() {
         taskList->addItem(item);
         if (selectedId == task.id) {
             selectedItem = item;
+        }
+    };
+
+    for (const Task &task : tasks) {
+        if (!task.routine && matchesTask(task) && task.name.contains(query, Qt::CaseInsensitive)) {
+            appendTask(task);
+        }
+    }
+
+    const auto now = QDateTime::currentDateTimeUtc();
+    QHash<int, std::vector<const Task *>> currentTasks;
+    for (const Task &task : tasks) {
+        if (task.routine && task.routine->isCurrent(now)) {
+            currentTasks[task.routine->routineId].push_back(&task);
+        }
+    }
+    for (const Routine &routine : routines) {
+        auto current = currentTasks.value(routine.id);
+        const bool titleMatches = routine.settings.name.contains(query, Qt::CaseInsensitive);
+        const bool hasMatch = std::ranges::any_of(current, [&](const Task *task) {
+            return matchesTask(*task) && (titleMatches || task->name.contains(query, Qt::CaseInsensitive));
+        });
+        if (!hasMatch && !(current.empty() && titleMatches && contextId == ALL_TASKS
+                           && statusId == ALL_FILTER_VALUES && priorityId == ALL_FILTER_VALUES)) {
+            continue;
+        }
+
+        QStringList details;
+        if (current.empty()) {
+            details.append(routine.nextScheduledAt.isValid()
+                ? "Nächste Ausführung am " + germanUiLocale().toString(
+                    routine.nextScheduledAt.toLocalTime(), "dd.MM.yyyy, HH:mm")
+                : QStringLiteral("Kein laufender Ausführungszeitraum"));
+        } else {
+            const auto open = std::ranges::count_if(current, [](const Task *task) { return task->isOpen(); });
+            const auto done = std::ranges::count_if(current, [](const Task *task) { return task->stateId == 3; });
+            const auto unscheduled = std::ranges::count_if(current, [](const Task *task) {
+                return task->isOpen() && !task->routine->scheduledAt.isValid();
+            });
+            details.append(routineWindowText(*current.front()));
+            details.last() += done == current.size() ? " · Alle Ausführungen erledigt"
+                : QString(" · %1 von %2 Ausführungen erledigt").arg(done).arg(current.size());
+            if (open > 0) {
+                const auto openText = open == 1 ? QStringLiteral("1 offene Ausführung")
+                                                : QString("%1 offene Ausführungen").arg(open);
+                details.append(openText + (unscheduled == 0 ? QStringLiteral(" · Alle verplant")
+                    : QString(" · %1 noch nicht verplant").arg(unscheduled)));
+            } else if (done != current.size()) {
+                details.append("Keine offenen Ausführungen");
+            }
+        }
+        auto *item = new QListWidgetItem(routine.settings.name, taskList);
+        item->setData(routineHeaderRole, routine.id);
+        item->setData(TASK_DETAILS_ROLE, details);
+        item->setData(Qt::AccessibleDescriptionRole, details.join(" · "));
+        if (!taskToShow && selectedRoutine == routine.id) {
+            selectedItem = item;
+        }
+        std::ranges::sort(current, {}, [](const Task *task) { return task->id; });
+        for (const Task *task : current) {
+            if (task->isOpen() && matchesTask(*task) && (titleMatches || task->name.contains(query, Qt::CaseInsensitive))) {
+                appendTask(*task);
+            }
         }
     }
     if (selectedItem) {
@@ -594,11 +700,12 @@ void TaskView::showTask(const int id) {
     taskToShow = id;
     renderTasks();
     taskList->setFocus();
-}
-
-void TaskView::openScheduleDialog(const Task &task, const bool isReminder) {
-    if (const auto entry = showTaskScheduleDialog(this, task, isReminder)) {
-        apiClient.createCalendarEntry(*entry);
+    if (taskToShow) {
+        const auto task = std::ranges::find(tasks, id, &Task::id);
+        if (task != tasks.end()) {
+            taskToShow.reset();
+            showTaskEditDialog(this, apiClient, *task);
+        }
     }
 }
 
@@ -613,43 +720,72 @@ void TaskView::showTaskMenu(const QPoint &position) {
     if (!item) {
         return;
     }
-    Task task = taskById(item->data(Qt::UserRole).toInt());
+    if (const int id = item->data(routineHeaderRole).toInt()) {
+        const auto routine = std::ranges::find(routines, id, &Routine::id);
+        if (routine != routines.end()) {
+            showRoutineDetail(this, apiClient, *routine);
+        }
+        return;
+    }
+    showTaskActions(this, apiClient, taskById(item->data(Qt::UserRole).toInt()),
+        taskList->viewport()->mapToGlobal(position), [this](const int id) { showTask(id); });
+}
 
-    QMenu menu(this);
+void showTaskActions(QWidget *parent, ApiClient &apiClient, const Task &selectedTask, const QPoint &position,
+                     const std::function<void(int)> &openTask) {
+    const Task task = selectedTask;
+    QMenu menu(parent);
     const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
-    auto *scheduleMenu = menu.addMenu(Icons::get(Icons::Clock), "Einplanen");
-    const auto *reminder = scheduleMenu->addAction("Erinnerung");
-    const auto *appointment = scheduleMenu->addAction("Termin");
-    scheduleMenu->addAction("Routine")->setEnabled(false);
-    const auto *planning = menu.addAction(Icons::get(Icons::Calendar), "Zeitplanung anzeigen");
+    const auto *planning = menu.addAction(Icons::get(Icons::Calendar), task.routine
+        ? (task.routine->scheduledAt.isValid() ? "Termin anzeigen oder ändern" : "Termin einplanen")
+        : "Zeitplanung anzeigen");
+    QAction *reminder = nullptr;
+    QAction *appointment = nullptr;
+    if (!task.routine) {
+        auto *schedule = menu.addMenu(Icons::get(Icons::Clock), "Einplanen");
+        reminder = schedule->addAction("Erinnerung");
+        appointment = schedule->addAction("Termin");
+    }
+    QAction *feature = nullptr;
+    if (task.routine && !task.routine->systemTypeKey.isEmpty()) {
+        feature = menu.addAction("Verknüpfte Funktion öffnen");
+    }
     const auto *relations = menu.addAction("Beziehungen verwalten");
-    const auto *comments = menu.addAction(
-        Icons::get(Icons::Comments),
-        task.comments.empty() ? "Kommentare anzeigen"
-            : QString("Kommentare anzeigen (%1)").arg(task.comments.size())
-    );
-    menu.addSeparator();
-    const auto *history = menu.addAction(
-        Icons::get(Icons::VersionHistory), "Versionshistorie"
-    );
-    menu.addSeparator();
-    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
+    const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
+    const auto *history = menu.addAction(Icons::get(Icons::VersionHistory), "Versionshistorie");
+    QAction *remove = nullptr;
+    if (!task.routine) {
+        menu.addSeparator();
+        remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
+    }
 
-    const auto *selected = menu.exec(taskList->viewport()->mapToGlobal(position));
+    const auto *selected = menu.exec(position);
+    if (!selected) {
+        return;
+    }
     if (selected == edit) {
-        showTaskEditDialog(this, apiClient, task);
+        showTaskEditDialog(parent, apiClient, task);
     } else if (selected == reminder || selected == appointment) {
-        openScheduleDialog(task, selected == reminder);
+        if (const auto entry = showTaskScheduleDialog(parent, task, selected == reminder)) {
+            apiClient.createCalendarEntry(*entry);
+        }
     } else if (selected == planning) {
-        showTaskPlanningDialog(this, apiClient, task);
+        showTaskPlanningDialog(parent, apiClient, task);
+    } else if (selected == feature) {
+        emit apiClient.routineFeatureRequested(task.routine->systemTypeKey);
+        if (auto *dialog = qobject_cast<QDialog *>(parent)) {
+            dialog->accept();
+        }
     } else if (selected == relations) {
-        if (const auto linkedTask = showTaskRelationsDialog(this, apiClient, task.id, task.name)) {
-            showTask(*linkedTask);
+        if (const auto linked = showTaskRelationsDialog(parent, apiClient, task.id, task.name)) {
+            openTask(*linked);
         }
     } else if (selected == comments) {
-        showTaskComments(task);
+        auto taskComments = task.comments;
+        showCommentsDialog(parent, apiClient, task.id, "Kommentare – " + task.name, taskComments);
+        apiClient.getTasks();
     } else if (selected == history) {
-        showVersionHistoryDialog(this, apiClient, task.id, "Versionshistorie – " + task.name);
+        showVersionHistoryDialog(parent, apiClient, task.id, "Versionshistorie – " + task.name);
     } else if (selected == remove) {
         apiClient.deleteTask(task.id);
     }

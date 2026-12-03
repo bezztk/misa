@@ -59,6 +59,7 @@ signals:
     void routinesChanged();
     void systemRoutineTypesReceived(const std::vector<SystemRoutineType> &types);
     void routineExecutionsGenerated();
+    void routineFeatureRequested(const QString &key);
     void ideasReceived(const std::vector<Idea>& ideas);
     void ideaCreated();
     void ideaUpdated();
@@ -172,7 +173,8 @@ public:
     void getRoutines();
     void getSystemRoutineTypes();
     void createRoutine(const RoutineSettings &routine);
-    void updateRoutineField(int id, RoutineField field, const QJsonValue &value, LoadFinished finished);
+    void updateRoutine(int id, const RoutineSettings &routine);
+    void scheduleRoutineExecution(int id, const QDateTime &scheduledAt);
     void deleteRoutine(int id);
     void generateRoutineExecutions(LoadFinished finished = {});
     void getIdeas(LoadFinished finished = {});

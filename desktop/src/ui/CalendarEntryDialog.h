@@ -21,6 +21,9 @@ std::optional<CreateCalendarEntry> showCalendarEntryDialog(
 
 std::optional<CreateCalendarEntry> showTaskScheduleDialog(QWidget *parent, const Task &task, bool isReminder);
 void showTaskPlanningDialog(QWidget *parent, ApiClient &apiClient, const Task &task);
+void showRoutineScheduleDialog(QWidget *parent, ApiClient &apiClient, const Task &task, QDate preferredDate = {});
+QString routineWindowText(const Task &task);
+QString routineTaskTimeText(const Task &task);
 CreateCalendarEntry editableCalendarEntry(const CalendarEntry &entry);
 void editCalendarEntry(QWidget *parent, ApiClient &apiClient, CalendarEntry entry);
 

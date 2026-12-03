@@ -15,7 +15,7 @@
 #include <QTimeZone>
 
 #include <algorithm>
-#include <utility>
+#include <QLabel>
 
 namespace {
 
@@ -39,21 +39,6 @@ uint recurrenceInterval(const QString &rule) {
     return rule.contains(';') ? rule.section('=', 2, 2).toUInt() : 1;
 }
 
-using RoutineEdits = std::vector<std::pair<RoutineField, QJsonValue>>;
-
-void saveRoutineFields(ApiClient &apiClient, const int id, RoutineEdits edits, const std::size_t index = 0) {
-    if (index == edits.size()) {
-        return;
-    }
-    const auto [field, value] = edits[index];
-    apiClient.updateRoutineField(id, field, value,
-        [&apiClient, id, edits = std::move(edits), index](const bool saved) mutable {
-            if (saved) {
-                saveRoutineFields(apiClient, id, std::move(edits), index + 1);
-            }
-        });
-}
-
 std::optional<RoutineSettings> showRoutineForm(
     QWidget *parent, const QString &title, const QString &acceptText, const RoutineSettings &initial
 ) {
@@ -66,6 +51,11 @@ std::optional<RoutineSettings> showRoutineForm(
     name->setReadOnly(!initial.systemRoutineTypeKey.isEmpty());
     layout->addRow("Name", name);
 
+    auto *kind = new QComboBox(&dialog);
+    kind->addItems({"Fest", "Flexibel"});
+    kind->setCurrentIndex(initial.flexiblePeriod.isEmpty() ? 0 : 1);
+    layout->addRow("Routineart", kind);
+
     auto *type = new QComboBox(&dialog);
     type->addItem("Erinnerung", false);
     type->addItem("Termin", true);
@@ -74,23 +64,20 @@ std::optional<RoutineSettings> showRoutineForm(
 
     auto *start = new DateTimeButton("Start auswählen", initial.startAt, &dialog);
     layout->addRow("Start", start);
+    auto *startDate = new DateTimeButton("Startdatum auswählen",
+        initial.startAt.date().startOfDay(initial.startAt.timeZone()), &dialog, DateTimeButton::Mode::Date);
+    layout->addRow("Startdatum", startDate);
 
     auto *duration = new NumberPicker(&dialog);
     duration->setRange(1, std::max(1440, initial.estimatedDurationMinutes.value_or(30)));
     duration->setValue(initial.estimatedDurationMinutes.value_or(30));
     duration->setSuffix(" Minuten");
     layout->addRow("Dauer", duration);
-    const auto updateType = [layout, type, duration] {
-        layout->setRowVisible(duration, type->currentData().toBool());
-    };
-    QObject::connect(type, &QComboBox::currentIndexChanged, &dialog, updateType);
-    updateType();
-
     auto *frequency = new QComboBox(&dialog);
     for (const auto &option : frequencies) {
         frequency->addItem(option.label, option.key);
     }
-    frequency->setCurrentIndex(frequency->findData(recurrenceFrequency(initial.recurrenceRule)));
+    frequency->setCurrentIndex(qMax(0, frequency->findData(recurrenceFrequency(initial.recurrenceRule))));
     layout->addRow("Wiederholung", frequency);
 
     const uint initialInterval = recurrenceInterval(initial.recurrenceRule);
@@ -98,6 +85,25 @@ std::optional<RoutineSettings> showRoutineForm(
     interval->setRange(1, std::max(999u, initialInterval));
     interval->setValue(initialInterval);
     layout->addRow("Intervall", interval);
+
+    auto *period = new QComboBox(&dialog);
+    period->addItem("Tag", "Daily");
+    period->addItem("Woche", "Weekly");
+    period->addItem("Monat", "Monthly");
+    period->setCurrentIndex(qMax(0, period->findData(initial.flexiblePeriod)));
+    layout->addRow("Zeitraum", period);
+
+    auto *quota = new NumberPicker(&dialog);
+    quota->setRange(1, std::max(1000, initial.occurrencesPerPeriod));
+    quota->setValue(std::max(1, initial.occurrencesPerPeriod));
+    layout->addRow("Ausführungen je Zeitraum", quota);
+
+    auto *expiration = new QComboBox(&dialog);
+    expiration->addItem("Bei der nächsten regulären Ausführung", "OnNextOccurrence");
+    expiration->addItem("Am Ende des Ausführungszeitraums", "OnWindowEnd");
+    expiration->addItem("Nie", "Never");
+    expiration->setCurrentIndex(expiration->findData(initial.expirationPolicy));
+    layout->addRow("Offene Ausführungen verfallen", expiration);
 
     auto *useEnd = new QCheckBox("Begrenzen", &dialog);
     useEnd->setChecked(initial.endOn.has_value());
@@ -110,11 +116,12 @@ std::optional<RoutineSettings> showRoutineForm(
     endRow->addWidget(end, 1);
     layout->addRow("Enddatum", endRow);
     QObject::connect(useEnd, &QCheckBox::toggled, end, &QWidget::setEnabled);
-    const auto updateEndRange = [start, end] {
-        const QDateTime startAt = start->dateTime();
+    const auto updateEndRange = [kind, start, startDate, end] {
+        const QDateTime startAt = (kind->currentIndex() == 1 ? startDate : start)->dateTime();
         end->setMinimumDateTime(startAt.date().startOfDay(startAt.timeZone()));
     };
     QObject::connect(start, &DateTimeButton::dateTimeChanged, &dialog, updateEndRange);
+    QObject::connect(startDate, &DateTimeButton::dateTimeChanged, &dialog, updateEndRange);
     updateEndRange();
 
     auto *useCount = new QCheckBox("Begrenzen", &dialog);
@@ -128,6 +135,26 @@ std::optional<RoutineSettings> showRoutineForm(
     countRow->addWidget(count, 1);
     layout->addRow("Maximale Anzahl", countRow);
     QObject::connect(useCount, &QCheckBox::toggled, count, &QWidget::setEnabled);
+
+    const auto updateKind = [=] {
+        const bool flexible = kind->currentIndex() == 1;
+        layout->setRowVisible(type, !flexible);
+        layout->setRowVisible(start, !flexible);
+        layout->setRowVisible(startDate, flexible);
+        layout->setRowVisible(frequency, !flexible);
+        layout->setRowVisible(interval, !flexible);
+        layout->setRowVisible(countRow, !flexible);
+        layout->setRowVisible(period, flexible);
+        layout->setRowVisible(quota, flexible);
+        layout->setRowVisible(duration, flexible || type->currentData().toBool());
+        updateEndRange();
+    };
+    QObject::connect(kind, &QComboBox::currentIndexChanged, &dialog, [=](const int index) {
+        expiration->setCurrentIndex(index == 1 ? 1 : 2);
+        updateKind();
+    });
+    QObject::connect(type, &QComboBox::currentIndexChanged, &dialog, updateKind);
+    updateKind();
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     auto *save = buttons->button(QDialogButtonBox::Save);
@@ -145,16 +172,20 @@ std::optional<RoutineSettings> showRoutineForm(
         return std::nullopt;
     }
 
+    const bool flexible = kind->currentIndex() == 1;
     return RoutineSettings{
         .name = name->text().trimmed(),
         .systemRoutineTypeKey = initial.systemRoutineTypeKey,
         .recurrenceRule = QString("FREQ=%1;INTERVAL=%2")
             .arg(frequency->currentData().toString()).arg(static_cast<uint>(interval->value())),
-        .startAt = start->dateTime(),
+        .startAt = (flexible ? startDate : start)->dateTime(),
         .endOn = useEnd->isChecked() ? std::optional(end->dateTime().date()) : std::nullopt,
-        .maxOccurrences = useCount->isChecked() ? std::optional(static_cast<int>(count->value())) : std::nullopt,
-        .estimatedDurationMinutes = type->currentData().toBool()
-            ? std::optional(static_cast<int>(duration->value())) : std::nullopt
+        .maxOccurrences = !flexible && useCount->isChecked() ? std::optional(static_cast<int>(count->value())) : std::nullopt,
+        .estimatedDurationMinutes = flexible || type->currentData().toBool()
+            ? std::optional(static_cast<int>(duration->value())) : std::nullopt,
+        .flexiblePeriod = flexible ? period->currentData().toString() : QString(),
+        .occurrencesPerPeriod = flexible ? static_cast<int>(quota->value()) : 0,
+        .expirationPolicy = expiration->currentData().toString()
     };
 }
 
@@ -178,37 +209,7 @@ std::optional<RoutineSettings> showRoutineDialog(
 }
 
 void showRoutineEditDialog(QWidget *parent, ApiClient &apiClient, const Routine &routine) {
-    const auto &before = routine.settings;
-    const auto after = showRoutineForm(parent, "Routine bearbeiten", "Speichern", before);
-    if (!after) {
-        return;
+    if (const auto settings = showRoutineForm(parent, "Routine bearbeiten", "Speichern", routine.settings)) {
+        apiClient.updateRoutine(routine.id, *settings);
     }
-
-    RoutineEdits edits;
-    if (after->startAt != before.startAt) {
-        edits.emplace_back(RoutineField::StartAt, after->startAt.toString("yyyy-MM-dd'T'HH:mm:ss"));
-    }
-    if (after->endOn != before.endOn) {
-        edits.emplace_back(RoutineField::EndOn,
-            after->endOn ? QJsonValue(after->endOn->toString(Qt::ISODate)) : QJsonValue(QJsonValue::Null));
-    }
-    if (edits.size() == 2 && before.endOn && after->startAt.date() > *before.endOn) {
-        std::swap(edits[0], edits[1]);
-    }
-    if (after->name != before.name) {
-        edits.emplace_back(RoutineField::Name, after->name);
-    }
-    if (recurrenceFrequency(after->recurrenceRule) != recurrenceFrequency(before.recurrenceRule)
-        || recurrenceInterval(after->recurrenceRule) != recurrenceInterval(before.recurrenceRule)) {
-        edits.emplace_back(RoutineField::RecurrenceRule, after->recurrenceRule);
-    }
-    if (after->maxOccurrences != before.maxOccurrences) {
-        edits.emplace_back(RoutineField::MaxOccurrences,
-            after->maxOccurrences ? QJsonValue(*after->maxOccurrences) : QJsonValue(QJsonValue::Null));
-    }
-    if (after->estimatedDurationMinutes != before.estimatedDurationMinutes) {
-        edits.emplace_back(RoutineField::EstimatedDurationMinutes, after->estimatedDurationMinutes
-            ? QJsonValue(*after->estimatedDurationMinutes) : QJsonValue(QJsonValue::Null));
-    }
-    saveRoutineFields(apiClient, routine.id, std::move(edits));
 }

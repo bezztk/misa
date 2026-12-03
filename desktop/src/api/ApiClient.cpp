@@ -975,6 +975,9 @@ void ApiClient::getRoutines() {
                 if (object["estimated_duration_minutes"].isDouble()) {
                     routine.settings.estimatedDurationMinutes = object["estimated_duration_minutes"].toInt();
                 }
+                routine.settings.flexiblePeriod = object["flexible_period"].toString();
+                routine.settings.occurrencesPerPeriod = object["occurrences_per_period"].toInt();
+                routine.settings.expirationPolicy = object["expiration_policy"].toString();
                 routines.push_back(std::move(routine));
             }
             emit routinesReceived(routines);
@@ -1006,11 +1009,20 @@ void ApiClient::getSystemRoutineTypes() {
 static QJsonObject routineJson(const RoutineSettings &routine) {
     QJsonObject json{
         {"name", routine.name},
-        {"recurrence_rule", routine.recurrenceRule},
         {"start_at", routine.startAt.toString("yyyy-MM-dd'T'HH:mm:ss")},
+        {"expiration_policy", routine.expirationPolicy},
         {"estimated_duration_minutes", routine.estimatedDurationMinutes
             ? QJsonValue(*routine.estimatedDurationMinutes) : QJsonValue(QJsonValue::Null)}
     };
+    if (routine.flexiblePeriod.isEmpty()) {
+        json["recurrence_rule"] = routine.recurrenceRule;
+    } else {
+        json["flexible_period"] = routine.flexiblePeriod;
+        json["occurrences_per_period"] = routine.occurrencesPerPeriod;
+    }
+    if (!routine.systemRoutineTypeKey.isEmpty()) {
+        json["system_routine_type_key"] = routine.systemRoutineTypeKey;
+    }
     if (routine.endOn) {
         json["end_on"] = routine.endOn->toString(Qt::ISODate);
     }
@@ -1023,37 +1035,43 @@ static QJsonObject routineJson(const RoutineSettings &routine) {
 void ApiClient::createRoutine(const RoutineSettings &routine) {
     QNetworkRequest request(buildUrl("/routines"));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QJsonObject json = routineJson(routine);
     const bool isSystemRoutine = !routine.systemRoutineTypeKey.isEmpty();
-    if (isSystemRoutine) {
-        json["system_routine_type_key"] = routine.systemRoutineTypeKey;
-    }
-
-    auto *reply = manager.post(request, QJsonDocument(json).toJson());
+    auto *reply = manager.post(request, QJsonDocument(routineJson(routine)).toJson());
     connect(reply, &QNetworkReply::finished, this, [this, reply, isSystemRoutine] {
         if (requestSucceeded(reply)) {
             emit routineCreated();
             if (isSystemRoutine) {
                 getSystemRoutineTypes();
             }
-            generateRoutineExecutions();
         }
         reply->deleteLater();
     });
 }
 
-void ApiClient::updateRoutineField(const int id, const RoutineField field, const QJsonValue &value, LoadFinished finished) {
-    QNetworkRequest request(buildUrl("/routines/" + QString::number(id)
-        + "/fields/" + QString::number(static_cast<int>(field))));
+void ApiClient::updateRoutine(const int id, const RoutineSettings &routine) {
+    QNetworkRequest request(buildUrl("/routines/" + QString::number(id)));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    auto *reply = manager.sendCustomRequest(request, "PATCH", QJsonDocument(QJsonObject{{"value", value}}).toJson());
-    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
-        const bool saved = requestSucceeded(reply);
-        reply->deleteLater();
-        if (saved) {
+    auto *reply = manager.put(request, QJsonDocument(routineJson(routine)).toJson());
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        if (requestSucceeded(reply)) {
             emit routinesChanged();
         }
-        finished(saved);
+        reply->deleteLater();
+    });
+}
+
+void ApiClient::scheduleRoutineExecution(const int id, const QDateTime &scheduledAt) {
+    QNetworkRequest request(buildUrl("/routine-executions/" + QString::number(id) + "/schedule"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    const QJsonValue value = scheduledAt.isValid()
+        ? QJsonValue(scheduledAt.toUTC().toString(Qt::ISODate))
+        : QJsonValue(QJsonValue::Null);
+    auto *reply = manager.put(request, QJsonDocument(QJsonObject{{"scheduled_at", value}}).toJson());
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        if (requestSucceeded(reply)) {
+            emit calendarEntryUpdated();
+        }
+        reply->deleteLater();
     });
 }
 
@@ -1081,7 +1099,8 @@ void ApiClient::generateRoutineExecutions(LoadFinished finished) {
         reply->deleteLater();
         if (finished) {
             finished(generated);
-        } else if (generated) {
+        }
+        if (generated) {
             emit routineExecutionsGenerated();
         }
     });

@@ -258,6 +258,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(&apiClient, &ApiClient::calendarEntryUpdated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::calendarEntryDeleted, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, refreshSharedTasks);
+    connect(&apiClient, &ApiClient::routineCreated, this, refreshSharedTasks);
+    connect(&apiClient, &ApiClient::routinesChanged, this, refreshSharedTasks);
+    connect(&apiClient, &ApiClient::routineFeatureRequested, this, [this](const QString &key) {
+        if (key == "rss") openRss();
+        else if (key == "ideas") openIdeas();
+        else if (key == "learning") openLearning();
+        else if (key == "media") openMedia();
+    });
+    auto *routineClock = new QTimer(this);
+    connect(routineClock, &QTimer::timeout, this, [this] {
+        if (startupComplete) {
+            apiClient.generateRoutineExecutions();
+        }
+    });
+    routineClock->start(60'000);
     connect(&apiClient, &ApiClient::domainNodeDeleted, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::domainNodeContextUpdated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::contextsChanged, this, [this] {

@@ -9,15 +9,6 @@
 #include <optional>
 #include <vector>
 
-enum class RoutineField {
-    Name = 1,
-    RecurrenceRule = 2,
-    StartAt = 3,
-    EndOn = 4,
-    MaxOccurrences = 5,
-    EstimatedDurationMinutes = 6
-};
-
 struct RoutineSettings {
     QString name;
     QString systemRoutineTypeKey;
@@ -26,6 +17,9 @@ struct RoutineSettings {
     std::optional<QDate> endOn;
     std::optional<int> maxOccurrences;
     std::optional<int> estimatedDurationMinutes;
+    QString flexiblePeriod;
+    int occurrencesPerPeriod = 0;
+    QString expirationPolicy = "Never";
 };
 
 struct Routine {

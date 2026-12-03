@@ -1,10 +1,11 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::entity::EntityType;
-use crate::models::routine::{RoutineField, RoutineFieldUpdate};
+use crate::models::routine::{CreateRoutineRequest, Routine};
 use crate::repositories::entity_repository;
-use crate::repositories::routine_repository::{self, NewRoutineExecution, RoutineSchedule};
+use crate::repositories::routine_repository::{self, ExecutionWindow, NewRoutineExecution};
 use chrono::{
-    DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc, Weekday,
+    DateTime, Datelike, Duration, Months, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc,
+    Weekday,
 };
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -57,126 +58,193 @@ pub async fn generate_executions(pool: &PgPool) -> Result<usize, sqlx::Error> {
     Ok(created)
 }
 
-pub async fn update_routine_field(
+pub async fn save_routine(
     pool: &PgPool,
-    id: i32,
-    field: RoutineField,
-    update: RoutineFieldUpdate,
-) -> ApiResult<()> {
+    id: Option<i32>,
+    settings: &CreateRoutineRequest,
+    name: &str,
+) -> ApiResult<i32> {
     let mut transaction = pool.begin().await?;
-    let routine = routine_repository::lock_routine(&mut transaction, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    let (old, new) = match &update {
-        RoutineFieldUpdate::Name(value) => {
-            if routine.system_routine_type_key.is_some() && routine.name != *value {
-                return Err(ApiError::BadRequest);
-            }
-            (json!(routine.name), json!(value))
-        }
-        RoutineFieldUpdate::RecurrenceRule(value) => {
-            if parse_frequency_and_interval(&routine.recurrence_rule)
-                == parse_frequency_and_interval(value)
-            {
-                return Ok(());
-            }
-            (json!(routine.recurrence_rule), json!(value))
-        }
-        RoutineFieldUpdate::StartAt(value) => {
-            if routine.end_on.is_some_and(|end| end < value.date()) {
-                return Err(ApiError::BadRequest);
-            }
-            (json!(routine.start_at), json!(value))
-        }
-        RoutineFieldUpdate::EndOn(value) => {
-            if value.is_some_and(|end| end < routine.start_at.date()) {
-                return Err(ApiError::BadRequest);
-            }
-            (json!(routine.end_on), json!(value))
-        }
-        RoutineFieldUpdate::MaxOccurrences(value) => (json!(routine.max_occurrences), json!(value)),
-        RoutineFieldUpdate::EstimatedDurationMinutes(value) => {
-            (json!(routine.estimated_duration_minutes), json!(value))
-        }
+    let existing = match id {
+        Some(id) => Some(
+            routine_repository::lock_routine(&mut transaction, id)
+                .await?
+                .ok_or(ApiError::NotFound)?,
+        ),
+        None => None,
     };
-    if old == new {
-        return Ok(());
+    let id = routine_repository::save_routine(&mut transaction, existing.as_ref(), settings, name)
+        .await?
+        .ok_or(ApiError::Conflict)?;
+
+    if let Some(before) = existing {
+        let changes = [
+            (1, json!(before.name), json!(name)),
+            (
+                2,
+                json!(before.recurrence_rule),
+                json!(settings.recurrence_rule),
+            ),
+            (3, json!(before.start_at), json!(settings.start_at)),
+            (4, json!(before.end_on), json!(settings.end_on)),
+            (
+                5,
+                json!(before.max_occurrences),
+                json!(settings.max_occurrences),
+            ),
+            (
+                6,
+                json!(before.estimated_duration_minutes),
+                json!(settings.estimated_duration_minutes),
+            ),
+            (
+                9,
+                json!(before.flexible_period),
+                json!(settings.flexible_period),
+            ),
+            (
+                10,
+                json!(before.occurrences_per_period),
+                json!(settings.occurrences_per_period),
+            ),
+            (
+                11,
+                json!(before.expiration_policy),
+                json!(settings.expiration_policy),
+            ),
+        ];
+        if changes
+            .iter()
+            .any(|(field, old, new)| *field != 11 && old != new)
+        {
+            routine_repository::delete_untouched_future_executions(&mut transaction, id).await?;
+        }
+        for (field, old, new) in changes {
+            if old != new {
+                entity_repository::create_field_version(
+                    &mut transaction,
+                    before.entity_id,
+                    EntityType::Routine,
+                    field,
+                    old,
+                    new,
+                )
+                .await?;
+            }
+        }
     }
 
-    routine_repository::update_routine_field(&mut transaction, id, &update).await?;
-    entity_repository::create_field_version(
-        &mut transaction,
-        routine.entity_id,
-        EntityType::Routine,
-        field as i32,
-        old,
-        new,
-    )
-    .await?;
-    routine_repository::delete_future_executions(&mut transaction, id).await?;
     generate_routine_executions(&mut transaction, id).await?;
     transaction.commit().await?;
-    Ok(())
+    Ok(id)
 }
 
 async fn generate_routine_executions(
     transaction: &mut Transaction<'_, Postgres>,
     id: i32,
 ) -> Result<usize, sqlx::Error> {
-    let Some(routine) = routine_repository::lock_active_routine_schedule(transaction, id).await?
-    else {
+    let Some(routine) = routine_repository::lock_routine(transaction, id).await? else {
         return Ok(0);
     };
-    let horizon = routine.today + Duration::days(PLANNING_HORIZON_DAYS);
-    let starts = scheduled_starts(&routine, routine.today, horizon);
-    if starts.is_empty() {
+    if !routine.is_active {
         return Ok(0);
     }
-    routine_repository::create_scheduled_executions(transaction, id, &starts).await
+    let now: NaiveDateTime = sqlx::query_scalar("SELECT NOW() AT TIME ZONE 'Europe/Berlin'")
+        .fetch_one(&mut **transaction)
+        .await?;
+
+    let windows = if let Some(rule) = &routine.recurrence_rule {
+        fixed_windows(&routine, rule, now)
+    } else {
+        flexible_window(&routine, now.date()).into_iter().collect()
+    };
+    let count =
+        routine_repository::create_execution_windows(transaction, &routine, &windows).await?;
+    routine_repository::expire_executions(transaction, &routine).await?;
+    Ok(count)
 }
 
-fn scheduled_starts(
-    routine: &RoutineSchedule,
-    today: NaiveDate,
-    horizon: NaiveDate,
-) -> Vec<NaiveDateTime> {
-    let Some((frequency, interval)) = parse_frequency_and_interval(&routine.recurrence_rule) else {
+fn fixed_windows(routine: &Routine, value: &str, now: NaiveDateTime) -> Vec<ExecutionWindow> {
+    let Some((frequency, interval)) = parse_frequency_and_interval(value) else {
         return Vec::new();
     };
+    let horizon = now.date() + Duration::days(PLANNING_HORIZON_DAYS);
     let start_date = routine.start_at.date();
-    let end = routine.end_on.map_or(horizon, |end| end.min(horizon));
+    let time = routine.start_at.time();
     let rule = Rule {
         start_date,
-        time: Some(routine.start_at.time()),
+        time: Some(time),
         frequency,
         interval,
         by_day: Vec::new(),
         by_month_day: Vec::new(),
         by_month: Vec::new(),
         count: None,
-        until_date: Some(end),
+        until_date: routine.end_on,
         until_utc: None,
     };
-    let mut date = if routine.max_occurrences.is_some() || start_date >= today {
+    let mut date = if routine.max_occurrences.is_some() || start_date >= now.date() {
         Some(start_date)
     } else {
-        next_matching_date(&rule, today)
+        next_matching_date(&rule, now.date())
     };
     let mut remaining = routine.max_occurrences.unwrap_or(i32::MAX);
-    let mut starts = Vec::new();
+    let mut windows = Vec::new();
     while let Some(occurrence) = date {
-        if occurrence > end || remaining == 0 {
+        if occurrence > horizon || remaining == 0 {
             break;
         }
-        if occurrence >= today {
-            starts.push(occurrence.and_time(routine.start_at.time()));
-        }
         remaining -= 1;
-        date = occurrence
-            .succ_opt()
-            .and_then(|next| next_matching_date(&rule, next));
+        date = if remaining > 0 {
+            occurrence
+                .succ_opt()
+                .and_then(|next| next_matching_date(&rule, next))
+        } else {
+            None
+        };
+        let start = occurrence.and_time(time);
+        if occurrence >= now.date() {
+            if let Some(end) = date.map(|next| next.and_time(time)).or_else(|| {
+                occurrence
+                    .succ_opt()
+                    .map(|next| next.and_time(NaiveTime::MIN))
+            }) {
+                windows.push(ExecutionWindow {
+                    start,
+                    end,
+                    has_next: date.is_some(),
+                    count: None,
+                });
+            }
+        }
     }
-    starts
+    windows
+}
+
+fn flexible_window(routine: &Routine, today: NaiveDate) -> Option<ExecutionWindow> {
+    let (period_start, next_start) = match routine.flexible_period.as_deref()? {
+        "Daily" => (today, today.succ_opt()?),
+        "Weekly" => {
+            let monday = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
+            (monday, monday + Duration::weeks(1))
+        }
+        "Monthly" => {
+            let first = today.with_day(1)?;
+            (first, first.checked_add_months(Months::new(1))?)
+        }
+        _ => return None,
+    };
+    let start = period_start.max(routine.start_at.date());
+    let end = routine
+        .end_on
+        .and_then(|day| day.succ_opt())
+        .map_or(next_start, |limit| limit.min(next_start));
+    (start <= today && today < end).then_some(ExecutionWindow {
+        start: start.and_time(NaiveTime::MIN),
+        end: end.and_time(NaiveTime::MIN),
+        has_next: routine.end_on.is_none_or(|limit| next_start <= limit),
+        count: routine.occurrences_per_period,
+    })
 }
 
 async fn generate_next_executions(pool: &PgPool) -> Result<usize, sqlx::Error> {

@@ -15,7 +15,12 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
     let mut tasks = sqlx::query_as::<_, TaskListItem>(
         "SELECT task.entity_id AS id, task.name, task.domain_node_id, node.name AS domain_node_name,
                 task.state_id, task.priority_id, task.due_at,
-                COALESCE(planning.total, 0) AS planning_count,
+                COALESCE(planning.total, 0)
+                    + (execution.scheduled_at IS NOT NULL)::integer AS planning_count,
+                task.estimated_effort_minutes, task.routine_execution_id, execution.routine_id,
+                routine.system_routine_type_key AS routine_system_type_key,
+                execution.window_start AS routine_window_start, execution.window_end AS routine_window_end,
+                execution.scheduled_at AS routine_scheduled_at, execution.slot > 0 AS routine_can_unschedule,
                 ARRAY(
                     SELECT context_id
                     FROM context_entities
@@ -23,6 +28,8 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
                 ) AS context_ids
          FROM systemtasks task
          LEFT JOIN domain_nodes node ON node.entity_id = task.domain_node_id
+         LEFT JOIN routine_executions execution ON execution.id = task.routine_execution_id
+         LEFT JOIN routines routine ON routine.id = execution.routine_id
          LEFT JOIN (
              SELECT systemtask_id AS task_id, COUNT(*) AS total
              FROM calendar_entries
@@ -357,6 +364,16 @@ pub async fn update_task_field(
 
 pub async fn delete_task(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
+
+    let deletable: Option<bool> = sqlx::query_scalar(
+        "SELECT routine_execution_id IS NULL FROM systemtasks WHERE entity_id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    if deletable != Some(true) {
+        return Ok(false);
+    }
 
     sqlx::query(
         "DELETE FROM systemtask_sessions

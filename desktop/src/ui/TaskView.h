@@ -2,15 +2,20 @@
 #define DESKTOP_TASKVIEW_H
 
 #include "../models/Context.h"
+#include "../models/Routine.h"
 #include "../models/Task.h"
 
 #include <QWidget>
+#include <functional>
 
 class ApiClient;
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+
+void showTaskActions(QWidget *parent, ApiClient &apiClient, const Task &task, const QPoint &position,
+                     const std::function<void(int)> &openTask);
 
 class TaskView : public QWidget {
 public:
@@ -25,7 +30,6 @@ private:
     void renderTasks();
     int selectedContextId() const;
     const Task &taskById(int id) const;
-    void openScheduleDialog(const Task &task, bool isReminder);
     void showTaskComments(const Task &task);
     void showTaskMenu(const QPoint &position);
 
@@ -38,6 +42,7 @@ private:
     QListWidget *taskList;
     std::vector<Context> contexts;
     std::vector<Task> tasks;
+    std::vector<Routine> routines;
     std::optional<int> taskToShow;
 };
 

@@ -90,6 +90,20 @@ void ApiClient::requestTasks(
             task.planningCount = object["planning_count"].toInteger();
             task.comments = parseComments(object["comments"].toArray());
             task.relations = parseTaskRelations(object["relations"].toArray());
+            if (object["estimated_effort_minutes"].isDouble()) {
+                task.estimatedEffortMinutes = object["estimated_effort_minutes"].toInt();
+            }
+            if (object["routine_execution_id"].isDouble()) {
+                task.routine = RoutineTask{
+                    .executionId = object["routine_execution_id"].toInt(),
+                    .routineId = object["routine_id"].toInt(),
+                    .systemTypeKey = object["routine_system_type_key"].toString(),
+                    .windowStart = QDateTime::fromString(object["routine_window_start"].toString(), Qt::ISODate),
+                    .windowEnd = QDateTime::fromString(object["routine_window_end"].toString(), Qt::ISODate),
+                    .scheduledAt = QDateTime::fromString(object["routine_scheduled_at"].toString(), Qt::ISODate),
+                    .canUnschedule = object["routine_can_unschedule"].toBool()
+                };
+            }
 
             tasks.push_back(task);
         }

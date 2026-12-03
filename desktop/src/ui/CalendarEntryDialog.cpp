@@ -8,6 +8,7 @@
 #include "../models/Task.h"
 
 #include <QComboBox>
+#include <QDateTimeEdit>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -19,6 +20,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QToolButton>
+#include <QTimeZone>
 #include <QVBoxLayout>
 
 std::optional<CreateCalendarEntry> showCalendarEntryDialog(
@@ -202,7 +204,91 @@ static QString planningHeading(const CalendarEntry &entry, const bool past) {
         + date(end) + " um " + time(end) + " Uhr";
 }
 
+QString routineWindowText(const Task &task) {
+    const QTimeZone zone("Europe/Berlin");
+    const auto start = task.routine->windowStart.toTimeZone(zone);
+    const auto end = task.routine->windowEnd.toTimeZone(zone);
+    if (start.time() == QTime(0, 0) && end.time() == QTime(0, 0)) {
+        const auto lastDate = end.date().addDays(-1);
+        const auto first = start.date().toString("dd.MM.yyyy");
+        return start.date() == lastDate ? first : first + " – " + lastDate.toString("dd.MM.yyyy");
+    }
+    return start.toString("dd.MM.yyyy, HH:mm") + " – " + end.toString("dd.MM.yyyy, HH:mm");
+}
+
+QString routineTaskTimeText(const Task &task) {
+    const auto scheduled = task.routine->scheduledAt;
+    if (scheduled.isValid()) {
+        return germanUiLocale().toString(scheduled.toTimeZone(QTimeZone("Europe/Berlin")), "dddd, dd.MM., HH:mm");
+    }
+    return task.estimatedEffortMinutes ? QString("%1 Minuten · Noch nicht verplant").arg(*task.estimatedEffortMinutes)
+                                       : QStringLiteral("Noch nicht verplant");
+}
+
+void showRoutineScheduleDialog(QWidget *parent, ApiClient &apiClient, const Task &task, const QDate preferredDate) {
+    const RoutineTask execution = *task.routine;
+    const QTimeZone zone("Europe/Berlin");
+    const auto now = QDateTime::currentDateTime(zone);
+    const auto nextMinute = now.addSecs(60 - now.time().second()).addMSecs(-now.time().msec());
+    const auto earliest = qMax(execution.windowStart.toTimeZone(zone), nextMinute);
+    const auto latest = execution.windowEnd.toTimeZone(zone).addSecs(
+        -60LL * task.estimatedEffortMinutes.value_or(1));
+    const bool editable = task.isOpen() && execution.windowEnd > now;
+
+    QDialog dialog(parent);
+    dialog.setWindowTitle("Zeitplanung – " + task.name);
+    auto *layout = new QFormLayout(&dialog);
+    layout->addRow("Zeitraum", new QLabel(routineWindowText(task), &dialog));
+    if (task.estimatedEffortMinutes) {
+        layout->addRow("Dauer", new QLabel(QString("%1 Minuten").arg(*task.estimatedEffortMinutes), &dialog));
+    }
+    layout->addRow("Aktueller Termin", new QLabel(routineTaskTimeText(task), &dialog));
+
+    QDateTimeEdit *start = nullptr;
+    if (editable && earliest <= latest) {
+        start = new QDateTimeEdit(&dialog);
+        start->setTimeZone(zone);
+        start->setDisplayFormat("dd.MM.yyyy HH:mm");
+        start->setCalendarPopup(true);
+        start->setDateTimeRange(earliest, latest);
+        const auto initial = execution.scheduledAt.isValid() ? execution.scheduledAt.toTimeZone(zone)
+            : preferredDate.isValid() ? QDateTime(preferredDate, QTime(9, 0), zone) : earliest;
+        start->setDateTime(qBound(earliest, initial, latest));
+        layout->addRow("Beginn", start);
+    }
+    auto *buttons = new QDialogButtonBox(start ? QDialogButtonBox::Save | QDialogButtonBox::Cancel
+                                               : QDialogButtonBox::Close, &dialog);
+    QPushButton *clear = nullptr;
+    if (editable && execution.canUnschedule && execution.scheduledAt.isValid()) {
+        clear = buttons->addButton("Termin entfernen", QDialogButtonBox::ActionRole);
+    }
+    if (clear) {
+        QObject::connect(clear, &QPushButton::clicked, &dialog, [&] {
+            apiClient.scheduleRoutineExecution(execution.executionId, {});
+            dialog.accept();
+        });
+    }
+    if (start) {
+        buttons->button(QDialogButtonBox::Save)->setText("Einplanen");
+        buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+            apiClient.scheduleRoutineExecution(execution.executionId, start->dateTime());
+            dialog.accept();
+        });
+    } else {
+        buttons->button(QDialogButtonBox::Close)->setText("Schließen");
+    }
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addRow(buttons);
+    prepareFormDialog(dialog, *buttons);
+    dialog.exec();
+}
+
 void showTaskPlanningDialog(QWidget *parent, ApiClient &apiClient, const Task &task) {
+    if (task.routine) {
+        showRoutineScheduleDialog(parent, apiClient, task);
+        return;
+    }
     QDialog dialog(parent);
     dialog.setWindowTitle("Zeitplanung – " + task.name);
     auto *layout = new QVBoxLayout(&dialog);

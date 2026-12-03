@@ -9,6 +9,9 @@ class ApiClient;
 class QListWidget;
 class QShowEvent;
 
+void showRoutineDetail(QWidget *parent, ApiClient &apiClient, Routine routine);
+void showRoutinePlanner(QWidget *parent, ApiClient &apiClient, QDate from, QDate through);
+
 class RoutineView final : public QWidget {
 public:
     explicit RoutineView(ApiClient &apiClient, QWidget *parent = nullptr);

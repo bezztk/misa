@@ -7,6 +7,7 @@ use crate::models::comment::Comment;
 pub const OPEN_SYSTEM_TASK_STATE_ID: i32 = 1;
 pub const IN_PROGRESS_SYSTEM_TASK_STATE_ID: i32 = 2;
 pub const COMPLETED_SYSTEM_TASK_STATE_ID: i32 = 3;
+pub const EXPIRED_SYSTEM_TASK_STATE_ID: i32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
 pub struct SystemTaskState {
@@ -40,6 +41,7 @@ pub struct SystemTask {
     pub lasting_impact_id: Option<i32>,
     pub estimated_effort_minutes: Option<i32>,
     pub due_at: Option<DateTime<Utc>>,
+    pub routine_execution_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize)]
@@ -53,6 +55,14 @@ pub struct TaskListItem {
     pub priority_id: i32,
     pub due_at: Option<DateTime<Utc>>,
     pub planning_count: i64,
+    pub estimated_effort_minutes: Option<i32>,
+    pub routine_execution_id: Option<i32>,
+    pub routine_id: Option<i32>,
+    pub routine_system_type_key: Option<String>,
+    pub routine_window_start: Option<DateTime<Utc>>,
+    pub routine_window_end: Option<DateTime<Utc>>,
+    pub routine_scheduled_at: Option<DateTime<Utc>>,
+    pub routine_can_unschedule: Option<bool>,
     #[sqlx(skip)]
     pub comments: Vec<Comment>,
     #[sqlx(skip)]
