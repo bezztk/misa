@@ -15,6 +15,23 @@ enum class TaskField {
     DueAt = 4
 };
 
+enum class TaskRelationType {
+    Contains = 1,
+    DependsOn = 2,
+    ShouldFollow = 3,
+    RelatesTo = 4,
+    PartOf = 5,
+    Blocks = 6,
+    ShouldPrecede = 7
+};
+
+struct TaskRelation {
+    int id;
+    int relatedTaskId;
+    QString relatedTaskName;
+    TaskRelationType type;
+};
+
 struct Task {
     int id;
     std::vector<int> contextIds;

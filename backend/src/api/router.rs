@@ -120,7 +120,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/rss/feeds/{id}/read", post(rss_handler::mark_feed_read))
         .route("/rss/entries", get(rss_handler::get_entries))
         .route("/rss/entries/{id}", patch(rss_handler::update_entry))
-        .route("/routines", get(routine_handler::get_routines).post(routine_handler::create_routine))
+        .route(
+            "/routines",
+            get(routine_handler::get_routines).post(routine_handler::create_routine),
+        )
         .route(
             "/routines/system-types",
             get(routine_handler::get_system_routine_types),
@@ -310,13 +313,22 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             put(task_handler::update_task_contexts),
         )
         .route(
+            "/tasks/{id}/relations",
+            get(task_handler::get_task_relations).post(task_handler::create_task_relation),
+        )
+        .route(
+            "/tasks/{id}/relations/{relation_id}",
+            delete(task_handler::delete_task_relation),
+        )
+        .route(
             "/tasks",
             get(task_handler::get_tasks).post(task_handler::create_task),
         );
 
-    Ok(Router::new()
-        .route("/health", get(health))
-        .nest("/api", api_routes.with_state(pool).merge(file_handler::router()?)))
+    Ok(Router::new().route("/health", get(health)).nest(
+        "/api",
+        api_routes.with_state(pool).merge(file_handler::router()?),
+    ))
 }
 
 async fn health() -> &'static str {

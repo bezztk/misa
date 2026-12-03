@@ -6,6 +6,7 @@
 #include "ContentEditor.h"
 #include "DocumentEditor.h"
 #include "TaskEditDialog.h"
+#include "TaskRelationsDialog.h"
 #include "VersionHistoryDialog.h"
 #include "WorkspaceSplitter.h"
 
@@ -1546,10 +1547,13 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 }
 
                 QMenu menu(taskListView);
+                const int taskId = index.data(Qt::UserRole).toInt();
+                const QString taskName = index.data().toString();
                 QAction *editAction = menu.addAction(
                     Icons::get(Icons::Edit),
                     "Bearbeiten"
                 );
+                QAction *relationsAction = menu.addAction("Beziehungen verwalten");
                 QAction *commentsAction = menu.addAction(
                     Icons::get(Icons::Comments),
                     "Kommentare anzeigen"
@@ -1563,9 +1567,10 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 QAction *selectedAction = menu.exec(
                     taskListView->viewport()->mapToGlobal(position)
                 );
-                const int taskId = index.data(Qt::UserRole).toInt();
                 if (selectedAction == editAction) {
                     editTask(taskId);
+                } else if (selectedAction == relationsAction) {
+                    showTaskRelationsDialog(this, apiClient, taskId, taskName);
                 } else if (selectedAction == commentsAction) {
                     showTaskComments(taskId);
                 } else if (selectedAction == deleteAction) {
@@ -1575,7 +1580,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                         taskListView,
                         apiClient,
                         taskId,
-                        "Versionshistorie – " + index.data().toString()
+                        "Versionshistorie – " + taskName
                     );
                 }
             });

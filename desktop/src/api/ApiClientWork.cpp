@@ -14,6 +14,10 @@ static QJsonArray contextIdsJson(const std::vector<int> &contextIds) {
     return values;
 }
 
+static QString taskRelationsPath(const int taskId) {
+    return QStringLiteral("/tasks/%1/relations").arg(taskId);
+}
+
 void ApiClient::getTasks(LoadFinished finished) {
     const bool handleErrorLocally = static_cast<bool>(finished);
     requestTasks(*this, handleErrorLocally, [this, finished = std::move(finished)](auto tasks) {
@@ -78,6 +82,68 @@ void ApiClient::requestTasks(
     });
 }
 
+void ApiClient::getTaskRelations(
+    const int taskId, QObject &context,
+    std::function<void(std::optional<std::vector<TaskRelation>>)> finished
+) {
+    auto *reply = getData(taskRelationsPath(taskId), true);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, finished = std::move(finished)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Beziehungen laden", response) || !response.isArray()) {
+            finished(std::nullopt);
+            return;
+        }
+
+        std::vector<TaskRelation> relations;
+        for (const QJsonValue &value : response.array()) {
+            const QJsonObject object = value.toObject();
+            relations.push_back({
+                .id = object["id"].toInt(),
+                .relatedTaskId = object["related_task_id"].toInt(),
+                .relatedTaskName = object["related_task_name"].toString(),
+                .type = static_cast<TaskRelationType>(object["relation_type_id"].toInt()),
+            });
+        }
+        finished(std::move(relations));
+    });
+}
+
+void ApiClient::createTaskRelation(
+    const int taskId, const int relatedTaskId, const TaskRelationType type,
+    QObject &context, std::function<void(int)> finished
+) {
+    sendTaskRelationChange(taskRelationsPath(taskId), "POST", {
+        {"related_task_id", relatedTaskId},
+        {"relation_type_id", static_cast<int>(type)},
+    }, context, std::move(finished));
+}
+
+void ApiClient::deleteTaskRelation(
+    const int taskId, const int relationId, QObject &context, std::function<void(int)> finished
+) {
+    sendTaskRelationChange(taskRelationsPath(taskId) + "/" + QString::number(relationId),
+                           "DELETE", {}, context, std::move(finished));
+}
+
+void ApiClient::sendTaskRelationChange(
+    const QString &path, const QByteArray &method, const QJsonObject &body,
+    QObject &context, std::function<void(int)> finished
+) {
+    QNetworkRequest request(buildUrl(path));
+    request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+    QByteArray data;
+    if (!body.isEmpty()) {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        data = QJsonDocument(body).toJson();
+    }
+    auto *reply = manager.sendCustomRequest(request, method, data);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [reply, finished = std::move(finished)] {
+        finished(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt());
+    });
+}
+
 void ApiClient::createTask(const CreateTask &task) {
     QNetworkRequest networkRequest(buildUrl(PATH_TASKS));
     networkRequest.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
@@ -115,6 +181,8 @@ void ApiClient::updateTaskField(
         + "/fields/" + QString::number(static_cast<int>(field))
     ));
     networkRequest.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    const bool isState = field == TaskField::StateId;
+    networkRequest.setAttribute(HANDLE_ERROR_LOCALLY, isState);
 
     QJsonObject json;
     json["value"] = value;
@@ -125,10 +193,14 @@ void ApiClient::updateTaskField(
         QJsonDocument(json).toJson()
     );
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        if (reply->error() == QNetworkReply::NoError
-            && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 204) {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, isState] {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() == QNetworkReply::NoError && status == 204) {
             emit taskUpdated();
+        } else if (isState) {
+            emit requestFailed(status == 409
+                ? "Der Aufgabenstatus kann erst geändert werden, wenn alle Abhängigkeiten abgeschlossen sind."
+                : "Der Aufgabenstatus konnte nicht geändert werden.");
         }
 
         reply->deleteLater();

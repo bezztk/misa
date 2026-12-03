@@ -1,10 +1,13 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
+use crate::models::entity::EntityRelationType;
 use crate::models::system_task::{
-    CreateTaskRequest, TaskContextsRequest, TaskField, TaskFieldUpdate, TaskFieldUpdateRequest,
-    TaskListItem,
+    CreateTaskRelationRequest, CreateTaskRequest, TaskContextsRequest, TaskField, TaskFieldUpdate,
+    TaskFieldUpdateRequest, TaskListItem, TaskRelation, TaskRelationType,
 };
-use crate::repositories::task_repository::{self, TaskContextUpdate};
+use crate::repositories::task_repository::{
+    self, CreateTaskRelationResult, TaskContextUpdate, TaskFieldUpdateResult,
+};
 use crate::validation::valid_name;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -13,6 +16,58 @@ use sqlx::PgPool;
 
 pub async fn get_tasks(State(pool): State<PgPool>) -> ApiResult<Json<Vec<TaskListItem>>> {
     Ok(Json(task_repository::get_tasks(&pool).await?))
+}
+
+pub async fn get_task_relations(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<Json<Vec<TaskRelation>>> {
+    Ok(Json(task_repository::get_task_relations(&pool, id).await?))
+}
+
+pub async fn create_task_relation(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(payload): Json<CreateTaskRelationRequest>,
+) -> ApiResult<StatusCode> {
+    let other_id = payload.related_task_id;
+    if id == other_id {
+        return Err(ApiError::BadRequest);
+    }
+
+    let (source_id, target_id, relation_type) = match payload.relation_type_id {
+        kind if kind == TaskRelationType::PartOf as i32 => {
+            (other_id, id, EntityRelationType::Contains)
+        }
+        kind if kind == TaskRelationType::DependsOn as i32 => {
+            (id, other_id, EntityRelationType::DependsOn)
+        }
+        kind if kind == TaskRelationType::ShouldFollow as i32 => {
+            (id, other_id, EntityRelationType::ShouldFollow)
+        }
+        kind if kind == TaskRelationType::RelatesTo as i32 => (
+            id.min(other_id),
+            id.max(other_id),
+            EntityRelationType::RelatesTo,
+        ),
+        _ => return Err(ApiError::BadRequest),
+    };
+
+    match task_repository::create_task_relation(&pool, source_id, target_id, relation_type).await? {
+        CreateTaskRelationResult::Created => Ok(StatusCode::CREATED),
+        CreateTaskRelationResult::NotFound => Err(ApiError::NotFound),
+        CreateTaskRelationResult::Duplicate => Err(ApiError::Conflict),
+    }
+}
+
+pub async fn delete_task_relation(
+    State(pool): State<PgPool>,
+    Path((task_id, relation_id)): Path<(i32, i32)>,
+) -> ApiResult<StatusCode> {
+    if !task_repository::delete_task_relation(&pool, task_id, relation_id).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn create_task(
@@ -76,11 +131,11 @@ pub async fn update_task_field(
         ),
     };
 
-    if !task_repository::update_task_field(&pool, id, update).await? {
-        return Err(ApiError::NotFound);
+    match task_repository::update_task_field(&pool, id, update).await? {
+        TaskFieldUpdateResult::Updated => Ok(StatusCode::NO_CONTENT),
+        TaskFieldUpdateResult::NotFound => Err(ApiError::NotFound),
+        TaskFieldUpdateResult::Blocked => Err(ApiError::Conflict),
     }
-
-    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn delete_task(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<StatusCode> {

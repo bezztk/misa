@@ -1,8 +1,11 @@
-use crate::models::entity::EntityType;
+use crate::models::entity::{EntityRelationType, EntityType};
 use crate::models::system_task::{
-    OPEN_SYSTEM_TASK_STATE_ID, TaskField, TaskFieldUpdate, TaskListItem,
+    COMPLETED_SYSTEM_TASK_STATE_ID, IN_PROGRESS_SYSTEM_TASK_STATE_ID, OPEN_SYSTEM_TASK_STATE_ID,
+    TaskField, TaskFieldUpdate, TaskListItem, TaskRelation, TaskRelationType,
 };
-use crate::repositories::{comment_repository, context_repository, entity_repository};
+use crate::repositories::{
+    comment_repository, context_repository, entity_relation_repository, entity_repository,
+};
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use sqlx::PgPool;
@@ -39,6 +42,115 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
             .collect();
     }
     Ok(tasks)
+}
+
+pub async fn get_task_relations(pool: &PgPool, id: i32) -> Result<Vec<TaskRelation>, sqlx::Error> {
+    let rows = sqlx::query_as::<_, (i32, i32, String, EntityRelationType, bool)>(
+        "SELECT relation.id, other.entity_id, other.name, relation.relation_type_id,
+                relation.source_entity_id = $1 AS outgoing
+         FROM systemtasks task
+         JOIN entity_relations relation
+             ON task.entity_id IN (relation.source_entity_id, relation.target_entity_id)
+         JOIN systemtasks other ON other.entity_id = CASE
+             WHEN relation.source_entity_id = $1 THEN relation.target_entity_id
+             ELSE relation.source_entity_id
+         END
+         WHERE task.entity_id = $1
+         ORDER BY other.name, other.entity_id",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, related_task_id, related_task_name, relation_type, outgoing)| {
+                let perspective = match (relation_type, outgoing) {
+                    (EntityRelationType::Contains, true) => TaskRelationType::Contains,
+                    (EntityRelationType::Contains, false) => TaskRelationType::PartOf,
+                    (EntityRelationType::DependsOn, true) => TaskRelationType::DependsOn,
+                    (EntityRelationType::DependsOn, false) => TaskRelationType::Blocks,
+                    (EntityRelationType::ShouldFollow, true) => TaskRelationType::ShouldFollow,
+                    (EntityRelationType::ShouldFollow, false) => TaskRelationType::ShouldPrecede,
+                    (EntityRelationType::RelatesTo, _) => TaskRelationType::RelatesTo,
+                };
+                TaskRelation {
+                    id,
+                    related_task_id,
+                    related_task_name,
+                    relation_type_id: perspective as i32,
+                }
+            },
+        )
+        .collect())
+}
+
+pub enum CreateTaskRelationResult {
+    Created,
+    NotFound,
+    Duplicate,
+}
+
+pub async fn create_task_relation(
+    pool: &PgPool,
+    source_id: i32,
+    target_id: i32,
+    relation_type: EntityRelationType,
+) -> Result<CreateTaskRelationResult, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let tasks = sqlx::query_scalar::<_, i32>(
+        "SELECT entity.id FROM entities entity
+         JOIN systemtasks task ON task.entity_id = entity.id
+         WHERE entity.id IN ($1, $2)
+         ORDER BY entity.id
+         FOR KEY SHARE OF entity",
+    )
+    .bind(source_id)
+    .bind(target_id)
+    .fetch_all(&mut *transaction)
+    .await?;
+    if tasks.len() != 2 {
+        return Ok(CreateTaskRelationResult::NotFound);
+    }
+
+    if relation_type == EntityRelationType::DependsOn {
+        // Serialize adding prerequisites with starting the dependent task.
+        sqlx::query("SELECT entity_id FROM systemtasks WHERE entity_id = $1 FOR NO KEY UPDATE")
+            .bind(source_id)
+            .execute(&mut *transaction)
+            .await?;
+    }
+
+    let created =
+        entity_relation_repository::link(&mut transaction, source_id, target_id, relation_type)
+            .await?;
+    transaction.commit().await?;
+    Ok(if created {
+        CreateTaskRelationResult::Created
+    } else {
+        CreateTaskRelationResult::Duplicate
+    })
+}
+
+pub async fn delete_task_relation(
+    pool: &PgPool,
+    task_id: i32,
+    relation_id: i32,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "DELETE FROM entity_relations relation
+         USING systemtasks source, systemtasks target
+         WHERE relation.id = $2
+           AND source.entity_id = relation.source_entity_id
+           AND target.entity_id = relation.target_entity_id
+           AND $1 IN (source.entity_id, target.entity_id)",
+    )
+    .bind(task_id)
+    .bind(relation_id)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
 }
 
 pub async fn create_task(
@@ -103,11 +215,17 @@ pub async fn update_task_contexts(
     Ok(TaskContextUpdate::Updated)
 }
 
+pub enum TaskFieldUpdateResult {
+    Updated,
+    NotFound,
+    Blocked,
+}
+
 pub async fn update_task_field(
     pool: &PgPool,
     id: i32,
     update: TaskFieldUpdate,
-) -> Result<bool, sqlx::Error> {
+) -> Result<TaskFieldUpdateResult, sqlx::Error> {
     let mut transaction = pool.begin().await?;
 
     let (field, old_value, new_value) = match update {
@@ -119,10 +237,10 @@ pub async fn update_task_field(
             .fetch_optional(&mut *transaction)
             .await?
             else {
-                return Ok(false);
+                return Ok(TaskFieldUpdateResult::NotFound);
             };
             if old_value == value {
-                return Ok(true);
+                return Ok(TaskFieldUpdateResult::Updated);
             }
             sqlx::query("UPDATE systemtasks SET name = $2 WHERE entity_id = $1")
                 .bind(id)
@@ -133,16 +251,38 @@ pub async fn update_task_field(
         }
         TaskFieldUpdate::StateId(value) => {
             let Some(old_value) = sqlx::query_scalar::<_, i32>(
-                "SELECT state_id FROM systemtasks WHERE entity_id = $1 FOR UPDATE",
+                "SELECT state_id FROM systemtasks WHERE entity_id = $1 FOR NO KEY UPDATE",
             )
             .bind(id)
             .fetch_optional(&mut *transaction)
             .await?
             else {
-                return Ok(false);
+                return Ok(TaskFieldUpdateResult::NotFound);
             };
             if old_value == value {
-                return Ok(true);
+                return Ok(TaskFieldUpdateResult::Updated);
+            }
+            if value == IN_PROGRESS_SYSTEM_TASK_STATE_ID
+                || (value == COMPLETED_SYSTEM_TASK_STATE_ID
+                    && old_value != IN_PROGRESS_SYSTEM_TASK_STATE_ID)
+            {
+                let blocked = sqlx::query_scalar::<_, bool>(
+                    "SELECT EXISTS (
+                         SELECT 1 FROM entity_relations relation
+                         JOIN systemtasks prerequisite ON prerequisite.entity_id = relation.target_entity_id
+                         WHERE relation.source_entity_id = $1
+                           AND relation.relation_type_id = $2
+                           AND prerequisite.state_id <> $3
+                     )",
+                )
+                .bind(id)
+                .bind(EntityRelationType::DependsOn as i32)
+                .bind(COMPLETED_SYSTEM_TASK_STATE_ID)
+                .fetch_one(&mut *transaction)
+                .await?;
+                if blocked {
+                    return Ok(TaskFieldUpdateResult::Blocked);
+                }
             }
             sqlx::query("UPDATE systemtasks SET state_id = $2 WHERE entity_id = $1")
                 .bind(id)
@@ -159,10 +299,10 @@ pub async fn update_task_field(
             .fetch_optional(&mut *transaction)
             .await?
             else {
-                return Ok(false);
+                return Ok(TaskFieldUpdateResult::NotFound);
             };
             if old_value == value {
-                return Ok(true);
+                return Ok(TaskFieldUpdateResult::Updated);
             }
             sqlx::query("UPDATE systemtasks SET priority_id = $2 WHERE entity_id = $1")
                 .bind(id)
@@ -179,10 +319,10 @@ pub async fn update_task_field(
             .fetch_optional(&mut *transaction)
             .await?
             else {
-                return Ok(false);
+                return Ok(TaskFieldUpdateResult::NotFound);
             };
             if old_value == value {
-                return Ok(true);
+                return Ok(TaskFieldUpdateResult::Updated);
             }
             sqlx::query("UPDATE systemtasks SET due_at = $2 WHERE entity_id = $1")
                 .bind(id)
@@ -204,7 +344,7 @@ pub async fn update_task_field(
     .await?;
     transaction.commit().await?;
 
-    Ok(true)
+    Ok(TaskFieldUpdateResult::Updated)
 }
 
 pub async fn delete_task(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {

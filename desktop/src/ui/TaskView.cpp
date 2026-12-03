@@ -8,6 +8,7 @@
 #include "ListUi.h"
 #include "TaskEditDialog.h"
 #include "TaskPriority.h"
+#include "TaskRelationsDialog.h"
 #include "VersionHistoryDialog.h"
 #include "../api/ApiClient.h"
 
@@ -506,6 +507,7 @@ void TaskView::showTaskMenu(const QPoint &position) {
     const auto *appointment = scheduleMenu->addAction("Termin");
     scheduleMenu->addAction("Routine")->setEnabled(false);
     const auto *planning = menu.addAction(Icons::get(Icons::Calendar), "Zeitplanung anzeigen");
+    const auto *relations = menu.addAction("Beziehungen verwalten");
     const auto *comments = menu.addAction(
         Icons::get(Icons::Comments),
         task.comments.empty() ? "Kommentare anzeigen"
@@ -525,6 +527,8 @@ void TaskView::showTaskMenu(const QPoint &position) {
         openScheduleDialog(task, selected == reminder);
     } else if (selected == planning) {
         showTaskPlanningDialog(this, apiClient, task);
+    } else if (selected == relations) {
+        showTaskRelationsDialog(this, apiClient, task.id, task.name);
     } else if (selected == comments) {
         showTaskComments(task);
     } else if (selected == history) {

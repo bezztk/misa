@@ -6,8 +6,8 @@ pub async fn link(
     source_entity_id: i32,
     target_entity_id: i32,
     relation_type: EntityRelationType,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
         "INSERT INTO entity_relations (source_entity_id, target_entity_id, relation_type_id)
          VALUES ($1, $2, $3)
          ON CONFLICT (source_entity_id, target_entity_id, relation_type_id) DO NOTHING",
@@ -17,7 +17,7 @@ pub async fn link(
     .bind(relation_type as i32)
     .execute(connection)
     .await?;
-    Ok(())
+    Ok(result.rows_affected() > 0)
 }
 
 pub async fn unlink(

@@ -143,6 +143,12 @@ public:
     void getMetadata(LoadFinished finished = {});
     void getTasks(LoadFinished finished = {});
     void getTasks(QObject &context, std::function<void(std::optional<std::vector<Task>>)> finished);
+    void getTaskRelations(int taskId, QObject &context,
+                          std::function<void(std::optional<std::vector<TaskRelation>>)> finished);
+    void createTaskRelation(int taskId, int relatedTaskId, TaskRelationType type,
+                            QObject &context, std::function<void(int)> finished);
+    void deleteTaskRelation(int taskId, int relationId, QObject &context,
+                            std::function<void(int)> finished);
     void getPersons();
     void savePerson(const Person &person, LoadFinished finished);
     void deletePerson(int id);
@@ -313,6 +319,8 @@ private:
     QNetworkReply *getData(const QString &path, bool handleErrorLocally);
     void requestTasks(QObject &context, bool handleErrorLocally,
                       std::function<void(std::optional<std::vector<Task>>)> finished);
+    void sendTaskRelationChange(const QString &path, const QByteArray &method, const QJsonObject &body,
+                                QObject &context, std::function<void(int)> finished);
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);

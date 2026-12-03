@@ -30,7 +30,11 @@ CREATE TABLE entity_relation_types
     id   integer PRIMARY KEY,
     name varchar(50) NOT NULL UNIQUE
 );
-INSERT INTO entity_relation_types (id, name) VALUES (1, 'contains');
+INSERT INTO entity_relation_types (id, name)
+VALUES (1, 'contains'),
+       (2, 'depends_on'),
+       (3, 'should_follow'),
+       (4, 'relates_to');
 
 CREATE TABLE entity_relations
 (
@@ -39,7 +43,11 @@ CREATE TABLE entity_relations
     target_entity_id integer NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
     relation_type_id integer NOT NULL REFERENCES entity_relation_types (id),
 
-    UNIQUE (source_entity_id, target_entity_id, relation_type_id)
+    UNIQUE (source_entity_id, target_entity_id, relation_type_id),
+    CONSTRAINT entity_relations_distinct_entities CHECK (source_entity_id <> target_entity_id),
+    CONSTRAINT entity_relations_relates_to_order CHECK (
+        relation_type_id <> 4 OR source_entity_id < target_entity_id
+    )
 );
 CREATE INDEX idx_entity_relations_target_entity_id ON entity_relations (target_entity_id);
 

@@ -5,6 +5,8 @@ use serde_json::Value;
 use crate::models::comment::Comment;
 
 pub const OPEN_SYSTEM_TASK_STATE_ID: i32 = 1;
+pub const IN_PROGRESS_SYSTEM_TASK_STATE_ID: i32 = 2;
+pub const COMPLETED_SYSTEM_TASK_STATE_ID: i32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
 pub struct SystemTaskState {
@@ -67,6 +69,31 @@ pub struct CreateTaskRequest {
 #[derive(Debug, Deserialize)]
 pub struct TaskContextsRequest {
     pub context_ids: Vec<i32>,
+}
+
+#[repr(i32)]
+pub enum TaskRelationType {
+    Contains = 1,
+    DependsOn = 2,
+    ShouldFollow = 3,
+    RelatesTo = 4,
+    PartOf = 5,
+    Blocks = 6,
+    ShouldPrecede = 7,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TaskRelation {
+    pub id: i32,
+    pub related_task_id: i32,
+    pub related_task_name: String,
+    pub relation_type_id: i32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateTaskRelationRequest {
+    pub related_task_id: i32,
+    pub relation_type_id: i32,
 }
 
 #[derive(Debug, Deserialize)]

@@ -18,9 +18,12 @@ pub enum EntityType {
 }
 
 #[repr(i32)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 pub enum EntityRelationType {
     Contains = 1,
+    DependsOn = 2,
+    ShouldFollow = 3,
+    RelatesTo = 4,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]
