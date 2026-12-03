@@ -6,6 +6,9 @@
 class ApiClient;
 class QString;
 class QWidget;
+enum class TaskRelationType;
+
+QString taskRelationSentenceTemplate(TaskRelationType type);
 
 std::optional<int> showTaskRelationsDialog(
     QWidget *parent, ApiClient &apiClient, int taskId, const QString &taskName

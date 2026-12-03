@@ -43,6 +43,7 @@ struct Task {
     QDateTime dueAt;
     qint64 planningCount;
     std::vector<Comment> comments;
+    std::vector<TaskRelation> relations;
 
     bool isOpen() const {
         return stateId == 1 || stateId == 2;

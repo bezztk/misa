@@ -55,6 +55,8 @@ pub struct TaskListItem {
     pub planning_count: i64,
     #[sqlx(skip)]
     pub comments: Vec<Comment>,
+    #[sqlx(skip)]
+    pub relations: Vec<TaskRelation>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,7 +84,7 @@ pub enum TaskRelationType {
     ShouldPrecede = 7,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TaskRelation {
     pub id: i32,
     pub related_task_id: i32,

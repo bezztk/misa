@@ -25,12 +25,15 @@
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QStyledItemDelegate>
+#include <QTextLayout>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <array>
 #include <functional>
 #include <utility>
+
+Q_DECLARE_METATYPE(std::vector<TaskRelation>)
 
 namespace {
 constexpr int ALL_TASKS = -1;
@@ -42,6 +45,7 @@ constexpr int TASK_STATUS_COLOR_ROLE = Qt::UserRole + 3;
 constexpr int TASK_COMMENT_COUNT_ROLE = Qt::UserRole + 4;
 constexpr int TASK_PLANNING_COUNT_ROLE = Qt::UserRole + 5;
 constexpr int TASK_DETAILS_ROLE = Qt::UserRole + 6;
+constexpr int TASK_RELATIONS_ROLE = Qt::UserRole + 7;
 
 
 constexpr int taskLineHeight = 22;
@@ -54,14 +58,16 @@ constexpr int indicatorGap = 10;
 struct TaskCardLine {
     TaskCardLine(const QStyleOptionViewItem &option, const QModelIndex &index)
         : titleFont(option.font), detailFont(option.font),
-          details(index.data(TASK_DETAILS_ROLE).toStringList()), status(index.data(TASK_STATUS_ROLE).toString()) {
+          details(index.data(TASK_DETAILS_ROLE).toStringList()),
+          relations(index.data(TASK_RELATIONS_ROLE).value<std::vector<TaskRelation>>()),
+          status(index.data(TASK_STATUS_ROLE).toString()) {
         titleFont.setPixelSize(Theme::metric("fontBody"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         detailFont.setPixelSize(Theme::metric("fontCaption"));
         const QFontMetrics titleMetrics(titleFont);
         const QFontMetrics detailMetrics(detailFont);
 
-        const int lineTop = option.rect.top() + (details.isEmpty()
+        const int lineTop = option.rect.top() + (details.isEmpty() && relations.empty()
             ? (option.rect.height() - taskLineHeight) / 2 : 12);
         bounds = QRect(option.rect.left() + 24, lineTop, qMax(0, option.rect.width() - 48), taskLineHeight);
         const int statusWidth = qMin(detailMetrics.horizontalAdvance(status), bounds.width());
@@ -87,9 +93,15 @@ struct TaskCardLine {
         planningRect = QRect(planningLeft, lineTop, planningWidth, taskLineHeight).intersected(content);
     }
 
+    QRect relationRect(const int row) const {
+        return bounds.adjusted(priorityWidth, 0, 0, 0)
+            .translated(0, (1 + static_cast<int>(details.size()) + row) * taskLineHeight);
+    }
+
     QFont titleFont;
     QFont detailFont;
     QStringList details;
+    std::vector<TaskRelation> relations;
     QString status;
     QString title;
     QRect bounds;
@@ -101,14 +113,85 @@ struct TaskCardLine {
     int indicatorsLeft;
 };
 
+class CardRelationText {
+public:
+    CardRelationText(const TaskRelation &relation, const QFont &font, const QPalette &palette, const QRect &bounds)
+        : bounds(bounds) {
+        const QString sentence = taskRelationSentenceTemplate(relation.type);
+        const qsizetype placeholder = sentence.indexOf("%1");
+        if (placeholder < 0 || bounds.isEmpty()) {
+            return;
+        }
+
+        const QString suffix = sentence.mid(placeholder + 2);
+        const QFontMetrics metrics(font);
+        QFont linkFont = font;
+        linkFont.setBold(true);
+        linkFont.setUnderline(true);
+        const QFontMetrics linkMetrics(linkFont);
+        const int linkWidth = qMin(linkMetrics.horizontalAdvance(relation.relatedTaskName), bounds.width() / 4);
+        const QString prefix = metrics.elidedText(sentence.left(placeholder), Qt::ElideRight, bounds.width() - linkWidth);
+        const int available = bounds.width() - metrics.horizontalAdvance(prefix) - metrics.horizontalAdvance(suffix);
+        const QString name = linkMetrics.elidedText(relation.relatedTaskName, Qt::ElideRight, qMax(linkWidth, available));
+        linkStart = static_cast<int>(prefix.size());
+        linkLength = static_cast<int>(name.size());
+
+        layout.setText(prefix + name + suffix);
+        layout.setFont(font);
+        QTextOption options;
+        options.setWrapMode(QTextOption::NoWrap);
+        layout.setTextOption(options);
+        QTextCharFormat format;
+        format.setFont(linkFont);
+        format.setForeground(palette.link());
+        layout.setFormats({QTextLayout::FormatRange{linkStart, linkLength, format}});
+        layout.beginLayout();
+        line = layout.createLine();
+        if (line.isValid()) {
+            line.setLineWidth(bounds.width());
+        }
+        layout.endLayout();
+    }
+
+    void paint(QPainter &painter) const {
+        if (line.isValid()) {
+            const QPointF origin(bounds.left(), bounds.top() + (bounds.height() - line.height()) / 2);
+            layout.draw(&painter, origin);
+        }
+    }
+
+    bool linkContains(const QPoint &point) const {
+        if (!bounds.contains(point) || !line.isValid() || linkLength == 0) {
+            return false;
+        }
+        const int x = point.x() - bounds.left();
+        if (x >= line.naturalTextWidth()) {
+            return false;
+        }
+        const int character = line.xToCursor(x, QTextLine::CursorOnCharacter);
+        return character >= linkStart && character < linkStart + linkLength;
+    }
+
+private:
+    QRect bounds;
+    QTextLayout layout;
+    QTextLine line;
+    int linkStart = 0;
+    int linkLength = 0;
+};
+
 class TaskCardDelegate final : public QStyledItemDelegate {
 public:
-    TaskCardDelegate(std::function<void(int)> openComments, std::function<void(int)> openPlanning, QObject *parent)
-        : QStyledItemDelegate(parent), openComments(std::move(openComments)), openPlanning(std::move(openPlanning)) {}
+    TaskCardDelegate(
+        std::function<void(int)> openComments, std::function<void(int)> openPlanning,
+        std::function<void(int)> openTask, QObject *parent
+    ) : QStyledItemDelegate(parent), openComments(std::move(openComments)),
+        openPlanning(std::move(openPlanning)), openTask(std::move(openTask)) {}
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &index) const override {
         const int detailCount = static_cast<int>(index.data(TASK_DETAILS_ROLE).toStringList().size());
-        return {0, qMax(56, 28 + (1 + detailCount) * taskLineHeight)};
+        const int relationCount = static_cast<int>(index.data(TASK_RELATIONS_ROLE).value<std::vector<TaskRelation>>().size());
+        return {0, qMax(56, 28 + (1 + detailCount + relationCount) * taskLineHeight)};
     }
 
     void paint(
@@ -183,6 +266,13 @@ public:
             painter->drawText(detailLine, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
                 detailMetrics.elidedText(detail, Qt::ElideRight, detailLine.width()));
         }
+        for (int row = 0; row < static_cast<int>(line.relations.size()); ++row) {
+            const QRect bounds = line.relationRect(row);
+            painter->save();
+            painter->setClipRect(bounds, Qt::IntersectClip);
+            CardRelationText(line.relations[row], line.detailFont, option.palette, bounds).paint(*painter);
+            painter->restore();
+        }
 
         if (index.row() + 1 < index.model()->rowCount()) {
             const int bottom = option.rect.bottom();
@@ -210,16 +300,33 @@ public:
         const TaskCardLine line(option, index);
         const auto point = mouse->position().toPoint();
         const bool planning = line.planningRect.contains(point);
-        const bool hit = planning || line.commentRect.contains(point);
+        const TaskRelation *relation = nullptr;
+        const int relationTop = line.relationRect(0).top();
+        if (point.y() >= relationTop) {
+            const int row = (point.y() - relationTop) / taskLineHeight;
+            if (row < static_cast<int>(line.relations.size())
+                && CardRelationText(line.relations[row], line.detailFont, option.palette, line.relationRect(row))
+                    .linkContains(point)) {
+                relation = &line.relations[row];
+            }
+        }
+        const bool hit = relation || planning || line.commentRect.contains(point);
+        const int relationId = relation ? relation->id : 0;
         if (type == QEvent::MouseButtonRelease) {
-            const bool clicked = hit && pressedItem == index && pressedPlanning == planning;
+            const bool clicked = hit && pressedItem == index && pressedPlanning == planning
+                && pressedRelationId == relationId;
             pressedItem = QModelIndex{};
             if (clicked) {
-                (planning ? openPlanning : openComments)(index.data(Qt::UserRole).toInt());
+                if (relation) {
+                    openTask(relation->relatedTaskId);
+                } else {
+                    (planning ? openPlanning : openComments)(index.data(Qt::UserRole).toInt());
+                }
             }
         } else {
             pressedItem = hit ? index : QModelIndex{};
             pressedPlanning = planning;
+            pressedRelationId = relationId;
         }
         return hit;
     }
@@ -227,8 +334,10 @@ public:
 private:
     std::function<void(int)> openComments;
     std::function<void(int)> openPlanning;
+    std::function<void(int)> openTask;
     QPersistentModelIndex pressedItem;
     bool pressedPlanning = false;
+    int pressedRelationId = 0;
     const QIcon commentIcon = Icons::get(Icons::Comments);
     const QIcon planningIcon = Icons::get(Icons::Clock);
 };
@@ -281,6 +390,8 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
         showTaskComments(taskById(id));
     }, [this](const int id) {
         showTaskPlanningDialog(this, apiClient, taskById(id));
+    }, [this](const int id) {
+        QMetaObject::invokeMethod(this, [this, id] { showTask(id); }, Qt::QueuedConnection);
     }, taskList));
     layout->addWidget(taskList, 1);
 
@@ -440,6 +551,10 @@ void TaskView::renderTasks() {
         }
         item->setData(TASK_DETAILS_ROLE, cardDetails);
         details.append(cardDetails);
+        item->setData(TASK_RELATIONS_ROLE, QVariant::fromValue(task.relations));
+        for (const TaskRelation &relation : task.relations) {
+            details.append(taskRelationSentenceTemplate(relation.type).arg(relation.relatedTaskName));
+        }
         item->setData(Qt::AccessibleDescriptionRole, details.join("  ·  "));
         item->setToolTip(task.name);
         taskList->addItem(item);

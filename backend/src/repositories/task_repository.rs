@@ -9,6 +9,7 @@ use crate::repositories::{
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use sqlx::PgPool;
+use std::collections::HashMap;
 
 pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> {
     let mut tasks = sqlx::query_as::<_, TaskListItem>(
@@ -34,56 +35,63 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
     .await?;
     let entity_ids = tasks.iter().map(|task| task.id).collect::<Vec<_>>();
     let comments = comment_repository::get_comments_for_entities(pool, &entity_ids).await?;
+    let mut relations = get_task_relations_for_tasks(pool, &entity_ids).await?;
     for task in &mut tasks {
         task.comments = comments
             .iter()
             .filter(|comment| comment.entity_id == task.id)
             .cloned()
             .collect();
+        task.relations = relations.remove(&task.id).unwrap_or_default();
     }
     Ok(tasks)
 }
 
 pub async fn get_task_relations(pool: &PgPool, id: i32) -> Result<Vec<TaskRelation>, sqlx::Error> {
-    let rows = sqlx::query_as::<_, (i32, i32, String, EntityRelationType, bool)>(
-        "SELECT relation.id, other.entity_id, other.name, relation.relation_type_id,
-                relation.source_entity_id = $1 AS outgoing
+    let mut relations = get_task_relations_for_tasks(pool, &[id]).await?;
+    Ok(relations.remove(&id).unwrap_or_default())
+}
+
+async fn get_task_relations_for_tasks(
+    pool: &PgPool,
+    task_ids: &[i32],
+) -> Result<HashMap<i32, Vec<TaskRelation>>, sqlx::Error> {
+    let rows = sqlx::query_as::<_, (i32, i32, i32, String, EntityRelationType, bool)>(
+        "SELECT task.entity_id, relation.id, other.entity_id, other.name,
+                relation.relation_type_id, relation.source_entity_id = task.entity_id AS outgoing
          FROM systemtasks task
          JOIN entity_relations relation
              ON task.entity_id IN (relation.source_entity_id, relation.target_entity_id)
          JOIN systemtasks other ON other.entity_id = CASE
-             WHEN relation.source_entity_id = $1 THEN relation.target_entity_id
+             WHEN relation.source_entity_id = task.entity_id THEN relation.target_entity_id
              ELSE relation.source_entity_id
          END
-         WHERE task.entity_id = $1
-         ORDER BY other.name, other.entity_id",
+         WHERE task.entity_id = ANY($1)
+         ORDER BY task.entity_id, other.name, other.entity_id, relation.relation_type_id",
     )
-    .bind(id)
+    .bind(task_ids)
     .fetch_all(pool)
     .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(
-            |(id, related_task_id, related_task_name, relation_type, outgoing)| {
-                let perspective = match (relation_type, outgoing) {
-                    (EntityRelationType::Contains, true) => TaskRelationType::Contains,
-                    (EntityRelationType::Contains, false) => TaskRelationType::PartOf,
-                    (EntityRelationType::DependsOn, true) => TaskRelationType::DependsOn,
-                    (EntityRelationType::DependsOn, false) => TaskRelationType::Blocks,
-                    (EntityRelationType::ShouldFollow, true) => TaskRelationType::ShouldFollow,
-                    (EntityRelationType::ShouldFollow, false) => TaskRelationType::ShouldPrecede,
-                    (EntityRelationType::RelatesTo, _) => TaskRelationType::RelatesTo,
-                };
-                TaskRelation {
-                    id,
-                    related_task_id,
-                    related_task_name,
-                    relation_type_id: perspective as i32,
-                }
-            },
-        )
-        .collect())
+    let mut relations = HashMap::<_, Vec<_>>::new();
+    for (task_id, id, related_task_id, related_task_name, relation_type, outgoing) in rows {
+        let perspective = match (relation_type, outgoing) {
+            (EntityRelationType::Contains, true) => TaskRelationType::Contains,
+            (EntityRelationType::Contains, false) => TaskRelationType::PartOf,
+            (EntityRelationType::DependsOn, true) => TaskRelationType::DependsOn,
+            (EntityRelationType::DependsOn, false) => TaskRelationType::Blocks,
+            (EntityRelationType::ShouldFollow, true) => TaskRelationType::ShouldFollow,
+            (EntityRelationType::ShouldFollow, false) => TaskRelationType::ShouldPrecede,
+            (EntityRelationType::RelatesTo, _) => TaskRelationType::RelatesTo,
+        };
+        relations.entry(task_id).or_default().push(TaskRelation {
+            id,
+            related_task_id,
+            related_task_name,
+            relation_type_id: perspective as i32,
+        });
+    }
+    Ok(relations)
 }
 
 pub enum CreateTaskRelationResult {

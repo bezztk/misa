@@ -18,6 +18,21 @@ static QString taskRelationsPath(const int taskId) {
     return QStringLiteral("/tasks/%1/relations").arg(taskId);
 }
 
+static std::vector<TaskRelation> parseTaskRelations(const QJsonArray &array) {
+    std::vector<TaskRelation> relations;
+    relations.reserve(array.size());
+    for (const QJsonValue &value : array) {
+        const QJsonObject object = value.toObject();
+        relations.push_back({
+            .id = object["id"].toInt(),
+            .relatedTaskId = object["related_task_id"].toInt(),
+            .relatedTaskName = object["related_task_name"].toString(),
+            .type = static_cast<TaskRelationType>(object["relation_type_id"].toInt()),
+        });
+    }
+    return relations;
+}
+
 void ApiClient::getTasks(LoadFinished finished) {
     const bool handleErrorLocally = static_cast<bool>(finished);
     requestTasks(*this, handleErrorLocally, [this, finished = std::move(finished)](auto tasks) {
@@ -74,6 +89,7 @@ void ApiClient::requestTasks(
             task.dueAt = QDateTime::fromString(object["due_at"].toString(), Qt::ISODate).toLocalTime();
             task.planningCount = object["planning_count"].toInteger();
             task.comments = parseComments(object["comments"].toArray());
+            task.relations = parseTaskRelations(object["relations"].toArray());
 
             tasks.push_back(task);
         }
@@ -95,17 +111,7 @@ void ApiClient::getTaskRelations(
             return;
         }
 
-        std::vector<TaskRelation> relations;
-        for (const QJsonValue &value : response.array()) {
-            const QJsonObject object = value.toObject();
-            relations.push_back({
-                .id = object["id"].toInt(),
-                .relatedTaskId = object["related_task_id"].toInt(),
-                .relatedTaskName = object["related_task_name"].toString(),
-                .type = static_cast<TaskRelationType>(object["relation_type_id"].toInt()),
-            });
-        }
-        finished(std::move(relations));
+        finished(parseTaskRelations(response.array()));
     });
 }
 
@@ -139,6 +145,11 @@ void ApiClient::sendTaskRelationChange(
     }
     auto *reply = manager.sendCustomRequest(request, method, data);
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        if (requestSucceeded(reply)) {
+            getTasks();
+        }
+    });
     connect(reply, &QNetworkReply::finished, &context, [reply, finished = std::move(finished)] {
         finished(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt());
     });
