@@ -54,7 +54,7 @@ public:
     TaskRelationsDialog(QWidget *parent, ApiClient &apiClient, const int taskId, const QString &taskName)
         : QDialog(parent), apiClient(apiClient), taskId(taskId) {
         setWindowTitle("Beziehungen verwalten – " + taskName);
-        auto *layout = new QVBoxLayout(this);
+        bodyLayout = new QVBoxLayout(this);
         relationArea = new QScrollArea(this);
         relationArea->setAccessibleName("Bestehende Beziehungen");
         relationArea->setFrameShape(QFrame::NoFrame);
@@ -71,32 +71,32 @@ public:
         relationArea->setWidget(rows);
         rows->setAutoFillBackground(false);
         relationArea->hide();
-        layout->addWidget(relationArea);
+        bodyLayout->addWidget(relationArea);
 
         status = new QLabel(this);
         status->setWordWrap(true);
         auto textFont = status->font();
         textFont.setPixelSize(Theme::metric("fontTitle"));
         status->setFont(textFont);
-        layout->addWidget(status);
+        bodyLayout->addWidget(status);
 
-        auto *form = new QFormLayout;
+        formLayout = new QFormLayout;
         type = new QComboBox(this);
         for (const RelationPresentation &presentation : presentations) {
             if (presentation.addLabel) {
                 type->addItem(QString::fromUtf8(presentation.addLabel), static_cast<int>(presentation.type));
             }
         }
-        form->addRow("Beziehung", type);
+        formLayout->addRow("Beziehung", type);
         search = new QLineEdit(this);
         search->setPlaceholderText("Aufgaben suchen");
-        form->addRow("Suche", search);
+        formLayout->addRow("Suche", search);
         target = new QComboBox(this);
         target->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         target->setMinimumContentsLength(25);
         target->setPlaceholderText("Aufgaben werden geladen …");
-        form->addRow("Aufgabe", target);
-        layout->addLayout(form);
+        formLayout->addRow("Aufgabe", target);
+        bodyLayout->addLayout(formLayout);
 
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
         buttons->button(QDialogButtonBox::Close)->setText("Schließen");
@@ -108,6 +108,7 @@ public:
         connect(add, &QPushButton::clicked, this, [this] { addRelation(); });
 
         prepareFormDialog(*this, *buttons, 580);
+        footer = buttons->parentWidget();
         loadRelations();
         apiClient.getTasks(*this, [this](std::optional<std::vector<Task>> received) {
             if (!received) {
@@ -131,7 +132,7 @@ public:
 protected:
     void resizeEvent(QResizeEvent *event) override {
         QDialog::resizeEvent(event);
-        if (event->oldSize().width() != event->size().width() && !relationArea->isHidden()) {
+        if (event->oldSize().width() != event->size().width()) {
             QTimer::singleShot(0, this, [this] { fitContents(); });
         }
     }
@@ -225,16 +226,28 @@ private:
     }
 
     void fitContents() {
+        const QMargins margins = bodyLayout->contentsMargins();
+        const int contentWidth = width() - margins.left() - margins.right();
+        const int spacing = bodyLayout->spacing();
+        const int formHeight = formLayout->hasHeightForWidth()
+            ? formLayout->heightForWidth(contentWidth)
+            : formLayout->sizeHint().height();
+        int bodyHeight = margins.top() + formHeight + margins.bottom();
+
         if (!relationArea->isHidden()) {
             const int maxHeight = screen()->availableGeometry().height() / 3;
-            const int contentWidth = width() - 2 * Theme::metric("spaceXl");
-            const int height = relationRows->hasHeightForWidth()
+            const int rowsHeight = relationRows->hasHeightForWidth()
                 ? relationRows->totalHeightForWidth(contentWidth)
                 : relationRows->sizeHint().height();
-            relationArea->setFixedHeight(qMin(height, maxHeight));
+            const int areaHeight = qMin(rowsHeight, maxHeight);
+            relationArea->setFixedHeight(areaHeight);
+            bodyHeight += spacing + areaHeight;
         }
-        layout()->activate();
-        resize(width(), sizeHint().height());
+        if (!status->isHidden()) {
+            bodyHeight += spacing + status->heightForWidth(contentWidth);
+        }
+
+        setFixedHeight(bodyHeight + footer->sizeHint().height());
     }
 
     void loadRelations(const QString &message = {}) {
@@ -286,6 +299,9 @@ private:
 
     ApiClient &apiClient;
     const int taskId;
+    QVBoxLayout *bodyLayout;
+    QFormLayout *formLayout;
+    QWidget *footer;
     QScrollArea *relationArea;
     QVBoxLayout *relationRows;
     QLabel *status;
