@@ -1570,7 +1570,10 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 if (selectedAction == editAction) {
                     editTask(taskId);
                 } else if (selectedAction == relationsAction) {
-                    showTaskRelationsDialog(this, apiClient, taskId, taskName);
+                    if (const auto linkedTask = showTaskRelationsDialog(this, apiClient, taskId, taskName);
+                        linkedTask && taskOpenHandler) {
+                        taskOpenHandler(*linkedTask);
+                    }
                 } else if (selectedAction == commentsAction) {
                     showTaskComments(taskId);
                 } else if (selectedAction == deleteAction) {
@@ -1756,6 +1759,10 @@ void DomainView::setNodeOpenHandler(NodeOpenHandler handler) {
 
 void DomainView::setBeforeNodeActionHandler(BeforeNodeActionHandler handler) {
     beforeNodeActionHandler = std::move(handler);
+}
+
+void DomainView::setTaskOpenHandler(std::function<void(int)> handler) {
+    taskOpenHandler = std::move(handler);
 }
 
 void DomainView::showNode(const int nodeId, const DomainView *navigation) {

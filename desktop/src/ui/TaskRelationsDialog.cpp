@@ -6,13 +6,14 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QFormLayout>
 #include <QHash>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSignalBlocker>
-#include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -20,20 +21,20 @@
 namespace {
 using Type = TaskRelationType;
 
-struct RelationGroup {
+struct RelationPresentation {
     Type type;
-    const char *name;
+    const char *sentence;
     const char *addLabel = nullptr;
 };
 
-constexpr RelationGroup groups[]{
-    {Type::PartOf, "Übergeordnete Aufgaben", "Übergeordnete Aufgabe auswählen"},
-    {Type::Contains, "Teilaufgaben"},
-    {Type::DependsOn, "Abhängigkeiten", "Abhängigkeit hinzufügen"},
-    {Type::Blocks, "Blockierte Aufgaben"},
-    {Type::ShouldFollow, "Bevorzugte Vorgänger", "Bevorzugten Vorgänger hinzufügen"},
-    {Type::ShouldPrecede, "Bevorzugte Nachfolger"},
-    {Type::RelatesTo, "Verwandte Aufgaben", "Verwandte Aufgabe hinzufügen"},
+constexpr RelationPresentation presentations[]{
+    {Type::PartOf, "Ist Teil von %1", "Übergeordnete Aufgabe auswählen"},
+    {Type::Contains, "Enthält %1"},
+    {Type::DependsOn, "Wird von %1 blockiert", "Abhängigkeit hinzufügen"},
+    {Type::Blocks, "Blockiert %1"},
+    {Type::ShouldFollow, "Sollte nach %1 ausgeführt werden", "Bevorzugten Vorgänger hinzufügen"},
+    {Type::ShouldPrecede, "Sollte vor %1 ausgeführt werden"},
+    {Type::RelatesTo, "Steht in Beziehung zu %1", "Verwandte Aufgabe hinzufügen"},
 };
 
 class TaskRelationsDialog final : public QDialog {
@@ -42,10 +43,10 @@ public:
         : QDialog(parent), apiClient(apiClient), taskId(taskId) {
         setWindowTitle("Beziehungen verwalten – " + taskName);
         auto *layout = new QVBoxLayout(this);
-        tree = new QTreeWidget(this);
-        tree->setHeaderHidden(true);
-        tree->setAccessibleName("Bestehende Beziehungen");
-        layout->addWidget(tree, 1);
+        list = new QListWidget(this);
+        list->setAccessibleName("Bestehende Beziehungen");
+        list->hide();
+        layout->addWidget(list, 1);
 
         status = new QLabel(this);
         status->setWordWrap(true);
@@ -53,9 +54,9 @@ public:
 
         auto *form = new QFormLayout;
         type = new QComboBox(this);
-        for (const RelationGroup &group : groups) {
-            if (group.addLabel) {
-                type->addItem(QString::fromUtf8(group.addLabel), static_cast<int>(group.type));
+        for (const RelationPresentation &presentation : presentations) {
+            if (presentation.addLabel) {
+                type->addItem(QString::fromUtf8(presentation.addLabel), static_cast<int>(presentation.type));
             }
         }
         form->addRow("Beziehung", type);
@@ -77,7 +78,7 @@ public:
         connect(type, &QComboBox::currentIndexChanged, this, [this] { renderTargets(); });
         connect(search, &QLineEdit::textChanged, this, [this] { renderTargets(); });
         connect(target, &QComboBox::currentIndexChanged, this, [this] { updateActions(); });
-        connect(tree, &QTreeWidget::currentItemChanged, this, [this] { updateActions(); });
+        connect(list, &QListWidget::currentItemChanged, this, [this] { updateActions(); });
         connect(add, &QPushButton::clicked, this, [this] { addRelation(); });
         connect(remove, &QPushButton::clicked, this, [this] { removeRelation(); });
 
@@ -99,6 +100,21 @@ public:
         });
     }
 
+    std::optional<int> linkedTask() const {
+        return linkedTaskId;
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::FocusIn) {
+            const auto *label = qobject_cast<QLabel *>(watched);
+            if (label && label->parentWidget() == list->viewport()) {
+                list->setCurrentIndex(list->indexAt(label->pos()));
+            }
+        }
+        return QDialog::eventFilter(watched, event);
+    }
+
 private:
     Type selectedType() const {
         return static_cast<Type>(type->currentData().toInt());
@@ -110,8 +126,7 @@ private:
         search->setEnabled(canAdd);
         target->setEnabled(canAdd && target->count() > 0);
         add->setEnabled(canAdd && target->currentIndex() >= 0);
-        const auto *item = tree->currentItem();
-        remove->setEnabled(!busy && relationsReady && item && item->parent());
+        remove->setEnabled(!busy && relationsReady && list->currentItem());
     }
 
     void renderTargets() {
@@ -146,6 +161,36 @@ private:
         updateActions();
     }
 
+    void renderRelations() {
+        list->clear();
+        for (const TaskRelation &relation : relations) {
+            const auto *presentation = std::ranges::find(presentations, relation.type, &RelationPresentation::type);
+            if (presentation == std::end(presentations)) {
+                continue;
+            }
+
+            const QString sentence = QString::fromUtf8(presentation->sentence);
+            const QString link = QStringLiteral("<a href=\"task\"><b>%1</b></a>")
+                .arg(relation.relatedTaskName.toHtmlEscaped());
+            auto *label = new QLabel(sentence.arg(link), list->viewport());
+            label->setTextFormat(Qt::RichText);
+            label->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+            label->setMargin(Theme::metric("spaceSm"));
+            label->installEventFilter(this);
+            connect(label, &QLabel::linkActivated, this, [this, id = relation.relatedTaskId] {
+                linkedTaskId = id;
+                accept();
+            });
+
+            auto *item = new QListWidgetItem(list);
+            item->setData(Qt::UserRole, relation.id);
+            item->setData(Qt::AccessibleTextRole, sentence.arg(relation.relatedTaskName));
+            item->setSizeHint(label->sizeHint());
+            list->setItemWidget(item, label);
+        }
+        list->setVisible(list->count() > 0);
+    }
+
     void loadRelations(const QString &message = {}) {
         busy = true;
         status->setText("Beziehungen werden geladen …");
@@ -156,20 +201,10 @@ private:
             relationsReady = received.has_value();
             if (received) {
                 relations = std::move(*received);
-                tree->clear();
-                for (const RelationGroup &group : groups) {
-                    auto *heading = new QTreeWidgetItem(tree, {QString::fromUtf8(group.name)});
-                    heading->setFlags(heading->flags() & ~Qt::ItemIsSelectable);
-                    for (const TaskRelation &relation : relations) {
-                        if (relation.type == group.type) {
-                            auto *item = new QTreeWidgetItem(heading, {relation.relatedTaskName});
-                            item->setData(0, Qt::UserRole, relation.id);
-                        }
-                    }
-                    heading->setExpanded(true);
-                }
-                status->setText(message);
-                status->setVisible(!message.isEmpty());
+                renderRelations();
+                status->setText(message.isEmpty() && list->count() == 0
+                    ? QStringLiteral("Keine Beziehungen vorhanden") : message);
+                status->setVisible(!status->text().isEmpty());
                 renderTargets();
             } else {
                 status->setText("Beziehungen konnten nicht geladen werden.");
@@ -192,7 +227,7 @@ private:
     }
 
     void removeRelation() {
-        const int id = tree->currentItem()->data(0, Qt::UserRole).toInt();
+        const int id = list->currentItem()->data(Qt::UserRole).toInt();
         busy = true;
         updateActions();
         apiClient.deleteTaskRelation(taskId, id, *this, [this](const int code) {
@@ -202,7 +237,7 @@ private:
 
     ApiClient &apiClient;
     const int taskId;
-    QTreeWidget *tree;
+    QListWidget *list;
     QLabel *status;
     QComboBox *type;
     QLineEdit *search;
@@ -212,13 +247,17 @@ private:
     std::vector<Task> tasks;
     std::vector<TaskRelation> relations;
     QHash<QString, int> taskNameCounts;
+    std::optional<int> linkedTaskId;
     bool busy = false;
     bool tasksReady = false;
     bool relationsReady = false;
 };
 }
 
-void showTaskRelationsDialog(QWidget *parent, ApiClient &apiClient, const int taskId, const QString &taskName) {
+std::optional<int> showTaskRelationsDialog(
+    QWidget *parent, ApiClient &apiClient, const int taskId, const QString &taskName
+) {
     TaskRelationsDialog dialog(parent, apiClient, taskId, taskName);
     execDialog(dialog);
+    return dialog.linkedTask();
 }

@@ -652,6 +652,7 @@ void MainWindow::openDomainNode(
         Icons::get(Icons::QuillPen),
         [this, nodeId, navigation, view] {
             *view = new DomainView(apiClient);
+            (*view)->setTaskOpenHandler([this](const int id) { openTasks()->showTask(id); });
             (*view)->showNode(nodeId, navigation);
             return view->data();
         },

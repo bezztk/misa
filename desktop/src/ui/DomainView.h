@@ -34,6 +34,7 @@ public:
     void saveBeforeClose(std::function<void()> continuation);
     void refreshTasks();
     void setNodeOpenHandler(NodeOpenHandler handler);
+    void setTaskOpenHandler(std::function<void(int)> handler);
     void setBeforeNodeActionHandler(BeforeNodeActionHandler handler);
     void showNode(int nodeId, const DomainView *navigation);
 
@@ -110,6 +111,7 @@ private:
     QString savingContent;
     std::function<void()> closeContinuation;
     NodeOpenHandler nodeOpenHandler;
+    std::function<void(int)> taskOpenHandler;
     BeforeNodeActionHandler beforeNodeActionHandler;
     int initialNodeId = -1;
     bool nodeOnly = false;

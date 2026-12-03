@@ -528,7 +528,9 @@ void TaskView::showTaskMenu(const QPoint &position) {
     } else if (selected == planning) {
         showTaskPlanningDialog(this, apiClient, task);
     } else if (selected == relations) {
-        showTaskRelationsDialog(this, apiClient, task.id, task.name);
+        if (const auto linkedTask = showTaskRelationsDialog(this, apiClient, task.id, task.name)) {
+            showTask(*linkedTask);
+        }
     } else if (selected == comments) {
         showTaskComments(task);
     } else if (selected == history) {
