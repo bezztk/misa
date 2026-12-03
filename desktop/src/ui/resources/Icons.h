@@ -56,13 +56,19 @@ namespace Icons {
     inline constexpr Resource Music{.path = ":/assets/icons/features/sound.png"};
     inline constexpr Resource Persons{.path = ":/assets/icons/features/multiple-users-silhouette.png"};
     inline constexpr Resource Node{.path = ":/assets/icons/features/node.png"};
+    inline constexpr Resource Pause{.path = ":/assets/icons/features/pause-button.png"};
+    inline constexpr Resource Play{.path = ":/assets/icons/features/play-button.png"};
+    inline constexpr Resource PlayNext{.path = ":/assets/icons/features/play-next.png"};
+    inline constexpr Resource PlayPrevious{.path = ":/assets/icons/features/play-previous.png"};
     inline constexpr Resource QuillPen{.path = ":/assets/icons/features/quill-pen.png"};
     inline constexpr Resource Quotes{.path = ":/assets/icons/features/quotes.png"};
     inline constexpr Resource Routine{.path = ":/assets/icons/features/routine.png"};
     inline constexpr Resource Rss{.path = ":/assets/icons/features/rss.png"};
     inline constexpr Resource Search{.path = ":/assets/icons/features/search.png"};
+    inline constexpr Resource Shuffle{.path = ":/assets/icons/features/shuffle.png"};
     inline constexpr Resource Sprout{.path = ":/assets/icons/features/sprout.png"};
     inline constexpr Resource Thoughts{.path = ":/assets/icons/features/thoughts.png"};
+    inline constexpr Resource Volume{.path = ":/assets/icons/features/volume.png"};
 
     inline constexpr Resource Add{.path = ":/assets/icons/actions/add.png"};
     inline constexpr Resource Copy{.path = ":/assets/icons/actions/copy.png"};

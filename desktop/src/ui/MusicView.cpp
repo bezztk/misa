@@ -31,7 +31,6 @@
 #include <QSet>
 #include <QSignalBlocker>
 #include <QSlider>
-#include <QStyle>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <QTimer>
@@ -159,33 +158,6 @@ public:
         painter->restore();
     }
 };
-
-QPixmap shufflePixmap(const QColor &color, const qreal scale) {
-    QPixmap icon(qRound(16 * scale), qRound(16 * scale));
-    icon.setDevicePixelRatio(scale);
-    icon.fill(Qt::transparent);
-    QPainter painter(&icon);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(color, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    QPainterPath arrows;
-    arrows.moveTo(2, 12);
-    arrows.lineTo(4, 12);
-    arrows.cubicTo(7, 12, 8, 4, 11, 4);
-    arrows.lineTo(14, 4);
-    arrows.moveTo(2, 4);
-    arrows.lineTo(4, 4);
-    arrows.quadTo(5.3, 4, 6.4, 6);
-    arrows.moveTo(8.6, 10);
-    arrows.quadTo(9.7, 12, 11, 12);
-    arrows.lineTo(14, 12);
-    for (const int y : {4, 12}) {
-        arrows.moveTo(12, y - 2);
-        arrows.lineTo(14, y);
-        arrows.lineTo(12, y + 2);
-    }
-    painter.drawPath(arrows);
-    return icon;
-}
 
 class MusicImportDialog final : public QDialog {
 public:
@@ -383,7 +355,35 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
 }
 
 QWidget *MusicView::createPlayerBar() {
-    auto *bar = new QWidget(this);
+    auto *bar = new QFrame(this);
+    bar->setObjectName("musicPlayerBar");
+    bar->setStyleSheet(Theme::style(R"(
+        QFrame#musicPlayerBar {
+            background: ${surfaceRaised};
+            border-top: ${borderWidth}px solid ${borderSubtle};
+        }
+        QFrame#musicPlayerBar QToolButton {
+            background: transparent;
+            border: ${borderWidth}px solid transparent;
+            border-radius: ${radiusMd}px;
+            padding: 0;
+        }
+        QFrame#musicPlayerBar QToolButton:hover:enabled { background: ${stateHover}; }
+        QFrame#musicPlayerBar QToolButton:pressed { background: ${statePressed}; }
+        QFrame#musicPlayerBar QToolButton:focus { border-color: ${borderFocus}; }
+        QSlider#musicPositionSlider::groove:horizontal {
+            background: ${borderSubtle};
+            height: 2px;
+        }
+        QSlider#musicPositionSlider::sub-page:horizontal { background: ${primaryAction}; }
+        QSlider#musicPositionSlider::handle:horizontal {
+            background: ${textPrimary};
+            width: 8px;
+            margin: -3px 0;
+            border-radius: 4px;
+        }
+        QSlider#musicPositionSlider::handle:horizontal:disabled { background: ${borderControl}; }
+    )"));
     auto *layout = new QVBoxLayout(bar);
     const int margin = Theme::metric("spaceLg");
     layout->setContentsMargins(margin, Theme::metric("spaceSm"), margin, Theme::metric("spaceSm"));
@@ -391,14 +391,16 @@ QWidget *MusicView::createPlayerBar() {
 
     auto *timeline = new QHBoxLayout;
     positionSlider = new QSlider(Qt::Horizontal, bar);
+    positionSlider->setObjectName("musicPositionSlider");
     positionSlider->setAccessibleName("Wiedergabeposition");
+    positionSlider->setMinimumHeight(20);
     positionSlider->setRange(0, 0);
     positionSlider->setTracking(false);
     timeline->addWidget(positionSlider, 1);
     trackTime = new QLabel(bar);
     trackTime->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     auto timeFont = trackTime->font();
-    timeFont.setPixelSize(Theme::metric("fontCaption"));
+    timeFont.setPixelSize(Theme::metric("fontBody"));
     trackTime->setFont(timeFont);
     timeline->addWidget(trackTime);
     layout->addLayout(timeline);
@@ -412,20 +414,26 @@ QWidget *MusicView::createPlayerBar() {
         auto *button = new QToolButton(row.parentWidget());
         button->setAccessibleName(label);
         button->setToolTip(label);
+        button->setFixedSize(32, 32);
+        button->setIconSize(QSize(18, 18));
         row.addWidget(button);
         return button;
     };
     previousButton = addButton(*buttons, "Vorheriger Titel");
-    previousButton->setIcon(previousButton->style()->standardIcon(QStyle::SP_MediaSkipBackward));
+    previousButton->setIcon(Icons::get(Icons::PlayPrevious));
     playButton = addButton(*buttons, "Abspielen");
+    playButton->setIconSize(QSize(24, 24));
     nextButton = addButton(*buttons, "Nächster Titel");
-    nextButton->setIcon(nextButton->style()->standardIcon(QStyle::SP_MediaSkipForward));
+    nextButton->setIcon(Icons::get(Icons::PlayNext));
     controls->addWidget(transport, 0, 0, Qt::AlignLeft);
 
     trackTitle = new QLabel(bar);
     trackTitle->setTextFormat(Qt::PlainText);
     trackTitle->setAlignment(Qt::AlignCenter);
     trackTitle->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto titleFont = trackTitle->font();
+    titleFont.setPixelSize(Theme::metric("fontTitle"));
+    trackTitle->setFont(titleFont);
     controls->addWidget(trackTitle, 0, 1);
     controls->setColumnStretch(1, 1);
 
@@ -434,16 +442,10 @@ QWidget *MusicView::createPlayerBar() {
     optionButtons->setContentsMargins(0, 0, 0, 0);
     optionButtons->setSpacing(Theme::metric("spaceXs"));
     auto *volumeButton = addButton(*optionButtons, "Lautstärke");
-    volumeButton->setAutoRaise(true);
-    volumeButton->setIcon(volumeButton->style()->standardIcon(QStyle::SP_MediaVolume));
+    volumeButton->setIcon(Icons::get(Icons::Volume));
     shuffleButton = addButton(*optionButtons, "Zufallswiedergabe");
-    shuffleButton->setAutoRaise(true);
     shuffleButton->setCheckable(true);
-    QIcon shuffleIcon;
-    shuffleIcon.addPixmap(shufflePixmap(Theme::color("textDisabled"), bar->devicePixelRatioF()),
-        QIcon::Normal, QIcon::Off);
-    shuffleIcon.addPixmap(shufflePixmap(Qt::white, bar->devicePixelRatioF()), QIcon::Normal, QIcon::On);
-    shuffleButton->setIcon(shuffleIcon);
+    shuffleButton->setIcon(Icons::get(Icons::Shuffle));
     controls->addWidget(options, 0, 2, Qt::AlignRight);
     const int sideWidth = qMax(transport->sizeHint().width(), options->sizeHint().width());
     controls->setColumnMinimumWidth(0, sideWidth);
@@ -480,6 +482,7 @@ QWidget *MusicView::createPlayerBar() {
         audioOutput.setVolume(volume / 100.0f);
     });
     connect(shuffleButton, &QToolButton::toggled, this, [this](const bool enabled) {
+        shuffleButton->setIcon(enabled ? Icons::get(Icons::Shuffle, Theme::color("accent")) : Icons::get(Icons::Shuffle));
         if (enabled) {
             shuffledTrackIds = sortedTrackIds;
             std::shuffle(shuffledTrackIds.begin(), shuffledTrackIds.end(), *QRandomGenerator::global());
@@ -629,7 +632,7 @@ void MusicView::updatePlayerControls() {
     playButton->setEnabled(!audioRequest && (playing || player.playbackState() == QMediaPlayer::PausedState
         || !playbackOrder.isEmpty()));
     const QString label = playing ? "Pausieren" : "Abspielen";
-    playButton->setIcon(playButton->style()->standardIcon(playing ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
+    playButton->setIcon(Icons::get(playing ? Icons::Pause : Icons::Play));
     playButton->setAccessibleName(label);
     playButton->setToolTip(label);
 }

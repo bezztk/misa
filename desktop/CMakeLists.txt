@@ -245,13 +245,19 @@ qt_add_resources(desktop "icons"
         assets/icons/features/film.png
         assets/icons/features/sound.png
         assets/icons/features/node.png
+        assets/icons/features/pause-button.png
+        assets/icons/features/play-button.png
+        assets/icons/features/play-next.png
+        assets/icons/features/play-previous.png
         assets/icons/features/quill-pen.png
         assets/icons/features/quotes.png
         assets/icons/features/routine.png
         assets/icons/features/rss.png
         assets/icons/features/search.png
+        assets/icons/features/shuffle.png
         assets/icons/features/sprout.png
         assets/icons/features/thoughts.png
+        assets/icons/features/volume.png
         assets/icons/actions/add.png
         assets/icons/actions/copy.png
         assets/icons/actions/delete.png
