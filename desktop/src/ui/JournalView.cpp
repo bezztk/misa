@@ -12,7 +12,6 @@
 #include <QColorDialog>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -452,7 +451,7 @@ void JournalView::editPromptAppearance(JournalPrompt prompt) {
         removeIcon->setEnabled(!prompt.icon.isEmpty());
     };
     connect(selectIcon, &QPushButton::clicked, &dialog, [&dialog, &prompt, updateIcon] {
-        const QString file = QFileDialog::getOpenFileName(&dialog, "Icon auswählen", {}, "Icons (*.png *.ico)");
+        const QString file = showOpenFileDialog(&dialog, "Icon auswählen", {}, "Icons (*.png *.ico)");
         if (file.isEmpty()) {
             return;
         }

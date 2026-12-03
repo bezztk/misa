@@ -7,6 +7,7 @@
 
 #include <optional>
 
+class QApplication;
 class QDialog;
 class QDialogButtonBox;
 class QToolButton;
@@ -16,6 +17,15 @@ QToolButton *createRemoveButton(QWidget *parent, const QString &label);
 void prepareDialog(QDialog &dialog, int minimumWidth = Theme::metric("dialogMinWidth"));
 void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, int minimumWidth = Theme::metric("dialogMinWidth"));
 int execDialog(QDialog &dialog, bool acceptOnOutsideClick = false);
+void installDialogBackdrop(QApplication &app);
+
+QString showOpenFileDialog(
+    QWidget *parent,
+    const QString &title,
+    const QString &directory = {},
+    const QString &filter = {}
+);
+QString showSaveFileDialog(QWidget *parent, const QString &title, const QString &path = {});
 
 std::optional<QString> showTextInputDialog(
     QWidget *parent,

@@ -4,6 +4,7 @@
 
 #include "../api/ApiClient.h"
 #include "../books/Epub.h"
+#include "DialogUtils.h"
 #include "ListUi.h"
 #include "TextCollectionView.h"
 #include "MediaImages.h"
@@ -15,7 +16,6 @@
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QElapsedTimer>
-#include <QFileDialog>
 #include <QFutureWatcher>
 #include <QHash>
 #include <QHBoxLayout>
@@ -559,7 +559,7 @@ void BooksView::refresh() {
 }
 
 void BooksView::importBook(QAction &action) {
-    const QString source = QFileDialog::getOpenFileName(this, "EPUB importieren", {}, "EPUB (*.epub)");
+    const QString source = showOpenFileDialog(this, "EPUB importieren", {}, "EPUB (*.epub)");
     if (source.isEmpty()) {
         return;
     }

@@ -25,7 +25,6 @@
 #include <QDialogButtonBox>
 #include <QDesktopServices>
 #include <QFile>
-#include <QFileDialog>
 #include <QFont>
 #include <QFormLayout>
 #include <QHash>
@@ -2101,7 +2100,7 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
                 apiClient.updateDomain(domainId, selectedColor.name(), icon);
             }
         } else if (selectedAction == iconAction) {
-            const QString fileName = QFileDialog::getOpenFileName(
+            const QString fileName = showOpenFileDialog(
                 treeView,
                 "Icon auswählen",
                 {},

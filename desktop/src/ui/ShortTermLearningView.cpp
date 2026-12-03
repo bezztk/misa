@@ -11,7 +11,6 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFile>
-#include <QFileDialog>
 #include <QFontMetrics>
 #include <QFormLayout>
 #include <QFrame>
@@ -654,7 +653,7 @@ void ShortTermLearningView::deleteSet(const int setId) {
 }
 
 void ShortTermLearningView::importCards(const int setId) {
-    const QString path = QFileDialog::getOpenFileName(this, "Lernkarten importieren", {}, "JSON (*.json)");
+    const QString path = showOpenFileDialog(this, "Lernkarten importieren", {}, "JSON (*.json)");
     if (path.isEmpty()) {
         return;
     }

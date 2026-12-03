@@ -13,7 +13,6 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEvent>
-#include <QFileDialog>
 #include <QFontMetrics>
 #include <QFormLayout>
 #include <QFrame>
@@ -888,7 +887,7 @@ void ContextView::openContextDialog(std::optional<Context> context) {
         removeIcon->setEnabled(!icon.isEmpty());
     };
     connect(selectIcon, &QPushButton::clicked, &dialog, [&] {
-        const QString file = QFileDialog::getOpenFileName(
+        const QString file = showOpenFileDialog(
             &dialog, "Icon auswählen", {}, "PNG-Bilder (*.png)"
         );
         if (file.isEmpty()) {

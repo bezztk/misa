@@ -6,7 +6,6 @@
 #include "UiLocale.h"
 #include "../api/ApiClient.h"
 
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QHeaderView>
 #include <QLabel>
@@ -251,7 +250,7 @@ void FileView::createEntry(const FileLocation &directory, const bool folder) {
 }
 
 void FileView::upload(const FileLocation &directory) {
-    const QString file = QFileDialog::getOpenFileName(this, "Datei hochladen");
+    const QString file = showOpenFileDialog(this, "Datei hochladen");
     if (!file.isEmpty()) {
         apiClient.uploadFile(child(directory, QFileInfo(file).fileName()), file, *this, [this](bool success) {
             if (success) { refresh(); }
@@ -260,7 +259,7 @@ void FileView::upload(const FileLocation &directory) {
 }
 
 void FileView::download(const FileLocation &entry, const QString &name) {
-    const QString file = QFileDialog::getSaveFileName(this, "Datei herunterladen", name);
+    const QString file = showSaveFileDialog(this, "Datei herunterladen", name);
     if (!file.isEmpty()) {
         apiClient.downloadFile(entry, file);
     }

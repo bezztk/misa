@@ -2,6 +2,7 @@
 #include <QFont>
 #include <QLoggingCategory>
 #include "src/ui/ContextMenuStyle.h"
+#include "src/ui/DialogUtils.h"
 #include "src/ui/MainWindow.h"
 #include "src/ui/Theme.h"
 #include "src/ui/resources/Icons.h"
@@ -19,6 +20,7 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationName("misa");
     QLoggingCategory::setFilterRules("qt.multimedia.ffmpeg.mediadataholder.info=false");
     installWidgetStyle();
+    installDialogBackdrop(app);
     app.setWindowIcon(Icons::get(Icons::Misa));
 
     app.setPalette(Theme::applicationPalette(app.palette()));

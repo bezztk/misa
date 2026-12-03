@@ -8,19 +8,153 @@
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QEventLoop>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
+#include <QHash>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QPainter>
+#include <QPointer>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QScopeGuard>
 #include <QTextEdit>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
 
 namespace {
+class DialogBackdrop final : public QWidget {
+    Q_OBJECT
+
+public:
+    static DialogBackdrop *findIn(const QWidget &window) {
+        return window.findChild<DialogBackdrop *>(Qt::FindDirectChildrenOnly);
+    }
+
+    static DialogBackdrop *acquire(QWidget *parent) {
+        if (!parent) {
+            return nullptr;
+        }
+
+        QWidget *window = parent->window();
+        if (auto *backdrop = findIn(*window)) {
+            ++backdrop->dialogCount;
+            return backdrop;
+        }
+
+        auto *backdrop = new DialogBackdrop(window);
+        backdrop->setGeometry(window->rect());
+        backdrop->show();
+        return backdrop;
+    }
+
+    void release() {
+        if (--dialogCount == 0) {
+            delete this;
+        }
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.fillRect(rect(), QColor(0, 0, 0, 180));
+    }
+
+private:
+    explicit DialogBackdrop(QWidget *window) : QWidget(window) {
+        // OutsideClickFilter and Qt modality handle input for the existing dialog paths.
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+    int dialogCount = 1;
+};
+
+class DialogBackdropFilter final : public QObject {
+public:
+    explicit DialogBackdropFilter(QApplication &app) : QObject(&app) {
+        app.installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        const auto type = event->type();
+        if (type != QEvent::Show && type != QEvent::Hide && type != QEvent::Resize
+            && type != QEvent::ZOrderChange) {
+            return false;
+        }
+
+        auto *widget = qobject_cast<QWidget *>(watched);
+        if (!widget) {
+            return false;
+        }
+
+        if (!widget->isWindow()) {
+            if (type == QEvent::Show || type == QEvent::ZOrderChange) {
+                raiseAboveSibling(*widget);
+            }
+        } else if (type == QEvent::Resize) {
+            if (auto *backdrop = DialogBackdrop::findIn(*widget)) {
+                backdrop->setGeometry(widget->rect());
+            }
+        } else if (!event->spontaneous()) {
+            if (type == QEvent::Show) {
+                if (auto *dialog = qobject_cast<QDialog *>(widget)) {
+                    showBackdrop(*dialog);
+                }
+            } else if (type == QEvent::Hide) {
+                removeBackdrop(widget);
+            }
+        }
+
+        return false;
+    }
+
+private:
+    static void raiseAboveSibling(QWidget &widget) {
+        auto *parent = widget.parentWidget();
+        if (parent && parent->isWindow()) {
+            if (auto *backdrop = DialogBackdrop::findIn(*parent); backdrop && backdrop != &widget) {
+                backdrop->raise();
+            }
+        }
+    }
+
+    void showBackdrop(QDialog &dialog) {
+        if (backdrops.contains(&dialog)) {
+            return;
+        }
+        if (auto *backdrop = DialogBackdrop::acquire(dialog.parentWidget())) {
+            backdrops.insert(&dialog, backdrop);
+            connect(&dialog, &QObject::destroyed, this, &DialogBackdropFilter::removeBackdrop, Qt::UniqueConnection);
+        }
+    }
+
+    void removeBackdrop(QObject *dialog) {
+        if (const auto backdrop = backdrops.take(dialog)) {
+            backdrop->release();
+        }
+    }
+
+    QHash<QObject *, QPointer<DialogBackdrop>> backdrops;
+};
+
+auto showFileDialogBackdrop(QWidget *parent) {
+    const QPointer<DialogBackdrop> backdrop = DialogBackdrop::acquire(parent);
+    if (backdrop) {
+        // Paint before the native file chooser enters its own event loop.
+        backdrop->repaint();
+    }
+    return qScopeGuard([backdrop] {
+        if (backdrop) {
+            backdrop->release();
+        }
+    });
+}
+
 class OutsideClickFilter final : public QObject {
 public:
     OutsideClickFilter(QDialog &dialog, const bool acceptOnOutsideClick)
@@ -55,6 +189,22 @@ private:
     QDialog &dialog;
     bool acceptOnOutsideClick;
 };
+}
+
+void installDialogBackdrop(QApplication &app) {
+    new DialogBackdropFilter(app);
+}
+
+QString showOpenFileDialog(
+    QWidget *parent, const QString &title, const QString &directory, const QString &filter
+) {
+    const auto backdrop = showFileDialogBackdrop(parent);
+    return QFileDialog::getOpenFileName(parent, title, directory, filter);
+}
+
+QString showSaveFileDialog(QWidget *parent, const QString &title, const QString &path) {
+    const auto backdrop = showFileDialogBackdrop(parent);
+    return QFileDialog::getSaveFileName(parent, title, path);
 }
 
 QToolButton *createRemoveButton(QWidget *parent, const QString &label) {
@@ -206,3 +356,5 @@ std::optional<QString> showTextInputDialog(
     }
     return field->text();
 }
+
+#include "DialogUtils.moc"

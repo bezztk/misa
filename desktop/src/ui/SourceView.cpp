@@ -10,7 +10,6 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDesktopServices>
-#include <QFileDialog>
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -170,7 +169,7 @@ void SourceView::openCreateUrlDialog() {
 }
 
 void SourceView::openCreateDocumentDialog() {
-    const QString file = QFileDialog::getOpenFileName(this, "Dokument auswählen");
+    const QString file = showOpenFileDialog(this, "Dokument auswählen");
     if (file.isEmpty()) {
         return;
     }
