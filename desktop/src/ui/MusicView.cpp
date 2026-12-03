@@ -385,11 +385,13 @@ QWidget *MusicView::createPlayerBar() {
         QSlider#musicPositionSlider::handle:horizontal:disabled { background: ${borderControl}; }
     )"));
     auto *layout = new QVBoxLayout(bar);
-    const int margin = Theme::metric("spaceLg");
-    layout->setContentsMargins(margin, Theme::metric("spaceSm"), margin, Theme::metric("spaceSm"));
-    layout->setSpacing(Theme::metric("spaceXs"));
+    const int horizontalPadding = Theme::metric("spaceXl");
+    const int verticalPadding = Theme::metric("spaceLg");
+    layout->setContentsMargins(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding);
+    layout->setSpacing(14);
 
     auto *timeline = new QHBoxLayout;
+    timeline->setSpacing(Theme::metric("spaceMd"));
     positionSlider = new QSlider(Qt::Horizontal, bar);
     positionSlider->setObjectName("musicPositionSlider");
     positionSlider->setAccessibleName("Wiedergabeposition");
@@ -399,8 +401,9 @@ QWidget *MusicView::createPlayerBar() {
     timeline->addWidget(positionSlider, 1);
     trackTime = new QLabel(bar);
     trackTime->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    trackTime->setStyleSheet(Theme::style("color: ${textSecondary};"));
     auto timeFont = trackTime->font();
-    timeFont.setPixelSize(Theme::metric("fontBody"));
+    timeFont.setPixelSize(Theme::metric("fontCaption"));
     trackTime->setFont(timeFont);
     timeline->addWidget(trackTime);
     layout->addLayout(timeline);
@@ -409,21 +412,20 @@ QWidget *MusicView::createPlayerBar() {
     auto *transport = new QWidget(bar);
     auto *buttons = new QHBoxLayout(transport);
     buttons->setContentsMargins(0, 0, 0, 0);
-    buttons->setSpacing(Theme::metric("spaceXs"));
-    const auto addButton = [](QHBoxLayout &row, const QString &label) {
+    buttons->setSpacing(Theme::metric("spaceSm"));
+    const auto addButton = [](QHBoxLayout &row, const QString &label, const int iconSize) {
         auto *button = new QToolButton(row.parentWidget());
         button->setAccessibleName(label);
         button->setToolTip(label);
         button->setFixedSize(32, 32);
-        button->setIconSize(QSize(18, 18));
+        button->setIconSize(QSize(iconSize, iconSize));
         row.addWidget(button);
         return button;
     };
-    previousButton = addButton(*buttons, "Vorheriger Titel");
+    previousButton = addButton(*buttons, "Vorheriger Titel", 20);
     previousButton->setIcon(Icons::get(Icons::PlayPrevious));
-    playButton = addButton(*buttons, "Abspielen");
-    playButton->setIconSize(QSize(24, 24));
-    nextButton = addButton(*buttons, "Nächster Titel");
+    playButton = addButton(*buttons, "Abspielen", 22);
+    nextButton = addButton(*buttons, "Nächster Titel", 20);
     nextButton->setIcon(Icons::get(Icons::PlayNext));
     controls->addWidget(transport, 0, 0, Qt::AlignLeft);
 
@@ -432,7 +434,7 @@ QWidget *MusicView::createPlayerBar() {
     trackTitle->setAlignment(Qt::AlignCenter);
     trackTitle->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto titleFont = trackTitle->font();
-    titleFont.setPixelSize(Theme::metric("fontTitle"));
+    titleFont.setPixelSize(Theme::metric("fontBody"));
     trackTitle->setFont(titleFont);
     controls->addWidget(trackTitle, 0, 1);
     controls->setColumnStretch(1, 1);
@@ -440,10 +442,10 @@ QWidget *MusicView::createPlayerBar() {
     auto *options = new QWidget(bar);
     auto *optionButtons = new QHBoxLayout(options);
     optionButtons->setContentsMargins(0, 0, 0, 0);
-    optionButtons->setSpacing(Theme::metric("spaceXs"));
-    auto *volumeButton = addButton(*optionButtons, "Lautstärke");
+    optionButtons->setSpacing(Theme::metric("spaceSm"));
+    auto *volumeButton = addButton(*optionButtons, "Lautstärke", 18);
     volumeButton->setIcon(Icons::get(Icons::Volume));
-    shuffleButton = addButton(*optionButtons, "Zufallswiedergabe");
+    shuffleButton = addButton(*optionButtons, "Zufallswiedergabe", 18);
     shuffleButton->setCheckable(true);
     shuffleButton->setIcon(Icons::get(Icons::Shuffle));
     controls->addWidget(options, 0, 2, Qt::AlignRight);
