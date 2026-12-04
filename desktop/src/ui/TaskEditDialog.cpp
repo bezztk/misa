@@ -1,6 +1,7 @@
 #include "TaskEditDialog.h"
 #include "DateTimePicker.h"
 #include "DialogUtils.h"
+#include "GoalSelection.h"
 
 #include "../api/ApiClient.h"
 
@@ -115,12 +116,14 @@ void showTaskEditDialog(
     auto *nameEdit = new QLineEdit(task.name, &dialog);
     layout->addRow("Name", nameEdit);
 
-    QComboBox *contextSelection = nullptr;
-    if (!task.domainNodeId) {
-        const int contextId = task.contextIds.empty() ? WITHOUT_CONTEXT : task.contextIds.front();
-        contextSelection = createContextSelection(&dialog, apiClient.contexts(), contextId);
-        layout->addRow("Kontext", contextSelection);
+    const int contextId = task.contextIds.empty() ? WITHOUT_CONTEXT : task.contextIds.front();
+    auto *contextSelection = createContextSelection(&dialog, apiClient.contexts(), contextId);
+    if (task.domainNodeId) {
+        contextSelection->setEnabled(false);
+        contextSelection->setToolTip("Kontext des Aufschriebs");
     }
+    layout->addRow("Kontext", contextSelection);
+    auto *goalSelection = new GoalSelection(apiClient, *layout, *contextSelection, task.id);
 
     auto *stateEdit = new QComboBox(&dialog);
     for (const MetadataItem &state : apiClient.metadata().systemTaskStates) {
@@ -170,10 +173,8 @@ void showTaskEditDialog(
         apiClient.updateTaskField(task.id, TaskField::DueAt, value);
     }
 
-    if (contextSelection) {
-        const auto contextIds = selectedContextIds(*contextSelection);
-        if (contextIds != task.contextIds) {
-            apiClient.updateTaskContexts(task.id, contextIds);
-        }
+    const auto contextIds = selectedContextIds(*contextSelection);
+    if ((!task.domainNodeId && contextIds != task.contextIds) || goalSelection->hasChanged()) {
+        apiClient.updateTaskContexts(task.id, contextIds, goalSelection->goalId());
     }
 }

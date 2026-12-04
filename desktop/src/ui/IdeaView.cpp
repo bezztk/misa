@@ -5,6 +5,7 @@
 
 #include "CommentUi.h"
 #include "DialogUtils.h"
+#include "GoalSelection.h"
 
 #include <QAbstractButton>
 #include <QComboBox>
@@ -368,6 +369,7 @@ void IdeaView::openEditDialog(const int id) {
     }
     contextEdit->setCurrentIndex(contextEdit->findData(idea.contextId.value_or(0)));
     layout->addRow("Kontext", contextEdit);
+    auto *goalSelection = new GoalSelection(apiClient, *layout, *contextEdit, idea.id);
 
     auto *stateEdit = new QComboBox(&dialog);
     for (const MetadataItem &state : apiClient.metadata().ideaStates) {
@@ -401,7 +403,8 @@ void IdeaView::openEditDialog(const int id) {
         apiClient.updateIdeaField(id, IdeaField::StateId, stateId);
     }
     const int contextId = contextEdit->currentData().toInt();
-    if (contextEdit->currentIndex() >= 0 && contextId != idea.contextId.value_or(0)) {
-        apiClient.updateIdeaContext(id, contextId == 0 ? std::nullopt : std::optional(contextId));
+    if ((contextEdit->currentIndex() >= 0 && contextId != idea.contextId.value_or(0)) || goalSelection->hasChanged()) {
+        apiClient.updateIdeaContext(id, contextId == 0 ? std::nullopt : std::optional(contextId),
+                                    goalSelection->goalId());
     }
 }

@@ -81,6 +81,7 @@ pub struct CreateTaskRequest {
 #[derive(Debug, Deserialize)]
 pub struct TaskContextsRequest {
     pub context_ids: Vec<i32>,
+    pub goal_id: Option<i32>,
 }
 
 #[repr(i32)]

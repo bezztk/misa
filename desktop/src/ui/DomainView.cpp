@@ -2,6 +2,7 @@
 #include "resources/Icons.h"
 #include "Theme.h"
 #include "DialogUtils.h"
+#include "GoalSelection.h"
 #include "CommentUi.h"
 #include "ContentEditor.h"
 #include "DocumentEditor.h"
@@ -776,6 +777,7 @@ static void showDomainNodeDialog(
     contextEdit->setCurrentIndex(contextId ? qMax(0, contextEdit->findData(*contextId)) : 0);
     const std::optional<int> initialContextId = selectedMetadata(contextEdit);
     form->addRow("Kontext", contextEdit);
+    auto *goalSelection = new GoalSelection(apiClient, *form, *contextEdit, nodeId);
     QComboBox *completenessCombo = nullptr;
     QComboBox *flashcardStatusCombo = nullptr;
     QComboBox *verificationStatusCombo = nullptr;
@@ -825,8 +827,8 @@ static void showDomainNodeDialog(
     }
 
     const std::optional<int> updatedContextId = selectedMetadata(contextEdit);
-    if (updatedContextId != initialContextId) {
-        apiClient.updateDomainNodeContext(nodeId, updatedContextId);
+    if (updatedContextId != initialContextId || goalSelection->hasChanged()) {
+        apiClient.updateDomainNodeContext(nodeId, updatedContextId, goalSelection->goalId());
     }
 
     const std::optional<int> updatedKnowledgeLevelId = slider->selectedId();

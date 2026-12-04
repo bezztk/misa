@@ -2,7 +2,10 @@ use crate::models::entity::EntityType;
 use crate::models::idea::{
     ACTIVE_IDEA_STATE_ID, BOOKMARKED_IDEA_PHASE_ID, Idea, IdeaField, IdeaFieldUpdate,
 };
-use crate::repositories::{comment_repository, context_repository, entity_repository};
+use crate::repositories::context_repository::ContextAssignmentUpdate;
+use crate::repositories::{
+    comment_repository, context_repository, entity_repository, goal_repository,
+};
 use serde_json::json;
 use sqlx::PgPool;
 
@@ -51,19 +54,23 @@ pub async fn update_idea_context(
     pool: &PgPool,
     id: i32,
     context_id: Option<i32>,
-) -> Result<bool, sqlx::Error> {
+    goal_id: Option<i32>,
+) -> Result<ContextAssignmentUpdate, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let idea = sqlx::query_scalar::<_, i32>("SELECT id FROM ideas WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_optional(&mut *transaction)
         .await?;
     if idea.is_none() {
-        return Ok(false);
+        return Ok(ContextAssignmentUpdate::NotFound);
     }
 
     context_repository::set_entity_contexts(&mut transaction, id, context_id.as_slice()).await?;
+    if !goal_repository::set_entity_goal(&mut transaction, id, id, goal_id).await? {
+        return Ok(ContextAssignmentUpdate::InvalidGoal);
+    }
     transaction.commit().await?;
-    Ok(true)
+    Ok(ContextAssignmentUpdate::Updated)
 }
 
 pub async fn update_idea_field(

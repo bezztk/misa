@@ -2,6 +2,12 @@ use crate::models::context::{Context, SaveContextRequest};
 use crate::models::entity::EntityRelationType;
 use sqlx::{PgConnection, PgPool};
 
+pub enum ContextAssignmentUpdate {
+    Updated,
+    NotFound,
+    InvalidGoal,
+}
+
 pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
     sqlx::query_as(
         "SELECT context.id, context.title, context.icon, context.color,

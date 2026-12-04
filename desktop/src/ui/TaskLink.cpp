@@ -41,6 +41,11 @@ TaskLink::TaskLink(ApiClient &apiClient, const Task &task, QWidget *parent)
         QPushButton:hover { background: ${stateHover}; }
         QPushButton:pressed { background: ${statePressed}; }
         QPushButton:focus { border-color: ${borderFocus}; }
+        QPushButton#contextTask, QPushButton#contextNestedTask {
+            padding: 0 ${spaceSm}px;
+            font-size: ${fontBody}px;
+        }
+        QPushButton#contextNestedTask { padding-left: 48px; }
     )");
     setStyleSheet(linkStyle);
     connect(this, &QPushButton::clicked, this, [this] {

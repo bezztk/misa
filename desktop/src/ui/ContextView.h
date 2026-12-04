@@ -17,7 +17,6 @@ class ApiClient;
 class QListWidget;
 class QPoint;
 class QScrollArea;
-class QHBoxLayout;
 class QVBoxLayout;
 
 class ContextView final : public QWidget {
@@ -40,7 +39,6 @@ private:
     void populateDetails(QVBoxLayout &layout, const Context *context);
     void addGoal(QVBoxLayout &layout, const Context &context, const Goal &goal);
     void populateEntries(QVBoxLayout &layout, const Context *context, const Goal *goal);
-    void addGoalActions(QHBoxLayout &row, const Context &context, int entityId, const QString &name, bool inContext);
     void openContextDialog(std::optional<Context> context);
     void openGoalDialog(int contextId, std::optional<Goal> goal);
 

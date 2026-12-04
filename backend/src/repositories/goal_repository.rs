@@ -1,7 +1,7 @@
 use crate::models::entity::{EntityRelationType, EntityType};
 use crate::models::goal::SaveGoalRequest;
 use crate::repositories::{entity_relation_repository, entity_repository};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 pub async fn create_goal(
     pool: &PgPool,
@@ -76,6 +76,71 @@ pub async fn set_goal_completion(
     .execute(pool)
     .await?;
     Ok(result.rows_affected() > 0)
+}
+
+pub async fn set_entity_goal(
+    connection: &mut PgConnection,
+    entity_id: i32,
+    context_owner_id: i32,
+    goal_id: Option<i32>,
+) -> Result<bool, sqlx::Error> {
+    if let Some(goal_id) = goal_id {
+        let valid_goal = sqlx::query_scalar::<_, i32>(
+            "SELECT goal.entity_id FROM goals goal
+             JOIN entities goal_entity ON goal_entity.id = goal.entity_id
+             JOIN context_entities assignment ON assignment.context_id = goal.context_id
+             WHERE goal.entity_id = $1 AND assignment.entity_id = $2
+             FOR KEY SHARE OF goal_entity FOR SHARE OF assignment",
+        )
+        .bind(goal_id)
+        .bind(context_owner_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+        if valid_goal.is_none() {
+            return Ok(false);
+        }
+    }
+
+    sqlx::query(
+        "DELETE FROM entity_relations relation USING goals goal
+         WHERE relation.source_entity_id = goal.entity_id
+           AND relation.target_entity_id = $1 AND relation.relation_type_id = $2
+           AND goal.entity_id IS DISTINCT FROM $3",
+    )
+    .bind(entity_id)
+    .bind(EntityRelationType::Contains as i32)
+    .bind(goal_id)
+    .execute(&mut *connection)
+    .await?;
+    if let Some(goal_id) = goal_id {
+        entity_relation_repository::link(
+            connection,
+            goal_id,
+            entity_id,
+            EntityRelationType::Contains,
+        )
+        .await?;
+    }
+    Ok(true)
+}
+
+pub async fn remove_mismatched_task_goals(
+    connection: &mut PgConnection,
+    node_id: i32,
+    context_id: Option<i32>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM entity_relations relation USING goals goal, systemtasks task
+         WHERE relation.source_entity_id = goal.entity_id
+           AND relation.target_entity_id = task.entity_id AND relation.relation_type_id = $2
+           AND task.domain_node_id = $1 AND goal.context_id IS DISTINCT FROM $3",
+    )
+    .bind(node_id)
+    .bind(EntityRelationType::Contains as i32)
+    .bind(context_id)
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 pub async fn link_entity(pool: &PgPool, goal_id: i32, entity_id: i32) -> Result<bool, sqlx::Error> {

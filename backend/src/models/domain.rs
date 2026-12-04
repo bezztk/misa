@@ -63,6 +63,7 @@ pub struct DomainNodeNameRequest {
 #[derive(Debug, Deserialize)]
 pub struct DomainNodeContextRequest {
     pub context_id: Option<i32>,
+    pub goal_id: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -5,9 +5,8 @@ use crate::models::system_task::{
     CreateTaskRelationRequest, CreateTaskRequest, TaskContextsRequest, TaskField, TaskFieldUpdate,
     TaskFieldUpdateRequest, TaskListItem, TaskRelation, TaskRelationType,
 };
-use crate::repositories::task_repository::{
-    self, CreateTaskRelationResult, TaskContextUpdate, TaskFieldUpdateResult,
-};
+use crate::repositories::context_repository::ContextAssignmentUpdate;
+use crate::repositories::task_repository::{self, CreateTaskRelationResult, TaskFieldUpdateResult};
 use crate::validation::valid_name;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -98,10 +97,12 @@ pub async fn update_task_contexts(
     Path(id): Path<i32>,
     Json(payload): Json<TaskContextsRequest>,
 ) -> ApiResult<StatusCode> {
-    match task_repository::update_task_contexts(&pool, id, &payload.context_ids).await? {
-        TaskContextUpdate::Updated => Ok(StatusCode::NO_CONTENT),
-        TaskContextUpdate::NotFound => Err(ApiError::NotFound),
-        TaskContextUpdate::Inherited => Err(ApiError::BadRequest),
+    match task_repository::update_task_contexts(&pool, id, &payload.context_ids, payload.goal_id)
+        .await?
+    {
+        ContextAssignmentUpdate::Updated => Ok(StatusCode::NO_CONTENT),
+        ContextAssignmentUpdate::NotFound => Err(ApiError::NotFound),
+        ContextAssignmentUpdate::InvalidGoal => Err(ApiError::BadRequest),
     }
 }
 

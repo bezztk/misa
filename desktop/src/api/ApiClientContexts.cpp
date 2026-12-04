@@ -114,8 +114,3 @@ void ApiClient::updateGoal(
 void ApiClient::setGoalCompleted(const int id, const bool completed) {
     sendChange(QString("/goals/%1/completion").arg(id), "PUT", {{"completed", completed}}, &ApiClient::goalsChanged);
 }
-
-void ApiClient::setGoalEntityLinked(const int goalId, const int entityId, const bool linked) {
-    sendChange(QString("/goals/%1/entities/%2").arg(goalId).arg(entityId), linked ? "PUT" : "DELETE", {},
-        &ApiClient::goalsChanged);
-}

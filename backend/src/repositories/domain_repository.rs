@@ -2,7 +2,10 @@ use crate::models::domain::{
     Domain, DomainNode, DomainNodeField, DomainNodeFieldUpdate, PursuitField, PursuitGoals,
 };
 use crate::models::entity::EntityType;
-use crate::repositories::{comment_repository, context_repository, entity_repository};
+use crate::repositories::context_repository::ContextAssignmentUpdate;
+use crate::repositories::{
+    comment_repository, context_repository, entity_repository, goal_repository,
+};
 use serde_json::json;
 use sqlx::PgPool;
 
@@ -160,7 +163,8 @@ pub async fn update_domain_node_context(
     pool: &PgPool,
     id: i32,
     context_id: Option<i32>,
-) -> Result<bool, sqlx::Error> {
+    goal_id: Option<i32>,
+) -> Result<ContextAssignmentUpdate, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let node = sqlx::query_scalar::<_, i32>(
         "SELECT entity.id FROM entities entity
@@ -171,12 +175,16 @@ pub async fn update_domain_node_context(
     .fetch_optional(&mut *transaction)
     .await?;
     if node.is_none() {
-        return Ok(false);
+        return Ok(ContextAssignmentUpdate::NotFound);
     }
 
     context_repository::set_entity_contexts(&mut transaction, id, context_id.as_slice()).await?;
+    if !goal_repository::set_entity_goal(&mut transaction, id, id, goal_id).await? {
+        return Ok(ContextAssignmentUpdate::InvalidGoal);
+    }
+    goal_repository::remove_mismatched_task_goals(&mut transaction, id, context_id).await?;
     transaction.commit().await?;
-    Ok(true)
+    Ok(ContextAssignmentUpdate::Updated)
 }
 
 pub async fn delete_domain_node(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {

@@ -3,8 +3,10 @@ use crate::models::system_task::{
     COMPLETED_SYSTEM_TASK_STATE_ID, IN_PROGRESS_SYSTEM_TASK_STATE_ID, OPEN_SYSTEM_TASK_STATE_ID,
     TaskField, TaskFieldUpdate, TaskListItem, TaskRelation, TaskRelationType,
 };
+use crate::repositories::context_repository::ContextAssignmentUpdate;
 use crate::repositories::{
     comment_repository, context_repository, entity_relation_repository, entity_repository,
+    goal_repository,
 };
 use chrono::{DateTime, Utc};
 use serde_json::json;
@@ -199,17 +201,12 @@ pub async fn create_task(
     Ok(entity_id)
 }
 
-pub enum TaskContextUpdate {
-    Updated,
-    NotFound,
-    Inherited,
-}
-
 pub async fn update_task_contexts(
     pool: &PgPool,
     id: i32,
     context_ids: &[i32],
-) -> Result<TaskContextUpdate, sqlx::Error> {
+    goal_id: Option<i32>,
+) -> Result<ContextAssignmentUpdate, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let task = sqlx::query_scalar::<_, Option<i32>>(
         "SELECT domain_node_id FROM systemtasks
@@ -219,15 +216,18 @@ pub async fn update_task_contexts(
     .bind(id)
     .fetch_optional(&mut *transaction)
     .await?;
-    match task {
-        None => return Ok(TaskContextUpdate::NotFound),
-        Some(Some(_)) => return Ok(TaskContextUpdate::Inherited),
-        Some(None) => {}
+    let Some(node_id) = task else {
+        return Ok(ContextAssignmentUpdate::NotFound);
+    };
+    if node_id.is_none() {
+        context_repository::set_entity_contexts(&mut transaction, id, context_ids).await?;
     }
-
-    context_repository::set_entity_contexts(&mut transaction, id, context_ids).await?;
+    let context_owner_id = node_id.unwrap_or(id);
+    if !goal_repository::set_entity_goal(&mut transaction, id, context_owner_id, goal_id).await? {
+        return Ok(ContextAssignmentUpdate::InvalidGoal);
+    }
     transaction.commit().await?;
-    Ok(TaskContextUpdate::Updated)
+    Ok(ContextAssignmentUpdate::Updated)
 }
 
 pub enum TaskFieldUpdateResult {

@@ -4,6 +4,7 @@ use crate::models::domain::{
     DomainNodeFieldUpdateRequest, DomainNodeNameRequest, DomainTree, DomainUpdateRequest,
     PursuitGoals,
 };
+use crate::repositories::context_repository::ContextAssignmentUpdate;
 use crate::repositories::domain_repository;
 use crate::validation::valid_name;
 use axum::Json;
@@ -111,11 +112,18 @@ pub async fn update_domain_node_context(
     Path(id): Path<i32>,
     Json(payload): Json<DomainNodeContextRequest>,
 ) -> ApiResult<StatusCode> {
-    if !domain_repository::update_domain_node_context(&pool, id, payload.context_id).await? {
-        return Err(ApiError::NotFound);
+    match domain_repository::update_domain_node_context(
+        &pool,
+        id,
+        payload.context_id,
+        payload.goal_id,
+    )
+    .await?
+    {
+        ContextAssignmentUpdate::Updated => Ok(StatusCode::NO_CONTENT),
+        ContextAssignmentUpdate::NotFound => Err(ApiError::NotFound),
+        ContextAssignmentUpdate::InvalidGoal => Err(ApiError::BadRequest),
     }
-
-    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn delete_domain_node(

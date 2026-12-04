@@ -3,6 +3,7 @@ use crate::api::response::IdResponse;
 use crate::models::idea::{
     CreateIdeaRequest, Idea, IdeaContextRequest, IdeaField, IdeaFieldUpdate, IdeaFieldUpdateRequest,
 };
+use crate::repositories::context_repository::ContextAssignmentUpdate;
 use crate::repositories::idea_repository;
 use crate::validation::valid_name;
 use axum::Json;
@@ -64,10 +65,13 @@ pub async fn update_idea_context(
     Path(id): Path<i32>,
     Json(payload): Json<IdeaContextRequest>,
 ) -> ApiResult<StatusCode> {
-    if !idea_repository::update_idea_context(&pool, id, payload.context_id).await? {
-        return Err(ApiError::NotFound);
+    match idea_repository::update_idea_context(&pool, id, payload.context_id, payload.goal_id)
+        .await?
+    {
+        ContextAssignmentUpdate::Updated => Ok(StatusCode::NO_CONTENT),
+        ContextAssignmentUpdate::NotFound => Err(ApiError::NotFound),
+        ContextAssignmentUpdate::InvalidGoal => Err(ApiError::BadRequest),
     }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn delete_idea(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<StatusCode> {

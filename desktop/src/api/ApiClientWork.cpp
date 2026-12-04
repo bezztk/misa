@@ -246,10 +246,16 @@ void ApiClient::deleteTask(const int id) {
     });
 }
 
-void ApiClient::updateTaskContexts(const int id, const std::vector<int> &contextIds) {
+void ApiClient::updateTaskContexts(const int id, const std::vector<int> &contextIds, const std::optional<int> goalId) {
     sendChange(
         QString("%1/%2/contexts").arg(PATH_TASKS).arg(id), "PUT",
-        {{"context_ids", contextIdsJson(contextIds)}}, &ApiClient::taskUpdated
+        {{"context_ids", contextIdsJson(contextIds)},
+         {"goal_id", goalId ? QJsonValue(*goalId) : QJsonValue(QJsonValue::Null)}},
+        &ApiClient::taskUpdated, [this](const bool success) {
+            if (success) {
+                emit goalsChanged();
+            }
+        }
     );
 }
 

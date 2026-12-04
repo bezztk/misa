@@ -624,21 +624,20 @@ void ApiClient::updateDomainNodeField(
     });
 }
 
-void ApiClient::updateDomainNodeContext(const int nodeId, const std::optional<int> contextId) {
-    QNetworkRequest request(buildUrl(
-        "/domain-nodes/" + QString::number(nodeId) + "/context"
-    ));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    const QJsonObject json{
-        {"context_id", contextId ? QJsonValue(*contextId) : QJsonValue(QJsonValue::Null)}
-    };
-    auto *reply = manager.put(request, QJsonDocument(json).toJson());
-    connect(reply, &QNetworkReply::finished, this, [this, reply, nodeId, contextId] {
-        if (requestSucceeded(reply)) {
-            emit domainNodeContextUpdated(nodeId, contextId);
+void ApiClient::updateDomainNodeContext(
+    const int nodeId, const std::optional<int> contextId, const std::optional<int> goalId
+) {
+    sendChange(
+        QString("/domain-nodes/%1/context").arg(nodeId), "PUT",
+        {{"context_id", contextId ? QJsonValue(*contextId) : QJsonValue(QJsonValue::Null)},
+         {"goal_id", goalId ? QJsonValue(*goalId) : QJsonValue(QJsonValue::Null)}},
+        nullptr, [this, nodeId, contextId](const bool success) {
+            if (success) {
+                emit domainNodeContextUpdated(nodeId, contextId);
+                emit goalsChanged();
+            }
         }
-        reply->deleteLater();
-    });
+    );
 }
 
 void ApiClient::updatePursuit(const int nodeId, const PursuitGoals &goals) {

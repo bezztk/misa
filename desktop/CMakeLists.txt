@@ -90,6 +90,8 @@ add_executable(desktop
         src/ui/TaskEditDialog.h
         src/ui/TaskLink.cpp
         src/ui/TaskLink.h
+        src/ui/GoalSelection.cpp
+        src/ui/GoalSelection.h
         src/ui/TaskRelationsDialog.cpp
         src/ui/TaskRelationsDialog.h
         src/ui/VersionHistoryDialog.cpp

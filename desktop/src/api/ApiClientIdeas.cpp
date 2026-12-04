@@ -95,11 +95,17 @@ void ApiClient::updateIdeaField(
     });
 }
 
-void ApiClient::updateIdeaContext(const int id, const std::optional<int> contextId) {
+void ApiClient::updateIdeaContext(const int id, const std::optional<int> contextId,
+                                const std::optional<int> goalId) {
     sendChange(
         QString("%1/%2/context").arg(PATH_IDEAS).arg(id), "PUT",
-        {{"context_id", contextId ? QJsonValue(*contextId) : QJsonValue(QJsonValue::Null)}},
-        &ApiClient::ideaUpdated
+        {{"context_id", contextId ? QJsonValue(*contextId) : QJsonValue(QJsonValue::Null)},
+         {"goal_id", goalId ? QJsonValue(*goalId) : QJsonValue(QJsonValue::Null)}},
+        &ApiClient::ideaUpdated, [this](const bool success) {
+            if (success) {
+                emit goalsChanged();
+            }
+        }
     );
 }
 
