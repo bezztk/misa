@@ -66,6 +66,7 @@ std::optional<QDateTime> selectDateTime(
     const QString &title,
     const QDateTime &initial,
     const QDateTime &minimum,
+    const QDateTime &maximum,
     const DateTimeButton::Mode mode
 ) {
     QDialog dialog(parent);
@@ -88,6 +89,9 @@ std::optional<QDateTime> selectDateTime(
     calendar->setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);
     if (minimum.isValid()) {
         calendar->setMinimumDate(minimum.date());
+    }
+    if (maximum.isValid()) {
+        calendar->setMaximumDate(maximum.date());
     }
     calendar->setSelectedDate(initial.date());
     calendar->setStyleSheet(Theme::style(Theme::datePicker));
@@ -212,11 +216,15 @@ std::optional<QDateTime> selectDateTime(
 
         const bool validTime = unchanged
             || (selected.isValid() && selected.date() == date && selected.time() == time);
-        accept->setEnabled(validTime && (!minimum.isValid() || selected >= minimum));
+        const bool tooEarly = minimum.isValid() && selected < minimum;
+        const bool tooLate = maximum.isValid() && selected > maximum;
+        accept->setEnabled(validTime && !tooEarly && !tooLate);
         if (!validTime) {
             preview->setText("Diese Uhrzeit ist an diesem Datum nicht verfügbar.");
-        } else if (!accept->isEnabled()) {
+        } else if (tooEarly) {
             preview->setText("Frühester Zeitpunkt: " + germanUiLocale().toString(minimum, "d. MMMM yyyy, HH:mm:ss"));
+        } else if (tooLate) {
+            preview->setText("Spätester Zeitpunkt: " + germanUiLocale().toString(maximum, "d. MMMM yyyy, HH:mm:ss"));
         } else {
             preview->setText(formatDateTime(selected));
         }
@@ -259,8 +267,11 @@ DateTimeButton::DateTimeButton(
     connect(this, &QPushButton::clicked, this, [this, title] {
         const QDateTime now = QDateTime::currentDateTime();
         const QDateTime currentMinute = now.addMSecs(-(now.time().msecsSinceStartOfDay() % 60000));
-        const QDateTime initial = value.isValid() ? value : qMax(currentMinute, minimumDateTime);
-        if (const auto selected = selectDateTime(this, title, initial, minimumDateTime, this->mode)) {
+        QDateTime initial = value.isValid() ? value : qMax(currentMinute, minimumDateTime);
+        if (maximumDateTime.isValid()) {
+            initial = qMin(initial, maximumDateTime);
+        }
+        if (const auto selected = selectDateTime(this, title, initial, minimumDateTime, maximumDateTime, this->mode)) {
             setDateTime(*selected);
         }
     });
@@ -289,5 +300,12 @@ void DateTimeButton::setMinimumDateTime(const QDateTime &minimum) {
     minimumDateTime = minimum;
     if (value.isValid() && value < minimumDateTime) {
         setDateTime(minimumDateTime);
+    }
+}
+
+void DateTimeButton::setMaximumDateTime(const QDateTime &maximum) {
+    maximumDateTime = maximum;
+    if (maximumDateTime.isValid() && value > maximumDateTime) {
+        setDateTime(maximumDateTime);
     }
 }

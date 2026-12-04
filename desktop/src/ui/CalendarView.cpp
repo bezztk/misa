@@ -6,7 +6,6 @@
 
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
-#include "RoutineView.h"
 #include "LearningUi.h"
 #include "TaskPriority.h"
 #include "TaskView.h"
@@ -22,6 +21,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStackedWidget>
+#include <QTimeZone>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -46,6 +46,16 @@ QDate mondayOf(const QDate date) {
 bool occursOnDay(const CalendarEntry &entry, const QDateTime &start, const QDateTime &end) {
     return entry.startAt < end && (entry.endAt ? *entry.endAt > start : entry.startAt >= start);
 }
+
+class RoutineCard final : public QPushButton {
+public:
+    explicit RoutineCard(QWidget *parent) : QPushButton(parent) {
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    }
+
+    QSize sizeHint() const override { return QWidget::sizeHint(); }
+    QSize minimumSizeHint() const override { return QWidget::minimumSizeHint(); }
+};
 
 QIcon calendarEntryIcon(const CalendarEntry &entry) {
     if (entry.isFlashcardSession) return Icons::get(Icons::Layers);
@@ -499,7 +509,7 @@ private:
 CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client), dateLabel(new QLabel(this)),
       viewButtons(new QButtonGroup(this)), pages(new QStackedWidget(this)),
-      monthScroll(new QScrollArea(pages)) {
+      monthScroll(new QScrollArea(pages)), routineDetails(new QScrollArea(this)) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
         Theme::metric("spaceMd"), Theme::metric("spaceSm"));
@@ -538,20 +548,12 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         viewButtons->addButton(button, index);
         header->addWidget(button);
     }
-    auto *planner = new QPushButton(Icons::get(Icons::Routine), "Routinen einplanen", this);
-    connect(planner, &QPushButton::clicked, this, [this] {
-        QDate first = selectedDate;
-        QDate last = selectedDate;
-        if (viewMode == ViewMode::Week) {
-            first = selectedDate.addDays(1 - selectedDate.dayOfWeek());
-            last = first.addDays(6);
-        } else if (viewMode == ViewMode::Month) {
-            first = QDate(selectedDate.year(), selectedDate.month(), 1);
-            last = first.addDays(first.daysInMonth() - 1);
-        }
-        showRoutinePlanner(this, apiClient, first, last);
-    });
-    header->addWidget(planner);
+    auto *detailsButton = new QToolButton(this);
+    detailsButton->setText("Details");
+    detailsButton->setCheckable(true);
+    detailsButton->setMinimumHeight(28);
+    detailsButton->setStyleSheet(Theme::style(Theme::calendarToolButton));
+    header->addWidget(detailsButton);
     layout->addLayout(header);
 
     auto *timeScroll = new QScrollArea(pages);
@@ -564,7 +566,21 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     grid = new TimeGrid(*this, *timeScroll);
     timeScroll->setWidget(grid);
     timeScroll->verticalScrollBar()->setSingleStep(hourHeight / 2);
-    layout->addWidget(pages, 1);
+    auto *body = new QHBoxLayout;
+    body->setSpacing(Theme::metric("spaceSm"));
+    body->addWidget(pages, 1);
+    routineDetails->setFrameShape(QFrame::NoFrame);
+    routineDetails->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    routineDetails->setWidgetResizable(true);
+    routineDetails->setFixedWidth(280);
+    routineDetails->hide();
+    body->addWidget(routineDetails);
+    layout->addLayout(body, 1);
+
+    connect(detailsButton, &QToolButton::toggled, this, [this](const bool shown) {
+        routineDetails->setVisible(shown);
+        renderRoutineDetails();
+    });
 
     connect(previous, &QToolButton::clicked, this, [this] { navigate(-1); });
     connect(next, &QToolButton::clicked, this, [this] { navigate(1); });
@@ -586,6 +602,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         if (today != now.date()) {
             today = now.date();
             renderCalendar();
+            renderRoutineDetails();
         } else if (viewMode != ViewMode::Month) {
             grid->showCurrentTime(now);
         }
@@ -616,6 +633,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::taskReceived, this, [this](const std::vector<Task> &receivedTasks) {
         tasks = receivedTasks;
         renderCalendar();
+        renderRoutineDetails();
     });
     connect(&apiClient, &ApiClient::contextsReceived, this, [this](const std::vector<Context> &receivedContexts) {
         contexts = receivedContexts;
@@ -642,6 +660,7 @@ void CalendarView::showDate(const QDate date, const ViewMode mode) {
     viewMode = mode;
     viewButtons->button(static_cast<int>(mode))->setChecked(true);
     renderCalendar();
+    renderRoutineDetails();
     if (mode == ViewMode::Month) {
         monthScroll->verticalScrollBar()->setValue(0);
     }
@@ -679,6 +698,108 @@ void CalendarView::renderCalendar() {
             break;
     }
     pages->setCurrentIndex(viewMode == ViewMode::Month ? 1 : 0);
+}
+
+void CalendarView::renderRoutineDetails() {
+    if (routineDetails->isHidden()) {
+        return;
+    }
+
+    QDate first = selectedDate;
+    QDate next = first.addDays(1);
+    QString period = "Daily";
+    if (viewMode == ViewMode::Week) {
+        first = mondayOf(selectedDate);
+        next = first.addDays(daysPerWeek);
+        period = "Weekly";
+    } else if (viewMode == ViewMode::Month) {
+        first = QDate(selectedDate.year(), selectedDate.month(), 1);
+        next = first.addMonths(1);
+        period = "Monthly";
+    }
+    const QTimeZone zone("Europe/Berlin");
+    const auto now = QDateTime::currentDateTimeUtc();
+    const auto rangeStart = first.startOfDay(zone);
+    const auto rangeEnd = next.startOfDay(zone);
+
+    auto *panel = new QWidget;
+    auto *cards = new QVBoxLayout(panel);
+    const int inset = Theme::metric("spaceSm");
+    cards->setContentsMargins(inset, inset, inset, inset);
+    cards->setSpacing(inset);
+    auto *heading = new QLabel("Ungeplante Routinen", panel);
+    heading->setStyleSheet(Theme::style(Theme::calendarUpcomingHeading));
+    cards->addWidget(heading);
+
+    const auto cardStyle = Theme::style(R"(
+        QPushButton {
+            background: ${surfaceRaised};
+            border: ${borderWidth}px solid ${borderSubtle};
+            border-left: 3px solid ${calendarRoutineAccent};
+        }
+        QPushButton:hover { background: ${stateHover}; }
+        QPushButton:pressed { background: ${statePressed}; }
+        QPushButton:focus { border-color: ${borderFocus}; }
+        QLabel { border: none; background: transparent; }
+    )");
+    for (const Task &task : tasks) {
+        if (!task.routine || !task.isOpen()) {
+            continue;
+        }
+        const auto &execution = *task.routine;
+        if (execution.flexiblePeriod != period || execution.scheduledAt.isValid()
+            || execution.windowEnd <= now || execution.windowStart < rangeStart
+            || execution.windowStart >= rangeEnd) {
+            continue;
+        }
+
+        auto *card = new RoutineCard(panel);
+        card->setCursor(Qt::PointingHandCursor);
+        card->setStyleSheet(cardStyle);
+        card->setAccessibleName(task.name);
+        auto *cardLayout = new QVBoxLayout(card);
+        cardLayout->setContentsMargins(inset + 3, inset, inset, inset);
+        cardLayout->setSpacing(Theme::metric("spaceXs"));
+
+        auto *title = new QLabel(task.name, card);
+        title->setTextFormat(Qt::PlainText);
+        title->setWordWrap(true);
+        auto titleFont = title->font();
+        titleFont.setBold(true);
+        title->setFont(titleFont);
+        title->setAttribute(Qt::WA_TransparentForMouseEvents);
+        cardLayout->addWidget(title);
+
+        const QString duration = task.estimatedEffortMinutes == 1
+            ? QStringLiteral("1 Minute") : QString("%1 Minuten").arg(*task.estimatedEffortMinutes);
+        const QString window = routineWindowText(task);
+        auto *detail = new QLabel(duration + "\n" + window, card);
+        detail->setAttribute(Qt::WA_TransparentForMouseEvents);
+        detail->setWordWrap(true);
+        detail->setStyleSheet(Theme::style("color: ${textSecondary};"));
+        cardLayout->addWidget(detail);
+        card->setAccessibleDescription(duration + ", " + window);
+
+        connect(card, &QPushButton::clicked, this, [this, taskId = task.id] {
+            const auto found = std::ranges::find(tasks, taskId, &Task::id);
+            if (found != tasks.end()) {
+                const Task task = *found;
+                showRoutineScheduleDialog(this, apiClient, task, selectedDate);
+            }
+        });
+        cards->addWidget(card);
+    }
+    if (cards->count() == 1) {
+        auto *empty = new QLabel("Keine ungeplanten Routinen in diesem Zeitraum.", panel);
+        empty->setWordWrap(true);
+        cards->addWidget(empty);
+    }
+    cards->addStretch();
+
+    if (auto *previous = routineDetails->takeWidget()) {
+        previous->deleteLater();
+    }
+    routineDetails->setWidget(panel);
 }
 
 void CalendarView::renderMonth(const std::vector<CalendarEntry> &calendarItems) {

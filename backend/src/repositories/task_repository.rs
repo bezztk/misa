@@ -19,6 +19,7 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
                     + (execution.scheduled_at IS NOT NULL)::integer AS planning_count,
                 task.estimated_effort_minutes, task.routine_execution_id, execution.routine_id,
                 routine.system_routine_type_key AS routine_system_type_key,
+                CASE WHEN execution.slot > 0 THEN routine.flexible_period END AS routine_flexible_period,
                 execution.window_start AS routine_window_start, execution.window_end AS routine_window_end,
                 execution.scheduled_at AS routine_scheduled_at, execution.slot > 0 AS routine_can_unschedule,
                 ARRAY(

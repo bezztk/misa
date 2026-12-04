@@ -14,13 +14,11 @@
 #include "VersionHistoryDialog.h"
 #include "../api/ApiClient.h"
 
-#include <QDateEdit>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFontMetrics>
 #include <QHeaderView>
 #include <QHBoxLayout>
-#include <QLabel>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
@@ -28,7 +26,6 @@
 #include <QPushButton>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
-#include <QTimeZone>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -313,96 +310,6 @@ void showRoutineDetail(QWidget *parent, ApiClient &apiClient, Routine routine) {
     connectExecutionActions(dialog, apiClient, *tree, tasks, [&](const Task &task) {
         showTaskEditDialog(&dialog, apiClient, task);
     });
-    apiClient.getTasks();
-    dialog.exec();
-}
-
-void showRoutinePlanner(QWidget *parent, ApiClient &apiClient, const QDate from, const QDate through) {
-    QDialog dialog(parent);
-    dialog.setWindowTitle("Routinen einplanen");
-    dialog.resize(870, 460);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *dates = new QHBoxLayout;
-    auto *first = new QDateEdit(from, &dialog);
-    auto *last = new QDateEdit(through, &dialog);
-    last->setMinimumDate(from);
-    dates->addWidget(new QLabel("Von", &dialog));
-    dates->addWidget(first);
-    dates->addWidget(new QLabel("Bis", &dialog));
-    dates->addWidget(last);
-    for (auto *date : {first, last}) {
-        date->setCalendarPopup(true);
-        date->setDisplayFormat("dd.MM.yyyy");
-    }
-    dates->addStretch();
-    layout->addLayout(dates);
-    auto *tree = executionTree(&dialog, {"Aufgabe", "Dauer", "Gültiger Zeitraum", "Termin"});
-    layout->addWidget(tree, 1);
-    auto *schedule = new QPushButton("Termin wählen", &dialog);
-    schedule->setEnabled(false);
-    layout->addWidget(schedule, 0, Qt::AlignLeft);
-    addExecutionCloseButton(dialog, *layout);
-
-    std::vector<Task> tasks;
-    const QTimeZone zone("Europe/Berlin");
-    const auto render = [&] {
-        tree->clear();
-        const auto start = first->date().startOfDay(zone);
-        const auto end = last->date().addDays(1).startOfDay(zone);
-        const auto now = QDateTime::currentDateTimeUtc();
-        auto *unscheduled = executionGroup(*tree, "Noch nicht verplant");
-        auto *scheduled = executionGroup(*tree, "Verplant");
-        for (const Task &task : tasks) {
-            if (!task.routine || !task.isOpen() || task.routine->windowEnd <= now) {
-                continue;
-            }
-            const auto &execution = *task.routine;
-            const bool planned = execution.scheduledAt.isValid();
-            if (planned ? (execution.scheduledAt >= end || execution.scheduledAt < start)
-                        : (execution.windowStart >= end || execution.windowEnd <= start)) {
-                continue;
-            }
-            const auto duration = task.estimatedEffortMinutes
-                ? QString("%1 Minuten").arg(*task.estimatedEffortMinutes) : QStringLiteral("Erinnerung");
-            auto *row = new QTreeWidgetItem(planned ? scheduled : unscheduled,
-                {task.name, duration, routineWindowText(task), planned ? routineTaskTimeText(task) : QString()});
-            row->setData(0, Qt::UserRole, task.id);
-        }
-        for (auto *group : {unscheduled, scheduled}) {
-            if (group->childCount() == 0) {
-                auto *empty = new QTreeWidgetItem(group, {"Keine offenen Ausführungen im gewählten Zeitraum"});
-                empty->setFirstColumnSpanned(true);
-                empty->setFlags(empty->flags() & ~Qt::ItemIsSelectable);
-            }
-            group->setExpanded(true);
-        }
-    };
-    const auto scheduleTask = [&](const Task &task) {
-        showRoutineScheduleDialog(&dialog, apiClient, task, first->date());
-    };
-    QObject::connect(first, &QDateEdit::dateChanged, &dialog, [&](const QDate date) {
-        last->setMinimumDate(date);
-        render();
-    });
-    QObject::connect(last, &QDateEdit::dateChanged, &dialog, render);
-    QObject::connect(tree, &QTreeWidget::currentItemChanged, &dialog, [schedule](const QTreeWidgetItem *item) {
-        schedule->setEnabled(item && item->data(0, Qt::UserRole).isValid());
-    });
-    QObject::connect(schedule, &QPushButton::clicked, &dialog, [&] {
-        const auto *item = tree->currentItem();
-        if (item && item->data(0, Qt::UserRole).isValid()) {
-            const auto task = std::ranges::find(tasks, item->data(0, Qt::UserRole).toInt(), &Task::id);
-            if (task != tasks.end()) {
-                const Task selected = *task;
-                scheduleTask(selected);
-            }
-        }
-    });
-    QObject::connect(&apiClient, &ApiClient::taskReceived, &dialog, [&](const std::vector<Task> &received) {
-        tasks = received;
-        render();
-    });
-    connectExecutionActions(dialog, apiClient, *tree, tasks, scheduleTask);
     apiClient.getTasks();
     dialog.exec();
 }

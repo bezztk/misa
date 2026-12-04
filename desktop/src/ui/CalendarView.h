@@ -41,6 +41,7 @@ private:
     void showDate(QDate date, ViewMode mode);
     void navigate(int step);
     void renderCalendar();
+    void renderRoutineDetails();
     void renderMonth(const std::vector<CalendarEntry> &calendarItems);
     QAbstractButton *createEntryButton(const CalendarEntry &entry, QWidget *parent);
     void openEditDialog(int id);
@@ -61,6 +62,7 @@ private:
     QStackedWidget *pages;
     TimeGrid *grid;
     QScrollArea *monthScroll;
+    QScrollArea *routineDetails;
 };
 
 #endif // DESKTOP_CALENDARVIEW_H

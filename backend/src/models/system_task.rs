@@ -59,6 +59,7 @@ pub struct TaskListItem {
     pub routine_execution_id: Option<i32>,
     pub routine_id: Option<i32>,
     pub routine_system_type_key: Option<String>,
+    pub routine_flexible_period: Option<String>,
     pub routine_window_start: Option<DateTime<Utc>>,
     pub routine_window_end: Option<DateTime<Utc>>,
     pub routine_scheduled_at: Option<DateTime<Utc>>,

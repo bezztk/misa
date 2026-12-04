@@ -8,7 +8,6 @@
 #include "../models/Task.h"
 
 #include <QComboBox>
-#include <QDateTimeEdit>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -238,23 +237,30 @@ void showRoutineScheduleDialog(QWidget *parent, ApiClient &apiClient, const Task
     QDialog dialog(parent);
     dialog.setWindowTitle("Zeitplanung – " + task.name);
     auto *layout = new QFormLayout(&dialog);
-    layout->addRow("Zeitraum", new QLabel(routineWindowText(task), &dialog));
-    if (task.estimatedEffortMinutes) {
-        layout->addRow("Dauer", new QLabel(QString("%1 Minuten").arg(*task.estimatedEffortMinutes), &dialog));
-    }
-    layout->addRow("Aktueller Termin", new QLabel(routineTaskTimeText(task), &dialog));
 
-    QDateTimeEdit *start = nullptr;
+    DateTimeButton *start = nullptr;
     if (editable && earliest <= latest) {
-        start = new QDateTimeEdit(&dialog);
-        start->setTimeZone(zone);
-        start->setDisplayFormat("dd.MM.yyyy HH:mm");
-        start->setCalendarPopup(true);
-        start->setDateTimeRange(earliest, latest);
         const auto initial = execution.scheduledAt.isValid() ? execution.scheduledAt.toTimeZone(zone)
             : preferredDate.isValid() ? QDateTime(preferredDate, QTime(9, 0), zone) : earliest;
-        start->setDateTime(qBound(earliest, initial, latest));
+        start = new DateTimeButton("Beginn auswählen", qBound(earliest, initial, latest), &dialog);
+        start->setMinimumDateTime(earliest);
+        start->setMaximumDateTime(latest);
         layout->addRow("Beginn", start);
+        if (task.estimatedEffortMinutes) {
+            auto *end = new QLabel(&dialog);
+            const auto updateEnd = [start, end, minutes = *task.estimatedEffortMinutes] {
+                const auto dateTime = start->dateTime().addSecs(60LL * minutes);
+                const QString duration = minutes == 1 ? QStringLiteral("1 Minute")
+                                                      : QString("%1 Minuten").arg(minutes);
+                end->setText(dateTime.toString("dd.MM.yyyy, HH:mm") + " (" + duration + ")");
+            };
+            QObject::connect(start, &DateTimeButton::dateTimeChanged, &dialog, updateEnd);
+            updateEnd();
+            layout->addRow("Ende", end);
+        }
+    } else {
+        layout->addRow("Zeitraum", new QLabel(routineWindowText(task), &dialog));
+        layout->addRow("Aktueller Termin", new QLabel(routineTaskTimeText(task), &dialog));
     }
     auto *buttons = new QDialogButtonBox(start ? QDialogButtonBox::Save | QDialogButtonBox::Cancel
                                                : QDialogButtonBox::Close, &dialog);
