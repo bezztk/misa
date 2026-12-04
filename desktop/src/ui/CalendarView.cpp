@@ -550,12 +550,16 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client), dateLabel(new QLabel(this)),
       viewButtons(new QButtonGroup(this)), pages(new QStackedWidget(this)),
       monthScroll(new QScrollArea(pages)), routineDetails(new QScrollArea(this)) {
+    constexpr int headerButtonHeight = 32;
+    const int horizontalInset = Theme::metric("spaceMd");
+    const int verticalInset = Theme::metric("spaceSm");
+
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
-        Theme::metric("spaceMd"), Theme::metric("spaceSm"));
-    layout->setSpacing(Theme::metric("spaceSm"));
+    layout->setContentsMargins(0, 0, horizontalInset, 0);
+    layout->setSpacing(0);
 
     auto *header = new QHBoxLayout;
+    header->setContentsMargins(horizontalInset, verticalInset, 0, verticalInset);
     header->setSpacing(Theme::metric("spaceXs"));
     dateLabel->setStyleSheet(Theme::style(Theme::calendarDateLabel));
     dateLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -573,29 +577,34 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     todayButton->setText("Heute");
 
     for (auto *button : {previous, todayButton, next}) {
-        button->setMinimumSize(28, 28);
+        button->setMinimumSize(28, headerButtonHeight);
         button->setStyleSheet(Theme::style(Theme::calendarToolButton));
         header->addWidget(button);
     }
     header->addSpacing(Theme::metric("spaceSm"));
+    auto *viewModeLayout = new QHBoxLayout;
+    viewModeLayout->setSpacing(0);
     const std::array modeNames{"Tag", "Woche", "Monat"};
     for (int index = 0; index < static_cast<int>(modeNames.size()); ++index) {
         auto *button = new QToolButton(this);
         button->setText(modeNames[index]);
         button->setCheckable(true);
-        button->setMinimumHeight(28);
+        button->setMinimumHeight(headerButtonHeight);
+        button->setProperty("joinedToNext", index + 1 < static_cast<int>(modeNames.size()));
         button->setStyleSheet(Theme::style(Theme::calendarToolButton));
         viewButtons->addButton(button, index);
-        header->addWidget(button);
+        viewModeLayout->addWidget(button);
     }
+    header->addLayout(viewModeLayout);
     auto *detailsButton = new QToolButton(this);
     detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
     detailsButton->setIcon(Icons::get(Icons::Sidebar));
     detailsButton->setIconSize(Theme::iconSize("iconStandard"));
     detailsButton->setAccessibleName("Details");
-    detailsButton->setToolTip("Details einblenden");
+    detailsButton->setToolTip("Details ausblenden");
     detailsButton->setCheckable(true);
-    detailsButton->setMinimumHeight(28);
+    detailsButton->setChecked(true);
+    detailsButton->setMinimumHeight(headerButtonHeight);
     detailsButton->setStyleSheet(Theme::style(Theme::calendarToolButton));
     header->addWidget(detailsButton);
     layout->addLayout(header);
@@ -613,11 +622,14 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     auto *body = new QHBoxLayout;
     body->setSpacing(Theme::metric("spaceSm"));
     body->addWidget(pages, 1);
+    routineDetails->setObjectName("calendarRoutineDetails");
     routineDetails->setFrameShape(QFrame::NoFrame);
+    routineDetails->setStyleSheet(Theme::style(R"(
+        QScrollArea#calendarRoutineDetails { border-left: ${borderWidth}px solid ${borderSubtle}; }
+    )"));
     routineDetails->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     routineDetails->setWidgetResizable(true);
     routineDetails->setFixedWidth(280);
-    routineDetails->hide();
     body->addWidget(routineDetails);
     layout->addLayout(body, 1);
 

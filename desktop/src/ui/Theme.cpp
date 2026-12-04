@@ -350,6 +350,7 @@ const char calendarToolButton[] = R"(
     QToolButton:pressed { background: ${statePressed}; }
     QToolButton:checked { background: ${stateSelected}; }
     QToolButton:focus { border-color: ${borderFocus}; }
+    QToolButton[joinedToNext="true"] { border-right: none; }
 )";
 
 const char calendarUpcomingHeading[] = "font-size: ${fontTitle}px;";
