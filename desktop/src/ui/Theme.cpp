@@ -460,30 +460,6 @@ const char contextSections[] = R"(
     QLabel#contextGoalDescription { color: ${textSecondary}; }
     QLabel#contextGoalDeadline { color: ${destructiveIcon}; }
     QLabel#contextHeaderDetail { color: ${textSecondary}; }
-    QLabel#contextPursuitProgress {
-        color: ${pursuitTarget};
-        font-size: ${fontCaption}px;
-        font-weight: ${fontWeightEmphasis};
-        padding: 0 ${spaceXs}px;
-    }
-    QLabel#contextPursuitProgress[completed="true"] { color: ${statusCompleted}; }
-    QPushButton#contextNodeLink, QPushButton#contextIdeaLink {
-        padding: 0 ${spaceSm}px;
-        background: transparent;
-        color: ${accent};
-        border: ${borderWidth}px solid transparent;
-        text-align: left;
-        text-decoration: underline;
-        font-size: ${fontBody}px;
-    }
-    QPushButton#contextNodeLink {
-        font-weight: ${fontWeightEmphasis};
-    }
-    QPushButton#contextIdeaLink:hover, QPushButton#contextNodeLink:hover { background: ${stateHover}; }
-    QPushButton#contextIdeaLink:pressed, QPushButton#contextNodeLink:pressed { background: ${statePressed}; }
-    QPushButton#contextNodeLink:focus, QPushButton#contextIdeaLink:focus {
-        border-color: ${borderFocus};
-    }
     QToolButton {
         background: transparent;
         border: ${borderWidth}px solid transparent;

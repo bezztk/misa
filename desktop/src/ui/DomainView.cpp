@@ -2,6 +2,7 @@
 #include "resources/Icons.h"
 #include "Theme.h"
 #include "DialogUtils.h"
+#include "DomainNodeDialogs.h"
 #include "GoalSelection.h"
 #include "CommentUi.h"
 #include "ContentEditor.h"
@@ -964,7 +965,13 @@ static void showFlashcardEditDialog(
     }
 }
 
-static void showPursuitDialog(
+void showDomainNodeEditDialog(QWidget *parent, ApiClient &apiClient, const DomainNode &node) {
+    showDomainNodeDialog(parent, apiClient, node.id, apiClient.metadata(), node.name, node.contextId,
+                         node.hasDocument, node.knowledgeLevelId, node.completenessLevelId,
+                         node.flashcardStatusId, node.verificationStatusId, node.verificationLevelId);
+}
+
+void showPursuitDialog(
     QWidget *parent,
     ApiClient &apiClient,
     const int nodeId,

@@ -4,7 +4,9 @@
 
 #include "DateTimePicker.h"
 #include "DialogUtils.h"
-#include "PursuitUi.h"
+#include "DomainNodeLink.h"
+#include "ExpansionButton.h"
+#include "IdeaLink.h"
 #include "TaskLink.h"
 #include "UiLocale.h"
 #include "../api/ApiClient.h"
@@ -24,13 +26,10 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPlainTextEdit>
-#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
-#include <QStyleOptionButton>
 #include <QStyledItemDelegate>
-#include <QStylePainter>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -45,9 +44,7 @@ constexpr int WITHOUT_CONTEXT = 0;
 const QString WITHOUT_CONTEXT_TITLE = QStringLiteral("Ohne Kontext");
 constexpr int CONTEXT_HEADER_HEIGHT = 64;
 constexpr int GOAL_HEADER_HEIGHT = 48;
-constexpr int ENTRY_HEIGHT = 36;
 constexpr int MENU_SIZE = 28;
-constexpr int CONTEXT_ARROW_SIZE = 24;
 
 QColor contrastingTextColor(const QColor &background) {
     const auto linear = [](const qreal channel) {
@@ -103,77 +100,6 @@ protected:
 private:
     QString title;
 };
-
-class ContextEntryButton final : public QPushButton {
-public:
-    ContextEntryButton(const QIcon &icon, const QString &title, QWidget *parent)
-        : QPushButton(icon, QString(title).replace('&', "&&"), parent) {
-        setAccessibleName(title);
-        setToolTip(title);
-        setIconSize(Theme::iconSize("iconStandard"));
-        setCursor(Qt::PointingHandCursor);
-        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override {
-        QStyleOptionButton option;
-        initStyleOption(&option);
-        const QRect content = style()->subElementRect(QStyle::SE_PushButtonContents, &option, this);
-        const int textWidth = qMax(0, content.width() - option.iconSize.width() - Theme::metric("spaceXs"));
-        option.text = option.fontMetrics.elidedText(option.text, Qt::ElideRight, textWidth, Qt::TextShowMnemonic);
-        QStylePainter(this).drawControl(QStyle::CE_PushButton, option);
-    }
-};
-
-QString pursuitTooltip(const std::vector<PursuitGoalDisplay> &pursuits) {
-    const QString completedColor = Theme::color("statusCompleted").name();
-    const QString targetColor = Theme::color("pursuitTarget").name();
-    const QString currentColor = Theme::color("textSecondary").name();
-    const QString mutedColor = Theme::color("textDisabled").name();
-    const auto cell = [](const QString &text, const QString &color) {
-        return QStringLiteral("<td style='color:%1'><nobr>%2</nobr></td>").arg(color, text.toHtmlEscaped());
-    };
-    QString tooltip = QStringLiteral("<table cellspacing='%1' style='font-size:%2px'>")
-        .arg(Theme::metric("spaceXs")).arg(Theme::metric("fontCaption"));
-    for (const auto &pursuit : pursuits) {
-        tooltip += QStringLiteral("<tr>");
-        tooltip += pursuit.reached ? cell(QStringLiteral("✓"), completedColor) : QStringLiteral("<td></td>");
-        tooltip += cell(pursuit.label, mutedColor);
-        if (pursuit.reached) {
-            tooltip += QStringLiteral("<td colspan='3' style='color:%1'><nobr>%2</nobr></td>")
-                .arg(completedColor, pursuit.target.toHtmlEscaped());
-        } else {
-            tooltip += cell(pursuit.current, currentColor);
-            tooltip += cell(QStringLiteral("→"), mutedColor);
-            tooltip += cell(pursuit.target, targetColor);
-        }
-        tooltip += QStringLiteral("</tr>");
-    }
-    return tooltip + QStringLiteral("</table>");
-}
-
-QIcon contextArrow(const bool expanded, const qreal pixelRatio) {
-    const int pixelSize = qRound(CONTEXT_ARROW_SIZE * pixelRatio);
-    QPixmap pixmap(pixelSize, pixelSize);
-    pixmap.setDevicePixelRatio(pixelRatio);
-    pixmap.fill(Qt::transparent);
-
-    QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(Theme::color("textPrimary"), 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    const QPointF points[] = {{5, expanded ? 15.0 : 9.0}, {12, expanded ? 9.0 : 15.0}, {19, expanded ? 15.0 : 9.0}};
-    painter.drawPolyline(points, 3);
-    painter.end();
-    return QIcon(pixmap);
-}
-
-void updateExpansionButton(QToolButton &button, const QString &title, const bool open) {
-    button.setIcon(contextArrow(open, button.devicePixelRatioF()));
-    const QString action = open ? "Einklappen" : "Ausklappen";
-    button.setToolTip(action);
-    button.setAccessibleName(title + " " + action.toLower());
-}
 
 QString goalDeadlineText(const QDate &deadline, const bool completed) {
     const QString date = "Frist " + germanUiLocale().toString(deadline, "dd.MM.yyyy");
@@ -305,6 +231,43 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
         ideas = received;
         renderContent();
     });
+    const auto updateComments = [this](const auto &update) {
+        const auto apply = [&update](auto &entities) {
+            for (auto &entity : entities) {
+                if (update(entity.id, entity.comments)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (apply(ideas) || apply(domainNodes)) {
+            renderContent();
+        }
+    };
+    connect(&apiClient, &ApiClient::commentCreated, this, [updateComments](const int entityId, const Comment &comment) {
+        updateComments([&](const int id, std::vector<Comment> &comments) {
+            if (id != entityId) {
+                return false;
+            }
+            comments.push_back(comment);
+            return true;
+        });
+    });
+    connect(&apiClient, &ApiClient::commentUpdated, this, [updateComments](const Comment &comment) {
+        updateComments([&](int, std::vector<Comment> &comments) {
+            const auto existing = std::ranges::find(comments, comment.id, &Comment::id);
+            if (existing == comments.end()) {
+                return false;
+            }
+            *existing = comment;
+            return true;
+        });
+    });
+    connect(&apiClient, &ApiClient::commentDeleted, this, [updateComments](const int commentId) {
+        updateComments([commentId](int, std::vector<Comment> &comments) {
+            return std::erase_if(comments, [commentId](const Comment &comment) { return comment.id == commentId; }) > 0;
+        });
+    });
     connect(&apiClient, &ApiClient::domainTreeReceived, this,
             [this](const std::vector<MetadataItem> &, const std::vector<DomainNode> &received) {
                 domainNodes = received;
@@ -337,8 +300,12 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
                     }
                 });
             });
+    connect(&apiClient, &ApiClient::documentCreated, this, [updateNode](const Document &document) {
+        updateNode(document.domainNodeId, [](DomainNode &node) { node.hasDocument = true; });
+    });
     connect(&apiClient, &ApiClient::documentDeleted, this, [updateNode](const int id) {
         updateNode(id, [](DomainNode &node) {
+            node.hasDocument = false;
             node.completenessLevelId.reset();
             node.flashcardStatusId.reset();
             node.verificationStatusId.reset();
@@ -567,12 +534,8 @@ void ContextView::addGoal(QVBoxLayout &layout, const Context &context, const Goa
     auto *titleRow = new QHBoxLayout;
     titleRow->setSpacing(spacing);
     headerLayout->addLayout(titleRow);
-    auto *toggle = new QToolButton(header);
-    const int toggleSize = Theme::metric("spaceXl");
-    toggle->setCheckable(true);
-    toggle->setFixedSize(toggleSize, toggleSize);
-    toggle->setIconSize(Theme::iconSize("iconSmall"));
-    toggle->setCursor(Qt::PointingHandCursor);
+    const bool expanded = !collapsedGoals.contains(goal.entityId);
+    auto *toggle = new ExpansionButton(goal.name, expanded, header);
     titleRow->addWidget(toggle);
     static const QIcon goalIcon = Icons::get(Icons::Goal);
     auto *icon = new QLabel(header);
@@ -610,20 +573,14 @@ void ContextView::addGoal(QVBoxLayout &layout, const Context &context, const Goa
         addEmptyEntriesLabel(entries, "Keine zugeordneten Elemente");
     }
 
-    const auto applyExpansion = [toggle, entriesWidget = entries.parentWidget(), title = goal.name](const bool open) {
-        updateExpansionButton(*toggle, title, open);
-        entriesWidget->setVisible(open);
-    };
-    const bool open = !collapsedGoals.contains(goal.entityId);
-    toggle->setChecked(open);
-    applyExpansion(open);
-    connect(toggle, &QToolButton::toggled, header, [this, id = goal.entityId, applyExpansion](const bool open) {
+    entries.parentWidget()->setVisible(expanded);
+    connect(toggle, &QToolButton::toggled, entries.parentWidget(), &QWidget::setVisible);
+    connect(toggle, &QToolButton::toggled, header, [this, id = goal.entityId](const bool open) {
         if (open) {
             collapsedGoals.remove(id);
         } else {
             collapsedGoals.insert(id);
         }
-        applyExpansion(open);
     });
 }
 
@@ -649,15 +606,6 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         }
         return inContext && !hasActiveGoal(id);
     };
-    const auto addTask = [this](QVBoxLayout &section, const Task &task, const bool nested) {
-        auto *link = new TaskLink(apiClient, task, section.parentWidget());
-        link->setObjectName(nested ? "contextNestedTask" : "contextTask");
-        link->setIconSize(Theme::iconSize("iconStandard"));
-        link->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        link->setFixedHeight(ENTRY_HEIGHT);
-        section.addWidget(link);
-    };
-
     std::vector<const DomainNode *> nodes;
     QHash<int, std::vector<const Task *>> nestedTasks;
     for (const DomainNode &node : domainNodes) {
@@ -672,12 +620,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         if ((!context && idea.stateId != 1) || !showsEntry(idea.id, inContext)) {
             continue;
         }
-        static const QIcon ideaIcon = Icons::get(Icons::Thoughts);
-        auto *title = new ContextEntryButton(ideaIcon, idea.title, layout.parentWidget());
-        title->setObjectName("contextIdeaLink");
-        title->setFixedHeight(ENTRY_HEIGHT);
-        layout.addWidget(title);
-        connect(title, &QPushButton::clicked, this, [this, id = idea.id] { emit openIdeaRequested(id); });
+        layout.addWidget(new IdeaLink(apiClient, idea, layout.parentWidget()));
     }
 
     for (const Task &task : tasks) {
@@ -695,7 +638,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         if ((!context && !task.isOpen()) || !showsEntry(task.id, inContext)) {
             continue;
         }
-        addTask(layout, task, false);
+        layout.addWidget(new TaskLink(apiClient, task, layout.parentWidget(), EntryLink::Presentation::Row));
     }
 
     if (!context) {
@@ -706,27 +649,6 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
     for (const DomainNode *entry : nodes) {
         const DomainNode &node = *entry;
         const bool inContext = matchesContext(node.contextId);
-        auto *nodeWidget = new QFrame(layout.parentWidget());
-        auto *nodeLayout = new QVBoxLayout(nodeWidget);
-        nodeLayout->setContentsMargins(0, 0, 0, 0);
-        nodeLayout->setSpacing(0);
-
-        auto *rowWidget = new QWidget(nodeWidget);
-        rowWidget->setFixedHeight(ENTRY_HEIGHT);
-        auto *row = new QHBoxLayout(rowWidget);
-        row->setContentsMargins(0, 0, 0, 0);
-        row->setSpacing(0);
-        nodeLayout->addWidget(rowWidget);
-        static const QIcon nodeIcon = Icons::get(Icons::QuillPen);
-        auto *title = new ContextEntryButton(nodeIcon, node.name, rowWidget);
-        title->setObjectName("contextNodeLink");
-        title->setFixedHeight(ENTRY_HEIGHT);
-        row->addWidget(title, 1);
-        connect(title, &QPushButton::clicked, this, [this, id = node.id, name = node.name] {
-            emit openDomainNodeRequested(id, name);
-        });
-        layout.addWidget(nodeWidget);
-
         std::vector<const Task *> visibleTasks;
         for (const Task *task : nestedTasks[node.id]) {
             const bool linkedToDisplayedGoal = goal && showsEntry(task->id, inContext);
@@ -736,56 +658,16 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
             }
         }
 
-        const auto pursuits = pursuitGoalValues(node, apiClient.metadata());
-        if (!pursuits.empty()) {
-            const auto reached = std::ranges::count(pursuits, true, &PursuitGoalDisplay::reached);
-            const auto total = std::ssize(pursuits);
-            auto *progress = new QLabel(QStringLiteral("%1/%2").arg(reached).arg(total), rowWidget);
-            progress->setObjectName("contextPursuitProgress");
-            progress->setProperty("completed", reached == total);
-            progress->setAlignment(Qt::AlignCenter);
-            progress->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
-            progress->setAccessibleName(QStringLiteral("%1 von %2 Bestrebungen erfüllt").arg(reached).arg(total));
-            progress->setToolTip(pursuitTooltip(pursuits));
-            row->addWidget(progress);
-        }
-
-        const int toggleSize = Theme::metric("spaceXl");
-        if (visibleTasks.empty()) {
-            continue;
-        }
-
-        auto *toggle = new QToolButton(rowWidget);
-        toggle->setCheckable(true);
-        toggle->setFixedSize(toggleSize, toggleSize);
-        toggle->setIconSize(Theme::iconSize("iconSmall"));
-        toggle->setCursor(Qt::PointingHandCursor);
-        row->insertWidget(0, toggle);
-
-        auto *taskSection = new QWidget(nodeWidget);
-        nodeLayout->addWidget(taskSection);
-        auto *taskList = new QVBoxLayout(taskSection);
-        taskList->setContentsMargins(0, 0, 0, 0);
-        taskList->setSpacing(0);
-        for (const Task *task : visibleTasks) {
-            addTask(*taskList, *task, true);
-        }
-
         const std::pair placement{goal ? goal->entityId : 0, node.id};
-        const auto applyExpansion = [toggle, taskSection, title = node.name](const bool open) {
-            updateExpansionButton(*toggle, title, open);
-            taskSection->setVisible(open);
-        };
-        const bool open = !collapsedNotes.contains(placement);
-        toggle->setChecked(open);
-        applyExpansion(open);
-        connect(toggle, &QToolButton::toggled, nodeWidget, [this, placement, applyExpansion](const bool open) {
-            if (open) {
+        auto *link = new DomainNodeLink(apiClient, node, visibleTasks,
+                                        !collapsedNotes.contains(placement), layout.parentWidget());
+        layout.addWidget(link);
+        connect(link, &DomainNodeLink::expandedChanged, this, [this, placement](const bool expanded) {
+            if (expanded) {
                 collapsedNotes.remove(placement);
             } else {
                 collapsedNotes.insert(placement);
             }
-            applyExpansion(open);
         });
     }
 }

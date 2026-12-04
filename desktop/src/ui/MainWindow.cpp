@@ -243,6 +243,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
 
     connect(&apiClient, &ApiClient::taskOpenRequested, this,
             [this](const int id) { openTasks()->showTask(id); }, Qt::QueuedConnection);
+    connect(&apiClient, &ApiClient::ideaOpenRequested, this,
+            [this](const int id) { openIdeas()->showIdea(id); }, Qt::QueuedConnection);
+    connect(&apiClient, &ApiClient::domainNodeOpenRequested, this,
+            [this](const int id, const QString &title) { openDomainNode(id, title, nullptr); },
+            Qt::QueuedConnection);
     const auto refreshSharedTasks = [this] { apiClient.getTasks(); };
     connect(&apiClient, &ApiClient::taskCreated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::taskUpdated, this, refreshSharedTasks);
@@ -483,14 +488,7 @@ PersonView *MainWindow::openPersons() {
 ContextView *MainWindow::openContexts() {
     return static_cast<ContextView *>(workspaceManager->openView(
         "contexts", "Kontexte", Icons::get(Icons::Category),
-        [this] {
-            auto *view = new ContextView(apiClient);
-            connect(view, &ContextView::openIdeaRequested, this,
-                    [this](const int id) { openIdeas()->showIdea(id); });
-            connect(view, &ContextView::openDomainNodeRequested, this,
-                    [this](const int id, const QString &title) { openDomainNode(id, title, nullptr); });
-            return view;
-        }
+        [this] { return new ContextView(apiClient); }
     ));
 }
 

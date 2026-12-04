@@ -27,10 +27,6 @@ public:
     void openCreateDialog();
     void showContext(int id);
 
-signals:
-    void openIdeaRequested(int id);
-    void openDomainNodeRequested(int id, const QString &title);
-
 private:
     void renderNavigation();
     void showNavigationContextMenu(const QPoint &position);
