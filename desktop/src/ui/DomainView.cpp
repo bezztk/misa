@@ -7,7 +7,7 @@
 #include "DocumentEditor.h"
 #include "EmptyState.h"
 #include "TaskEditDialog.h"
-#include "TaskRelationsDialog.h"
+#include "TaskLink.h"
 #include "VersionHistoryDialog.h"
 #include "WorkspaceSplitter.h"
 
@@ -1191,14 +1191,8 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     taskListView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     taskListView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     taskListView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    taskListView->setContextMenuPolicy(Qt::CustomContextMenu);
     taskModel = new QStandardItemModel(taskListView);
     taskListView->setModel(taskModel);
-    taskListView->setItemDelegate(new CommentIndicatorDelegate(
-        [this](const int taskId) { showTaskComments(taskId); },
-        {},
-        taskListView
-    ));
     taskPanelLayout->addWidget(taskListView);
 
     auto *flashcardPanel = new QWidget(sidebarList);
@@ -1567,54 +1561,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 }
                 editFlashcard(index.row());
             });
-    connect(taskListView, &QListView::customContextMenuRequested, this,
-            [this](const QPoint &position) {
-                const QModelIndex index = taskListView->indexAt(position);
-                if (!index.isValid()) {
-                    return;
-                }
-
-                QMenu menu(taskListView);
-                const int taskId = index.data(Qt::UserRole).toInt();
-                const QString taskName = index.data().toString();
-                QAction *editAction = menu.addAction(
-                    Icons::get(Icons::Edit),
-                    "Bearbeiten"
-                );
-                QAction *relationsAction = menu.addAction("Beziehungen verwalten");
-                QAction *commentsAction = menu.addAction(
-                    Icons::get(Icons::Comments),
-                    "Kommentare anzeigen"
-                );
-                QAction *historyAction = menu.addAction(
-                    Icons::get(Icons::VersionHistory),
-                    "Versionshistorie"
-                );
-                menu.addSeparator();
-                QAction *deleteAction = menu.addAction(Icons::get(Icons::Delete), "Löschen");
-                QAction *selectedAction = menu.exec(
-                    taskListView->viewport()->mapToGlobal(position)
-                );
-                if (selectedAction == editAction) {
-                    editTask(taskId);
-                } else if (selectedAction == relationsAction) {
-                    if (const auto linkedTask = showTaskRelationsDialog(this, apiClient, taskId, taskName);
-                        linkedTask && taskOpenHandler) {
-                        taskOpenHandler(*linkedTask);
-                    }
-                } else if (selectedAction == commentsAction) {
-                    showTaskComments(taskId);
-                } else if (selectedAction == deleteAction) {
-                    apiClient.deleteTask(taskId);
-                } else if (selectedAction == historyAction) {
-                    showVersionHistoryDialog(
-                        taskListView,
-                        apiClient,
-                        taskId,
-                        "Versionshistorie – " + taskName
-                    );
-                }
-            });
     connect(flashcardListView, &QListView::customContextMenuRequested, this,
             [this](const QPoint &position) {
                 const QModelIndex index = flashcardListView->indexAt(position);
@@ -1778,10 +1724,6 @@ void DomainView::setNodeOpenHandler(NodeOpenHandler handler) {
 
 void DomainView::setBeforeNodeActionHandler(BeforeNodeActionHandler handler) {
     beforeNodeActionHandler = std::move(handler);
-}
-
-void DomainView::setTaskOpenHandler(std::function<void(int)> handler) {
-    taskOpenHandler = std::move(handler);
 }
 
 void DomainView::showNode(const int nodeId, const DomainView *navigation) {
@@ -2296,25 +2238,6 @@ void DomainView::showDomainNodeComments(const int nodeId) {
     }
 }
 
-void DomainView::showTaskComments(const int taskId) {
-    const auto existing = std::find_if(
-        currentTasks.begin(), currentTasks.end(),
-        [taskId](const Task &item) { return item.id == taskId; }
-    );
-    if (existing == currentTasks.end()) {
-        return;
-    }
-    Task task = *existing;
-    showCommentsDialog(
-        taskListView,
-        apiClient,
-        task.id,
-        "Kommentare – " + task.name,
-        task.comments
-    );
-    apiClient.getTasks();
-}
-
 void DomainView::showFlashcardComments(const int flashcardId) {
     const auto flashcard = std::find_if(
         currentFlashcards.begin(), currentFlashcards.end(),
@@ -2428,13 +2351,29 @@ void DomainView::renderTasks() {
             continue;
         }
 
-        auto *item = new QStandardItem(task.name);
-        item->setData(task.id, Qt::UserRole);
-        item->setData(task.id, COMMENT_ENTITY_ID_ROLE);
-        item->setData(static_cast<int>(task.comments.size()), COMMENT_COUNT_ROLE);
-        item->setIcon(Icons::get(Icons::Checklist));
+        auto *item = new QStandardItem;
+        item->setData(task.name, Qt::AccessibleTextRole);
         item->setSizeHint(QSize(0, Theme::metric("documentDetailRowHeight")));
         taskModel->appendRow(item);
+
+        auto *row = new QWidget(taskListView->viewport());
+        auto *layout = new QHBoxLayout(row);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->addWidget(new TaskLink(apiClient, task, row), 1);
+        if (!task.comments.empty()) {
+            auto *comments = new QToolButton(row);
+            comments->setIcon(Icons::get(Icons::Comments));
+            comments->setText(QString::number(task.comments.size()));
+            comments->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            comments->setAutoRaise(true);
+            comments->setAccessibleName("Kommentare – " + task.name);
+            comments->setToolTip(comments->accessibleName().toHtmlEscaped());
+            connect(comments, &QToolButton::clicked, this, [this, task] {
+                TaskLink::showComments(this, apiClient, task);
+            });
+            layout->addWidget(comments);
+        }
+        taskListView->setIndexWidget(item->index(), row);
     }
 
     const int count = taskModel->rowCount();
@@ -2443,18 +2382,6 @@ void DomainView::renderTasks() {
 
 void DomainView::createTask(const int nodeId) {
     showTaskCreateDialog(this, apiClient, 0, nodeId);
-}
-
-void DomainView::editTask(const int taskId) {
-    const auto task = std::find_if(
-        currentTasks.begin(), currentTasks.end(),
-        [taskId](const Task &item) { return item.id == taskId; }
-    );
-    if (task == currentTasks.end()) {
-        return;
-    }
-
-    showTaskEditDialog(this, apiClient, *task);
 }
 
 void DomainView::updateCurrentTaskCount() {

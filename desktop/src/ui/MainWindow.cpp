@@ -241,6 +241,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     toastTimer->setSingleShot(true);
     connect(toastTimer, &QTimer::timeout, toastLabel, &QLabel::hide);
 
+    connect(&apiClient, &ApiClient::taskOpenRequested, this,
+            [this](const int id) { openTasks()->showTask(id); }, Qt::QueuedConnection);
     const auto refreshSharedTasks = [this] { apiClient.getTasks(); };
     connect(&apiClient, &ApiClient::taskCreated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::taskUpdated, this, refreshSharedTasks);
@@ -483,8 +485,6 @@ ContextView *MainWindow::openContexts() {
         "contexts", "Kontexte", Icons::get(Icons::Category),
         [this] {
             auto *view = new ContextView(apiClient);
-            connect(view, &ContextView::openTaskRequested, this,
-                    [this](const int id) { openTasks()->showTask(id); });
             connect(view, &ContextView::openIdeaRequested, this,
                     [this](const int id) { openIdeas()->showIdea(id); });
             connect(view, &ContextView::openDomainNodeRequested, this,
@@ -498,8 +498,6 @@ CalendarView *MainWindow::openCalendar() {
     return static_cast<CalendarView *>(workspaceManager->openView(
         "calendar", "Kalender", Icons::get(Icons::Calendar), [this] {
             auto *view = new CalendarView(apiClient);
-            connect(view, &CalendarView::openTaskRequested, this,
-                    [this](const int id) { openTasks()->showTask(id); });
             connect(view, &CalendarView::openDomainNodeRequested, this,
                     [this](const int nodeId, const QString &title) {
                         openDomainNode(nodeId, title, nullptr);
@@ -683,7 +681,6 @@ void MainWindow::openDomainNode(
         Icons::get(Icons::QuillPen),
         [this, nodeId, navigation, view] {
             *view = new DomainView(apiClient);
-            (*view)->setTaskOpenHandler([this](const int id) { openTasks()->showTask(id); });
             (*view)->showNode(nodeId, navigation);
             return view->data();
         },

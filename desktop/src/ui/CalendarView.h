@@ -32,7 +32,6 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 signals:
-    void openTaskRequested(int id);
     void openDomainNodeRequested(int id, const QString &title);
 
 private:

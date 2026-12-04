@@ -6,16 +6,12 @@
 #include "../models/Task.h"
 
 #include <QWidget>
-#include <functional>
 
 class ApiClient;
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
-
-void showTaskActions(QWidget *parent, ApiClient &apiClient, const Task &task, const QPoint &position,
-                     const std::function<void(int)> &openTask);
 
 class TaskView : public QWidget {
 public:
@@ -30,7 +26,6 @@ private:
     void renderTasks();
     int selectedContextId() const;
     const Task &taskById(int id) const;
-    void showTaskComments(const Task &task);
     void showTaskMenu(const QPoint &position);
 
     ApiClient &apiClient;

@@ -9,26 +9,23 @@
 #include "ListUi.h"
 #include "RoutineView.h"
 #include "TaskEditDialog.h"
+#include "TaskLink.h"
 #include "TaskPriority.h"
 #include "TaskRelationsDialog.h"
-#include "VersionHistoryDialog.h"
 #include "../api/ApiClient.h"
 
 #include <QComboBox>
 #include <QDateTime>
-#include <QDialog>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QStyledItemDelegate>
-#include <QTextLayout>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -37,7 +34,6 @@
 #include <functional>
 #include <utility>
 
-Q_DECLARE_METATYPE(std::vector<TaskRelation>)
 
 namespace {
 constexpr int ALL_TASKS = -1;
@@ -49,11 +45,13 @@ constexpr int TASK_STATUS_COLOR_ROLE = Qt::UserRole + 3;
 constexpr int TASK_COMMENT_COUNT_ROLE = Qt::UserRole + 4;
 constexpr int TASK_PLANNING_COUNT_ROLE = Qt::UserRole + 5;
 constexpr int TASK_DETAILS_ROLE = Qt::UserRole + 6;
-constexpr int TASK_RELATIONS_ROLE = Qt::UserRole + 7;
+constexpr int TASK_RELATION_COUNT_ROLE = Qt::UserRole + 7;
 constexpr int routineHeaderRole = Qt::UserRole + 8;
 constexpr int routineChildRole = Qt::UserRole + 9;
 
-
+constexpr int taskCardInset = 24;
+constexpr int taskCardTopPadding = 12;
+constexpr int routineTaskIndent = 28;
 constexpr int taskLineHeight = 22;
 constexpr int priorityDotSize = 7;
 constexpr int priorityWidth = priorityDotSize + 9;
@@ -65,7 +63,6 @@ struct TaskCardLine {
     TaskCardLine(const QStyleOptionViewItem &option, const QModelIndex &index)
         : titleFont(option.font), detailFont(option.font),
           details(index.data(TASK_DETAILS_ROLE).toStringList()),
-          relations(index.data(TASK_RELATIONS_ROLE).value<std::vector<TaskRelation>>()),
           status(index.data(TASK_STATUS_ROLE).toString()) {
         titleFont.setPixelSize(Theme::metric("fontBody"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
@@ -73,12 +70,12 @@ struct TaskCardLine {
         const QFontMetrics titleMetrics(titleFont);
         const QFontMetrics detailMetrics(detailFont);
 
-        const int lineTop = option.rect.top() + (details.isEmpty() && relations.empty()
-            ? (option.rect.height() - taskLineHeight) / 2 : 12);
-        const int indent = index.data(routineChildRole).toBool() ? 28 : 0;
+        const int lineTop = option.rect.top() + (details.isEmpty() && index.data(TASK_RELATION_COUNT_ROLE).toInt() == 0
+            ? (option.rect.height() - taskLineHeight) / 2 : taskCardTopPadding);
+        const int indent = index.data(routineChildRole).toBool() ? routineTaskIndent : 0;
         const int iconSpace = index.data(routineHeaderRole).toBool() ? 24 : 0;
-        bounds = QRect(option.rect.left() + 24 + indent + iconSpace, lineTop,
-            qMax(0, option.rect.width() - 48 - indent - iconSpace), taskLineHeight);
+        bounds = QRect(option.rect.left() + taskCardInset + indent + iconSpace, lineTop,
+            qMax(0, option.rect.width() - 2 * taskCardInset - indent - iconSpace), taskLineHeight);
         const int statusWidth = qMin(detailMetrics.horizontalAdvance(status), bounds.width());
         statusRect = QRect(bounds.right() + 1 - statusWidth, lineTop, statusWidth, taskLineHeight);
         const int titleRight = status.isEmpty() ? bounds.right() + 1 : statusRect.left() - 16;
@@ -102,15 +99,9 @@ struct TaskCardLine {
         planningRect = QRect(planningLeft, lineTop, planningWidth, taskLineHeight).intersected(content);
     }
 
-    QRect relationRect(const int row) const {
-        return bounds.adjusted(priorityWidth, 0, 0, 0)
-            .translated(0, (1 + static_cast<int>(details.size()) + row) * taskLineHeight);
-    }
-
     QFont titleFont;
     QFont detailFont;
     QStringList details;
-    std::vector<TaskRelation> relations;
     QString status;
     QString title;
     QRect bounds;
@@ -122,84 +113,17 @@ struct TaskCardLine {
     int indicatorsLeft;
 };
 
-class CardRelationText {
-public:
-    CardRelationText(const TaskRelation &relation, const QFont &font, const QPalette &palette, const QRect &bounds)
-        : bounds(bounds) {
-        const QString sentence = taskRelationSentenceTemplate(relation.type);
-        const qsizetype placeholder = sentence.indexOf("%1");
-        if (placeholder < 0 || bounds.isEmpty()) {
-            return;
-        }
-
-        const QString suffix = sentence.mid(placeholder + 2);
-        const QFontMetrics metrics(font);
-        QFont linkFont = font;
-        linkFont.setBold(true);
-        linkFont.setUnderline(true);
-        const QFontMetrics linkMetrics(linkFont);
-        const int linkWidth = qMin(linkMetrics.horizontalAdvance(relation.relatedTaskName), bounds.width() / 4);
-        const QString prefix = metrics.elidedText(sentence.left(placeholder), Qt::ElideRight, bounds.width() - linkWidth);
-        const int available = bounds.width() - metrics.horizontalAdvance(prefix) - metrics.horizontalAdvance(suffix);
-        const QString name = linkMetrics.elidedText(relation.relatedTaskName, Qt::ElideRight, qMax(linkWidth, available));
-        linkStart = static_cast<int>(prefix.size());
-        linkLength = static_cast<int>(name.size());
-
-        layout.setText(prefix + name + suffix);
-        layout.setFont(font);
-        QTextOption options;
-        options.setWrapMode(QTextOption::NoWrap);
-        layout.setTextOption(options);
-        QTextCharFormat format;
-        format.setFont(linkFont);
-        format.setForeground(palette.link());
-        layout.setFormats({QTextLayout::FormatRange{linkStart, linkLength, format}});
-        layout.beginLayout();
-        line = layout.createLine();
-        if (line.isValid()) {
-            line.setLineWidth(bounds.width());
-        }
-        layout.endLayout();
-    }
-
-    void paint(QPainter &painter) const {
-        if (line.isValid()) {
-            const QPointF origin(bounds.left(), bounds.top() + (bounds.height() - line.height()) / 2);
-            layout.draw(&painter, origin);
-        }
-    }
-
-    bool linkContains(const QPoint &point) const {
-        if (!bounds.contains(point) || !line.isValid() || linkLength == 0) {
-            return false;
-        }
-        const int x = point.x() - bounds.left();
-        if (x >= line.naturalTextWidth()) {
-            return false;
-        }
-        const int character = line.xToCursor(x, QTextLine::CursorOnCharacter);
-        return character >= linkStart && character < linkStart + linkLength;
-    }
-
-private:
-    QRect bounds;
-    QTextLayout layout;
-    QTextLine line;
-    int linkStart = 0;
-    int linkLength = 0;
-};
-
 class TaskCardDelegate final : public QStyledItemDelegate {
 public:
     TaskCardDelegate(
         std::function<void(int)> openComments, std::function<void(int)> openPlanning,
-        std::function<void(int)> openTask, QObject *parent
+        QObject *parent
     ) : QStyledItemDelegate(parent), openComments(std::move(openComments)),
-        openPlanning(std::move(openPlanning)), openTask(std::move(openTask)) {}
+        openPlanning(std::move(openPlanning)) {}
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &index) const override {
         const int detailCount = static_cast<int>(index.data(TASK_DETAILS_ROLE).toStringList().size());
-        const int relationCount = static_cast<int>(index.data(TASK_RELATIONS_ROLE).value<std::vector<TaskRelation>>().size());
+        const int relationCount = index.data(TASK_RELATION_COUNT_ROLE).toInt();
         return {0, qMax(56, 28 + (1 + detailCount + relationCount) * taskLineHeight)};
     }
 
@@ -278,14 +202,6 @@ public:
             painter->drawText(detailLine, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
                 detailMetrics.elidedText(detail, Qt::ElideRight, detailLine.width()));
         }
-        for (int row = 0; row < static_cast<int>(line.relations.size()); ++row) {
-            const QRect bounds = line.relationRect(row);
-            painter->save();
-            painter->setClipRect(bounds, Qt::IntersectClip);
-            CardRelationText(line.relations[row], line.detailFont, option.palette, bounds).paint(*painter);
-            painter->restore();
-        }
-
         if (index.row() + 1 < index.model()->rowCount()) {
             const int bottom = option.rect.bottom();
             painter->setPen(Theme::color("borderSubtle"));
@@ -312,33 +228,16 @@ public:
         const TaskCardLine line(option, index);
         const auto point = mouse->position().toPoint();
         const bool planning = line.planningRect.contains(point);
-        const TaskRelation *relation = nullptr;
-        const int relationTop = line.relationRect(0).top();
-        if (point.y() >= relationTop) {
-            const int row = (point.y() - relationTop) / taskLineHeight;
-            if (row < static_cast<int>(line.relations.size())
-                && CardRelationText(line.relations[row], line.detailFont, option.palette, line.relationRect(row))
-                    .linkContains(point)) {
-                relation = &line.relations[row];
-            }
-        }
-        const bool hit = relation || planning || line.commentRect.contains(point);
-        const int relationId = relation ? relation->id : 0;
+        const bool hit = planning || line.commentRect.contains(point);
         if (type == QEvent::MouseButtonRelease) {
-            const bool clicked = hit && pressedItem == index && pressedPlanning == planning
-                && pressedRelationId == relationId;
+            const bool clicked = hit && pressedItem == index && pressedPlanning == planning;
             pressedItem = QModelIndex{};
             if (clicked) {
-                if (relation) {
-                    openTask(relation->relatedTaskId);
-                } else {
-                    (planning ? openPlanning : openComments)(index.data(Qt::UserRole).toInt());
-                }
+                (planning ? openPlanning : openComments)(index.data(Qt::UserRole).toInt());
             }
         } else {
             pressedItem = hit ? index : QModelIndex{};
             pressedPlanning = planning;
-            pressedRelationId = relationId;
         }
         return hit;
     }
@@ -346,10 +245,8 @@ public:
 private:
     std::function<void(int)> openComments;
     std::function<void(int)> openPlanning;
-    std::function<void(int)> openTask;
     QPersistentModelIndex pressedItem;
     bool pressedPlanning = false;
-    int pressedRelationId = 0;
     const QIcon commentIcon = Icons::get(Icons::Comments);
     const QIcon planningIcon = Icons::get(Icons::Clock);
 };
@@ -399,11 +296,9 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     taskList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     taskList->setContextMenuPolicy(Qt::CustomContextMenu);
     taskList->setItemDelegate(new TaskCardDelegate([this](const int id) {
-        showTaskComments(taskById(id));
+        TaskLink::showComments(this, apiClient, taskById(id));
     }, [this](const int id) {
         showTaskPlanningDialog(this, apiClient, taskById(id));
-    }, [this](const int id) {
-        QMetaObject::invokeMethod(this, [this, id] { showTask(id); }, Qt::QueuedConnection);
     }, taskList));
     layout->addWidget(taskList, 1);
 
@@ -552,6 +447,10 @@ void TaskView::renderTasks() {
         return matchesContext && (statusId == ALL_FILTER_VALUES || task.stateId == statusId)
             && (priorityId == ALL_FILTER_VALUES || task.priorityId == priorityId);
     };
+    QHash<int, const Task *> tasksById;
+    for (const Task &task : tasks) {
+        tasksById.insert(task.id, &task);
+    }
     const auto appendTask = [&](const Task &task) {
         auto *item = new QListWidgetItem(task.name);
         item->setData(Qt::UserRole, task.id);
@@ -594,13 +493,34 @@ void TaskView::renderTasks() {
         }
         item->setData(TASK_DETAILS_ROLE, cardDetails);
         details.append(cardDetails);
-        item->setData(TASK_RELATIONS_ROLE, QVariant::fromValue(task.relations));
-        for (const TaskRelation &relation : task.relations) {
-            details.append(taskRelationSentenceTemplate(relation.type).arg(relation.relatedTaskName));
+        const bool hasRelations = !task.relations.empty();
+        auto *relationPanel = hasRelations ? new QWidget(taskList->viewport()) : nullptr;
+        QVBoxLayout *relationLayout = nullptr;
+        if (relationPanel) {
+            relationLayout = new QVBoxLayout(relationPanel);
+            const int left = taskCardInset + priorityWidth + (task.routine ? routineTaskIndent : 0);
+            const int top = taskCardTopPadding + (1 + static_cast<int>(cardDetails.size())) * taskLineHeight;
+            relationLayout->setContentsMargins(left, top, taskCardInset, 0);
+            relationLayout->setSpacing(0);
+            for (const TaskRelation &relation : task.relations) {
+                const auto *relatedTask = tasksById.value(relation.relatedTaskId);
+                const QString sentence = taskRelationSentenceTemplate(relation.type);
+                if (relatedTask && !sentence.isEmpty()) {
+                    auto *row = createTaskRelationRow(apiClient, *relatedTask, relation.type, relationPanel);
+                    row->setFixedHeight(taskLineHeight);
+                    relationLayout->addWidget(row);
+                    details.append(sentence.arg(relatedTask->name));
+                }
+            }
+            item->setData(TASK_RELATION_COUNT_ROLE, relationLayout->count());
+            relationLayout->addStretch();
         }
         item->setData(Qt::AccessibleDescriptionRole, details.join("  ·  "));
         item->setToolTip(task.name);
         taskList->addItem(item);
+        if (relationPanel) {
+            taskList->setItemWidget(item, relationPanel);
+        }
         if (selectedId == task.id) {
             selectedItem = item;
         }
@@ -709,12 +629,6 @@ void TaskView::showTask(const int id) {
     }
 }
 
-void TaskView::showTaskComments(const Task &task) {
-    auto comments = task.comments;
-    showCommentsDialog(this, apiClient, task.id, "Kommentare – " + task.name, comments);
-    apiClient.getTasks();
-}
-
 void TaskView::showTaskMenu(const QPoint &position) {
     const auto *item = taskList->itemAt(position);
     if (!item) {
@@ -727,66 +641,6 @@ void TaskView::showTaskMenu(const QPoint &position) {
         }
         return;
     }
-    showTaskActions(this, apiClient, taskById(item->data(Qt::UserRole).toInt()),
-        taskList->viewport()->mapToGlobal(position), [this](const int id) { showTask(id); });
-}
-
-void showTaskActions(QWidget *parent, ApiClient &apiClient, const Task &selectedTask, const QPoint &position,
-                     const std::function<void(int)> &openTask) {
-    const Task task = selectedTask;
-    QMenu menu(parent);
-    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
-    const auto *planning = menu.addAction(Icons::get(Icons::Calendar), task.routine
-        ? (task.routine->scheduledAt.isValid() ? "Termin anzeigen oder ändern" : "Termin einplanen")
-        : "Zeitplanung anzeigen");
-    QAction *reminder = nullptr;
-    QAction *appointment = nullptr;
-    if (!task.routine) {
-        auto *schedule = menu.addMenu(Icons::get(Icons::Clock), "Einplanen");
-        reminder = schedule->addAction("Erinnerung");
-        appointment = schedule->addAction("Termin");
-    }
-    QAction *feature = nullptr;
-    if (task.routine && !task.routine->systemTypeKey.isEmpty()) {
-        feature = menu.addAction("Verknüpfte Funktion öffnen");
-    }
-    const auto *relations = menu.addAction("Beziehungen verwalten");
-    const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
-    const auto *history = menu.addAction(Icons::get(Icons::VersionHistory), "Versionshistorie");
-    QAction *remove = nullptr;
-    if (!task.routine) {
-        menu.addSeparator();
-        remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
-    }
-
-    const auto *selected = menu.exec(position);
-    if (!selected) {
-        return;
-    }
-    if (selected == edit) {
-        showTaskEditDialog(parent, apiClient, task);
-    } else if (selected == reminder || selected == appointment) {
-        if (const auto entry = showTaskScheduleDialog(parent, task, selected == reminder)) {
-            apiClient.createCalendarEntry(*entry);
-        }
-    } else if (selected == planning) {
-        showTaskPlanningDialog(parent, apiClient, task);
-    } else if (selected == feature) {
-        emit apiClient.routineFeatureRequested(task.routine->systemTypeKey);
-        if (auto *dialog = qobject_cast<QDialog *>(parent)) {
-            dialog->accept();
-        }
-    } else if (selected == relations) {
-        if (const auto linked = showTaskRelationsDialog(parent, apiClient, task.id, task.name)) {
-            openTask(*linked);
-        }
-    } else if (selected == comments) {
-        auto taskComments = task.comments;
-        showCommentsDialog(parent, apiClient, task.id, "Kommentare – " + task.name, taskComments);
-        apiClient.getTasks();
-    } else if (selected == history) {
-        showVersionHistoryDialog(parent, apiClient, task.id, "Versionshistorie – " + task.name);
-    } else if (selected == remove) {
-        apiClient.deleteTask(task.id);
-    }
+    TaskLink::showMenu(this, apiClient, taskById(item->data(Qt::UserRole).toInt()),
+                       taskList->viewport()->mapToGlobal(position));
 }

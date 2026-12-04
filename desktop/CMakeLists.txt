@@ -88,6 +88,8 @@ add_executable(desktop
         src/ui/ContentEditor.h
         src/ui/TaskEditDialog.cpp
         src/ui/TaskEditDialog.h
+        src/ui/TaskLink.cpp
+        src/ui/TaskLink.h
         src/ui/TaskRelationsDialog.cpp
         src/ui/TaskRelationsDialog.h
         src/ui/VersionHistoryDialog.cpp

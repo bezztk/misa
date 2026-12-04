@@ -8,10 +8,11 @@
 #include "CalendarEntryDialog.h"
 #include "LearningUi.h"
 #include "TaskPriority.h"
-#include "TaskView.h"
+#include "TaskLink.h"
 
 #include <QAbstractButton>
 #include <QButtonGroup>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -47,16 +48,6 @@ bool occursOnDay(const CalendarEntry &entry, const QDateTime &start, const QDate
     return entry.startAt < end && (entry.endAt ? *entry.endAt > start : entry.startAt >= start);
 }
 
-class RoutineCard final : public QPushButton {
-public:
-    explicit RoutineCard(QWidget *parent) : QPushButton(parent) {
-        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    }
-
-    QSize sizeHint() const override { return QWidget::sizeHint(); }
-    QSize minimumSizeHint() const override { return QWidget::minimumSizeHint(); }
-};
-
 QIcon calendarEntryIcon(const CalendarEntry &entry) {
     if (entry.isFlashcardSession) return Icons::get(Icons::Layers);
     if (entry.routineExecutionId) {
@@ -73,8 +64,8 @@ QIcon calendarEntryIcon(const CalendarEntry &entry) {
 
 class CalendarEntryButton final : public QAbstractButton {
 public:
-    CalendarEntryButton(const CalendarEntry &entry, const Task *task, const Context *context,
-                        const bool important, QWidget *parent)
+    CalendarEntryButton(ApiClient &apiClient, const CalendarEntry &entry, const Task *task,
+                        const Context *context, const bool important, QWidget *parent)
         : QAbstractButton(parent),
           title(entry.name),
           startTime(entry.startAt.toLocalTime().toString("HH:mm")),
@@ -94,8 +85,10 @@ public:
           showCompactRange((entry.isFlashcardSession || entry.routineExecutionId) && entry.endAt.has_value()),
           isFlashcardSession(entry.isFlashcardSession),
           taskIsTypeIcon(entry.systemTaskId.has_value() && !entry.routineExecutionId),
-          taskAction(task ? createLink(Icons::get(Icons::Checklist), "Aufgabe öffnen · " + task->name)
-                          : nullptr),
+          taskAction(task ? new TaskLink(apiClient, *task, this) : nullptr),
+          distinctTitle(task && task->name != entry.name),
+          entryAction(task ? createLink(Icons::get(Icons::Calendar), "Kalendereintrag öffnen · " + title)
+                           : nullptr),
           nodeAction(task && task->domainNodeId
                          ? createLink(Icons::get(Icons::Node), "Aufschrieb öffnen · " + nodeName)
                          : nullptr) {
@@ -120,7 +113,7 @@ public:
 
         setAccessibleName(title);
         setAccessibleDescription(details);
-        if (isFlashcardSession) {
+        if (task || isFlashcardSession) {
             setToolTip(title + "\n" + details);
         } else if (showCompactRange) {
             setToolTip(title + "\n" + time);
@@ -129,29 +122,40 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::PointingHandCursor);
         setContextMenuPolicy(Qt::CustomContextMenu);
+        if (entryAction) {
+            connect(entryAction, &QToolButton::clicked, this, &QAbstractButton::click);
+        }
     }
 
-    QToolButton *taskButton() const { return taskAction; }
     QToolButton *nodeButton() const { return nodeAction; }
 
 protected:
     void resizeEvent(QResizeEvent *) override {
         const QRect row = firstRow();
-        if (taskAction && taskIsTypeIcon) {
-            taskAction->setGeometry(iconRect(row.left(), row));
-            taskAction->setVisible(row.width() >= iconWidth);
-        }
-
         int right = row.right() + 1;
-        for (auto *action : {taskIsTypeIcon ? nullptr : taskAction, nodeAction}) {
-            if (action) {
-                const bool visible = right - row.left() >= 2 * iconWidth + 26;
-                if (visible) {
-                    right -= iconWidth;
-                    action->setGeometry(iconRect(right, row));
-                }
-                action->setVisible(visible);
+        if (entryAction) {
+            const int priorityWidth = important ? 9 : 0;
+            const bool visible = row.width() >= iconWidth + taskAction->minimumSizeHint().width() + priorityWidth;
+            if (visible) {
+                right -= iconWidth;
+                entryAction->setGeometry(iconRect(right, row));
             }
+            entryAction->setVisible(visible);
+        }
+        if (nodeAction) {
+            const bool visible = right - row.left() >= 2 * iconWidth + 26;
+            nodeAction->setVisible(visible);
+            nodeAction->setGeometry(iconRect(right - iconWidth, row));
+        }
+        if (taskAction) {
+            QRect link = separateTitle() ? row.translated(0, row.height()) : titleRect(row);
+            if (compact()) {
+                const int timeWidth = compactTimeWidth(link);
+                link.adjust(timeWidth, 0, 0, 0);
+            }
+            link.setWidth(qMin(link.width(), taskAction->sizeHint().width()));
+            taskAction->setGeometry(link.adjusted(0, -1, 0, 1));
+            taskAction->setVisible(link.width() >= taskAction->minimumSizeHint().width());
         }
     }
 
@@ -163,19 +167,11 @@ protected:
         painter.fillRect(1, 1, 3, height() - 2, accent);
 
         const QRect row = firstRow();
-        QRect label = row;
-        if (row.width() >= iconWidth) {
-            if (!taskIsTypeIcon || !taskAction) {
-                typeIcon.paint(&painter, iconRect(row.left(), row).adjusted(2, 2, -2, -2));
-            }
-            label.adjust(iconWidth + 2, 0, 0, 0);
+        QRect label = textRect(row);
+        if (showsTypeIcon(row)) {
+            typeIcon.paint(&painter, iconRect(row.left(), row).adjusted(2, 2, -2, -2));
         }
-        for (auto *action : {taskIsTypeIcon ? nullptr : taskAction, nodeAction}) {
-            if (action && !action->isHidden()) {
-                label.adjust(0, 0, -iconWidth, 0);
-            }
-        }
-        if (important && label.width() >= 15) {
+        if (showsPriority(label)) {
             painter.save();
             painter.setRenderHint(QPainter::Antialiasing);
             painter.setPen(Qt::NoPen);
@@ -196,20 +192,20 @@ protected:
         painter.setPen(Theme::color("textPrimary"));
         if (compact()) {
             const QString &compactTime = showCompactRange ? time : startTime;
-            const int timeWidth = metrics.horizontalAdvance(compactTime);
-            const int timeGap = metrics.horizontalAdvance("  ");
-            const int titleWidth = isFlashcardSession ? metrics.horizontalAdvance(title) + timeGap
-                : showCompactRange ? 0 : 34;
-            if (label.width() >= timeWidth + titleWidth) {
+            const int timeWidth = compactTimeWidth(label);
+            if (timeWidth > 0) {
                 drawLabel(QRect(label.left(), label.top(), timeWidth, label.height()), compactTime);
-                label.adjust(timeWidth + timeGap, 0, 0, 0);
+                label.adjust(timeWidth, 0, 0, 0);
             }
         }
-        drawLabel(label, title);
+        if (!taskAction || separateTitle() || taskAction->isHidden()) {
+            drawLabel(label, title);
+        }
 
         if (!compact()) {
             painter.setPen(Theme::color("textSecondary"));
-            QRect detail = row.translated(0, row.height());
+            const int detailRow = separateTitle() ? 2 : 1;
+            QRect detail = row.translated(0, detailRow * row.height());
             drawLabel(detail, time);
             if (!nodeName.isEmpty() && detail.bottom() + row.height() < height() - 1) {
                 detail.translate(0, row.height());
@@ -242,11 +238,53 @@ private:
         return {x, row.center().y() - iconWidth / 2, iconWidth, iconWidth};
     }
 
+    bool separateTitle() const {
+        return distinctTitle && height() >= 3 * fontMetrics().height() + 6;
+    }
+
+    bool showsTypeIcon(const QRect &row) const {
+        return row.width() >= iconWidth && (!taskAction || (!taskIsTypeIcon && separateTitle()));
+    }
+
+    QRect textRect(QRect row) const {
+        if (showsTypeIcon(row)) {
+            row.adjust(iconWidth + 2, 0, 0, 0);
+        }
+        for (const auto *action : {entryAction, nodeAction}) {
+            if (action && !action->isHidden()) {
+                row.adjust(0, 0, -iconWidth, 0);
+            }
+        }
+        return row;
+    }
+
+    QRect titleRect(const QRect &row) const {
+        QRect label = textRect(row);
+        if (showsPriority(label)) {
+            label.adjust(9, 0, 0, 0);
+        }
+        return label;
+    }
+
+    bool showsPriority(const QRect &label) const {
+        return important && label.width() >= 15;
+    }
+
+    int compactTimeWidth(const QRect &label) const {
+        const auto metrics = fontMetrics();
+        const QString &compactTime = showCompactRange ? time : startTime;
+        const int timeWidth = metrics.horizontalAdvance(compactTime) + metrics.horizontalAdvance("  ");
+        const int titleWidth = taskAction ? qMin(taskAction->sizeHint().width(), 64)
+            : isFlashcardSession ? metrics.horizontalAdvance(title) : showCompactRange ? 0 : 34;
+        return label.width() >= timeWidth + titleWidth ? timeWidth : 0;
+    }
+
     QToolButton *createLink(const QIcon &icon, const QString &name) {
         auto *button = new QToolButton(this);
         button->setIcon(icon);
         button->setIconSize(Theme::iconSize("iconTiny"));
         button->setAccessibleName(name);
+        button->setToolTip(QStringLiteral("<qt>%1</qt>").arg(name.toHtmlEscaped()));
         button->setFocusPolicy(Qt::StrongFocus);
         button->setCursor(Qt::PointingHandCursor);
         button->setStyleSheet(Theme::style(Theme::calendarEntryLink));
@@ -266,7 +304,9 @@ private:
     bool showCompactRange;
     bool isFlashcardSession;
     bool taskIsTypeIcon;
-    QToolButton *taskAction;
+    TaskLink *taskAction;
+    bool distinctTitle;
+    QToolButton *entryAction;
     QToolButton *nodeAction;
 };
 
@@ -750,15 +790,11 @@ void CalendarView::renderRoutineDetails() {
     cards->addWidget(heading);
 
     const auto cardStyle = Theme::style(R"(
-        QPushButton {
+        QFrame#unscheduledRoutineCard {
             background: ${surfaceRaised};
             border: ${borderWidth}px solid ${borderSubtle};
             border-left: 3px solid ${calendarRoutineAccent};
         }
-        QPushButton:hover { background: ${stateHover}; }
-        QPushButton:pressed { background: ${statePressed}; }
-        QPushButton:focus { border-color: ${borderFocus}; }
-        QLabel { border: none; background: transparent; }
     )");
     for (const Task &task : tasks) {
         if (!task.routine || !task.isOpen()) {
@@ -771,34 +807,26 @@ void CalendarView::renderRoutineDetails() {
             continue;
         }
 
-        auto *card = new RoutineCard(panel);
-        card->setCursor(Qt::PointingHandCursor);
+        auto *card = new QFrame(panel);
+        card->setObjectName("unscheduledRoutineCard");
         card->setStyleSheet(cardStyle);
-        card->setAccessibleName(task.name);
         auto *cardLayout = new QVBoxLayout(card);
         cardLayout->setContentsMargins(inset + 3, inset, inset, inset);
         cardLayout->setSpacing(Theme::metric("spaceXs"));
 
-        auto *title = new QLabel(task.name, card);
-        title->setTextFormat(Qt::PlainText);
-        title->setWordWrap(true);
-        auto titleFont = title->font();
-        titleFont.setBold(true);
-        title->setFont(titleFont);
-        title->setAttribute(Qt::WA_TransparentForMouseEvents);
-        cardLayout->addWidget(title);
+        cardLayout->addWidget(new TaskLink(apiClient, task, card));
 
         const QString duration = task.estimatedEffortMinutes == 1
             ? QStringLiteral("1 Minute") : QString("%1 Minuten").arg(*task.estimatedEffortMinutes);
         const QString window = routineWindowText(task);
         auto *detail = new QLabel(duration + "\n" + window, card);
-        detail->setAttribute(Qt::WA_TransparentForMouseEvents);
         detail->setWordWrap(true);
         detail->setStyleSheet(Theme::style("color: ${textSecondary};"));
         cardLayout->addWidget(detail);
-        card->setAccessibleDescription(duration + ", " + window);
-
-        connect(card, &QPushButton::clicked, this, [this, taskId = task.id] {
+        auto *schedule = new QPushButton("Termin einplanen", card);
+        schedule->setAccessibleName("Termin einplanen – " + task.name);
+        cardLayout->addWidget(schedule, 0, Qt::AlignLeft);
+        connect(schedule, &QPushButton::clicked, this, [this, taskId = task.id] {
             const auto found = std::ranges::find(tasks, taskId, &Task::id);
             if (found != tasks.end()) {
                 const Task task = *found;
@@ -903,12 +931,9 @@ QAbstractButton *CalendarView::createEntryButton(const CalendarEntry &entry, QWi
     }
     const auto context = contextId ? std::ranges::find(contexts, *contextId, &Context::id) : contexts.end();
     const bool important = task && importantTaskPriority(apiClient.metadata(), task->priorityId);
-    auto *button = new CalendarEntryButton(entry, task, context == contexts.end() ? nullptr : &*context,
+    auto *button = new CalendarEntryButton(apiClient, entry, task, context == contexts.end() ? nullptr : &*context,
                                            important, parent);
     if (task) {
-        connect(button->taskButton(), &QToolButton::clicked, this, [this, id = task->id] {
-            emit openTaskRequested(id);
-        });
         if (task->domainNodeId) {
             connect(button->nodeButton(), &QToolButton::clicked, this,
                     [this, id = *task->domainNodeId, title = task->domainNodeName] {
@@ -977,9 +1002,7 @@ void CalendarView::showEntryContextMenu(const int id, const QPoint &position) {
     const CalendarEntry entry = *entryPointer;
     if (entry.routineExecutionId && entry.systemTaskId) {
         if (const auto *task = findLinkedTask(entry); task && task->routine) {
-            showTaskActions(this, apiClient, *task, position, [this](const int taskId) {
-                emit openTaskRequested(taskId);
-            });
+            TaskLink::showMenu(this, apiClient, *task, position);
         }
         return;
     }
@@ -987,7 +1010,7 @@ void CalendarView::showEntryContextMenu(const int id, const QPoint &position) {
     QMenu menu(this);
     if (const Task *task = findLinkedTask(entry)) {
         menu.addAction(Icons::get(Icons::Checklist), "Aufgabe öffnen", this, [this, id = task->id] {
-            emit openTaskRequested(id);
+            TaskLink::openTask(this, apiClient, id);
         });
         if (task->domainNodeId) {
             menu.addAction(Icons::get(Icons::Node), "Aufschrieb öffnen", this,

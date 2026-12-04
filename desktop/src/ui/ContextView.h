@@ -29,7 +29,6 @@ public:
     void showContext(int id);
 
 signals:
-    void openTaskRequested(int id);
     void openIdeaRequested(int id);
     void openDomainNodeRequested(int id, const QString &title);
 

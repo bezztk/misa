@@ -467,7 +467,7 @@ const char contextSections[] = R"(
         padding: 0 ${spaceXs}px;
     }
     QLabel#contextPursuitProgress[completed="true"] { color: ${statusCompleted}; }
-    QPushButton#contextTaskLink, QPushButton#contextNodeLink, QPushButton#contextIdeaLink {
+    QPushButton#contextNodeLink, QPushButton#contextIdeaLink {
         min-height: 30px;
         padding: 0 ${spaceSm}px;
         background: transparent;
@@ -480,16 +480,9 @@ const char contextSections[] = R"(
     QPushButton#contextNodeLink {
         font-weight: ${fontWeightEmphasis};
     }
-    QFrame#contextNode QPushButton#contextTaskLink {
-        min-height: 26px;
-        min-width: 44px;
-    }
-    QPushButton#contextTaskLink:hover, QPushButton#contextIdeaLink:hover {
-        background: ${stateHover};
-    }
-    QFrame#contextNode QPushButton#contextTaskLink:hover,
+    QPushButton#contextIdeaLink:hover { background: ${stateHover}; }
     QPushButton#contextNodeLink:hover { background: rgba(255, 255, 255, 20); }
-    QPushButton#contextTaskLink:focus, QPushButton#contextNodeLink:focus, QPushButton#contextIdeaLink:focus {
+    QPushButton#contextNodeLink:focus, QPushButton#contextIdeaLink:focus {
         border-color: ${borderFocus};
     }
     QToolButton {

@@ -5,6 +5,7 @@
 #include "DateTimePicker.h"
 #include "DialogUtils.h"
 #include "PursuitUi.h"
+#include "TaskLink.h"
 #include "UiLocale.h"
 #include "../api/ApiClient.h"
 
@@ -681,11 +682,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
     };
     const auto addTask = [this, context](QVBoxLayout &section, const Task &task, const bool inContext) {
         auto &row = addEntryRow(section, Theme::metric("spaceSm"));
-        static const QIcon taskIcon = Icons::get(Icons::Checklist);
-        auto *button = new ContextEntryButton(taskIcon, task.name, row.parentWidget());
-        button->setObjectName("contextTaskLink");
-        row.addWidget(button, 1);
-        connect(button, &QPushButton::clicked, this, [this, id = task.id] { emit openTaskRequested(id); });
+        row.addWidget(new TaskLink(apiClient, task, row.parentWidget()), 1);
         if (context) {
             addGoalActions(row, *context, task.id, task.name, inContext);
         }

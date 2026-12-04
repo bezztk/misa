@@ -60,6 +60,7 @@ signals:
     void systemRoutineTypesReceived(const std::vector<SystemRoutineType> &types);
     void routineExecutionsGenerated();
     void routineFeatureRequested(const QString &key);
+    void taskOpenRequested(int id);
     void ideasReceived(const std::vector<Idea>& ideas);
     void ideaCreated();
     void ideaUpdated();

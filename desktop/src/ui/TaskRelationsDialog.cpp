@@ -2,6 +2,7 @@
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
+#include "TaskLink.h"
 #include "resources/Icons.h"
 
 #include <QComboBox>
@@ -46,6 +47,25 @@ constexpr RelationPresentation presentations[]{
 QString taskRelationSentenceTemplate(const TaskRelationType type) {
     const auto *presentation = std::ranges::find(presentations, type, &RelationPresentation::type);
     return presentation == std::end(presentations) ? QString{} : QString::fromUtf8(presentation->sentence);
+}
+
+QWidget *createTaskRelationRow(ApiClient &apiClient, const Task &task, const TaskRelationType type, QWidget *parent) {
+    const QString sentence = taskRelationSentenceTemplate(type);
+    const auto placeholder = sentence.indexOf("%1");
+    auto *row = new QWidget(parent);
+    auto *layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    const auto addText = [row, layout](const QString &text) {
+        if (!text.isEmpty()) {
+            layout->addWidget(new QLabel(text, row));
+        }
+    };
+    addText(sentence.left(placeholder).trimmed());
+    layout->addWidget(new TaskLink(apiClient, task, row));
+    addText(sentence.mid(placeholder + 2).trimmed());
+    layout->addStretch();
+    return row;
 }
 
 namespace {
@@ -110,23 +130,16 @@ public:
         prepareFormDialog(*this, *buttons, 580);
         footer = buttons->parentWidget();
         loadRelations();
+        connect(&apiClient, &ApiClient::taskReceived, this, [this](const std::vector<Task> &received) {
+            setTasks(received);
+        });
         apiClient.getTasks(*this, [this](std::optional<std::vector<Task>> received) {
             if (!received) {
                 target->setPlaceholderText("Aufgaben konnten nicht geladen werden.");
                 return;
             }
-            tasks = std::move(*received);
-            tasksReady = true;
-            for (const Task &task : tasks) {
-                ++taskNameCounts[task.name];
-            }
-            std::ranges::sort(tasks, {}, &Task::name);
-            renderTargets();
+            setTasks(std::move(*received));
         });
-    }
-
-    std::optional<int> linkedTask() const {
-        return linkedTaskId;
     }
 
 protected:
@@ -183,36 +196,40 @@ private:
         updateActions();
     }
 
+    void setTasks(std::vector<Task> received) {
+        tasks = std::move(received);
+        tasksReady = true;
+        taskNameCounts.clear();
+        for (const Task &task : tasks) {
+            ++taskNameCounts[task.name];
+        }
+        std::ranges::sort(tasks, {}, &Task::name);
+        renderTargets();
+        if (relationsReady) {
+            renderRelations();
+            fitContents();
+        }
+    }
+
     void renderRelations() {
         while (auto *item = relationRows->takeAt(0)) {
             delete item->widget();
             delete item;
         }
         for (const TaskRelation &relation : relations) {
-            const QString sentence = taskRelationSentenceTemplate(relation.type);
-            if (sentence.isEmpty()) {
+            const auto task = std::ranges::find(tasks, relation.relatedTaskId, &Task::id);
+            if (task == tasks.end() || taskRelationSentenceTemplate(relation.type).isEmpty()) {
                 continue;
             }
 
-            const QString link = QStringLiteral("<a href=\"task\"><b>%1</b></a>")
-                .arg(relation.relatedTaskName.toHtmlEscaped());
             auto *row = new QWidget(relationArea->widget());
             auto *layout = new QHBoxLayout(row);
             layout->setContentsMargins(0, 0, 0, 0);
             layout->setSpacing(Theme::metric("spaceSm"));
-            auto *label = new QLabel(sentence.arg(link), row);
-            label->setFont(status->font());
-            label->setTextFormat(Qt::RichText);
-            label->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
-            label->setWordWrap(true);
-            connect(label, &QLabel::linkActivated, this, [this, id = relation.relatedTaskId] {
-                linkedTaskId = id;
-                accept();
-            });
-            layout->addWidget(label, 1);
+            layout->addWidget(createTaskRelationRow(apiClient, *task, relation.type, row), 1);
 
             auto *remove = new QToolButton(row);
-            const QString removeLabel = "Beziehung entfernen – " + relation.relatedTaskName;
+            const QString removeLabel = "Beziehung entfernen – " + task->name;
             remove->setIcon(Icons::get(Icons::Delete));
             remove->setIconSize(Theme::iconSize("iconSmall"));
             remove->setAutoRaise(true);
@@ -264,7 +281,7 @@ private:
             if (received) {
                 relations = std::move(*received);
                 renderRelations();
-                status->setText(message.isEmpty() && relationRows->count() == 0
+                status->setText(message.isEmpty() && relations.empty()
                     ? QStringLiteral("Keine Beziehungen vorhanden") : message);
                 status->setVisible(!status->text().isEmpty());
                 renderTargets();
@@ -312,17 +329,15 @@ private:
     std::vector<Task> tasks;
     std::vector<TaskRelation> relations;
     QHash<QString, int> taskNameCounts;
-    std::optional<int> linkedTaskId;
     bool busy = false;
     bool tasksReady = false;
     bool relationsReady = false;
 };
 }
 
-std::optional<int> showTaskRelationsDialog(
+void showTaskRelationsDialog(
     QWidget *parent, ApiClient &apiClient, const int taskId, const QString &taskName
 ) {
     TaskRelationsDialog dialog(parent, apiClient, taskId, taskName);
     execDialog(dialog);
-    return dialog.linkedTask();
 }

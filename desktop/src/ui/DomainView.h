@@ -36,7 +36,6 @@ public:
     void saveBeforeClose(std::function<void()> continuation);
     void refreshTasks();
     void setNodeOpenHandler(NodeOpenHandler handler);
-    void setTaskOpenHandler(std::function<void(int)> handler);
     void setBeforeNodeActionHandler(BeforeNodeActionHandler handler);
     void showNode(int nodeId, const DomainView *navigation);
 
@@ -49,8 +48,6 @@ private:
     void showDomainNodeContextMenu(const QModelIndex &index, const QPoint &globalPosition);
     void showDomainNodeComments(int nodeId);
     void createTask(int nodeId);
-    void editTask(int taskId);
-    void showTaskComments(int taskId);
     QStandardItem *findDomainItem(int domainId);
     QStandardItem *findDomainNodeItem(int nodeId);
     void requestDocumentChange(int nodeId, bool hasDocument = false);
@@ -115,7 +112,6 @@ private:
     QString savingContent;
     std::function<void()> closeContinuation;
     NodeOpenHandler nodeOpenHandler;
-    std::function<void(int)> taskOpenHandler;
     BeforeNodeActionHandler beforeNodeActionHandler;
     int initialNodeId = -1;
     bool nodeOnly = false;

@@ -8,8 +8,7 @@
 #include "ListUi.h"
 #include "RoutineDialog.h"
 #include "Theme.h"
-#include "TaskEditDialog.h"
-#include "TaskView.h"
+#include "TaskLink.h"
 #include "UiLocale.h"
 #include "VersionHistoryDialog.h"
 #include "../api/ApiClient.h"
@@ -185,7 +184,6 @@ QTreeWidget *executionTree(QWidget *parent, const QStringList &columns) {
     tree->setHeaderLabels(columns);
     tree->setAlternatingRowColors(true);
     tree->setRootIsDecorated(true);
-    tree->setContextMenuPolicy(Qt::CustomContextMenu);
     tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     for (int column = 1; column < columns.size(); ++column) {
         tree->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
@@ -198,38 +196,6 @@ QTreeWidgetItem *executionGroup(QTreeWidget &tree, const QString &label) {
     group->setFirstColumnSpanned(true);
     group->setFlags(group->flags() & ~Qt::ItemIsSelectable);
     return group;
-}
-
-void connectExecutionActions(
-    QDialog &dialog, ApiClient &apiClient, QTreeWidget &tree, const std::vector<Task> &tasks,
-    const std::function<void(const Task &)> &activate
-) {
-    const auto getTask = [&tasks](const QTreeWidgetItem *item) -> const Task * {
-        if (!item || !item->data(0, Qt::UserRole).isValid()) {
-            return nullptr;
-        }
-        const auto task = std::ranges::find(tasks, item->data(0, Qt::UserRole).toInt(), &Task::id);
-        return task != tasks.end() ? &*task : nullptr;
-    };
-    QObject::connect(&tree, &QTreeWidget::itemActivated, &dialog, [=](QTreeWidgetItem *item) {
-        if (const auto *task = getTask(item)) {
-            const Task selected = *task;
-            activate(selected);
-        }
-    });
-    QObject::connect(&tree, &QTreeWidget::customContextMenuRequested, &dialog,
-        [&dialog, &apiClient, &tree, &tasks, getTask](const QPoint &position) {
-            if (const auto *task = getTask(tree.itemAt(position))) {
-                showTaskActions(&dialog, apiClient, *task, tree.viewport()->mapToGlobal(position),
-                    [&dialog, &apiClient, &tasks](const int id) {
-                        const auto linked = std::ranges::find(tasks, id, &Task::id);
-                        if (linked != tasks.end()) {
-                            const Task selected = *linked;
-                            showTaskEditDialog(&dialog, apiClient, selected);
-                        }
-                    });
-            }
-        });
 }
 
 void addExecutionCloseButton(QDialog &dialog, QVBoxLayout &layout) {
@@ -279,8 +245,11 @@ void showRoutineDetail(QWidget *parent, ApiClient &apiClient, Routine routine) {
             auto *group = execution.windowEnd <= now ? past : execution.windowStart > now ? future : current;
             const auto state = std::ranges::find(states, task.stateId, &MetadataItem::id);
             const auto status = state == states.end() ? QString() : state->displayName.value_or(state->name);
-            auto *row = new QTreeWidgetItem(group, {task.name, routineWindowText(task), routineTaskTimeText(task), status});
-            row->setData(0, Qt::UserRole, task.id);
+            auto *row = new QTreeWidgetItem(group, {QString(), routineWindowText(task), routineTaskTimeText(task), status});
+            row->setData(0, Qt::AccessibleTextRole, task.name);
+            auto *link = new TaskLink(apiClient, task, tree);
+            row->setSizeHint(0, QSize(0, link->sizeHint().height()));
+            tree->setItemWidget(row, 0, link);
         }
         for (auto *group : {current, future, past}) {
             if (group->childCount() == 0) {
@@ -306,9 +275,6 @@ void showRoutineDetail(QWidget *parent, ApiClient &apiClient, Routine routine) {
     QObject::connect(&apiClient, &ApiClient::taskReceived, &dialog, [&](const std::vector<Task> &received) {
         tasks = received;
         render();
-    });
-    connectExecutionActions(dialog, apiClient, *tree, tasks, [&](const Task &task) {
-        showTaskEditDialog(&dialog, apiClient, task);
     });
     apiClient.getTasks();
     dialog.exec();
