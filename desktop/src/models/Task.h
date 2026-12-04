@@ -36,7 +36,6 @@ struct RoutineTask {
     int executionId;
     int routineId;
     QString systemTypeKey;
-    QString flexiblePeriod;
     QDateTime windowStart;
     QDateTime windowEnd;
     QDateTime scheduledAt;

@@ -6,6 +6,7 @@
 #include "../models/Task.h"
 
 #include <QDate>
+#include <QHash>
 #include <QWidget>
 
 #include <vector>
@@ -56,6 +57,7 @@ private:
     std::vector<CalendarEntry> entries;
     std::vector<CalendarEntry> sessionEntries;
     std::vector<Task> tasks;
+    QHash<int, QString> flexiblePeriods;
     std::vector<Context> contexts;
     QLabel *dateLabel;
     QButtonGroup *viewButtons;

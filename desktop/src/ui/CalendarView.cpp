@@ -549,7 +549,11 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         header->addWidget(button);
     }
     auto *detailsButton = new QToolButton(this);
-    detailsButton->setText("Details");
+    detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    detailsButton->setIcon(Icons::get(Icons::Sidebar));
+    detailsButton->setIconSize(Theme::iconSize("iconStandard"));
+    detailsButton->setAccessibleName("Details");
+    detailsButton->setToolTip("Details einblenden");
     detailsButton->setCheckable(true);
     detailsButton->setMinimumHeight(28);
     detailsButton->setStyleSheet(Theme::style(Theme::calendarToolButton));
@@ -577,7 +581,8 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     body->addWidget(routineDetails);
     layout->addLayout(body, 1);
 
-    connect(detailsButton, &QToolButton::toggled, this, [this](const bool shown) {
+    connect(detailsButton, &QToolButton::toggled, this, [this, detailsButton](const bool shown) {
+        detailsButton->setToolTip(shown ? "Details ausblenden" : "Details einblenden");
         routineDetails->setVisible(shown);
         renderRoutineDetails();
     });
@@ -635,6 +640,15 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         renderCalendar();
         renderRoutineDetails();
     });
+    connect(&apiClient, &ApiClient::routinesReceived, this, [this](const std::vector<Routine> &routines) {
+        flexiblePeriods.clear();
+        for (const Routine &routine : routines) {
+            if (!routine.settings.flexiblePeriod.isEmpty()) {
+                flexiblePeriods.insert(routine.id, routine.settings.flexiblePeriod);
+            }
+        }
+        renderRoutineDetails();
+    });
     connect(&apiClient, &ApiClient::contextsReceived, this, [this](const std::vector<Context> &receivedContexts) {
         contexts = receivedContexts;
         renderCalendar();
@@ -650,7 +664,11 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::domainNodeDeleted, this, reloadEntries);
     connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, reloadEntries);
     connect(&apiClient, &ApiClient::routinesChanged, this, reloadEntries);
+    const auto reloadRoutines = [this] { apiClient.getRoutines(); };
+    connect(&apiClient, &ApiClient::routineCreated, this, reloadRoutines);
+    connect(&apiClient, &ApiClient::routinesChanged, this, reloadRoutines);
     reloadEntries();
+    reloadRoutines();
     apiClient.getTasks();
     apiClient.getContexts();
 }
@@ -747,7 +765,7 @@ void CalendarView::renderRoutineDetails() {
             continue;
         }
         const auto &execution = *task.routine;
-        if (execution.flexiblePeriod != period || execution.scheduledAt.isValid()
+        if (flexiblePeriods.value(execution.routineId) != period || execution.scheduledAt.isValid()
             || execution.windowEnd <= now || execution.windowStart < rangeStart
             || execution.windowStart >= rangeEnd) {
             continue;
