@@ -152,8 +152,11 @@ TasksNavigationSection::TasksNavigationSection(
     setSubtext("Aufgaben werden geladen …");
     connect(&apiClient, &ApiClient::taskReceived, this,
             [this](const std::vector<Task> &tasks) {
+                const auto now = QDateTime::currentDateTimeUtc();
                 const int count = static_cast<int>(std::ranges::count_if(
-                    tasks, &Task::isOpen
+                    tasks, [now](const Task &task) {
+                        return task.isOpen() && (!task.routine || task.routine->isCurrent(now));
+                    }
                 ));
                 if (count == 0) {
                     setSubtext("Keine offenen Aufgaben");
