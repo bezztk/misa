@@ -337,13 +337,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *cardContainer = new QWidget(scrollArea);
     cardContainer->setObjectName("navigationCardContainer");
     auto *cardLayout = new QVBoxLayout(cardContainer);
-    cardLayout->setContentsMargins(0, Theme::metric("spaceSm"), 0, Theme::metric("spaceLg"));
+    cardLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceLg"));
     cardLayout->setSpacing(0);
 
     auto *compactContainer = new QWidget(compactScrollArea);
     compactContainer->setObjectName("compactNavigationContainer");
     auto *compactLayout = new QVBoxLayout(compactContainer);
-    compactLayout->setContentsMargins(0, Theme::metric("spaceSm"), 0, Theme::metric("spaceLg"));
+    compactLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceLg"));
     compactLayout->setSpacing(0);
 
     auto *tasksSection = new TasksNavigationSection(apiClient, cardContainer);

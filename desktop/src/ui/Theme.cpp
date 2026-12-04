@@ -114,9 +114,9 @@ const QHash<QString, QString> &tokens() {
         {"dateTimeFieldHeight", "36"},
         {"documentToolbarHeight", "32"},
         {"documentToolbarButtonHeight", "24"},
-        {"documentSectionHeight", "30"},
-        {"documentDetailRowHeight", "24"},
-        {"documentDetailsWidth", "290"},
+        {"documentSectionHeight", "36"},
+        {"documentDetailRowHeight", "28"},
+        {"documentDetailsWidth", "380"},
         {"documentDetailsMinWidth", "220"},
         {"documentPaneMinWidth", "80"},
         {"documentReadingWidth", "1000"},
@@ -566,7 +566,7 @@ const char documentPanel[] = R"(
     QWidget#documentMetadataBar {
         border-top: ${borderWidth}px solid ${borderSubtle};
     }
-    QWidget#documentViewModes QPushButton {
+    QPushButton#documentEditMode {
         padding: 0 ${spaceSm}px;
         font-size: ${fontCaption}px;
     }
@@ -587,23 +587,22 @@ const char domainSidebar[] = R"(
         background: ${surfaceBase};
         border: none;
     }
-    QToolButton#sidebarSectionHeader {
+    QWidget#sidebarSectionHeader {
         background: ${surfaceRaised};
         border: ${borderWidth}px solid transparent;
         border-bottom: ${borderWidth}px solid ${borderSubtle};
     }
-    QToolButton#sidebarSectionHeader:hover { background: ${stateHover}; }
-    QToolButton#sidebarSectionHeader:focus { border-color: ${borderFocus}; }
     QLabel#sidebarSectionTitle {
         background: transparent;
         color: ${textPrimary};
         font-size: ${fontBody}px;
         font-weight: ${fontWeightEmphasis};
     }
-    QLabel#flashcardSectionStatus {
+    QLabel#flashcardSectionStatus, QLabel#sidebarSectionCount {
         background: transparent;
         font-size: ${fontCaption}px;
     }
+    QLabel#sidebarSectionCount { color: ${textSecondary}; }
     QListView#taskList, QListView#flashcardList, QListView#nodeSourceList {
         background: ${surfaceBase};
         border: none;
@@ -987,7 +986,7 @@ const char mediaDetail[] = R"(
 )";
 
 const char mediaLibrary[] = R"(
-    QWidget#mediaView, QListWidget#mediaGrid {
+    QWidget#mediaView, QListWidget#coverCardGrid {
         background: ${surfaceBase};
         border: none;
     }

@@ -14,7 +14,6 @@
 #include <QAbstractButton>
 #include <QAbstractItemModel>
 #include <QAbstractScrollArea>
-#include <QButtonGroup>
 #include <QFrame>
 #include <QApplication>
 #include <QColor>
@@ -79,8 +78,14 @@ static constexpr int TASK_COUNT_ROLE = Qt::UserRole + 13;
 static constexpr int DOMAIN_COLOR_ROLE = Qt::UserRole + 15;
 static constexpr int DOMAIN_ICON_ROLE = Qt::UserRole + 16;
 static constexpr int CONTEXT_ID_ROLE = Qt::UserRole + 17;
+static constexpr int DOMAIN_PURSUIT_COUNT_ROLE = Qt::UserRole + 18;
+static constexpr int DOMAIN_DOCUMENT_COUNT_ROLE = Qt::UserRole + 19;
 static constexpr int FLASHCARD_BACK_ROLE = Qt::UserRole + 1;
 static constexpr int SOURCE_URL_ROLE = Qt::UserRole + 1;
+
+static bool hasPursuit(const QModelIndex &index) {
+    return index.data(PURSUIT_ROLE).value<PursuitGoals>() != PursuitGoals{};
+}
 
 static void setDomainItemAppearance(QStandardItem *item, const MetadataItem &domain) {
     item->setData(domain.color ? QVariant(*domain.color) : QVariant(), DOMAIN_COLOR_ROLE);
@@ -131,7 +136,9 @@ public:
         const QStyleOptionViewItem &option,
         const QModelIndex &index
     ) const override {
-        if (!index.data(Qt::UserRole).isValid()) {
+        const bool domainRow = index.data(DOMAIN_ID_ROLE).isValid();
+        const bool navigationMode = parent()->property("navigationMode").toBool();
+        if (domainRow && !navigationMode) {
             QStyledItemDelegate::paint(painter, option, index);
             return;
         }
@@ -143,14 +150,15 @@ public:
             int width;
         };
         std::vector<Indicator> indicators;
-        const QFontMetrics metrics(option.font);
+        QStyleOptionViewItem backgroundOption(option);
+        initStyleOption(&backgroundOption, index);
+        const QFontMetrics metrics(backgroundOption.font);
         const int iconSize = Theme::metric("iconSmall");
         constexpr int iconTextGap = 3;
-        const bool hasPursuit = index.data(PURSUIT_ROLE).value<PursuitGoals>() != PursuitGoals{};
         static const QIcon pursuitIcon = Icons::get(Icons::Pursuit);
         const std::array titleIcons{
             contextIcons.value(index.data(CONTEXT_ID_ROLE).toInt()),
-            hasPursuit ? pursuitIcon : QIcon{}
+            hasPursuit(index) ? pursuitIcon : QIcon{}
         };
         const int titleIconCount = static_cast<int>(std::ranges::count_if(
             titleIcons, [](const QIcon &icon) { return !icon.isNull(); }
@@ -169,23 +177,21 @@ public:
                 });
             }
         };
-        addIconIndicator(
-            TASK_COUNT_ROLE, Icons::Checklist, Theme::color("textSecondary")
-        );
-        addIconIndicator(
-            FLASHCARD_COUNT_ROLE, Icons::Layers, Theme::color("info")
-        );
-        addIconIndicator(
-            COMMENT_COUNT_ROLE,
-            Icons::Comments,
-            Theme::color("textSecondary")
-        );
+        const QColor secondaryText = Theme::color("textSecondary");
+        addIconIndicator(TASK_COUNT_ROLE, Icons::Checklist, secondaryText);
+        if (domainRow) {
+            addIconIndicator(DOMAIN_PURSUIT_COUNT_ROLE, Icons::Pursuit, secondaryText);
+            addIconIndicator(DOMAIN_DOCUMENT_COUNT_ROLE, Icons::QuillPen, secondaryText);
+        } else {
+            addIconIndicator(FLASHCARD_COUNT_ROLE, Icons::Layers, Theme::color("info"));
+            addIconIndicator(COMMENT_COUNT_ROLE, Icons::Comments, secondaryText);
+        }
         if (indicators.empty() && titleIconCount == 0) {
             QStyledItemDelegate::paint(painter, option, index);
             return;
         }
 
-        const int gap = parent()->property("navigationMode").toBool() ? 6 : 10;
+        const int gap = navigationMode ? 6 : 10;
         int indicatorWidth = 0;
         for (const Indicator &indicator : indicators) {
             indicatorWidth += indicator.width;
@@ -194,8 +200,6 @@ public:
             indicatorWidth += gap * (static_cast<int>(indicators.size()) - 1);
         }
 
-        QStyleOptionViewItem backgroundOption(option);
-        initStyleOption(&backgroundOption, index);
         backgroundOption.text.clear();
         backgroundOption.icon = {};
         QStyle *style = option.widget
@@ -210,7 +214,8 @@ public:
 
         const int indicatorLeft = option.rect.right() - indicatorWidth - 5;
         painter->save();
-        painter->setFont(option.font);
+        painter->setClipRect(option.rect, Qt::IntersectClip);
+        painter->setFont(backgroundOption.font);
         int contentX = option.rect.left() + 4;
         const QIcon nodeIcon = index.data(Qt::DecorationRole).value<QIcon>();
         if (!nodeIcon.isNull()) {
@@ -234,8 +239,8 @@ public:
         );
         painter->setPen(
             option.state.testFlag(QStyle::State_Selected)
-                ? option.palette.color(QPalette::HighlightedText)
-                : option.palette.color(QPalette::Text)
+                ? backgroundOption.palette.color(QPalette::HighlightedText)
+                : backgroundOption.palette.color(QPalette::Text)
         );
         painter->drawText(
             QRect(
@@ -303,8 +308,10 @@ public:
             return false;
         }
         const auto *mouseEvent = static_cast<QMouseEvent *>(event);
-        const int width = 14 + 3
-            + QFontMetrics(option.font).horizontalAdvance(QString::number(count));
+        QStyleOptionViewItem styledOption(option);
+        initStyleOption(&styledOption, index);
+        const int width = Theme::metric("iconSmall") + 3
+            + QFontMetrics(styledOption.font).horizontalAdvance(QString::number(count));
         if (mouseEvent->button() != Qt::LeftButton
             || mouseEvent->position().x() < option.rect.right() - width - 5) {
             return false;
@@ -714,6 +721,11 @@ static void setDomainNodeRoles(QStandardItem *item, const DomainNode &node) {
     setOptionalRole(item, VERIFICATION_LEVEL_ROLE, node.verificationLevelId);
 }
 
+static void setNodeDocument(QStandardItem *item, const bool hasDocument) {
+    item->setData(hasDocument, HAS_DOCUMENT_ROLE);
+    item->setIcon(hasDocument ? Icons::get(Icons::QuillPen) : QIcon{});
+}
+
 static void refreshDomainNodeText(QStandardItem *item) {
     const QString name = item->data(NODE_NAME_ROLE).toString();
     item->setText(name);
@@ -1053,23 +1065,11 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     toolbarLayout->setContentsMargins(toolbarInset, 0, toolbarInset, 0);
     toolbarLayout->setSpacing(Theme::metric("spaceXs"));
     const int buttonHeight = Theme::metric("documentToolbarButtonHeight");
-    viewModes = new QWidget(toolbar);
-    viewModes->setObjectName("documentViewModes");
-    viewModes->setStyleSheet(Theme::style(Theme::navigationSegments));
-    auto *modeLayout = new QHBoxLayout(viewModes);
-    modeLayout->setContentsMargins(0, 0, 0, 0);
-    modeLayout->setSpacing(0);
-    auto *modeButtons = new QButtonGroup(viewModes);
-    readModeButton = new QPushButton("Lesen", viewModes);
-    readModeButton->setProperty("firstSegment", true);
-    auto *editModeButton = new QPushButton("Bearbeiten", viewModes);
-    for (auto *button : {readModeButton, editModeButton}) {
-        button->setCheckable(true);
-        button->setFixedHeight(buttonHeight);
-        modeButtons->addButton(button);
-        modeLayout->addWidget(button);
-    }
-    readModeButton->setChecked(true);
+    editModeButton = new QPushButton("Bearbeitungsmodus", toolbar);
+    editModeButton->setObjectName("documentEditMode");
+    editModeButton->setCheckable(true);
+    editModeButton->setFixedHeight(buttonHeight);
+    editModeButton->setStyleSheet(Theme::style(Theme::navigationSegments));
 
     detailsButton = new QToolButton(toolbar);
     detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -1080,7 +1080,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     detailsButton->setCheckable(true);
     detailsButton->setAccessibleName("Details");
     detailsButton->setToolTip("Details einblenden");
-    toolbarLayout->addWidget(viewModes);
+    toolbarLayout->addWidget(editModeButton);
     toolbarLayout->addStretch();
     toolbarLayout->addWidget(detailsButton);
     editorLayout->addWidget(toolbar);
@@ -1170,11 +1170,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     taskPanelLayout->setContentsMargins(sectionMargins);
     taskPanelLayout->setSpacing(sectionSpacing);
 
-    noTasksLabel = new QLabel("Noch keine Aufgaben angelegt.", taskPanel);
-    noTasksLabel->setWordWrap(true);
-    noTasksLabel->setForegroundRole(QPalette::PlaceholderText);
-    taskPanelLayout->addWidget(noTasksLabel);
-
     taskListView = new QListView(taskPanel);
     taskListView->setObjectName("taskList");
     taskListView->setFrameShape(QFrame::NoFrame);
@@ -1198,11 +1193,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     auto *flashcardPanelLayout = new QVBoxLayout(flashcardPanel);
     flashcardPanelLayout->setContentsMargins(sectionMargins);
     flashcardPanelLayout->setSpacing(sectionSpacing);
-
-    noFlashcardsLabel = new QLabel("Noch keine Flashcards angelegt.", flashcardPanel);
-    noFlashcardsLabel->setWordWrap(true);
-    noFlashcardsLabel->setForegroundRole(QPalette::PlaceholderText);
-    flashcardPanelLayout->addWidget(noFlashcardsLabel);
 
     flashcardListView = new QListView(flashcardPanel);
     flashcardListView->setObjectName("flashcardList");
@@ -1230,11 +1220,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sourcePanelLayout->setContentsMargins(sectionMargins);
     sourcePanelLayout->setSpacing(sectionSpacing);
 
-    noSourcesLabel = new QLabel("Noch keine Quellen verknüpft.", sourcePanel);
-    noSourcesLabel->setWordWrap(true);
-    noSourcesLabel->setForegroundRole(QPalette::PlaceholderText);
-    sourcePanelLayout->addWidget(noSourcesLabel);
-
     sourceListView = new QListView(sourcePanel);
     sourceListView->setObjectName("nodeSourceList");
     sourceListView->setFrameShape(QFrame::NoFrame);
@@ -1247,54 +1232,47 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sourceListView->setModel(sourceModel);
     sourcePanelLayout->addWidget(sourceListView);
 
-    const auto addSection = [this, sidebarList, sidebarListLayout, sectionInset](
+    const auto addSection = [sidebarList, sidebarListLayout, sectionInset](
         const QString &title, QWidget *panel, const QStandardItemModel *model,
         QLabel *status = nullptr
     ) {
-        auto *header = new QToolButton(sidebarList);
+        auto *header = new QWidget(sidebarList);
         header->setObjectName("sidebarSectionHeader");
+        header->setAttribute(Qt::WA_StyledBackground);
         header->setMinimumHeight(Theme::metric("documentSectionHeight"));
         header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        header->setCheckable(true);
-        header->setChecked(true);
         auto *headerLayout = new QHBoxLayout(header);
         headerLayout->setContentsMargins(sectionInset, 0, sectionInset, 0);
         headerLayout->setSpacing(Theme::metric("spaceXs"));
 
-        auto *arrow = new QLabel(header);
-        arrow->setAttribute(Qt::WA_TransparentForMouseEvents);
-        auto *titleLabel = new QLabel(header);
+        auto *titleLabel = new QLabel(title, header);
         titleLabel->setObjectName("sidebarSectionTitle");
-        titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
-        headerLayout->addWidget(arrow);
         headerLayout->addWidget(titleLabel, 1);
         if (status) {
             status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
             status->setWordWrap(true);
-            status->setAttribute(Qt::WA_TransparentForMouseEvents);
             headerLayout->addWidget(status);
         }
+        auto *countLabel = new QLabel(header);
+        countLabel->setObjectName("sidebarSectionCount");
+        countLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        headerLayout->addWidget(countLabel);
 
-        const auto setExpanded = [header, arrow, panel](const bool expanded) {
-            const auto icon = header->style()->standardIcon(
-                expanded ? QStyle::SP_ArrowDown : QStyle::SP_ArrowRight, nullptr, header
-            );
-            arrow->setPixmap(icon.pixmap(Theme::iconSize("iconSmall")));
-            panel->setVisible(expanded);
+        const auto updateSection = [model, countLabel, panel, status] {
+            const int count = model->rowCount();
+            countLabel->setNum(count);
+            countLabel->setVisible(count > 0);
+            panel->setVisible(count > 0);
+            if (status) {
+                status->setVisible(count > 0 && !status->text().isEmpty());
+            }
         };
-        connect(header, &QToolButton::toggled, this, setExpanded);
-        setExpanded(true);
-        const auto setTitle = [header, titleLabel, title, model] {
-            const QString text = QString("%1 (%2)").arg(title).arg(model->rowCount());
-            titleLabel->setText(text);
-            header->setAccessibleName(text);
-        };
-        connect(model, &QAbstractItemModel::rowsInserted, header, setTitle);
-        connect(model, &QAbstractItemModel::rowsRemoved, header, setTitle);
-        connect(model, &QAbstractItemModel::modelReset, header, setTitle);
-        setTitle();
         sidebarListLayout->addWidget(header);
         sidebarListLayout->addWidget(panel);
+        connect(model, &QAbstractItemModel::rowsInserted, header, updateSection);
+        connect(model, &QAbstractItemModel::rowsRemoved, header, updateSection);
+        connect(model, &QAbstractItemModel::modelReset, header, updateSection);
+        updateSection();
     };
 
     flashcardSectionStatusLabel = new QLabel(sidebarList);
@@ -1313,16 +1291,17 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     documentSplitter->setStretchFactor(1, 0);
     sidebarWidget->hide();
     documentMetadataWidget->hide();
-    viewModes->hide();
+    editModeButton->hide();
     connect(detailsButton, &QToolButton::toggled, this,
             [this, documentSplitter, sidebarWidget](const bool visible) {
                 detailsButton->setToolTip(visible ? "Details ausblenden" : "Details einblenden");
                 sidebarWidget->setVisible(visible);
                 if (visible) {
-                    const int width = QSettings("Misa", "misa").value(
-                        "document/detailsWidth", Theme::metric("documentDetailsWidth")
-                    ).toInt();
                     const int available = documentSplitter->width() - documentSplitter->handleWidth();
+                    const int defaultWidth = qMin(Theme::metric("documentDetailsWidth"), available / 2);
+                    const int width = QSettings("Misa", "misa").value(
+                        "document/detailsWidth", defaultWidth
+                    ).toInt();
                     documentSplitter->setSizes({qMax(1, available - width), width});
                 }
             });
@@ -1360,7 +1339,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 }
                 auto *item = new QStandardItem();
                 item->setData(node.id, Qt::UserRole);
-                item->setData(node.hasDocument, HAS_DOCUMENT_ROLE);
+                setNodeDocument(item, node.hasDocument);
                 setDomainNodeRoles(item, node);
                 parentItem->appendRow(item);
                 refreshDomainNodeText(item);
@@ -1422,6 +1401,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 if (QStandardItem *item = findDomainNodeItem(nodeId)) {
                     item->setData(QVariant::fromValue(goals), PURSUIT_ROLE);
                     treeView->update(item->index());
+                    updateDomainCounts();
                 }
             });
     connect(&apiClient, &ApiClient::domainNodeDeleted, this,
@@ -1443,6 +1423,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 }
 
                 item->parent()->removeRow(item->row());
+                updateDomainCounts();
             });
     connect(&apiClient, &ApiClient::documentReceived, this,
             [this](const Document &document) {
@@ -1451,8 +1432,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 }
 
                 QStandardItem *item = findDomainNodeItem(document.domainNodeId);
-                item->setData(true, HAS_DOCUMENT_ROLE);
-                item->setIcon(Icons::get(Icons::File));
+                setNodeDocument(item, true);
                 showDocument(document, item);
             });
     connect(&apiClient, &ApiClient::documentLoadFailed, this,
@@ -1466,7 +1446,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 documentMetadataWidget->hide();
             });
     connect(&apiClient, &ApiClient::documentCreated, this,
-            [this, createDocumentButton, editModeButton](const Document &document) {
+            [this, createDocumentButton](const Document &document) {
                 const bool createdHere = document.domainNodeId == creatingDocumentNodeId;
                 if (createdHere) {
                     creatingDocumentNodeId = -1;
@@ -1477,14 +1457,11 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 if (!item) {
                     return;
                 }
-                item->setData(true, HAS_DOCUMENT_ROLE);
-                item->setIcon(Icons::get(Icons::File));
+                setNodeDocument(item, true);
+                updateDomainCounts();
 
                 if (document.domainNodeId == currentNodeId && !documentChangePending) {
                     showDocument(document, item);
-                    if (createdHere) {
-                        editModeButton->setChecked(true);
-                    }
                 }
             });
     connect(&apiClient, &ApiClient::documentCreationFailed, this,
@@ -1500,8 +1477,8 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 if (!item) {
                     return;
                 }
-                item->setData(false, HAS_DOCUMENT_ROLE);
-                item->setIcon({});
+                setNodeDocument(item, false);
+                updateDomainCounts();
                 if (currentNodeId == nodeId) {
                     requestDocumentChange(nodeId, false);
                 }
@@ -1725,6 +1702,8 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::taskReceived, this,
             [this](const std::vector<Task> &tasks) {
                 currentTasks = tasks;
+                tasksLoaded = true;
+                updateDomainCounts();
                 updateCurrentTaskCount();
                 renderTasks();
             });
@@ -1854,8 +1833,8 @@ void DomainView::continueDocumentChange() {
     taskModel->removeRows(0, taskModel->rowCount());
     currentFlashcards.clear();
     renderTasks();
-    readModeButton->setChecked(true);
-    viewModes->hide();
+    editModeButton->setChecked(false);
+    editModeButton->hide();
     detailsButton->setChecked(false);
     documentEditor->setMarkdown({});
     documentMetadataWidget->hide();
@@ -1892,7 +1871,7 @@ void DomainView::showDocument(const Document &document, QStandardItem *item) {
         document.verificationLevelId
     );
     saveStatus->setState(SaveStatus::Saved);
-    viewModes->show();
+    editModeButton->show();
     documentContent->setCurrentWidget(documentEditor);
     editorWidget->show();
 }
@@ -1988,11 +1967,8 @@ void DomainView::renderDomainTree(
 
                 auto *item = new QStandardItem();
                 item->setData(node.id, Qt::UserRole);
-                item->setData(node.hasDocument, HAS_DOCUMENT_ROLE);
+                setNodeDocument(item, node.hasDocument);
                 setDomainNodeRoles(item, node);
-                if (node.hasDocument) {
-                    item->setIcon(Icons::get(Icons::File));
-                }
                 parentItem->appendRow(item);
                 refreshDomainNodeText(item);
                 if (expandedNodes.contains(node.id)) {
@@ -2005,6 +1981,7 @@ void DomainView::renderDomainTree(
         addNodes(std::nullopt, domainItem);
     }
 
+    updateDomainCounts();
     treeView->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     if (navigationMode) {
         for (const QModelIndex &index : itemsToExpand) {
@@ -2020,6 +1997,43 @@ void DomainView::renderDomainTree(
             item ? initialNodeId : -1,
             item && item->data(HAS_DOCUMENT_ROLE).toBool()
         );
+    }
+}
+
+void DomainView::updateDomainCounts() {
+    if (!property("navigationMode").toBool()) {
+        return;
+    }
+
+    QHash<int, int> tasksByNode;
+    if (tasksLoaded) {
+        for (const Task &task : currentTasks) {
+            if (task.domainNodeId) {
+                ++tasksByNode[*task.domainNodeId];
+            }
+        }
+    }
+
+    for (int row = 0; row < model->rowCount(); ++row) {
+        QStandardItem *domain = model->item(row);
+        int taskCount = 0;
+        int pursuitCount = 0;
+        int documentCount = 0;
+        const auto countChildren = [&](const auto &recurse, const QStandardItem *parent) -> void {
+            for (int childRow = 0; childRow < parent->rowCount(); ++childRow) {
+                QStandardItem *node = parent->child(childRow);
+                taskCount += tasksLoaded
+                    ? tasksByNode.value(node->data(Qt::UserRole).toInt())
+                    : node->data(TASK_COUNT_ROLE).toInt();
+                pursuitCount += hasPursuit(node->index());
+                documentCount += node->data(HAS_DOCUMENT_ROLE).toBool();
+                recurse(recurse, node);
+            }
+        };
+        countChildren(countChildren, domain);
+        domain->setData(taskCount, TASK_COUNT_ROLE);
+        domain->setData(pursuitCount, DOMAIN_PURSUIT_COUNT_ROLE);
+        domain->setData(documentCount, DOMAIN_DOCUMENT_COUNT_ROLE);
     }
 }
 
@@ -2369,8 +2383,6 @@ void DomainView::renderSources(const std::vector<Source> &sources) {
         sourceModel->appendRow(item);
     }
 
-    noSourcesLabel->setVisible(sources.empty());
-    sourceListView->setVisible(!sources.empty());
     sourceListView->setFixedHeight(sourceModel->rowCount() * Theme::metric("documentDetailRowHeight"));
 }
 
@@ -2401,8 +2413,6 @@ void DomainView::renderTasks() {
     }
 
     const int count = taskModel->rowCount();
-    noTasksLabel->setVisible(count == 0);
-    taskListView->setVisible(count > 0);
     taskListView->setFixedHeight(count * Theme::metric("documentDetailRowHeight"));
 }
 
@@ -2448,6 +2458,7 @@ void DomainView::updateFlashcardStatus(const std::optional<int> statusId) {
         apiClient.metadata().documentFlashcardStatuses, statusId
     );
     if (!status) {
+        flashcardSectionStatusLabel->clear();
         flashcardSectionStatusLabel->hide();
         return;
     }
@@ -2461,7 +2472,7 @@ void DomainView::updateFlashcardStatus(const std::optional<int> statusId) {
 
     flashcardSectionStatusLabel->setText(metadataName(*status));
     flashcardSectionStatusLabel->setStyleSheet("color: " + color + ";");
-    flashcardSectionStatusLabel->show();
+    flashcardSectionStatusLabel->setVisible(flashcardModel->rowCount() > 0);
 }
 
 void DomainView::updateDocumentStatus(
@@ -2523,8 +2534,6 @@ void DomainView::updateDocumentStatus(
 
 void DomainView::updateFlashcardView() {
     const int count = flashcardModel->rowCount();
-    noFlashcardsLabel->setVisible(count == 0);
-    flashcardListView->setVisible(count > 0);
     flashcardListView->setFixedHeight(count * Theme::metric("documentDetailRowHeight"));
 }
 

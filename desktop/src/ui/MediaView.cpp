@@ -3,6 +3,7 @@
 #include "ListUi.h"
 
 #include "../api/ApiClient.h"
+#include "CoverCard.h"
 #include "MediaDetailView.h"
 #include "MediaImages.h"
 #include "MediaImportDialog.h"
@@ -11,7 +12,6 @@
 #include <QActionGroup>
 #include <QCache>
 #include <QComboBox>
-#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QImageReader>
 #include <QLabel>
@@ -20,7 +20,6 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QStyle>
@@ -30,11 +29,6 @@
 #include <algorithm>
 
 namespace {
-constexpr int CARD_WIDTH = 180;
-constexpr int POSTER_HEIGHT = CARD_WIDTH * 3 / 2;
-constexpr int CARD_HEIGHT = POSTER_HEIGHT + 98;
-constexpr int CARD_SPACING = 16;
-
 enum MediaRole {
     EntityIdRole = Qt::UserRole,
     OriginalTitleRole,
@@ -55,7 +49,7 @@ public:
     void clearPosters() { posters.clear(); }
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
-        return {CARD_WIDTH, CARD_HEIGHT};
+        return coverCardSize;
     }
 
     void paint(
@@ -63,63 +57,28 @@ public:
         const QStyleOptionViewItem &option,
         const QModelIndex &index
     ) const override {
-        const QRect card(option.rect.topLeft(), QSize(CARD_WIDTH, CARD_HEIGHT));
-        const QRect cover(card.topLeft(), QSize(CARD_WIDTH, POSTER_HEIGHT));
-        QPainterPath outline;
-        const int radius = Theme::metric("radiusMd");
-        outline.addRoundedRect(card, radius, radius);
-
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing);
-        painter->setRenderHint(QPainter::SmoothPixmapTransform);
-        painter->setClipPath(outline, Qt::IntersectClip);
-        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
-        painter->fillRect(card, Theme::color(hovered ? "stateHover" : "surfaceRaised"));
-        painter->fillRect(cover, Theme::color("surfaceInput"));
-
         const QPixmap poster = loadPoster(
             index.data(PosterFileRole).toString(), painter->device()->devicePixelRatioF()
         );
-        if (poster.isNull()) {
-            const QRect icon(cover.center() - QPoint(16, 16), QSize(32, 32));
-            placeholder.paint(painter, icon, Qt::AlignCenter, QIcon::Disabled);
-        } else {
-            QRect source(QPoint(), cover.size().scaled(poster.size(), Qt::KeepAspectRatio));
-            source.moveCenter(poster.rect().center());
-            painter->drawPixmap(cover, poster, source);
-        }
-
-        const int left = card.left() + 10;
-        const int width = card.width() - 20;
-        const int top = cover.bottom() + 1;
-        constexpr int textFlags = Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine;
-
-        QFont titleFont = option.font;
-        titleFont.setPixelSize(Theme::metric("fontTitle"));
-        titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-        painter->setFont(titleFont);
-        painter->setPen(Theme::color("textPrimary"));
-        const QString title = QFontMetrics(titleFont).elidedText(
-            index.data(Qt::DisplayRole).toString().simplified(), Qt::ElideRight, width
+        paintCoverCard(*painter, option, poster, placeholder,
+            index.data(Qt::DisplayRole).toString(), index.data(YearRole).toString()
         );
-        painter->drawText(QRect(left, top + 7, width, 21), textFlags, title);
 
+        const QRect textArea = coverCardTextArea(option.rect.topLeft());
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
         QFont metaFont = option.font;
         metaFont.setPixelSize(Theme::metric("fontCaption"));
         painter->setFont(metaFont);
-        painter->setPen(Theme::color("textSecondary"));
-        painter->drawText(
-            QRect(left, top + 29, width, 17), textFlags, index.data(YearRole).toString()
-        );
 
         const MediaWatchStatus status = mediaWatchStatus(index.data(WatchStatusRole).toInt());
-        const QRect statusRow(left, top + 52, width, 17);
+        const QRect statusRow(textArea.left(), textArea.top() + 52, textArea.width(), 17);
         if (!status.text.isEmpty()) {
             painter->setBrush(status.color);
             painter->setPen(Qt::NoPen);
-            painter->drawEllipse(QPointF(left + 3, statusRow.center().y()), 3, 3);
+            painter->drawEllipse(QPointF(statusRow.left() + 3, statusRow.center().y()), 3, 3);
             painter->setPen(status.color);
-            painter->drawText(statusRow.adjusted(11, 0, 0, 0), textFlags, status.text);
+            painter->drawText(statusRow.adjusted(11, 0, 0, 0), coverCardTextFlags, status.text);
         }
 
         const int ratingId = index.data(RatingRole).toInt();
@@ -128,13 +87,9 @@ public:
         if (rating != ratingOptions.end()) {
             painter->setPen(Theme::color("mediaWarning"));
             painter->drawText(
-                QRect(left, top + 72, width, 17), textFlags, rating->displayName.value()
+                QRect(textArea.left(), textArea.top() + 72, textArea.width(), 17),
+                coverCardTextFlags, rating->displayName.value()
             );
-        }
-        if (option.state.testFlag(QStyle::State_HasFocus)) {
-            painter->setPen(QPen(Theme::color("borderFocus"), Theme::metric("borderWidth")));
-            painter->setBrush(Qt::NoBrush);
-            painter->drawPath(outline);
         }
         painter->restore();
     }
@@ -151,7 +106,8 @@ private:
 
         QImageReader reader(file);
         const QSize target(
-            qRound(CARD_WIDTH * devicePixelRatio), qRound(POSTER_HEIGHT * devicePixelRatio)
+            qRound(coverCardImageSize.width() * devicePixelRatio),
+            qRound(coverCardImageSize.height() * devicePixelRatio)
         );
         if (const QSize source = reader.size(); source.isValid()) {
             reader.setScaledSize(source.scaled(target, Qt::KeepAspectRatioByExpanding));
@@ -185,7 +141,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     layout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceLg"), Theme::metric("spaceXs"), 0);
     layout->setSpacing(Theme::metric("spaceLg"));
     const QMargins margins = layout->contentsMargins();
-    setMinimumWidth(CARD_WIDTH + CARD_SPACING + margins.left() + margins.right()
+    setMinimumWidth(coverCardGridSize.width() + margins.left() + margins.right()
                     + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
 
     auto *toolbar = new QHBoxLayout;
@@ -215,14 +171,14 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     content->addWidget(notice);
 
     grid = new QListWidget(content);
-    grid->setObjectName("mediaGrid");
+    grid->setObjectName("coverCardGrid");
     grid->setAccessibleName("Film- und Serienübersicht");
     grid->setViewMode(QListView::IconMode);
     grid->setFlow(QListView::LeftToRight);
     grid->setWrapping(true);
     grid->setResizeMode(QListView::Adjust);
     grid->setMovement(QListView::Static);
-    grid->setGridSize(QSize(CARD_WIDTH + CARD_SPACING, CARD_HEIGHT + CARD_SPACING));
+    grid->setGridSize(coverCardGridSize);
     grid->setUniformItemSizes(true);
     grid->setSelectionMode(QAbstractItemView::NoSelection);
     grid->setContextMenuPolicy(Qt::CustomContextMenu);

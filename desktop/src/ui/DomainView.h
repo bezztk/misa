@@ -72,6 +72,7 @@ private:
     );
     void renderTasks();
     void updateCurrentTaskCount();
+    void updateDomainCounts();
     void prepareNodeAction(int nodeId, std::function<void()> continuation);
 
     ApiClient &apiClient;
@@ -85,20 +86,17 @@ private:
     DocumentStatus *documentStatus;
     SaveStatus *saveStatus;
     DocumentEditor *documentEditor;
-    QWidget *viewModes;
-    QPushButton *readModeButton;
+    QPushButton *editModeButton;
     QToolButton *detailsButton;
     QLabel *flashcardSectionStatusLabel;
-    QLabel *noFlashcardsLabel;
     QListView *flashcardListView;
     QStandardItemModel *flashcardModel;
-    QLabel *noSourcesLabel;
     QListView *sourceListView;
     QStandardItemModel *sourceModel;
-    QLabel *noTasksLabel;
     QListView *taskListView;
     QStandardItemModel *taskModel;
     std::vector<Task> currentTasks;
+    bool tasksLoaded = false;
     std::vector<Flashcard> currentFlashcards;
     QTimer *autosaveTimer;
     QTimer *maximumAutosaveTimer;

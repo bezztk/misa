@@ -4,8 +4,8 @@
 
 #include "../api/ApiClient.h"
 #include "../books/Epub.h"
+#include "CoverCard.h"
 #include "DialogUtils.h"
-#include "ListUi.h"
 #include "TextCollectionView.h"
 #include "MediaImages.h"
 #include "Theme.h"
@@ -55,9 +55,7 @@
 #include <utility>
 
 namespace {
-constexpr QSize coverSize(170, 272);
-constexpr QSize bookCardSize(186, 336);
-constexpr QSize bookCardGap(12, 12);
+constexpr int bookAuthorRole = Qt::UserRole + 1;
 constexpr int readingWidth = 800;
 constexpr int readingInset = 24;
 constexpr int readingFontSize = 18;
@@ -78,40 +76,13 @@ public:
         : QStyledItemDelegate(parent), placeholder(Icons::get(Icons::Book)) {}
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
-        return bookCardSize;
+        return coverCardSize;
     }
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        const QRect card(option.rect.topLeft(), bookCardSize);
-        const int inset = Theme::metric("spaceSm");
-        const QRect coverArea(card.topLeft() + QPoint(inset, inset), coverSize);
         const QPixmap cover = index.data(Qt::DecorationRole).value<QPixmap>();
-        painter->save();
-        painter->fillRect(card, Theme::color("surfaceRaised"));
-        paintListItemState(*painter, card, option);
-
-        if (cover.isNull()) {
-            QRect iconArea(QPoint(), Theme::iconSize("tabIconSourceSize"));
-            iconArea.moveCenter(coverArea.center());
-            placeholder.paint(painter, iconArea);
-        } else {
-            QRect imageArea(QPoint(), cover.size().scaled(coverSize, Qt::KeepAspectRatio));
-            imageArea.moveCenter(coverArea.center());
-            imageArea.moveBottom(coverArea.bottom());
-            painter->setRenderHint(QPainter::SmoothPixmapTransform);
-            painter->drawPixmap(imageArea, cover);
-        }
-
-        auto title = option;
-        title.rect = card.adjusted(inset, coverSize.height() + 2 * inset, -inset, -inset);
-        title.font.setPixelSize(Theme::metric("fontBody"));
-        title.fontMetrics = QFontMetrics(title.font);
-        title.state = QStyle::State_Enabled;
-        title.features = QStyleOptionViewItem::HasDisplay | QStyleOptionViewItem::WrapText;
-        title.displayAlignment = Qt::AlignHCenter | Qt::AlignTop;
-        title.text = index.data(Qt::DisplayRole).toString();
-        option.widget->style()->drawControl(QStyle::CE_ItemViewItem, &title, painter, option.widget);
-        painter->restore();
+        paintCoverCard(*painter, option, cover, placeholder,
+            index.data(Qt::DisplayRole).toString(), index.data(bookAuthorRole).toString());
     }
 
 private:
@@ -506,15 +477,19 @@ BooksView::BooksView(ApiClient &apiClient, QWidget *parent)
     emptyLabel->hide();
     layout->addWidget(emptyLabel);
     list = new QListWidget(this);
+    list->setObjectName("coverCardGrid");
     list->setAccessibleName("Importierte Bücher");
     list->setViewMode(QListView::IconMode);
+    list->setFlow(QListView::LeftToRight);
+    list->setWrapping(true);
     list->setMovement(QListView::Static);
     list->setResizeMode(QListView::Adjust);
     list->setUniformItemSizes(true);
     list->setSelectionMode(QAbstractItemView::NoSelection);
-    list->setGridSize(bookCardSize + bookCardGap);
+    list->setGridSize(coverCardGridSize);
+    list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setItemDelegate(new BookCardDelegate(list));
-    list->setStyleSheet(Theme::style(Theme::flatList));
+    list->setStyleSheet(Theme::style(Theme::mediaLibrary));
     list->setMouseTracking(true);
     auto *viewport = list->viewport();
     viewport->setAttribute(Qt::WA_Hover);
@@ -545,9 +520,10 @@ void BooksView::refresh() {
         for (const Book &book : books) {
             auto *item = new QListWidgetItem(book.title, list);
             item->setData(Qt::UserRole, book.id);
+            item->setData(bookAuthorRole, book.author);
             item->setToolTip(book.author.isEmpty() ? book.title : book.title + '\n' + book.author);
             if (!book.coverFilePath.isEmpty()) {
-                loadMediaPixmap(*this, directory.filePath(book.coverFilePath), coverSize,
+                loadMediaPixmap(*this, directory.filePath(book.coverFilePath), coverCardImageSize,
                     [this, request, item](const QPixmap &cover) {
                         if (request == listRequest && !cover.isNull()) {
                             item->setData(Qt::DecorationRole, cover);

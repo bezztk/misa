@@ -113,6 +113,7 @@ add_executable(desktop
         src/ui/SourceView.h
         src/ui/BookViews.cpp
         src/ui/BookViews.h
+        src/ui/CoverCard.h
         src/ui/TextCollectionView.cpp
         src/ui/TextCollectionView.h
         src/ui/FileView.cpp
