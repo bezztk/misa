@@ -41,11 +41,11 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSet>
 #include <QSettings>
-#include <QSignalBlocker>
 #include <QSlider>
 #include <QStackedWidget>
 #include <QStandardItemModel>
@@ -1352,13 +1352,16 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
             });
     connect(&apiClient, &ApiClient::domainNodeCreated, this,
             [this](const DomainNode &node) {
+                QStandardItem *parentItem = node.parentId.has_value()
+                    ? findDomainNodeItem(*node.parentId)
+                    : findDomainItem(node.domainId);
+                if (!parentItem) {
+                    return;
+                }
                 auto *item = new QStandardItem();
                 item->setData(node.id, Qt::UserRole);
                 item->setData(node.hasDocument, HAS_DOCUMENT_ROLE);
                 setDomainNodeRoles(item, node);
-                QStandardItem *parentItem = node.parentId.has_value()
-                    ? findDomainNodeItem(*node.parentId)
-                    : findDomainItem(node.domainId);
                 parentItem->appendRow(item);
                 refreshDomainNodeText(item);
             });
@@ -1366,6 +1369,9 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
             [this](const int nodeId, const DomainNodeField field,
                    const QJsonValue &value) {
                 QStandardItem *item = findDomainNodeItem(nodeId);
+                if (!item) {
+                    return;
+                }
                 switch (field) {
                     case DomainNodeField::Name:
                         item->setData(value.toString(), NODE_NAME_ROLE);
@@ -1421,6 +1427,9 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::domainNodeDeleted, this,
             [this](const int nodeId) {
                 QStandardItem *item = findDomainNodeItem(nodeId);
+                if (!item) {
+                    return;
+                }
                 QStandardItem *currentItem = currentNodeId == -1
                     ? nullptr
                     : findDomainNodeItem(currentNodeId);
@@ -1488,6 +1497,9 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::documentDeleted, this,
             [this](const int nodeId) {
                 QStandardItem *item = findDomainNodeItem(nodeId);
+                if (!item) {
+                    return;
+                }
                 item->setData(false, HAS_DOCUMENT_ROLE);
                 item->setIcon({});
                 if (currentNodeId == nodeId) {
@@ -1765,23 +1777,12 @@ void DomainView::setNodeOpenHandler(NodeOpenHandler handler) {
     treeView->setMaximumWidth(QWIDGETSIZE_MAX);
     treeView->setIndentation(18);
     treeView->setIconSize(Theme::iconSize("iconSmall"));
-    treeView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    treeView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     treeView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    treeView->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     editorWidget->hide();
-
-    connect(treeView, &QTreeView::expanded, this,
-            [this] { updateNavigationTreeHeight(); });
-    connect(treeView, &QTreeView::collapsed, this,
-            [this] { updateNavigationTreeHeight(); });
-    connect(model, &QAbstractItemModel::rowsInserted, this,
-            [this] { updateNavigationTreeHeight(); });
-    connect(model, &QAbstractItemModel::rowsRemoved, this,
-            [this] { updateNavigationTreeHeight(); });
-    connect(model, &QAbstractItemModel::modelReset, this,
-            [this] { updateNavigationTreeHeight(); });
-    updateNavigationTreeHeight();
+    const int inset = Theme::metric("spaceLg");
+    layout()->setContentsMargins(inset, 0, inset, 0);
+    setFocusProxy(treeView);
 }
 
 void DomainView::setBeforeNodeActionHandler(BeforeNodeActionHandler handler) {
@@ -2006,7 +2007,6 @@ void DomainView::renderDomainTree(
 
     treeView->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     if (navigationMode) {
-        const QSignalBlocker blocker(treeView);
         for (const QModelIndex &index : itemsToExpand) {
             treeView->expand(index);
         }
@@ -2017,35 +2017,10 @@ void DomainView::renderDomainTree(
     if (nodeOnly && initialNodeId != -1) {
         QStandardItem *item = findDomainNodeItem(initialNodeId);
         requestDocumentChange(
-            initialNodeId,
-            item->data(HAS_DOCUMENT_ROLE).toBool()
+            item ? initialNodeId : -1,
+            item && item->data(HAS_DOCUMENT_ROLE).toBool()
         );
     }
-    updateNavigationTreeHeight();
-}
-
-void DomainView::updateNavigationTreeHeight() {
-    if (!property("navigationMode").toBool()) {
-        return;
-    }
-
-    std::function<int(const QModelIndex &)> visibleHeight;
-    visibleHeight = [this, &visibleHeight](const QModelIndex &parent) {
-        int height = 0;
-        for (int row = 0; row < model->rowCount(parent); ++row) {
-            const QModelIndex index = model->index(row, 0, parent);
-            const int rowHeight = treeView->sizeHintForIndex(index).height();
-            height += rowHeight > 0 ? rowHeight : treeView->fontMetrics().height() + 4;
-            if (treeView->isExpanded(index)) {
-                height += visibleHeight(index);
-            }
-        }
-        return height;
-    };
-
-    const int height = visibleHeight({});
-    treeView->setFixedHeight(height);
-    setFixedHeight(height);
 }
 
 void DomainView::showDomainNodeContextMenu(const QPoint &position) {
@@ -2218,13 +2193,15 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
                ) == QMessageBox::Yes) {
         prepareNodeAction(
             nodeId,
-            [this, nodeId] { apiClient.deleteDocument(nodeId); }
+            [client = &apiClient, nodeId] { client->deleteDocument(nodeId); }
         );
     } else if (documentHistoryAction && selectedAction == documentHistoryAction) {
         const QString title = "Aufschrieb-Versionshistorie – "
             + index.data(NODE_NAME_ROLE).toString();
-        prepareNodeAction(nodeId, [this, nodeId, title] {
-            showDocumentVersionHistoryDialog(treeView, apiClient, nodeId, title);
+        prepareNodeAction(nodeId, [view = QPointer<DomainView>(this), nodeId, title] {
+            if (view) {
+                showDocumentVersionHistoryDialog(view->treeView, view->apiClient, nodeId, title);
+            }
         });
     } else if (selectedAction == createTaskAction) {
         createTask(nodeId);
@@ -2247,7 +2224,7 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
                ) == QMessageBox::Yes) {
         prepareNodeAction(
             nodeId,
-            [this, nodeId] { apiClient.deleteDomainNode(nodeId); }
+            [client = &apiClient, nodeId] { client->deleteDomainNode(nodeId); }
         );
     }
 }
@@ -2560,7 +2537,7 @@ QStandardItem *DomainView::findDomainItem(const int domainId) {
         Qt::MatchExactly
     );
 
-    return model->itemFromIndex(matches.first());
+    return matches.isEmpty() ? nullptr : model->itemFromIndex(matches.first());
 }
 
 QStandardItem *DomainView::findDomainNodeItem(const int nodeId) {

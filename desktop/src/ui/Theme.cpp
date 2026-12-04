@@ -651,7 +651,7 @@ const char domainView[] = R"(
         background: palette(base);
     }
     QWidget#domainView[navigationMode="true"] {
-        background: transparent;
+        background: ${surfaceRaised};
     }
     QTreeView#domainTree {
         background: palette(base);
@@ -891,10 +891,6 @@ const char mainNavigation[] = R"(
     QWidget#compactNavigationContainer {
         background: ${surfaceRaised};
     }
-    QFrame#navigationSectionDivider {
-        background: ${borderSubtle};
-        border: none;
-    }
     QWidget#navigationCardHeader {
         background: transparent;
         border: none;
@@ -919,8 +915,7 @@ const char mainNavigation[] = R"(
     QWidget#navigationCardText,
     QLabel#navigationCardIcon,
     QLabel#navigationCardTitle,
-    QLabel#navigationCardSubtext,
-    QToolButton#navigationCardExpand {
+    QLabel#navigationCardSubtext {
         background: transparent;
         border: none;
     }
@@ -933,13 +928,6 @@ const char mainNavigation[] = R"(
     QLabel#navigationCardSubtext {
         color: ${textSecondary};
         font-size: ${fontCaption}px;
-    }
-    QToolButton#navigationCardExpand {
-        padding: 0;
-    }
-    QToolButton#navigationCardExpand:hover {
-        background: ${stateHover};
-        border-radius: ${radiusSm}px;
     }
 )";
 

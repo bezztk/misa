@@ -72,7 +72,6 @@ private:
     );
     void renderTasks();
     void updateCurrentTaskCount();
-    void updateNavigationTreeHeight();
     void prepareNodeAction(int nodeId, std::function<void()> continuation);
 
     ApiClient &apiClient;

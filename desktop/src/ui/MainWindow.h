@@ -65,6 +65,7 @@ private:
     void openFiles();
     MediaView *openMedia();
     MusicView *openMusic();
+    void openDomainNotes();
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);
 
     ApiClient apiClient;

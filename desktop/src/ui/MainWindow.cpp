@@ -53,7 +53,6 @@ constexpr std::array startupRequests{
     StartupRequest{"Kontexte", &ApiClient::getContexts},
     StartupRequest{"Metadaten", &ApiClient::getMetadata},
     StartupRequest{"Ideen", &ApiClient::getIdeas},
-    StartupRequest{"Aufschrieb-Baum", &ApiClient::getDomainTree},
     StartupRequest{"Lernkarten", &ApiClient::getDueFlashcardCount},
     StartupRequest{"RSS-Feeds", &ApiClient::getRssFeeds},
     StartupRequest{"RSS-Einträge", &ApiClient::getRssEntries},
@@ -230,16 +229,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, [this] { openIdeas()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::refreshLearningRequested,
             this, [this] { openLearning()->refreshLongTerm(); });
-    connect(navigation, &NavigationSidebar::openDomainNodeRequested,
-            this, &MainWindow::openDomainNode);
-    navigation->setBeforeNodeActionHandler(
-        [this](const int nodeId, std::function<void()> continuation) {
-            workspaceManager->prepareView(
-                "domain_node:" + QString::number(nodeId),
-                std::move(continuation)
-            );
-        }
-    );
+    connect(navigation, &NavigationSidebar::openDomainNotesRequested,
+            this, &MainWindow::openDomainNotes);
 
     toastLabel = new QLabel(this);
     toastLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -654,6 +645,29 @@ MusicView *MainWindow::openMusic() {
     ));
     view->refresh();
     return view;
+}
+
+void MainWindow::openDomainNotes() {
+    workspaceManager->openView(
+        "domain-notes", "Aufschriebe", Icons::get(Icons::QuillPen), [this] {
+            auto *navigation = new DomainView(apiClient);
+            navigation->setNodeOpenHandler(
+                [this, navigation](const int nodeId, const QString &title) {
+                    openDomainNode(nodeId, title, navigation);
+                }
+            );
+            navigation->setBeforeNodeActionHandler(
+                [this](const int nodeId, std::function<void()> continuation) {
+                    workspaceManager->prepareView(
+                        "domain_node:" + QString::number(nodeId),
+                        std::move(continuation)
+                    );
+                }
+            );
+            apiClient.getDomainTree();
+            return navigation;
+        }
+    );
 }
 
 void MainWindow::openDomainNode(

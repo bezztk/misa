@@ -7,17 +7,13 @@
 #include <QHash>
 #include <QIcon>
 
-#include <functional>
-
 class ApiClient;
-class DomainView;
 class QAction;
 class QLabel;
 class QContextMenuEvent;
 class QMouseEvent;
 class QStackedWidget;
 class QToolButton;
-class QVBoxLayout;
 class QWidget;
 
 class NavigationCard : public QFrame {
@@ -27,14 +23,12 @@ public:
     explicit NavigationCard(
         const QString &title,
         const QIcon &icon,
-        bool collapsible,
         QWidget *parent
     );
     QToolButton *createCompactButton(QWidget *parent);
     void setActive(bool active);
 
 protected:
-    QVBoxLayout *contentLayout() const;
     void setSubtext(const QString &text);
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -46,18 +40,12 @@ signals:
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
-    void setExpanded(bool expanded);
 
     QString title;
     QIcon cardIcon;
-    bool collapsible;
-    bool expanded = true;
     QWidget *header;
-    QWidget *content;
     QLabel *subtextLabel;
-    QToolButton *expandButton = nullptr;
     QToolButton *compactButton = nullptr;
-    QVBoxLayout *moduleContentLayout;
 };
 
 class TasksNavigationSection final : public NavigationCard {
@@ -129,38 +117,13 @@ signals:
     void importRequested();
 };
 
-class ActualizationNavigationSection final : public NavigationCard {
-    Q_OBJECT
-
-public:
-    using BeforeNodeActionHandler = std::function<
-        void(int, std::function<void()>)
-    >;
-
-    explicit ActualizationNavigationSection(
-        ApiClient &apiClient,
-        QWidget *parent = nullptr
-    );
-    void setBeforeNodeActionHandler(BeforeNodeActionHandler handler);
-
-signals:
-    void openDomainNodeRequested(int nodeId, const QString &title, const DomainView *navigation);
-
-private:
-    DomainView *domainNavigation;
-};
-
 class NavigationSidebar final : public QWidget {
     Q_OBJECT
 
 public:
-    using BeforeNodeActionHandler =
-        ActualizationNavigationSection::BeforeNodeActionHandler;
-
     explicit NavigationSidebar(ApiClient &apiClient, QWidget *parent = nullptr);
     void setExpanded(bool expanded);
     void setActiveView(const QString &key);
-    void setBeforeNodeActionHandler(BeforeNodeActionHandler handler);
 
 signals:
     void openTasksRequested();
@@ -197,11 +160,10 @@ signals:
     void refreshCalendarRequested();
     void createIdeaRequested();
     void refreshLearningRequested();
-    void openDomainNodeRequested(int nodeId, const QString &title, const DomainView *navigation);
+    void openDomainNotesRequested();
 
 private:
     QStackedWidget *navigationPages;
-    ActualizationNavigationSection *actualizationSection;
     QHash<QString, NavigationCard *> sections;
     NavigationCard *activeSection = nullptr;
 };
