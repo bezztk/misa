@@ -322,7 +322,10 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     connect(&apiClient, &ApiClient::contextsReceived, this, &ContextView::renderNavigation);
     connect(&apiClient, &ApiClient::contextsChanged, this, [this] { this->apiClient.getDomainTree(); });
     connect(&apiClient, &ApiClient::taskReceived, this, [this](const std::vector<Task> &received) {
-        tasks = received;
+        tasks.clear();
+        std::ranges::copy_if(received, std::back_inserter(tasks), [](const Task &task) {
+            return !task.routine;
+        });
         renderContent();
     });
     connect(&apiClient, &ApiClient::ideasReceived, this, [this](const std::vector<Idea> &received) {
