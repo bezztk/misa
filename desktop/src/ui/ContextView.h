@@ -14,6 +14,7 @@
 #include <vector>
 
 class ApiClient;
+class QListWidget;
 class QScrollArea;
 class QHBoxLayout;
 class QVBoxLayout;
@@ -31,8 +32,9 @@ signals:
     void openDomainNodeRequested(int id, const QString &title);
 
 private:
-    void renderContexts();
-    void addContextSection(const Context *context);
+    void renderNavigation();
+    void renderContent();
+    void addContextHeader(const Context *context);
     void populateDetails(QVBoxLayout &layout, const Context *context);
     void addGoal(QVBoxLayout &layout, const Context &context, const Goal &goal);
     void populateEntries(QVBoxLayout &layout, const Context *context, const Goal *goal);
@@ -41,9 +43,9 @@ private:
     void openGoalDialog(int contextId, std::optional<Goal> goal);
 
     ApiClient &apiClient;
+    QListWidget *navigation;
     QScrollArea *scroll;
-    QVBoxLayout *contextsLayout;
-    QSet<int> expandedContexts;
+    QVBoxLayout *contentLayout;
     QSet<std::pair<int, int>> collapsedNotes;
     QSet<int> showCompletedGoals;
     std::vector<Task> tasks;

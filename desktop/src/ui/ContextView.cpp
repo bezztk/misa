@@ -18,110 +18,72 @@
 #include <QFrame>
 #include <QHash>
 #include <QHBoxLayout>
-#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
-#include <QLinearGradient>
+#include <QListWidget>
 #include <QMenu>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRadialGradient>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QStyleOptionButton>
+#include <QStyledItemDelegate>
 #include <QStylePainter>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <utility>
 
 namespace {
-constexpr int CONTEXT_HEADER_HEIGHT = 108;
+constexpr int NAVIGATION_WIDTH = 240;
+constexpr int NAVIGATION_ITEM_HEIGHT = 36;
+constexpr int WITHOUT_CONTEXT = 0;
+const QString WITHOUT_CONTEXT_TITLE = QStringLiteral("Ohne Kontext");
 constexpr int GOAL_HEADER_HEIGHT = 48;
 constexpr int MENU_SIZE = 28;
-constexpr int CONTEXT_TOGGLE_SIZE = 40;
 constexpr int CONTEXT_ARROW_SIZE = 24;
-constexpr int CONTEXT_ICON_SIZE = 44;
-constexpr int CONTEXT_TINT_FOCUS = CONTEXT_HEADER_HEIGHT * 3 / 5;
 
-QImage contextTintImage(const QColor &tint) {
-    QImage image(128, 128, QImage::Format_ARGB32_Premultiplied);
-    image.fill(Qt::transparent);
-
-    const auto tintAt = [&tint](const qreal opacity) {
-        QColor color = tint;
-        color.setAlpha(qRound(tint.alpha() * opacity));
-        return color;
+QColor navigationTextColor(const QColor &background) {
+    const auto linear = [](const qreal channel) {
+        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
     };
-    QLinearGradient vertical(0, 0, 0, image.height());
-    vertical.setStops({
-        {0.0, tintAt(0.0)}, {0.2, tintAt(0.50)}, {0.5, tint}, {0.6, tintAt(0.80)},
-        {0.72, tintAt(0.56)}, {0.9, tintAt(0.30)}, {0.97, tintAt(0.19)}, {1.0, tintAt(0.0)}
-    });
-    QLinearGradient horizontal(0, 0, image.width(), 0);
-    horizontal.setStops({
-        {0.0, Qt::transparent}, {0.08, QColor(0, 0, 0, 67)}, {0.24, QColor(0, 0, 0, 183)},
-        {0.39, QColor(0, 0, 0, 239)}, {0.5, Qt::black}, {0.61, QColor(0, 0, 0, 239)},
-        {0.76, QColor(0, 0, 0, 183)}, {0.92, QColor(0, 0, 0, 67)}, {1.0, Qt::transparent}
-    });
-    QPainter painter(&image);
-    painter.fillRect(image.rect(), vertical);
-    painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-    painter.fillRect(image.rect(), horizontal);
-    painter.end();
-    return image;
+    const qreal luminance = 0.2126 * linear(background.redF())
+                          + 0.7152 * linear(background.greenF())
+                          + 0.0722 * linear(background.blueF());
+    return luminance > 0.179 ? Qt::black : Qt::white;
 }
 
-class FadingSurface final : public QFrame {
+class ContextNavigationDelegate final : public QStyledItemDelegate {
 public:
-    enum class Shape { Centered, HeaderOnly, WholeContext };
+    explicit ContextNavigationDelegate(QListWidget &list) : QStyledItemDelegate(&list), list(list) {}
 
-    FadingSurface(QColor tint, QWidget *parent, const Shape shape = Shape::Centered)
-        : QFrame(parent), tint(std::move(tint)), shape(shape),
-          wholeContextTint(shape == Shape::WholeContext ? contextTintImage(this->tint) : QImage()) {}
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        auto item = option;
+        initStyleOption(&item, index);
+        painter->fillRect(item.rect, item.backgroundBrush);
+        item.backgroundBrush = Qt::NoBrush;
+        item.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus | QStyle::State_MouseOver);
+        const int inset = Theme::metric("spaceSm");
+        item.rect.adjust(inset, 0, -inset, 0);
+        list.style()->drawControl(QStyle::CE_ItemViewItem, &item, painter, &list);
 
-protected:
-    void paintEvent(QPaintEvent *event) override {
-        QFrame::paintEvent(event);
-        QPainter painter(this);
-        if (shape == Shape::WholeContext) {
-            const int focusY = qMin(CONTEXT_TINT_FOCUS, height());
-            const int tintMiddle = wholeContextTint.height() / 2;
-            const int tintWidth = wholeContextTint.width();
-            painter.setRenderHint(QPainter::SmoothPixmapTransform);
-            painter.drawImage(QRect(0, 0, width(), focusY), wholeContextTint,
-                QRect(0, 0, tintWidth, tintMiddle));
-            painter.drawImage(QRect(0, focusY, width(), height() - focusY), wholeContextTint,
-                QRect(0, tintMiddle, tintWidth, tintMiddle));
-            return;
+        if (index == list.currentIndex()) {
+            painter->save();
+            const auto lineStyle = option.state.testFlag(QStyle::State_HasFocus) ? Qt::DashLine : Qt::SolidLine;
+            painter->setPen(QPen(item.palette.color(QPalette::Text), 1, lineStyle));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRect(option.rect.adjusted(1, 1, -2, -2));
+            painter->restore();
         }
-
-        const int depth = shape == Shape::HeaderOnly ? qMin(height(), CONTEXT_HEADER_HEIGHT) : height();
-        if (depth == 0) {
-            return;
-        }
-        const qreal focus = shape == Shape::HeaderOnly ? qreal(CONTEXT_TINT_FOCUS) / depth : 0.5;
-        QRadialGradient gradient(0.5, 0.5, 0.5, 0.5, focus);
-        gradient.setCoordinateMode(QGradient::ObjectMode);
-        auto stop = tint;
-        gradient.setColorAt(0.0, stop);
-        stop.setAlpha(qRound(tint.alpha() * 0.48));
-        gradient.setColorAt(0.22, stop);
-        stop.setAlpha(qRound(tint.alpha() * 0.17));
-        gradient.setColorAt(0.55, stop);
-        stop.setAlpha(0);
-        gradient.setColorAt(1.0, stop);
-
-        painter.fillRect(QRect(0, 0, width(), depth), gradient);
     }
 
 private:
-    QColor tint;
-    Shape shape;
-    QImage wholeContextTint;
+    QListWidget &list;
 };
 
 class ContextSectionTitle final : public QLabel {
@@ -318,11 +280,25 @@ QHBoxLayout &addEntryRow(QVBoxLayout &section, const int spacing) {
 }
 
 ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), scroll(new QScrollArea(this)) {
-    auto *layout = new QVBoxLayout(this);
+    : QWidget(parent), apiClient(apiClient), navigation(new QListWidget(this)), scroll(new QScrollArea(this)) {
+    auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
-    scroll->setAccessibleName("Kontexte");
+    navigation->setAccessibleName("Kontexte");
+    navigation->setFixedWidth(NAVIGATION_WIDTH);
+    auto navigationFont = navigation->font();
+    navigationFont.setPixelSize(Theme::metric("fontBody"));
+    navigation->setFont(navigationFont);
+    navigation->setIconSize(Theme::iconSize("iconStandard"));
+    navigation->setSpacing(2);
+    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    navigation->setStyleSheet(Theme::style(Theme::navigationList));
+    navigation->setItemDelegate(new ContextNavigationDelegate(*navigation));
+    layout->addWidget(navigation);
+
+    scroll->setAccessibleName("Kontextinhalt");
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -330,41 +306,45 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *content = new QWidget;
     content->setStyleSheet(Theme::style(Theme::contextSections));
-    contextsLayout = new QVBoxLayout(content);
-    contextsLayout->setContentsMargins(0, 0, 0, 0);
-    contextsLayout->setSpacing(0);
-    contextsLayout->setAlignment(Qt::AlignTop);
+    contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+    contentLayout->setSpacing(0);
+    contentLayout->setAlignment(Qt::AlignTop);
     scroll->setWidget(content);
     content->setAutoFillBackground(false);
     scroll->viewport()->setAutoFillBackground(false);
-    layout->addWidget(scroll);
+    layout->addWidget(scroll, 1);
 
-    connect(&apiClient, &ApiClient::contextsReceived, this, &ContextView::renderContexts);
+    connect(navigation, &QListWidget::currentItemChanged, this, [this] {
+        scroll->verticalScrollBar()->setValue(0);
+        renderContent();
+    });
+    connect(&apiClient, &ApiClient::contextsReceived, this, &ContextView::renderNavigation);
     connect(&apiClient, &ApiClient::contextsChanged, this, [this] { this->apiClient.getDomainTree(); });
     connect(&apiClient, &ApiClient::taskReceived, this, [this](const std::vector<Task> &received) {
         tasks = received;
-        renderContexts();
+        renderContent();
     });
     connect(&apiClient, &ApiClient::ideasReceived, this, [this](const std::vector<Idea> &received) {
         ideas = received;
-        renderContexts();
+        renderContent();
     });
     connect(&apiClient, &ApiClient::domainTreeReceived, this,
             [this](const std::vector<MetadataItem> &, const std::vector<DomainNode> &received) {
                 domainNodes = received;
-                renderContexts();
+                renderContent();
             });
-    connect(&apiClient, &ApiClient::metadataReceived, this, &ContextView::renderContexts);
+    connect(&apiClient, &ApiClient::metadataReceived, this, &ContextView::renderContent);
     connect(&apiClient, &ApiClient::domainNodeCreated, this, [this](const DomainNode &node) {
         domainNodes.push_back(node);
-        renderContexts();
+        renderContent();
     });
 
     const auto updateNode = [this](const int id, const auto &change) {
         const auto node = std::ranges::find(domainNodes, id, &DomainNode::id);
         if (node != domainNodes.end()) {
             change(*node);
-            renderContexts();
+            renderContent();
         }
     };
     connect(&apiClient, &ApiClient::domainNodeFieldUpdated, this,
@@ -410,7 +390,7 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
         std::erase_if(domainNodes, [&removedIds](const DomainNode &node) {
             return std::ranges::contains(removedIds, node.id);
         });
-        renderContexts();
+        renderContent();
     });
     const auto refreshCounts = [this] { this->apiClient.getContexts(); };
     connect(&apiClient, &ApiClient::taskCreated, this, refreshCounts);
@@ -420,7 +400,7 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     connect(&apiClient, &ApiClient::ideaDeleted, this, refreshCounts);
     connect(&apiClient, &ApiClient::domainNodeContextUpdated, this, refreshCounts);
     connect(&apiClient, &ApiClient::domainNodeDeleted, this, refreshCounts);
-    renderContexts();
+    renderNavigation();
     apiClient.getContexts();
     apiClient.getTasks();
     apiClient.getDomainTree();
@@ -431,63 +411,75 @@ void ContextView::openCreateDialog() {
     openContextDialog(std::nullopt);
 }
 
-void ContextView::renderContexts() {
+void ContextView::renderNavigation() {
+    const auto *current = navigation->currentItem();
+    const int selectedId = current ? current->data(Qt::UserRole).toInt() : WITHOUT_CONTEXT;
+    const int scrollPosition = navigation->verticalScrollBar()->value();
+    const QSignalBlocker blocker(navigation);
+    navigation->clear();
+
+    const auto addItem = [this](const QString &title, const int id, const QIcon &icon, const QColor &background) {
+        auto *item = new QListWidgetItem(icon, title, navigation);
+        item->setData(Qt::UserRole, id);
+        item->setSizeHint(QSize(0, NAVIGATION_ITEM_HEIGHT));
+        item->setToolTip(title);
+        item->setBackground(QBrush(background));
+        item->setForeground(QBrush(navigationTextColor(background)));
+        return item;
+    };
+    auto *selected = addItem(WITHOUT_CONTEXT_TITLE, WITHOUT_CONTEXT, {}, Theme::color("surfaceRaised"));
+    for (const Context &context : apiClient.contexts()) {
+        const QColor background = context.color.isValid() ? context.color : Theme::color("surfaceRaised");
+        auto *item = addItem(context.title, context.id, contextIcon(context.icon), background);
+        if (context.id == selectedId) {
+            selected = item;
+        }
+    }
+
+    navigation->setCurrentItem(selected);
+    navigation->doItemsLayout();
+    if (selected->data(Qt::UserRole).toInt() == selectedId) {
+        navigation->verticalScrollBar()->setValue(scrollPosition);
+    } else {
+        navigation->scrollToTop();
+        scroll->verticalScrollBar()->setValue(0);
+    }
+    renderContent();
+}
+
+void ContextView::renderContent() {
     const int scrollPosition = scroll->verticalScrollBar()->value();
-    while (QLayoutItem *item = contextsLayout->takeAt(0)) {
+    while (QLayoutItem *item = contentLayout->takeAt(0)) {
         delete item->widget();
         delete item;
     }
 
-    addContextSection(nullptr);
-    for (const Context &context : apiClient.contexts()) {
-        addContextSection(&context);
-    }
-    contextsLayout->activate();
+    const auto *current = navigation->currentItem();
+    const int id = current ? current->data(Qt::UserRole).toInt() : WITHOUT_CONTEXT;
+    const auto &contexts = apiClient.contexts();
+    const auto selected = std::ranges::find(contexts, id, &Context::id);
+    const Context *context = selected != contexts.end() ? &*selected : nullptr;
+    addContextHeader(context);
+    populateDetails(*contentLayout, context);
+    contentLayout->activate();
     scroll->verticalScrollBar()->setValue(scrollPosition);
 }
 
-void ContextView::addContextSection(const Context *context) {
-    const QString title = context ? context->title : QStringLiteral("Ohne Kontext");
-    const int id = context ? context->id : 0;
-    const QColor color = context ? context->color : QColor();
-    QColor tint = color.isValid() ? color : Theme::color("textSecondary");
-    tint.setAlpha(color.isValid() ? 60 : 20);
-    const auto shape = color.isValid() ? FadingSurface::Shape::WholeContext : FadingSurface::Shape::HeaderOnly;
-    auto *section = new FadingSurface(tint, contextsLayout->parentWidget(), shape);
-    auto *sectionLayout = new QVBoxLayout(section);
-    sectionLayout->setContentsMargins(0, 0, 0, 0);
-    sectionLayout->setSpacing(0);
-
-    auto *header = new QFrame(section);
+void ContextView::addContextHeader(const Context *context) {
+    const QString title = context ? context->title : WITHOUT_CONTEXT_TITLE;
+    auto *header = new QFrame(contentLayout->parentWidget());
     header->setObjectName("contextHeader");
     header->setAccessibleName(title);
-    header->setFixedHeight(CONTEXT_HEADER_HEIGHT);
     auto *headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(Theme::metric("spaceSm"), 0, Theme::metric("spaceLg"), 0);
+    const int inset = Theme::metric("spaceLg");
+    const int verticalInset = Theme::metric("spaceSm");
+    headerLayout->setContentsMargins(inset, verticalInset, inset, verticalInset);
     headerLayout->setSpacing(Theme::metric("spaceSm"));
-    auto *toggle = new QToolButton(header);
-    toggle->setCheckable(true);
-    toggle->setFixedSize(CONTEXT_TOGGLE_SIZE, CONTEXT_TOGGLE_SIZE);
-    toggle->setIconSize(QSize(CONTEXT_ARROW_SIZE, CONTEXT_ARROW_SIZE));
-    toggle->setCursor(Qt::PointingHandCursor);
-    headerLayout->addWidget(toggle);
-
-    const QIcon icon = context ? contextIcon(context->icon) : QIcon();
-    if (!icon.isNull()) {
-        auto *iconLabel = new QLabel(header);
-        const QSize iconSize(CONTEXT_ICON_SIZE, CONTEXT_ICON_SIZE);
-        const qreal pixelRatio = header->devicePixelRatioF();
-        QPixmap pixmap = icon.pixmap(iconSize, pixelRatio)
-            .scaled(iconSize * pixelRatio, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        pixmap.setDevicePixelRatio(pixelRatio);
-        iconLabel->setPixmap(pixmap);
-        iconLabel->setAlignment(Qt::AlignCenter);
-        iconLabel->setFixedSize(iconSize);
-        headerLayout->addWidget(iconLabel);
-    }
-    headerLayout->addWidget(new ContextSectionTitle(title, 28, QFont::Bold, header), 1);
+    headerLayout->addWidget(new ContextSectionTitle(
+        title, Theme::metric("fontSection"), Theme::fontWeight("fontWeightEmphasis"), header), 1);
 
     if (context) {
+        const int id = context->id;
         const QString countText = context->entityCount == 1
             ? "1 verknüpfter Eintrag"
             : QString("%1 verknüpfte Einträge").arg(context->entityCount);
@@ -504,11 +496,10 @@ void ContextView::addContextSection(const Context *context) {
         connect(showCompleted, &QAction::toggled, this, [this, id](const bool checked) {
             if (checked) {
                 showCompletedGoals.insert(id);
-                expandedContexts.insert(id);
             } else {
                 showCompletedGoals.remove(id);
             }
-            QMetaObject::invokeMethod(this, &ContextView::renderContexts, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(this, &ContextView::renderContent, Qt::QueuedConnection);
         });
         menu->addSeparator();
         auto *edit = menu->addAction(Icons::get(Icons::Edit), "Bearbeiten");
@@ -516,34 +507,7 @@ void ContextView::addContextSection(const Context *context) {
         connect(edit, &QAction::triggered, this, [this, context] { openContextDialog(*context); });
         connect(remove, &QAction::triggered, this, [this, id] { apiClient.deleteContext(id); });
     }
-    sectionLayout->addWidget(header);
-
-    auto *details = new QWidget(section);
-    auto *detailsLayout = new QVBoxLayout(details);
-    detailsLayout->setContentsMargins(0, 0, 0, 0);
-    detailsLayout->setSpacing(0);
-    sectionLayout->addWidget(details);
-
-    const auto applyExpansion = [this, context, title, toggle, details, detailsLayout](const bool open) {
-        updateExpansionButton(*toggle, title, open);
-        if (open && detailsLayout->count() == 0) {
-            populateDetails(*detailsLayout, context);
-        }
-        details->setVisible(open);
-    };
-    const bool expanded = expandedContexts.contains(id);
-    toggle->setChecked(expanded);
-    applyExpansion(expanded);
-    connect(toggle, &QToolButton::toggled, section, [this, id, applyExpansion](const bool open) {
-        if (open) {
-            expandedContexts.insert(id);
-        } else {
-            expandedContexts.remove(id);
-        }
-        applyExpansion(open);
-    });
-
-    contextsLayout->addWidget(section);
+    contentLayout->addWidget(header);
 }
 
 void ContextView::populateDetails(QVBoxLayout &layout, const Context *context) {
@@ -705,7 +669,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
     for (const DomainNode *entry : nodes) {
         const DomainNode &node = *entry;
         const bool inContext = matchesContext(node.contextId);
-        auto *nodeWidget = new FadingSurface(QColor(255, 255, 255, 15), layout.parentWidget());
+        auto *nodeWidget = new QFrame(layout.parentWidget());
         nodeWidget->setObjectName("contextNode");
         auto *nodeLayout = new QVBoxLayout(nodeWidget);
         const int inset = Theme::metric("spaceXs");
@@ -860,7 +824,6 @@ void ContextView::openGoalDialog(const int contextId, std::optional<Goal> goal) 
     if (goal) {
         apiClient.updateGoal(goal->entityId, name->text().trimmed(), description->toPlainText(), deadline->dateTime().date());
     } else {
-        expandedContexts.insert(contextId);
         apiClient.createGoal(contextId, name->text().trimmed(), description->toPlainText(), deadline->dateTime().date());
     }
 }

@@ -11,7 +11,6 @@ const QHash<QString, QString> &tokens() {
         {"surfaceBase", "#1C1C1C"},
         {"surfaceRaised", "#242424"},
         {"surfaceInput", "#2B2B2B"},
-        {"contextGoalRgb", "41, 57, 71"},
         {"textPrimary", "#F4F4F4"},
         {"textSecondary", "#BABABA"},
         {"textDisabled", "#969696"},
@@ -455,9 +454,7 @@ const char comments[] = R"(
 
 const char contextSections[] = R"(
     QFrame#contextGoalHeader {
-        background: qradialgradient(cx:0.5, cy:0.5, radius:0.71, fx:0.5, fy:0.5,
-            stop:0 rgba(${contextGoalRgb}, 166), stop:0.52 rgba(${contextGoalRgb}, 166),
-            stop:0.75 rgba(${contextGoalRgb}, 135), stop:1 rgba(${contextGoalRgb}, 95));
+        background: ${surfaceRaised};
         border-radius: 0;
     }
     QLabel#contextGoalDescription { color: ${textSecondary}; }
