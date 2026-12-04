@@ -95,11 +95,22 @@ pub async fn create_task(
         &pool,
         payload.name.trim(),
         &payload.context_ids,
-        payload.priority_id,
+        &payload.ratings,
         payload.domain_node_id,
         payload.due_at,
     )
-    .await?;
+    .await
+    .map_err(|error| {
+        match error
+            .as_database_error()
+            .and_then(|error| error.constraint())
+        {
+            Some("entities_importance_id_fkey" | "entities_urgency_id_fkey") => {
+                ApiError::BadRequest
+            }
+            _ => error.into(),
+        }
+    })?;
 
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
 }
@@ -134,9 +145,6 @@ pub async fn update_task_field(
             TaskFieldUpdate::Name(name.trim().to_string())
         }
         TaskField::StateId => TaskFieldUpdate::StateId(
-            serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
-        ),
-        TaskField::PriorityId => TaskFieldUpdate::PriorityId(
             serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
         ),
         TaskField::DueAt => TaskFieldUpdate::DueAt(

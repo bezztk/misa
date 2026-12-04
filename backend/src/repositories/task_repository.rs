@@ -1,4 +1,4 @@
-use crate::models::entity::{EntityRelationType, EntityType};
+use crate::models::entity::{EntityRatings, EntityRelationType, EntityType};
 use crate::models::system_task::{
     COMPLETED_SYSTEM_TASK_STATE_ID, IN_PROGRESS_SYSTEM_TASK_STATE_ID, OPEN_SYSTEM_TASK_STATE_ID,
     TaskField, TaskFieldUpdate, TaskListItem, TaskRelation, TaskRelationTarget, TaskRelationType,
@@ -16,7 +16,7 @@ use std::collections::HashMap;
 pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> {
     let mut tasks = sqlx::query_as::<_, TaskListItem>(
         "SELECT task.entity_id AS id, task.name, task.domain_node_id, node.name AS domain_node_name,
-                task.state_id, task.priority_id, task.due_at,
+                task.state_id, entity.importance_id, entity.urgency_id, task.due_at,
                 COALESCE(planning.total, 0)
                     + (execution.scheduled_at IS NOT NULL)::integer AS planning_count,
                 task.estimated_effort_minutes, task.routine_execution_id, execution.routine_id,
@@ -29,6 +29,7 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
                     WHERE entity_id = COALESCE(task.domain_node_id, task.entity_id)
                 ) AS context_ids
          FROM systemtasks task
+         JOIN entities entity ON entity.id = task.entity_id
          LEFT JOIN domain_nodes node ON node.entity_id = task.domain_node_id
          LEFT JOIN routine_executions execution ON execution.id = task.routine_execution_id
          LEFT JOIN routines routine ON routine.id = execution.routine_id
@@ -202,22 +203,29 @@ pub async fn create_task(
     pool: &PgPool,
     name: &str,
     context_ids: &[i32],
-    priority_id: i32,
+    ratings: &EntityRatings,
     domain_node_id: Option<i32>,
     due_at: Option<DateTime<Utc>>,
 ) -> Result<i32, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let entity_id =
         entity_repository::create_entity(&mut transaction, EntityType::SystemTask).await?;
+    if ratings.importance_id.is_some() || ratings.urgency_id.is_some() {
+        sqlx::query("UPDATE entities SET importance_id = $2, urgency_id = $3 WHERE id = $1")
+            .bind(entity_id)
+            .bind(ratings.importance_id)
+            .bind(ratings.urgency_id)
+            .execute(&mut *transaction)
+            .await?;
+    }
     sqlx::query(
         "INSERT INTO systemtasks
-            (entity_id, name, state_id, priority_id, domain_node_id, due_at)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+            (entity_id, name, state_id, domain_node_id, due_at)
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(entity_id)
     .bind(name)
     .bind(OPEN_SYSTEM_TASK_STATE_ID)
-    .bind(priority_id)
     .bind(domain_node_id)
     .bind(due_at)
     .execute(&mut *transaction)
@@ -333,26 +341,6 @@ pub async fn update_task_field(
                 .execute(&mut *transaction)
                 .await?;
             (TaskField::StateId, json!(old_value), json!(value))
-        }
-        TaskFieldUpdate::PriorityId(value) => {
-            let Some(old_value) = sqlx::query_scalar::<_, i32>(
-                "SELECT priority_id FROM systemtasks WHERE entity_id = $1 FOR UPDATE",
-            )
-            .bind(id)
-            .fetch_optional(&mut *transaction)
-            .await?
-            else {
-                return Ok(TaskFieldUpdateResult::NotFound);
-            };
-            if old_value == value {
-                return Ok(TaskFieldUpdateResult::Updated);
-            }
-            sqlx::query("UPDATE systemtasks SET priority_id = $2 WHERE entity_id = $1")
-                .bind(id)
-                .bind(value)
-                .execute(&mut *transaction)
-                .await?;
-            (TaskField::PriorityId, json!(old_value), json!(value))
         }
         TaskFieldUpdate::DueAt(value) => {
             let Some(old_value) = sqlx::query_scalar::<_, Option<DateTime<Utc>>>(

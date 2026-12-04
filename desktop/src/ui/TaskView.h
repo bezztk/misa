@@ -32,7 +32,6 @@ private:
     QComboBox *contextFilter;
     QLineEdit *search;
     QComboBox *statusFilter;
-    QComboBox *priorityFilter;
     QLabel *taskCount;
     QListWidget *taskList;
     std::vector<Context> contexts;

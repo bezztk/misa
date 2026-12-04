@@ -422,7 +422,8 @@ void ApiClient::getMetadata(LoadFinished finished) {
         metadata.mediaRatings = parseMetadataItems(object["media_ratings"].toArray());
         metadata.personCategories = parseMetadataItems(object["person_categories"].toArray());
         metadata.systemTaskStates = parseMetadataItems(object["systemtask_states"].toArray());
-        metadata.systemTaskPriorities = parseMetadataItems(object["systemtask_priorities"].toArray());
+        metadata.importanceLevels = parseMetadataItems(object["importance_levels"].toArray());
+        metadata.urgencyLevels = parseMetadataItems(object["urgency_levels"].toArray());
 
         const QJsonArray retentionClasses = object["flashcard_retention_classes"].toArray();
         for (const QJsonValue &value : retentionClasses) {

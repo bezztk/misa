@@ -241,8 +241,8 @@ pub async fn create_execution_windows(
         let task_id = entity_repository::create_entity(transaction, EntityType::SystemTask).await?;
         sqlx::query(
             "INSERT INTO systemtasks
-                 (entity_id, name, state_id, priority_id, estimated_effort_minutes, routine_execution_id)
-             VALUES ($1, $2, 1, 2, $3, $4)",
+                 (entity_id, name, state_id, estimated_effort_minutes, routine_execution_id)
+             VALUES ($1, $2, 1, $3, $4)",
         )
         .bind(task_id)
         .bind(&routine.name)

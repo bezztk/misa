@@ -117,7 +117,8 @@ add_executable(desktop
         src/ui/PersonView.h
         src/ui/PersonEditDialog.cpp
         src/ui/PersonEditDialog.h
-        src/ui/TaskPriority.h
+        src/ui/TaskRatingBadges.cpp
+        src/ui/TaskRatingBadges.h
         src/ui/ContextView.cpp
         src/ui/ContextView.h
         src/ui/IdeaView.cpp

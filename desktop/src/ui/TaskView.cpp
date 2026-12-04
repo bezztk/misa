@@ -12,7 +12,7 @@
 #include "RoutineView.h"
 #include "TaskEditDialog.h"
 #include "TaskLink.h"
-#include "TaskPriority.h"
+#include "TaskRatingBadges.h"
 #include "TaskRelationRow.h"
 #include "../api/ApiClient.h"
 
@@ -41,7 +41,7 @@ namespace {
 constexpr int ALL_TASKS = -1;
 constexpr int WITHOUT_CONTEXT = 0;
 constexpr int ALL_FILTER_VALUES = 0;
-constexpr int TASK_IMPORTANT_ROLE = Qt::UserRole + 1;
+constexpr int TASK_RATINGS_ROLE = Qt::UserRole + 1;
 constexpr int TASK_STATUS_ROLE = Qt::UserRole + 2;
 constexpr int TASK_STATUS_COLOR_ROLE = Qt::UserRole + 3;
 constexpr int TASK_COMMENT_COUNT_ROLE = Qt::UserRole + 4;
@@ -60,8 +60,6 @@ constexpr int taskCardTopPadding = 12;
 constexpr int taskCardBottomPadding = 16;
 constexpr int routineTaskIndent = 28;
 constexpr int taskLineHeight = 22;
-constexpr int priorityDotSize = 7;
-constexpr int priorityWidth = priorityDotSize + 9;
 constexpr int indicatorIconSize = 14;
 constexpr int indicatorIconGap = 4;
 constexpr int indicatorGap = 10;
@@ -118,8 +116,8 @@ struct TaskCardLine {
         const int statusWidth = qMin(detailMetrics.horizontalAdvance(status), bounds.width());
         statusRect = QRect(bounds.right() + 1 - statusWidth, lineTop, statusWidth, taskLineHeight);
         const int titleRight = status.isEmpty() ? bounds.right() + 1 : statusRect.left() - 16;
-        const int bodyLeft = bounds.left() + priorityWidth;
-        const int bodyWidth = qMax(0, bounds.right() + 1 - bodyLeft);
+        const int bodyLeft = bounds.left();
+        const int bodyWidth = bounds.width();
         if (hasContext) {
             contextRect = QRect(bodyLeft, cardTop, bodyWidth, taskLineHeight);
         }
@@ -204,6 +202,7 @@ public:
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const int detailCount = static_cast<int>(index.data(TASK_DETAILS_ROLE).toStringList().size());
+        const int ratingLines = index.data(TASK_RATINGS_ROLE).isValid() ? 1 : 0;
         const int relationCount = index.data(TASK_RELATION_COUNT_ROLE).toInt();
         const int contextLines = index.data(hasContextRole).toBool() ? 1 : 0;
         int personLines = 0;
@@ -213,7 +212,7 @@ public:
             personLines = TaskCardLine(sizingOption, index).extraPersonLines;
         }
         return {0, qMax(taskCardMinHeight, taskCardTopPadding + taskCardBottomPadding
-            + (1 + contextLines + personLines + detailCount + relationCount) * taskLineHeight)};
+            + (1 + contextLines + personLines + ratingLines + detailCount + relationCount) * taskLineHeight)};
     }
 
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option,
@@ -231,9 +230,9 @@ public:
         }
         if (links->relationRows) {
             const int height = index.data(TASK_RELATION_COUNT_ROLE).toInt() * taskLineHeight;
-            links->relationRows->setGeometry(line.bounds.left() + priorityWidth - origin.x(),
+            links->relationRows->setGeometry(line.bounds.left() - origin.x(),
                 option.rect.height() - taskCardBottomPadding - height,
-                qMax(0, line.bounds.width() - priorityWidth), height);
+                line.bounds.width(), height);
         }
     }
 
@@ -260,16 +259,6 @@ public:
             painter->drawText(line.statusRect,
                 Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine,
                 detailMetrics.elidedText(line.status, Qt::ElideRight, line.statusRect.width()));
-        }
-
-        if (index.data(TASK_IMPORTANT_ROLE).toBool()) {
-            painter->save();
-            painter->setRenderHint(QPainter::Antialiasing);
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(Theme::color("taskPriority"));
-            painter->drawEllipse(QRect(line.bounds.left(), line.bounds.top() + (taskLineHeight - priorityDotSize) / 2,
-                priorityDotSize, priorityDotSize));
-            painter->restore();
         }
 
         if (!line.noteArrowRect.isEmpty()) {
@@ -328,8 +317,13 @@ public:
         }
 
         painter->setPen(detailColor);
-        QRect detailLine = line.bounds.adjusted(priorityWidth, 0, 0, 0);
+        QRect detailLine = line.bounds;
         detailLine.translate(0, line.extraPersonLines * taskLineHeight);
+        const auto ratings = index.data(TASK_RATINGS_ROLE).value<TaskRatingBadges>();
+        if (!ratings.isEmpty()) {
+            detailLine.translate(0, taskLineHeight);
+            ratings.paint(*painter, detailLine);
+        }
         for (const QString &detail : line.details) {
             detailLine.translate(0, taskLineHeight);
             painter->drawText(detailLine, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
@@ -410,7 +404,6 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     search = addSearchField(*toolbar, "Aufgaben suchen");
     contextFilter = addFilterComboBox(*toolbar, "Kontext");
     statusFilter = addFilterComboBox(*toolbar, "Status");
-    priorityFilter = addFilterComboBox(*toolbar, "Priorität");
 
     taskCount = new QLabel(this);
     taskCount->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -442,7 +435,6 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     connect(contextFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(search, &QLineEdit::textChanged, this, &TaskView::renderTasks);
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
-    connect(priorityFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(taskList, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
         if (const int id = item->data(routineHeaderRole).toInt()) {
             const auto routine = std::ranges::find(routines, id, &Routine::id);
@@ -538,7 +530,6 @@ void TaskView::renderFilters() {
 
     const auto &metadata = apiClient.metadata();
     populate(statusFilter, "Alle Status", metadata.systemTaskStates);
-    populate(priorityFilter, "Alle Prioritäten", metadata.systemTaskPriorities);
 }
 
 void TaskView::updateContextCounts() {
@@ -569,7 +560,6 @@ void TaskView::renderTasks() {
     const QString query = search->text().trimmed();
     const int contextId = selectedContextId();
     const int statusId = statusFilter->currentData().toInt();
-    const int priorityId = priorityFilter->currentData().toInt();
     const auto &metadata = apiClient.metadata();
     const auto *currentItem = taskList->currentItem();
     const int selectedRoutine = currentItem ? currentItem->data(routineHeaderRole).toInt() : 0;
@@ -581,8 +571,7 @@ void TaskView::renderTasks() {
         const bool matchesContext = contextId == ALL_TASKS
             || (contextId == WITHOUT_CONTEXT && task.contextIds.empty())
             || std::ranges::contains(task.contextIds, contextId);
-        return matchesContext && (statusId == ALL_FILTER_VALUES || task.stateId == statusId)
-            && (priorityId == ALL_FILTER_VALUES || task.priorityId == priorityId);
+        return matchesContext && (statusId == ALL_FILTER_VALUES || task.stateId == statusId);
     };
     QHash<int, const Task *> tasksById;
     for (const Task &task : tasks) {
@@ -604,9 +593,11 @@ void TaskView::renderTasks() {
                 details.append(status);
             }
         }
-        if (const auto *priority = importantTaskPriority(metadata, task.priorityId)) {
-            item->setData(TASK_IMPORTANT_ROLE, true);
-            details.append("Priorität: " + priority->displayName.value_or(priority->name));
+        const TaskRatingBadges ratings(metadata, task);
+        const auto ratingLabels = ratings.labels();
+        if (!ratings.isEmpty()) {
+            item->setData(TASK_RATINGS_ROLE, QVariant::fromValue(ratings));
+            details.append(ratingLabels);
         }
         if (!task.comments.empty()) {
             item->setData(TASK_COMMENT_COUNT_ROLE, static_cast<qint64>(task.comments.size()));
@@ -700,7 +691,7 @@ void TaskView::renderTasks() {
         item->setData(TASK_PERSON_NAMES_ROLE, personNames);
         details.append(personNames);
         item->setData(Qt::AccessibleDescriptionRole, details.join("  ·  "));
-        item->setToolTip((QStringList{task.name} + personNames).join('\n'));
+        item->setToolTip((QStringList{task.name} + ratingLabels + personNames).join('\n'));
         taskList->addItem(item);
         if (links) {
             taskList->setItemWidget(item, links);
@@ -730,7 +721,7 @@ void TaskView::renderTasks() {
             return matchesTask(*task) && (titleMatches || task->name.contains(query, Qt::CaseInsensitive));
         });
         if (!hasMatch && !(current.empty() && titleMatches && contextId == ALL_TASKS
-                           && statusId == ALL_FILTER_VALUES && priorityId == ALL_FILTER_VALUES)) {
+                           && statusId == ALL_FILTER_VALUES)) {
             continue;
         }
 
@@ -796,11 +787,9 @@ void TaskView::showTask(const int id) {
     const QSignalBlocker searchBlocker(search);
     const QSignalBlocker contextBlocker(contextFilter);
     const QSignalBlocker statusBlocker(statusFilter);
-    const QSignalBlocker priorityBlocker(priorityFilter);
     search->clear();
     contextFilter->setCurrentIndex(0);
     statusFilter->setCurrentIndex(0);
-    priorityFilter->setCurrentIndex(0);
     taskToShow = id;
     renderTasks();
     taskList->setFocus();

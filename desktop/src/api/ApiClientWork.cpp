@@ -6,6 +6,10 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
+static QJsonValue ratingValue(const std::optional<int> id) {
+    return id ? QJsonValue(*id) : QJsonValue(QJsonValue::Null);
+}
+
 static QJsonArray contextIdsJson(const std::vector<int> &contextIds) {
     QJsonArray values;
     for (const int contextId : contextIds) {
@@ -87,7 +91,12 @@ void ApiClient::requestTasks(
             }
             task.domainNodeName = object["domain_node_name"].toString();
             task.stateId = object["state_id"].toInt();
-            task.priorityId = object["priority_id"].toInt();
+            if (object["importance_id"].isDouble()) {
+                task.importanceId = object["importance_id"].toInt();
+            }
+            if (object["urgency_id"].isDouble()) {
+                task.urgencyId = object["urgency_id"].toInt();
+            }
             task.dueAt = QDateTime::fromString(object["due_at"].toString(), Qt::ISODate).toLocalTime();
             task.planningCount = object["planning_count"].toInteger();
             task.comments = parseComments(object["comments"].toArray());
@@ -179,7 +188,8 @@ void ApiClient::createTask(const CreateTask &task) {
     QJsonObject json;
     json["name"] = task.name;
     json["context_ids"] = contextIdsJson(task.contextIds);
-    json["priority_id"] = task.priorityId;
+    json["importance_id"] = ratingValue(task.importanceId);
+    json["urgency_id"] = ratingValue(task.urgencyId);
     json["domain_node_id"] = task.domainNodeId.has_value()
         ? QJsonValue(*task.domainNodeId)
         : QJsonValue(QJsonValue::Null);
@@ -195,6 +205,34 @@ void ApiClient::createTask(const CreateTask &task) {
             emit taskCreated();
         }
 
+        reply->deleteLater();
+    });
+}
+
+void ApiClient::updateTaskRatings(
+    const Task &task,
+    const std::optional<int> importanceId,
+    const std::optional<int> urgencyId
+) {
+    QJsonObject payload;
+    if (importanceId != task.importanceId) {
+        payload["importance_id"] = ratingValue(importanceId);
+    }
+    if (urgencyId != task.urgencyId) {
+        payload["urgency_id"] = ratingValue(urgencyId);
+    }
+    if (payload.isEmpty()) {
+        return;
+    }
+
+    QNetworkRequest request(buildUrl(QStringLiteral("/entities/%1/ratings").arg(task.id)));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    auto *reply = manager.sendCustomRequest(request, "PATCH", QJsonDocument(payload).toJson());
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        if (reply->error() == QNetworkReply::NoError
+            && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 204) {
+            emit taskUpdated();
+        }
         reply->deleteLater();
     });
 }

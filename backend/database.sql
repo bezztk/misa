@@ -16,13 +16,45 @@ VALUES (1, 'domain_node'),
        (13, 'person'),
        (14, 'track');
 
+CREATE TABLE importance_levels
+(
+    id           INT PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL,
+    description  text        NOT NULL
+);
+INSERT INTO importance_levels (id, name, display_name, description)
+VALUES (1, 'Trivial', 'Triviale Wichtigkeit', 'Hat kaum nennenswerte Auswirkungen'),
+       (2, 'Low', 'Niedrige Wichtigkeit', 'Bringt einen geringfügigen persönlichen Nutzen'),
+       (3, 'Medium', 'Mittlere Wichtigkeit', 'Ist sinnvoll, aber nicht wesentlich'),
+       (4, 'High', 'Hohe Wichtigkeit', 'Leistet einen bedeutenden Beitrag'),
+       (5, 'VeryHigh', 'Sehr hohe Wichtigkeit', 'Hat wesentliche langfristige Auswirkungen'),
+       (6, 'Critical', 'Kritische Wichtigkeit', 'Hat entscheidende oder schwerwiegende Konsequenzen');
+
+CREATE TABLE urgency_levels
+(
+    id           INT PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL,
+    description  text        NOT NULL
+);
+INSERT INTO urgency_levels (id, name, display_name, description)
+VALUES (1, 'None', 'Keine Dringlichkeit', 'Unterliegt keinem zeitlichen Handlungsdruck'),
+       (2, 'Low', 'Niedrige Dringlichkeit', 'Kann weitgehend flexibel erledigt werden'),
+       (3, 'Medium', 'Mittlere Dringlichkeit', 'Sollte in absehbarer Zeit erfolgen'),
+       (4, 'High', 'Hohe Dringlichkeit', 'Sollte zeitnah erledigt werden'),
+       (5, 'VeryHigh', 'Sehr hohe Dringlichkeit', 'Sollte schnellstmöglich erledigt werden'),
+       (6, 'Critical', 'Kritische Dringlichkeit', 'Erfordert unmittelbares Handeln');
+
 CREATE TABLE entities
 (
-    id         integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    type_id    integer     NOT NULL REFERENCES entity_types (id),
-    version    integer     NOT NULL DEFAULT 1,
-    created_at timestamptz NOT NULL DEFAULT NOW(),
-    updated_at timestamptz NOT NULL DEFAULT NOW()
+    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    type_id       integer     NOT NULL REFERENCES entity_types (id),
+    version       integer     NOT NULL DEFAULT 1,
+    created_at    timestamptz NOT NULL DEFAULT NOW(),
+    updated_at    timestamptz NOT NULL DEFAULT NOW(),
+    importance_id INT REFERENCES importance_levels (id),
+    urgency_id    INT REFERENCES urgency_levels (id)
 );
 
 CREATE TABLE entity_relation_types
@@ -97,7 +129,6 @@ VALUES (1, 1, 1, 'name'),
        (6, 1, 6, 'verification_level_id'),
        (7, 2, 1, 'name'),
        (8, 2, 2, 'state_id'),
-       (9, 2, 3, 'priority_id'),
        (12, 6, 1, 'front'),
        (13, 6, 2, 'back'),
        (17, 9, 1, 'title'),
@@ -575,17 +606,6 @@ VALUES (1, 'open', 'Offen'),
        (4, 'cancelled', 'Abgebrochen'),
        (5, 'expired', 'Abgelaufen');
 
-CREATE TABLE systemtask_priorities
-(
-    id           integer PRIMARY KEY,
-    name         varchar(50) NOT NULL UNIQUE,
-    display_name varchar(50)
-);
-INSERT INTO systemtask_priorities (id, name, display_name)
-VALUES (1, 'low', 'Niedrig'),
-       (2, 'normal', 'Normal'),
-       (3, 'high', 'Hoch'),
-       (4, 'critical', 'Kritisch');
 --endregion
 
 CREATE TABLE systemtasks
@@ -599,7 +619,6 @@ CREATE TABLE systemtasks
     desired_outcome          text,
 
     state_id                 integer      NOT NULL REFERENCES systemtask_states (id),
-    priority_id              integer      NOT NULL REFERENCES systemtask_priorities (id),
 
     personal_relevance_id    integer REFERENCES personal_relevance_levels (id),
     lasting_impact_id        integer REFERENCES lasting_impacts (id),

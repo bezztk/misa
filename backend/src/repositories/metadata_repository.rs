@@ -15,6 +15,12 @@ pub async fn get_metadata(pool: &PgPool) -> Result<Metadata, sqlx::Error> {
 async fn load_metadata(pool: &PgPool) -> Result<Metadata, sqlx::Error> {
     let Json(metadata) = sqlx::query_scalar::<_, Json<Metadata>>(
         "SELECT jsonb_build_object(
+             'importance_levels',
+                 (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
+                  FROM importance_levels value),
+             'urgency_levels',
+                 (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
+                  FROM urgency_levels value),
              'personal_relevance_levels',
                  (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
                   FROM (SELECT id, name, display_name FROM personal_relevance_levels) value),
@@ -59,9 +65,6 @@ async fn load_metadata(pool: &PgPool) -> Result<Metadata, sqlx::Error> {
              'systemtask_states',
                  (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
                   FROM (SELECT id, name, display_name FROM systemtask_states) value),
-             'systemtask_priorities',
-                 (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
-                  FROM (SELECT id, name, display_name FROM systemtask_priorities) value),
              'systemtask_routine_execution_states',
                  (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
                   FROM (SELECT id, name, display_name

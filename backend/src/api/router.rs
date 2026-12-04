@@ -172,6 +172,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(entity_handler::get_field_versions),
         )
         .route(
+            "/entities/{entity_id}/ratings",
+            get(entity_handler::get_ratings).patch(entity_handler::update_ratings),
+        )
+        .route(
             "/comments/{id}",
             patch(comment_handler::update_comment).delete(comment_handler::delete_comment),
         )

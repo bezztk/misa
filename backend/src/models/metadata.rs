@@ -5,7 +5,7 @@ use crate::models::idea::{IdeaPhase, IdeaState};
 use crate::models::person::PersonCategory;
 use crate::models::routine::SystemTaskRoutineExecutionState;
 use crate::models::session::{SystemTaskSessionPreset, SystemTaskSessionState};
-use crate::models::system_task::{SystemTaskPriority, SystemTaskState};
+use crate::models::system_task::SystemTaskState;
 
 macro_rules! lookup_model {
     ($name:ident) => {
@@ -36,6 +36,8 @@ pub struct KnowledgeLevel {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Metadata {
+    pub importance_levels: Vec<RatingLevel>,
+    pub urgency_levels: Vec<RatingLevel>,
     pub personal_relevance_levels: Vec<PersonalRelevanceLevel>,
     pub lasting_impacts: Vec<LastingImpact>,
     pub knowledge_levels: Vec<KnowledgeLevel>,
@@ -50,8 +52,15 @@ pub struct Metadata {
     pub media_ratings: Vec<MediaRatingLookup>,
     pub person_categories: Vec<PersonCategory>,
     pub systemtask_states: Vec<SystemTaskState>,
-    pub systemtask_priorities: Vec<SystemTaskPriority>,
     pub systemtask_routine_execution_states: Vec<SystemTaskRoutineExecutionState>,
     pub systemtask_session_presets: Vec<SystemTaskSessionPreset>,
     pub systemtask_session_states: Vec<SystemTaskSessionState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RatingLevel {
+    pub id: i32,
+    pub name: String,
+    pub display_name: String,
+    pub description: String,
 }

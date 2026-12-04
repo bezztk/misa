@@ -161,6 +161,7 @@ public:
     void deletePerson(int id);
     void createTask(const CreateTask& task);
     void updateTaskField(int id, TaskField field, const QJsonValue& value);
+    void updateTaskRatings(const Task &task, std::optional<int> importanceId, std::optional<int> urgencyId);
     void updateTaskContexts(int id, const std::vector<int> &contextIds, std::optional<int> goalId);
     void deleteTask(int id);
     void getContexts(LoadFinished finished = {});

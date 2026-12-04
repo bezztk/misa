@@ -7,7 +7,6 @@
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
 #include "LearningUi.h"
-#include "TaskPriority.h"
 #include "TaskLink.h"
 
 #include <QAbstractButton>
@@ -65,7 +64,7 @@ QIcon calendarEntryIcon(const CalendarEntry &entry) {
 class CalendarEntryButton final : public QAbstractButton {
 public:
     CalendarEntryButton(ApiClient &apiClient, const CalendarEntry &entry, const Task *task,
-                        const Context *context, const bool important, QWidget *parent)
+                        const Context *context, QWidget *parent)
         : QAbstractButton(parent),
           title(entry.name),
           startTime(entry.startAt.toLocalTime().toString("HH:mm")),
@@ -81,7 +80,6 @@ public:
               : Theme::color(entry.isFlashcardSession ? "flashcardSessionAccent"
                   : entry.isReminder() ? "calendarReminder"
                   : entry.routineExecutionId ? "calendarRoutineAccent" : "calendarEntryAccent")),
-          important(important),
           showCompactRange((entry.isFlashcardSession || entry.routineExecutionId) && entry.endAt.has_value()),
           isFlashcardSession(entry.isFlashcardSession),
           taskIsTypeIcon(entry.systemTaskId.has_value() && !entry.routineExecutionId),
@@ -97,9 +95,6 @@ public:
         if (entry.endAt) {
             time += " – " + entry.endAt->toLocalTime().toString("HH:mm");
             details += " – " + germanUiLocale().toString(entry.endAt->toLocalTime(), dateFormat);
-        }
-        if (important) {
-            details += " · Hohe Priorität";
         }
         if (!nodeName.isEmpty()) {
             details += " · Aufschrieb: " + nodeName;
@@ -134,8 +129,7 @@ protected:
         const QRect row = firstRow();
         int right = row.right() + 1;
         if (entryAction) {
-            const int priorityWidth = important ? 9 : 0;
-            const bool visible = row.width() >= iconWidth + taskAction->minimumSizeHint().width() + priorityWidth;
+            const bool visible = row.width() >= iconWidth + taskAction->minimumSizeHint().width();
             if (visible) {
                 right -= iconWidth;
                 entryAction->setGeometry(iconRect(right, row));
@@ -148,7 +142,7 @@ protected:
             nodeAction->setGeometry(iconRect(right - iconWidth, row));
         }
         if (taskAction) {
-            QRect link = separateTitle() ? row.translated(0, row.height()) : titleRect(row);
+            QRect link = separateTitle() ? row.translated(0, row.height()) : textRect(row);
             if (compact()) {
                 const int timeWidth = compactTimeWidth(link);
                 link.adjust(timeWidth, 0, 0, 0);
@@ -170,15 +164,6 @@ protected:
         QRect label = textRect(row);
         if (showsTypeIcon(row)) {
             typeIcon.paint(&painter, iconRect(row.left(), row).adjusted(2, 2, -2, -2));
-        }
-        if (showsPriority(label)) {
-            painter.save();
-            painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(Theme::color("taskPriority"));
-            painter.drawEllipse(QRect(label.left(), row.center().y() - 3, 6, 6));
-            painter.restore();
-            label.adjust(9, 0, 0, 0);
         }
 
         const QFontMetrics metrics = fontMetrics();
@@ -258,18 +243,6 @@ private:
         return row;
     }
 
-    QRect titleRect(const QRect &row) const {
-        QRect label = textRect(row);
-        if (showsPriority(label)) {
-            label.adjust(9, 0, 0, 0);
-        }
-        return label;
-    }
-
-    bool showsPriority(const QRect &label) const {
-        return important && label.width() >= 15;
-    }
-
     int compactTimeWidth(const QRect &label) const {
         const auto metrics = fontMetrics();
         const QString &compactTime = showCompactRange ? time : startTime;
@@ -300,7 +273,6 @@ private:
     QIcon typeIcon;
     QColor fill;
     QColor accent;
-    bool important;
     bool showCompactRange;
     bool isFlashcardSession;
     bool taskIsTypeIcon;
@@ -942,9 +914,7 @@ QAbstractButton *CalendarView::createEntryButton(const CalendarEntry &entry, QWi
         contextId = task->contextIds.front();
     }
     const auto context = contextId ? std::ranges::find(contexts, *contextId, &Context::id) : contexts.end();
-    const bool important = task && importantTaskPriority(apiClient.metadata(), task->priorityId);
-    auto *button = new CalendarEntryButton(apiClient, entry, task, context == contexts.end() ? nullptr : &*context,
-                                           important, parent);
+    auto *button = new CalendarEntryButton(apiClient, entry, task, context == contexts.end() ? nullptr : &*context, parent);
     if (task) {
         if (task->domainNodeId) {
             connect(button->nodeButton(), &QToolButton::clicked, this,

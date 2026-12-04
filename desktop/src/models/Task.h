@@ -11,7 +11,6 @@
 enum class TaskField {
     Name = 1,
     StateId = 2,
-    PriorityId = 3,
     DueAt = 4
 };
 
@@ -56,7 +55,8 @@ struct Task {
     QString domainNodeName;
     QString name;
     int stateId;
-    int priorityId;
+    std::optional<int> importanceId;
+    std::optional<int> urgencyId;
     QDateTime dueAt;
     qint64 planningCount;
     std::vector<Comment> comments;
@@ -72,7 +72,8 @@ struct Task {
 struct CreateTask {
     QString name;
     std::vector<int> contextIds;
-    int priorityId;
+    std::optional<int> importanceId;
+    std::optional<int> urgencyId;
     std::optional<int> domainNodeId;
     QDateTime dueAt;
 };

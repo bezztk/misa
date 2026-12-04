@@ -69,7 +69,8 @@ const QHash<QString, QString> &tokens() {
         {"partialSuccess", "#9CCC65"},
         {"info", "#64B5F6"},
         {"statusIdle", "#9E9E9E"},
-        {"taskPriority", "#DEA760"},
+        {"ratingBadgeHeight", "18"},
+        {"ratingBadgeRowHeight", "22"},
         {"relationPreferredOrder", "#F2A65A"},
         {"statusInProgress", "#84B7EC"},
         {"statusCompleted", "#83C795"},
@@ -152,6 +153,18 @@ QString value(const char *name) {
 
 QColor color(const char *name) {
     return QColor::fromString(value(name));
+}
+
+QColor ratingBadgeBackground(const int level) {
+    static const QColor colors[]{
+        QColor("#494949"), QColor("#68592E"), QColor("#EFC449"),
+        QColor("#EB963F"), QColor("#DD6748"), QColor("#B51A48")
+    };
+    return colors[level - 1];
+}
+
+QColor ratingBadgeText(const int level) {
+    return color(level >= 3 && level <= 5 ? "textOnAction" : "textPrimary");
 }
 
 int metric(const char *name) {

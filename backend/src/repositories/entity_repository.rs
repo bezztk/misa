@@ -1,6 +1,38 @@
-use crate::models::entity::{EntityFieldVersion, EntityType};
+use crate::models::entity::{EntityFieldVersion, EntityRatings, EntityRatingsUpdate, EntityType};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+
+pub async fn get_ratings(
+    pool: &PgPool,
+    entity_id: i32,
+) -> Result<Option<EntityRatings>, sqlx::Error> {
+    sqlx::query_as("SELECT importance_id, urgency_id FROM entities WHERE id = $1")
+        .bind(entity_id)
+        .fetch_optional(pool)
+        .await
+}
+
+pub async fn update_ratings(
+    pool: &PgPool,
+    entity_id: i32,
+    ratings: &EntityRatingsUpdate,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE entities
+         SET importance_id = CASE WHEN $2 THEN $3 ELSE importance_id END,
+             urgency_id = CASE WHEN $4 THEN $5 ELSE urgency_id END,
+             updated_at = NOW()
+         WHERE id = $1",
+    )
+    .bind(entity_id)
+    .bind(ratings.importance_id.is_some())
+    .bind(ratings.importance_id.flatten())
+    .bind(ratings.urgency_id.is_some())
+    .bind(ratings.urgency_id.flatten())
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
 
 pub async fn get_field_versions(
     pool: &PgPool,

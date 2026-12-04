@@ -30,6 +30,8 @@ struct FlashcardRetentionClass {
 };
 
 struct Metadata {
+    std::vector<MetadataItem> importanceLevels;
+    std::vector<MetadataItem> urgencyLevels;
     std::vector<MetadataItem> personalRelevanceLevels;
     std::vector<MetadataItem> lastingImpacts;
     std::vector<KnowledgeLevel> knowledgeLevels;
@@ -43,7 +45,6 @@ struct Metadata {
     std::vector<MetadataItem> mediaRatings;
     std::vector<MetadataItem> personCategories;
     std::vector<MetadataItem> systemTaskStates;
-    std::vector<MetadataItem> systemTaskPriorities;
 };
 
 #endif //DESKTOP_METADATA_H

@@ -59,7 +59,6 @@ static QString fieldName(const QString &name, const bool idea) {
     if (name == "verification_status_id") return "Verifizierungsstatus";
     if (name == "verification_level_id") return "Verifizierungsniveau";
     if (name == "state_id") return idea ? "Ideenstatus" : "Status";
-    if (name == "priority_id") return "Priorität";
     if (name == "due_at") return "Fälligkeit";
     if (name == "recurrence_rule") return "Wiederholung";
     if (name == "start_at") return "Start";
@@ -126,9 +125,6 @@ static QString fieldValue(
     }
     if (field == "phase_id") {
         return metadataName(metadata.ideaPhases, value);
-    }
-    if (field == "priority_id") {
-        return metadataName(metadata.systemTaskPriorities, value);
     }
     if (field == "personal_relevance_id") {
         return metadataName(metadata.personalRelevanceLevels, value);

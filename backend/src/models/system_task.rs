@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::models::comment::Comment;
+use crate::models::entity::EntityRatings;
 
 pub const OPEN_SYSTEM_TASK_STATE_ID: i32 = 1;
 pub const IN_PROGRESS_SYSTEM_TASK_STATE_ID: i32 = 2;
@@ -11,13 +12,6 @@ pub const EXPIRED_SYSTEM_TASK_STATE_ID: i32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
 pub struct SystemTaskState {
-    pub id: i32,
-    pub name: String,
-    pub display_name: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
-pub struct SystemTaskPriority {
     pub id: i32,
     pub name: String,
     pub display_name: Option<String>,
@@ -36,7 +30,6 @@ pub struct SystemTask {
     pub motivation: Option<String>,
     pub desired_outcome: Option<String>,
     pub state_id: i32,
-    pub priority_id: i32,
     pub personal_relevance_id: Option<i32>,
     pub lasting_impact_id: Option<i32>,
     pub estimated_effort_minutes: Option<i32>,
@@ -52,7 +45,9 @@ pub struct TaskListItem {
     pub domain_node_name: Option<String>,
     pub context_ids: Vec<i32>,
     pub state_id: i32,
-    pub priority_id: i32,
+    #[sqlx(flatten)]
+    #[serde(flatten)]
+    pub ratings: EntityRatings,
     pub due_at: Option<DateTime<Utc>>,
     pub planning_count: i64,
     pub estimated_effort_minutes: Option<i32>,
@@ -73,7 +68,8 @@ pub struct TaskListItem {
 pub struct CreateTaskRequest {
     pub name: String,
     pub context_ids: Vec<i32>,
-    pub priority_id: i32,
+    #[serde(flatten)]
+    pub ratings: EntityRatings,
     pub domain_node_id: Option<i32>,
     pub due_at: Option<DateTime<Utc>>,
 }
@@ -128,7 +124,6 @@ pub struct TaskFieldUpdateRequest {
 pub enum TaskField {
     Name = 1,
     StateId = 2,
-    PriorityId = 3,
     DueAt = 4,
 }
 
@@ -139,7 +134,6 @@ impl TryFrom<i32> for TaskField {
         match value {
             1 => Ok(Self::Name),
             2 => Ok(Self::StateId),
-            3 => Ok(Self::PriorityId),
             4 => Ok(Self::DueAt),
             _ => Err(()),
         }
@@ -149,6 +143,5 @@ impl TryFrom<i32> for TaskField {
 pub enum TaskFieldUpdate {
     Name(String),
     StateId(i32),
-    PriorityId(i32),
     DueAt(Option<DateTime<Utc>>),
 }

@@ -16,6 +16,27 @@
 
 static constexpr int WITHOUT_CONTEXT = 0;
 
+static QComboBox *createRatingSelection(
+    QWidget *parent,
+    const std::vector<MetadataItem> &levels,
+    const std::optional<int> selectedId = std::nullopt
+) {
+    auto *selection = new QComboBox(parent);
+    selection->addItem("Nicht bewertet");
+    for (const MetadataItem &level : levels) {
+        selection->addItem(*level.description, level.id);
+    }
+    if (selectedId) {
+        selection->setCurrentIndex(qMax(0, selection->findData(*selectedId)));
+    }
+    return selection;
+}
+
+static std::optional<int> selectedRating(const QComboBox &selection) {
+    const QVariant data = selection.currentData();
+    return data.isValid() ? std::optional{data.toInt()} : std::nullopt;
+}
+
 static QComboBox *createContextSelection(
     QWidget *parent,
     const std::vector<Context> &contexts,
@@ -74,11 +95,11 @@ void showTaskCreateDialog(
         layout->addRow("&Kontext", contextSelection);
     }
 
-    auto *priorityEdit = new QComboBox(&dialog);
-    for (const MetadataItem &priority : apiClient.metadata().systemTaskPriorities) {
-        priorityEdit->addItem(priority.displayName.value_or(priority.name), priority.id);
-    }
-    layout->addRow("&Priorität", priorityEdit);
+    const auto &metadata = apiClient.metadata();
+    auto *importanceEdit = createRatingSelection(&dialog, metadata.importanceLevels);
+    auto *urgencyEdit = createRatingSelection(&dialog, metadata.urgencyLevels);
+    layout->addRow("&Wichtigkeit", importanceEdit);
+    layout->addRow("&Dringlichkeit", urgencyEdit);
     auto *dueDateRow = new QWidget(&dialog);
     const auto *dueDate = createDueDate(dueDateRow);
     layout->addRow("&Fälligkeit", dueDateRow);
@@ -98,7 +119,8 @@ void showTaskCreateDialog(
     apiClient.createTask(CreateTask{
         .name = nameEdit->text().trimmed(),
         .contextIds = contextSelection ? selectedContextIds(*contextSelection) : std::vector<int>{},
-        .priorityId = priorityEdit->currentData().toInt(),
+        .importanceId = selectedRating(*importanceEdit),
+        .urgencyId = selectedRating(*urgencyEdit),
         .domainNodeId = domainNodeId,
         .dueAt = dueDate->dateTime()
     });
@@ -132,12 +154,11 @@ void showTaskEditDialog(
     stateEdit->setCurrentIndex(stateEdit->findData(task.stateId));
     layout->addRow("Status", stateEdit);
 
-    auto *priorityEdit = new QComboBox(&dialog);
-    for (const MetadataItem &priority : apiClient.metadata().systemTaskPriorities) {
-        priorityEdit->addItem(priority.displayName.value_or(priority.name), priority.id);
-    }
-    priorityEdit->setCurrentIndex(priorityEdit->findData(task.priorityId));
-    layout->addRow("Priorität", priorityEdit);
+    const auto &metadata = apiClient.metadata();
+    auto *importanceEdit = createRatingSelection(&dialog, metadata.importanceLevels, task.importanceId);
+    auto *urgencyEdit = createRatingSelection(&dialog, metadata.urgencyLevels, task.urgencyId);
+    layout->addRow("&Wichtigkeit", importanceEdit);
+    layout->addRow("&Dringlichkeit", urgencyEdit);
     auto *dueDateRow = new QWidget(&dialog);
     const auto *dueDate = createDueDate(dueDateRow, task.dueAt);
     layout->addRow("&Fälligkeit", dueDateRow);
@@ -160,10 +181,7 @@ void showTaskEditDialog(
         apiClient.updateTaskField(task.id, TaskField::StateId, stateId);
     }
 
-    const int priorityId = priorityEdit->currentData().toInt();
-    if (priorityId != task.priorityId) {
-        apiClient.updateTaskField(task.id, TaskField::PriorityId, priorityId);
-    }
+    apiClient.updateTaskRatings(task, selectedRating(*importanceEdit), selectedRating(*urgencyEdit));
 
     const QDateTime dueAt = dueDate->dateTime();
     if (dueAt != task.dueAt) {

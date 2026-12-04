@@ -10,6 +10,7 @@
 #include "EmptyState.h"
 #include "TaskEditDialog.h"
 #include "TaskLink.h"
+#include "TaskRatingBadges.h"
 #include "VersionHistoryDialog.h"
 #include "WorkspaceSplitter.h"
 
@@ -2354,6 +2355,7 @@ void DomainView::editFlashcard(const int row) {
 
 void DomainView::renderTasks() {
     taskModel->clear();
+    int totalHeight = 0;
 
     for (const Task &task : currentTasks) {
         if (task.domainNodeId != currentNodeId) {
@@ -2362,12 +2364,12 @@ void DomainView::renderTasks() {
 
         auto *item = new QStandardItem;
         item->setData(task.name, Qt::AccessibleTextRole);
-        item->setSizeHint(QSize(0, Theme::metric("documentDetailRowHeight")));
-        taskModel->appendRow(item);
-
         auto *row = new QWidget(taskListView->viewport());
-        auto *layout = new QHBoxLayout(row);
-        layout->setContentsMargins(0, 0, 0, 0);
+        auto *rowLayout = new QVBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setSpacing(0);
+        auto *layout = new QHBoxLayout;
+        rowLayout->addLayout(layout);
         layout->addWidget(new TaskLink(apiClient, task, row), 1);
         if (!task.comments.empty()) {
             auto *comments = new QToolButton(row);
@@ -2382,11 +2384,21 @@ void DomainView::renderTasks() {
             });
             layout->addWidget(comments);
         }
+        int rowHeight = Theme::metric("documentDetailRowHeight");
+        const TaskRatingBadges ratings(apiClient.metadata(), task);
+        if (!ratings.isEmpty()) {
+            auto *badges = ratings.createStack(row);
+            rowLayout->addWidget(badges);
+            rowHeight += badges->height();
+            item->setData(ratings.labels().join(" · "), Qt::AccessibleDescriptionRole);
+        }
+        item->setSizeHint(QSize(0, rowHeight));
+        taskModel->appendRow(item);
         taskListView->setIndexWidget(item->index(), row);
+        totalHeight += rowHeight;
     }
 
-    const int count = taskModel->rowCount();
-    taskListView->setFixedHeight(count * Theme::metric("documentDetailRowHeight"));
+    taskListView->setFixedHeight(totalHeight);
 }
 
 void DomainView::createTask(const int nodeId) {

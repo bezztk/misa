@@ -10,6 +10,8 @@
 namespace Theme {
 QString value(const char *name);
 QColor color(const char *name);
+QColor ratingBadgeBackground(int level);
+QColor ratingBadgeText(int level);
 int metric(const char *name);
 QString style(const char *sheet);
 QPalette applicationPalette(QPalette palette);
