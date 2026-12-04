@@ -6,6 +6,7 @@
 #include <vector>
 
 class ApiClient;
+class EntryLink;
 struct DomainNode;
 struct Task;
 
@@ -15,6 +16,8 @@ class DomainNodeLink final : public QWidget {
 public:
     DomainNodeLink(ApiClient &apiClient, const DomainNode &node, const std::vector<const Task *> &tasks,
                    bool expanded, QWidget *parent);
+
+    static EntryLink *createInline(ApiClient &apiClient, int id, const QString &title, QWidget *parent);
 
 signals:
     void expandedChanged(bool expanded);

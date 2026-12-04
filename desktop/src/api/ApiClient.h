@@ -62,6 +62,7 @@ signals:
     void routineFeatureRequested(const QString &key);
     void taskOpenRequested(int id);
     void ideaOpenRequested(int id);
+    void contextOpenRequested(int id);
     void domainNodeOpenRequested(int id, const QString &title);
     void ideasReceived(const std::vector<Idea>& ideas);
     void ideaCreated();

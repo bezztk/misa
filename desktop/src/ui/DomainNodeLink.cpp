@@ -24,6 +24,15 @@ void openDomainNode(QWidget *source, ApiClient &apiClient, const int id, const Q
     emit apiClient.domainNodeOpenRequested(id, title);
 }
 
+EntryLink *createDomainNodeEntryLink(ApiClient &apiClient, const int id, const QString &title,
+                                    const EntryLink::Presentation presentation, QWidget *parent) {
+    auto *link = new EntryLink(Icons::get(Icons::QuillPen), title, presentation, parent);
+    QObject::connect(link, &QPushButton::clicked, link, [link, &apiClient, id, title] {
+        openDomainNode(link, apiClient, id, title);
+    });
+    return link;
+}
+
 void showDomainNodeMenu(QWidget *parent, ApiClient &apiClient, DomainNode node, const QPoint &position) {
     const QPointer<QWidget> owner(parent);
     QMenu menu;
@@ -102,6 +111,10 @@ QLabel *createPursuitProgress(const std::vector<PursuitGoalDisplay> &pursuits, Q
 
 }
 
+EntryLink *DomainNodeLink::createInline(ApiClient &apiClient, const int id, const QString &title, QWidget *parent) {
+    return createDomainNodeEntryLink(apiClient, id, title, EntryLink::Presentation::Compact, parent);
+}
+
 DomainNodeLink::DomainNodeLink(ApiClient &apiClient, const DomainNode &node, const std::vector<const Task *> &tasks,
                                const bool expanded, QWidget *parent)
     : QWidget(parent) {
@@ -112,11 +125,8 @@ DomainNodeLink::DomainNodeLink(ApiClient &apiClient, const DomainNode &node, con
     header->setSpacing(0);
     layout->addLayout(header);
 
-    auto *link = new EntryLink(Icons::get(Icons::QuillPen), node.name, EntryLink::Presentation::Row, this);
+    auto *link = createDomainNodeEntryLink(apiClient, node.id, node.name, EntryLink::Presentation::Row, this);
     header->addWidget(link, 1);
-    connect(link, &QPushButton::clicked, this, [this, &apiClient, id = node.id, title = node.name] {
-        openDomainNode(this, apiClient, id, title);
-    });
     connect(link, &EntryLink::menuRequested, this, [this, &apiClient, node](const QPoint &position) {
         showDomainNodeMenu(window(), apiClient, node, position);
     });

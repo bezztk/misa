@@ -245,6 +245,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             [this](const int id) { openTasks()->showTask(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::ideaOpenRequested, this,
             [this](const int id) { openIdeas()->showIdea(id); }, Qt::QueuedConnection);
+    connect(&apiClient, &ApiClient::contextOpenRequested, this,
+            [this](const int id) { openContexts()->showContext(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::domainNodeOpenRequested, this,
             [this](const int id, const QString &title) { openDomainNode(id, title, nullptr); },
             Qt::QueuedConnection);

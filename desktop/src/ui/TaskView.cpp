@@ -6,6 +6,8 @@
 #include "CalendarEntryDialog.h"
 #include "CommentUi.h"
 #include "ContextMenuStyle.h"
+#include "DomainNodeLink.h"
+#include "EntryLink.h"
 #include "ListUi.h"
 #include "RoutineView.h"
 #include "TaskEditDialog.h"
@@ -64,6 +66,17 @@ constexpr int indicatorGap = 10;
 constexpr int personCardGap = 4;
 constexpr int personCardPadding = 6;
 constexpr int personCardHeight = 18;
+
+class ContextLink final : public EntryLink {
+public:
+    ContextLink(ApiClient &apiClient, const Context &context, QWidget *parent)
+        : EntryLink(context.icon.isEmpty() ? Icons::get(Icons::Category) : contextIcon(context.icon),
+                    context.title, Presentation::Compact, parent) {
+        connect(this, &QPushButton::clicked, this, [&apiClient, id = context.id] {
+            emit apiClient.contextOpenRequested(id);
+        });
+    }
+};
 
 struct TaskCardLine {
     struct PersonCard {
@@ -547,21 +560,70 @@ void TaskView::renderTasks() {
             details.append(task.planningCount == 1 ? "1 Planung"
                 : QString("%1 Planungen").arg(task.planningCount));
         }
+        QWidget *linkPanel = nullptr;
+        QVBoxLayout *linkLayout = nullptr;
+        const auto ensureLinkLayout = [&] {
+            if (!linkLayout) {
+                linkPanel = new QWidget(taskList->viewport());
+                linkLayout = new QVBoxLayout(linkPanel);
+                const int left = taskCardInset + priorityWidth + (task.routine ? routineTaskIndent : 0);
+                linkLayout->setContentsMargins(left, 0, taskCardInset, taskCardBottomPadding);
+                linkLayout->setSpacing(0);
+                linkLayout->addStretch();
+            }
+        };
+
         QStringList cardDetails;
+        const auto addDetail = [&](const QString &text) {
+            cardDetails.append(text);
+            details.append(text);
+        };
+        const auto addReference = [&](const QString &prefix, EntryLink *link) {
+            auto *row = new QWidget(linkPanel);
+            row->setFixedHeight(taskLineHeight);
+            auto *layout = new QHBoxLayout(row);
+            layout->setContentsMargins(0, 0, 0, 0);
+            layout->setSpacing(0);
+            auto *label = new QLabel(prefix, row);
+            auto font = label->font();
+            font.setPixelSize(Theme::metric("fontCaption"));
+            label->setFont(font);
+            auto palette = label->palette();
+            palette.setColor(QPalette::WindowText, Theme::color("textSecondary"));
+            label->setPalette(palette);
+            link->setFont(font);
+            layout->addWidget(label);
+            layout->addWidget(link);
+            layout->addStretch();
+            linkLayout->addWidget(row);
+
+            // Reserve the detail line in the delegate for the link widget.
+            cardDetails.append(QString{});
+            details.append(prefix + ' ' + link->accessibleName());
+        };
         if (task.routine) {
-            cardDetails.append(routineTaskTimeText(task));
+            addDetail(routineTaskTimeText(task));
         }
-        if (!task.domainNodeName.isEmpty()) {
-            cardDetails.append("Aufschrieb: " + task.domainNodeName);
+        if (task.domainNodeId && !task.domainNodeName.isEmpty()) {
+            ensureLinkLayout();
+            addReference("Stammt aus dem Aufschrieb",
+                DomainNodeLink::createInline(apiClient, *task.domainNodeId, task.domainNodeName, linkPanel));
+        }
+        for (const int id : task.contextIds) {
+            const auto context = std::ranges::find(contexts, id, &Context::id);
+            if (context != contexts.end()) {
+                ensureLinkLayout();
+                addReference("Gehört zum Kontext", new ContextLink(apiClient, *context, linkPanel));
+            }
         }
         if (task.dueAt.isValid()) {
-            cardDetails.append("Fällig am " + task.dueAt.toString("dd.MM.yyyy, HH:mm"));
+            addDetail("Fällig am " + task.dueAt.toString("dd.MM.yyyy, HH:mm"));
+            if (linkLayout) {
+                linkLayout->addSpacing(taskLineHeight);
+            }
         }
         item->setData(TASK_DETAILS_ROLE, cardDetails);
-        details.append(cardDetails);
         QStringList personNames;
-        QWidget *relationPanel = nullptr;
-        QVBoxLayout *relationLayout = nullptr;
         int relationCount = 0;
         for (const TaskRelation &relation : task.relations) {
             if (relation.targetKind == TaskRelationTarget::Person) {
@@ -572,18 +634,11 @@ void TaskView::renderTasks() {
             if (!relatedTask) {
                 continue;
             }
-            if (!relationPanel) {
-                relationPanel = new QWidget(taskList->viewport());
-                relationLayout = new QVBoxLayout(relationPanel);
-                const int left = taskCardInset + priorityWidth + (task.routine ? routineTaskIndent : 0);
-                relationLayout->setContentsMargins(left, 0, taskCardInset, taskCardBottomPadding);
-                relationLayout->setSpacing(0);
-                relationLayout->addStretch();
-            }
+            ensureLinkLayout();
             if (auto *row = createTaskRelationRow(apiClient, *relatedTask, relation.type,
-                                                  TaskRelationRowSize::Compact, relationPanel)) {
+                                                  TaskRelationRowSize::Compact, linkPanel)) {
                 row->setFixedHeight(taskLineHeight);
-                relationLayout->addWidget(row);
+                linkLayout->addWidget(row);
                 details.append(row->accessibleDescription());
                 ++relationCount;
             }
@@ -594,8 +649,8 @@ void TaskView::renderTasks() {
         item->setData(Qt::AccessibleDescriptionRole, details.join("  ·  "));
         item->setToolTip((QStringList{task.name} + personNames).join('\n'));
         taskList->addItem(item);
-        if (relationPanel) {
-            taskList->setItemWidget(item, relationPanel);
+        if (linkPanel) {
+            taskList->setItemWidget(item, linkPanel);
         }
         if (selectedId == task.id) {
             selectedItem = item;
