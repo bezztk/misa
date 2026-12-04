@@ -20,6 +20,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QHBoxLayout>
+#include <QHelpEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -29,6 +30,7 @@
 #include <QStringList>
 #include <QStyledItemDelegate>
 #include <QTimer>
+#include <QToolTip>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -51,8 +53,8 @@ constexpr int TASK_RELATION_COUNT_ROLE = Qt::UserRole + 7;
 constexpr int routineHeaderRole = Qt::UserRole + 8;
 constexpr int routineChildRole = Qt::UserRole + 9;
 constexpr int TASK_PERSON_NAMES_ROLE = Qt::UserRole + 10;
-constexpr int hasContextRole = Qt::UserRole + 11;
-constexpr int noteLinkWidthRole = Qt::UserRole + 12;
+constexpr int TASK_BREADCRUMB_ROLE = Qt::UserRole + 11;
+constexpr int TASK_DUE_AT_ROLE = Qt::UserRole + 12;
 
 constexpr int taskCardInset = 24;
 constexpr int taskCardMinHeight = 56;
@@ -80,11 +82,37 @@ public:
     }
 };
 
+struct DueDisplay {
+    QString text;
+    int level = 0;
+};
+
+DueDisplay dueDisplay(const QDateTime &dueAt, const QDateTime &now) {
+    if (!dueAt.isValid()) {
+        return {};
+    }
+
+    const qint64 days = now.date().daysTo(dueAt.toLocalTime().date());
+    if (dueAt < now) {
+        if (days == 0) return {QStringLiteral("Seit heute überfällig"), 6};
+        if (days == -1) return {QStringLiteral("Seit 1 Tag überfällig"), 6};
+        return {QStringLiteral("Seit %1 Tagen überfällig").arg(-days), 6};
+    }
+    if (days == 0) return {QStringLiteral("Heute fällig"), 6};
+    if (days == 1) return {QStringLiteral("Morgen fällig"), 5};
+
+    const int level = days > 30 ? 1 : days >= 15 ? 2 : days >= 8 ? 3 : days >= 3 ? 4 : 5;
+    return {QStringLiteral("Fällig in %1 Tagen").arg(days), level};
+}
+
+QString absoluteDueText(const QDateTime &dueAt) {
+    return QStringLiteral("Fällig am %1").arg(germanUiLocale().toString(dueAt.toLocalTime(), "dd.MM.yyyy, HH:mm"));
+}
+
 struct TaskCardLinks final : QWidget {
     using QWidget::QWidget;
 
-    QWidget *contextRow = nullptr;
-    EntryLink *noteLink = nullptr;
+    QWidget *breadcrumb = nullptr;
     QWidget *relationRows = nullptr;
 };
 
@@ -97,7 +125,8 @@ struct TaskCardLine {
     TaskCardLine(const QStyleOptionViewItem &option, const QModelIndex &index)
         : titleFont(option.font), detailFont(option.font),
           details(index.data(TASK_DETAILS_ROLE).toStringList()),
-          status(index.data(TASK_STATUS_ROLE).toString()) {
+          status(index.data(TASK_STATUS_ROLE).toString()),
+          due(dueDisplay(index.data(TASK_DUE_AT_ROLE).toDateTime(), QDateTime::currentDateTime())) {
         const bool isRoutineHeader = index.data(routineHeaderRole).toBool();
         titleFont.setPixelSize(Theme::metric(isRoutineHeader ? "fontBody" : "fontTitle"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
@@ -107,31 +136,33 @@ struct TaskCardLine {
 
         const int cardTop = option.rect.top() + (option.rect.height() == taskCardMinHeight
             ? (option.rect.height() - taskLineHeight) / 2 : taskCardTopPadding);
-        const bool hasContext = index.data(hasContextRole).toBool();
-        const int lineTop = cardTop + (hasContext ? taskLineHeight : 0);
+        const bool hasBreadcrumb = index.data(TASK_BREADCRUMB_ROLE).toBool();
+        const int lineTop = cardTop + (hasBreadcrumb ? taskLineHeight : 0);
         const int indent = index.data(routineChildRole).toBool() ? routineTaskIndent : 0;
         const int iconSpace = isRoutineHeader ? 24 : 0;
         bounds = QRect(option.rect.left() + taskCardInset + indent + iconSpace, lineTop,
             qMax(0, option.rect.width() - 2 * taskCardInset - indent - iconSpace), taskLineHeight);
-        const int statusWidth = qMin(detailMetrics.horizontalAdvance(status), bounds.width());
-        statusRect = QRect(bounds.right() + 1 - statusWidth, lineTop, statusWidth, taskLineHeight);
-        const int titleRight = status.isEmpty() ? bounds.right() + 1 : statusRect.left() - 16;
         const int bodyLeft = bounds.left();
         const int bodyWidth = bounds.width();
-        if (hasContext) {
-            contextRect = QRect(bodyLeft, cardTop, bodyWidth, taskLineHeight);
+        if (hasBreadcrumb) {
+            breadcrumbRect = QRect(bodyLeft, cardTop, bodyWidth, taskLineHeight);
         }
-        int titleLeft = bodyLeft;
-        const int preferredNoteWidth = index.data(noteLinkWidthRole).toInt();
-        const int arrowSpace = indicatorIconSize + 2 * indicatorIconGap;
-        const int noteWidth = qMin(preferredNoteWidth, (titleRight - bodyLeft) / 2 - arrowSpace);
-        if (noteWidth > 0) {
-            noteRect = QRect(bodyLeft, lineTop, noteWidth, taskLineHeight);
-            noteArrowRect = QRect(bodyLeft + noteWidth + indicatorIconGap,
-                lineTop + (taskLineHeight - indicatorIconSize) / 2, indicatorIconSize, indicatorIconSize);
-            titleLeft += noteWidth + arrowSpace;
+
+        const int gap = Theme::metric("spaceMd");
+        int right = bounds.right() + 1;
+        if (due.level > 0) {
+            const int dueWidth = qMin(detailMetrics.horizontalAdvance(due.text) + 2 * Theme::metric("spaceSm"),
+                bodyWidth / 2);
+            const int height = Theme::metric("ratingBadgeHeight");
+            dueRect = QRect(right - dueWidth, lineTop + (taskLineHeight - height) / 2, dueWidth, height);
+            right -= dueWidth + gap;
         }
-        content = QRect(titleLeft, lineTop, qMax(0, titleRight - titleLeft), taskLineHeight);
+        if (!status.isEmpty()) {
+            const int statusWidth = qMin(detailMetrics.horizontalAdvance(status), qMax(0, right - bodyLeft) / 3);
+            statusRect = QRect(right - statusWidth, lineTop, statusWidth, taskLineHeight);
+            right -= statusWidth + gap;
+        }
+        content = QRect(bodyLeft, lineTop, qMax(0, right - bodyLeft), taskLineHeight);
 
         const auto indicatorWidth = [&detailMetrics, &index](const int role) {
             const QString count = index.data(role).toString();
@@ -141,24 +172,25 @@ struct TaskCardLine {
         const int planningWidth = indicatorWidth(TASK_PLANNING_COUNT_ROLE);
         const int indicatorsWidth = commentWidth + planningWidth
             + (commentWidth > 0 ? indicatorGap : 0) + (planningWidth > 0 ? indicatorGap : 0);
-        const int titleAndPeopleWidth = qMax(0, content.width() - indicatorsWidth);
+        const int titleAndPeopleWidth = qMax(qMin(content.width(), titleMetrics.horizontalAdvance("…")),
+            content.width() - indicatorsWidth);
         const QStringList names = index.data(TASK_PERSON_NAMES_ROLE).toStringList();
         const int nameInset = 2 * personCardPadding + indicatorIconSize + indicatorIconGap;
         const int firstCardSpace = names.isEmpty() ? 0
             : qMin(indicatorGap + nameInset + detailMetrics.horizontalAdvance(names.front()), titleAndPeopleWidth / 2);
         const int titleWidth = titleAndPeopleWidth - firstCardSpace;
         title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, titleWidth);
-        titleRect = QRect(titleLeft, lineTop, titleWidth, taskLineHeight);
-        indicatorsLeft = titleLeft + titleMetrics.horizontalAdvance(title);
+        titleRect = QRect(bodyLeft, lineTop, titleWidth, taskLineHeight);
+        indicatorsLeft = bodyLeft + titleMetrics.horizontalAdvance(title);
         if (!names.isEmpty() && bodyWidth > nameInset) {
             int x = indicatorsLeft + indicatorGap;
-            int right = titleLeft + titleAndPeopleWidth;
+            int personRight = bodyLeft + titleAndPeopleWidth;
             for (const QString &name : names) {
                 const int width = qMin(bodyWidth, nameInset + detailMetrics.horizontalAdvance(name));
-                if (x + width > right) {
+                if (x + width > personRight) {
                     ++extraPersonLines;
                     x = bodyLeft;
-                    right = bounds.right() + 1;
+                    personRight = bounds.right() + 1;
                 }
                 const int y = lineTop + extraPersonLines * taskLineHeight + (taskLineHeight - personCardHeight) / 2;
                 people.push_back({name, QRect(x, y, width, personCardHeight)});
@@ -177,12 +209,12 @@ struct TaskCardLine {
     QFont detailFont;
     QStringList details;
     QString status;
+    DueDisplay due;
     QString title;
     QRect bounds;
     QRect content;
-    QRect contextRect;
-    QRect noteRect;
-    QRect noteArrowRect;
+    QRect breadcrumbRect;
+    QRect dueRect;
     QRect statusRect;
     QRect titleRect;
     QRect commentRect;
@@ -204,7 +236,7 @@ public:
         const int detailCount = static_cast<int>(index.data(TASK_DETAILS_ROLE).toStringList().size());
         const int ratingLines = index.data(TASK_RATINGS_ROLE).isValid() ? 1 : 0;
         const int relationCount = index.data(TASK_RELATION_COUNT_ROLE).toInt();
-        const int contextLines = index.data(hasContextRole).toBool() ? 1 : 0;
+        const int breadcrumbLines = index.data(TASK_BREADCRUMB_ROLE).toBool() ? 1 : 0;
         int personLines = 0;
         if (!index.data(TASK_PERSON_NAMES_ROLE).toStringList().isEmpty()) {
             auto sizingOption = option;
@@ -212,7 +244,7 @@ public:
             personLines = TaskCardLine(sizingOption, index).extraPersonLines;
         }
         return {0, qMax(taskCardMinHeight, taskCardTopPadding + taskCardBottomPadding
-            + (1 + contextLines + personLines + ratingLines + detailCount + relationCount) * taskLineHeight)};
+            + (1 + breadcrumbLines + personLines + ratingLines + detailCount + relationCount) * taskLineHeight)};
     }
 
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option,
@@ -221,12 +253,8 @@ public:
         const TaskCardLine line(option, index);
         const auto origin = option.rect.topLeft();
         links->setGeometry(option.rect);
-        if (links->contextRow) {
-            links->contextRow->setGeometry(line.contextRect.translated(-origin));
-        }
-        if (links->noteLink) {
-            links->noteLink->setGeometry(line.noteRect.translated(-origin));
-            links->noteLink->setVisible(!line.noteRect.isEmpty());
+        if (links->breadcrumb) {
+            links->breadcrumb->setGeometry(line.breadcrumbRect.translated(-origin));
         }
         if (links->relationRows) {
             const int height = index.data(TASK_RELATION_COUNT_ROLE).toInt() * taskLineHeight;
@@ -253,7 +281,7 @@ public:
             Icons::get(Icons::Routine).paint(painter, QRect(line.bounds.left() - 24, line.bounds.top() + 2, 18, 18));
         }
         const QFontMetrics detailMetrics(line.detailFont);
-        if (!line.status.isEmpty()) {
+        if (!line.statusRect.isEmpty()) {
             painter->setFont(line.detailFont);
             painter->setPen(index.data(TASK_STATUS_COLOR_ROLE).value<QColor>());
             painter->drawText(line.statusRect,
@@ -261,8 +289,20 @@ public:
                 detailMetrics.elidedText(line.status, Qt::ElideRight, line.statusRect.width()));
         }
 
-        if (!line.noteArrowRect.isEmpty()) {
-            noteArrowIcon.paint(painter, line.noteArrowRect);
+        if (!line.dueRect.isEmpty()) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setFont(line.detailFont);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(Theme::ratingBadgeBackground(line.due.level));
+            const int radius = Theme::metric("radiusMd");
+            painter->drawRoundedRect(line.dueRect, radius, radius);
+            const int inset = Theme::metric("spaceSm");
+            const QRect label = line.dueRect.adjusted(inset, 0, -inset, 0);
+            painter->setPen(Theme::ratingBadgeText(line.due.level));
+            painter->drawText(label, Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine,
+                detailMetrics.elidedText(line.due.text, Qt::ElideRight, qMax(0, label.width())));
+            painter->restore();
         }
 
         painter->save();
@@ -337,6 +377,19 @@ public:
         painter->restore();
     }
 
+    bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option,
+                   const QModelIndex &index) override {
+        const auto dueAt = index.data(TASK_DUE_AT_ROLE).toDateTime();
+        if (event->type() != QEvent::ToolTip || !dueAt.isValid()) {
+            return QStyledItemDelegate::helpEvent(event, view, option, index);
+        }
+        const auto due = dueDisplay(dueAt, QDateTime::currentDateTime());
+        const QString tooltip = index.data(Qt::ToolTipRole).toString() + '\n' + due.text + '\n' + absoluteDueText(dueAt);
+        QToolTip::showText(event->globalPos(), QStringLiteral("<qt>%1</qt>")
+            .arg(tooltip.toHtmlEscaped().replace('\n', "<br>")), view->viewport(), option.rect);
+        return true;
+    }
+
     bool editorEvent(
         QEvent *event,
         QAbstractItemModel *model,
@@ -378,7 +431,6 @@ private:
     const QIcon commentIcon = Icons::get(Icons::Comments);
     const QIcon planningIcon = Icons::get(Icons::Clock);
     const QIcon personIcon = Icons::get(Icons::Person);
-    const QIcon noteArrowIcon = Icons::get(Icons::ArrowRight, Theme::color("textSecondary"));
 };
 
 QColor taskStatusColor(const QString &name) {
@@ -431,6 +483,15 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
         showTaskPlanningDialog(this, apiClient, taskById(id));
     }, taskList));
     layout->addWidget(taskList, 1);
+
+    dueClock = new QTimer(this);
+    dueClock->setSingleShot(true);
+    dueClock->setTimerType(Qt::PreciseTimer);
+    connect(dueClock, &QTimer::timeout, this, [this] {
+        taskList->doItemsLayout();
+        taskList->viewport()->update();
+        scheduleDueRefresh();
+    });
 
     connect(contextFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(search, &QLineEdit::textChanged, this, &TaskView::renderTasks);
@@ -583,6 +644,7 @@ void TaskView::renderTasks() {
         item->setData(routineChildRole, task.routine.has_value());
 
         QStringList details;
+        QStringList tooltip{task.name};
         const auto state = std::ranges::find(metadata.systemTaskStates, task.stateId, &MetadataItem::id);
         if (state != metadata.systemTaskStates.end()) {
             const QColor color = taskStatusColor(state->name);
@@ -591,6 +653,7 @@ void TaskView::renderTasks() {
                 item->setData(TASK_STATUS_ROLE, status);
                 item->setData(TASK_STATUS_COLOR_ROLE, color);
                 details.append(status);
+                tooltip.append(status);
             }
         }
         const TaskRatingBadges ratings(metadata, task);
@@ -617,38 +680,51 @@ void TaskView::renderTasks() {
         };
         auto linkFont = taskList->font();
         linkFont.setPixelSize(Theme::metric("fontCaption"));
-        QHBoxLayout *contextLayout = nullptr;
+        QHBoxLayout *breadcrumbLayout = nullptr;
+        const auto ensureBreadcrumb = [&] {
+            if (!breadcrumbLayout) {
+                ensureLinks();
+                links->breadcrumb = new QWidget(links);
+                breadcrumbLayout = new QHBoxLayout(links->breadcrumb);
+                breadcrumbLayout->setContentsMargins(0, 0, 0, 0);
+                breadcrumbLayout->setSpacing(0);
+                item->setData(TASK_BREADCRUMB_ROLE, true);
+            }
+        };
         for (const int id : task.contextIds) {
             const auto context = std::ranges::find(contexts, id, &Context::id);
             if (context == contexts.end()) {
                 continue;
             }
-            ensureLinks();
-            if (!contextLayout) {
-                links->contextRow = new QWidget(links);
-                contextLayout = new QHBoxLayout(links->contextRow);
-                contextLayout->setContentsMargins(0, 0, 0, 0);
-                contextLayout->setSpacing(0);
-                auto *icon = new QLabel(links->contextRow);
+            const bool firstContext = !breadcrumbLayout;
+            ensureBreadcrumb();
+            if (firstContext) {
+                auto *icon = new QLabel(links->breadcrumb);
                 icon->setPixmap(Icons::get(Icons::Category).pixmap(Theme::iconSize("iconTiny"),
                     icon->devicePixelRatioF()));
-                contextLayout->addWidget(icon);
-                item->setData(hasContextRole, true);
+                breadcrumbLayout->addWidget(icon);
             }
-            auto *link = new ContextLink(apiClient, *context, links->contextRow);
+            auto *link = new ContextLink(apiClient, *context, links->breadcrumb);
             link->setFont(linkFont);
-            contextLayout->addWidget(link);
+            breadcrumbLayout->addWidget(link);
             details.append("Kontext: " + context->title);
         }
-        if (contextLayout) {
-            contextLayout->addStretch();
-        }
         if (task.domainNodeId && !task.domainNodeName.isEmpty()) {
-            ensureLinks();
-            links->noteLink = DomainNodeLink::createInline(apiClient, *task.domainNodeId, task.domainNodeName, links);
-            links->noteLink->setFont(linkFont);
-            item->setData(noteLinkWidthRole, links->noteLink->sizeHint().width());
+            const bool hasContext = breadcrumbLayout != nullptr;
+            ensureBreadcrumb();
+            if (hasContext) {
+                auto *separator = new QLabel(QStringLiteral("›"), links->breadcrumb);
+                separator->setFont(linkFont);
+                separator->setForegroundRole(QPalette::PlaceholderText);
+                breadcrumbLayout->addWidget(separator);
+            }
+            auto *link = DomainNodeLink::createInline(apiClient, *task.domainNodeId, task.domainNodeName, links->breadcrumb);
+            link->setFont(linkFont);
+            breadcrumbLayout->addWidget(link);
             details.append("Stammt aus dem Aufschrieb " + task.domainNodeName);
+        }
+        if (breadcrumbLayout) {
+            breadcrumbLayout->addStretch();
         }
 
         QStringList cardDetails;
@@ -656,7 +732,8 @@ void TaskView::renderTasks() {
             cardDetails.append(routineTaskTimeText(task));
         }
         if (task.dueAt.isValid()) {
-            cardDetails.append("Fällig am " + task.dueAt.toString("dd.MM.yyyy, HH:mm"));
+            item->setData(TASK_DUE_AT_ROLE, task.dueAt);
+            details.append(absoluteDueText(task.dueAt));
         }
         item->setData(TASK_DETAILS_ROLE, cardDetails);
         details.append(cardDetails);
@@ -691,7 +768,7 @@ void TaskView::renderTasks() {
         item->setData(TASK_PERSON_NAMES_ROLE, personNames);
         details.append(personNames);
         item->setData(Qt::AccessibleDescriptionRole, details.join("  ·  "));
-        item->setToolTip((QStringList{task.name} + ratingLabels + personNames).join('\n'));
+        item->setToolTip((tooltip + ratingLabels + personNames).join('\n'));
         taskList->addItem(item);
         if (links) {
             taskList->setItemWidget(item, links);
@@ -773,6 +850,29 @@ void TaskView::renderTasks() {
     taskCount->setText(count == 0 ? QStringLiteral("Keine Aufgaben in der Liste")
         : count == 1 ? QStringLiteral("1 Aufgabe in der Liste")
         : QString("%1 Aufgaben in der Liste").arg(count));
+    scheduleDueRefresh();
+}
+
+void TaskView::scheduleDueRefresh() {
+    const auto now = QDateTime::currentDateTime();
+    const auto midnight = now.date().addDays(1).startOfDay();
+    QDateTime next;
+    for (int row = 0; row < taskList->count(); ++row) {
+        const auto dueAt = taskList->item(row)->data(TASK_DUE_AT_ROLE).toDateTime();
+        if (!dueAt.isValid()) {
+            continue;
+        }
+        const auto transition = dueAt >= now ? qMin(dueAt.addMSecs(1), midnight) : midnight;
+        if (!next.isValid() || transition < next) {
+            next = transition;
+        }
+    }
+
+    if (next.isValid()) {
+        dueClock->start(static_cast<int>(qMax<qint64>(1, QDateTime::currentDateTime().msecsTo(next))));
+    } else {
+        dueClock->stop();
+    }
 }
 
 const Task &TaskView::taskById(const int id) const {
