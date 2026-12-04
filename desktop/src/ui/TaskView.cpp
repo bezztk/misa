@@ -11,7 +11,7 @@
 #include "TaskEditDialog.h"
 #include "TaskLink.h"
 #include "TaskPriority.h"
-#include "TaskRelationsDialog.h"
+#include "TaskRelationRow.h"
 #include "../api/ApiClient.h"
 
 #include <QComboBox>
@@ -504,12 +504,14 @@ void TaskView::renderTasks() {
             relationLayout->setSpacing(0);
             for (const TaskRelation &relation : task.relations) {
                 const auto *relatedTask = tasksById.value(relation.relatedTaskId);
-                const QString sentence = taskRelationSentenceTemplate(relation.type);
-                if (relatedTask && !sentence.isEmpty()) {
-                    auto *row = createTaskRelationRow(apiClient, *relatedTask, relation.type, relationPanel);
+                if (!relatedTask) {
+                    continue;
+                }
+                if (auto *row = createTaskRelationRow(apiClient, *relatedTask, relation.type,
+                                                      TaskRelationRowSize::Compact, relationPanel)) {
                     row->setFixedHeight(taskLineHeight);
                     relationLayout->addWidget(row);
-                    details.append(sentence.arg(relatedTask->name));
+                    details.append(row->accessibleDescription());
                 }
             }
             item->setData(TASK_RELATION_COUNT_ROLE, relationLayout->count());

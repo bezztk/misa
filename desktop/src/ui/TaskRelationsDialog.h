@@ -4,11 +4,6 @@
 class ApiClient;
 class QString;
 class QWidget;
-struct Task;
-enum class TaskRelationType;
-
-QString taskRelationSentenceTemplate(TaskRelationType type);
-QWidget *createTaskRelationRow(ApiClient &apiClient, const Task &task, TaskRelationType type, QWidget *parent);
 
 void showTaskRelationsDialog(
     QWidget *parent, ApiClient &apiClient, int taskId, const QString &taskName

@@ -70,6 +70,7 @@ const QHash<QString, QString> &tokens() {
         {"info", "#64B5F6"},
         {"statusIdle", "#9E9E9E"},
         {"taskPriority", "#DEA760"},
+        {"relationPreferredOrder", "#F2A65A"},
         {"statusInProgress", "#84B7EC"},
         {"statusCompleted", "#83C795"},
         {"pursuitTarget", "#D5BC80"},

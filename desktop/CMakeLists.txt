@@ -105,6 +105,8 @@ add_executable(desktop
         src/ui/GoalSelection.h
         src/ui/TaskRelationsDialog.cpp
         src/ui/TaskRelationsDialog.h
+        src/ui/TaskRelationRow.cpp
+        src/ui/TaskRelationRow.h
         src/ui/VersionHistoryDialog.cpp
         src/ui/VersionHistoryDialog.h
         src/ui/CommentUi.cpp
@@ -232,10 +234,13 @@ qt_add_resources(desktop "icons"
         FILES
         assets/icons/app/misa.png
         ${MISA_WINDOWS_ICON}
+        assets/icons/navigation/arrow-left.png
         assets/icons/navigation/arrow-right.png
         assets/icons/navigation/chevron-left.png
         assets/icons/navigation/chevron-right.png
         assets/icons/navigation/close.png
+        assets/icons/navigation/hierarchy_arrow_down.png
+        assets/icons/navigation/hierarchy_arrow_up.png
         assets/icons/navigation/maximize.png
         assets/icons/navigation/minimize.png
         assets/icons/navigation/sidebar.png
@@ -281,9 +286,11 @@ qt_add_resources(desktop "icons"
         assets/icons/features/thoughts.png
         assets/icons/features/volume.png
         assets/icons/actions/add.png
+        assets/icons/actions/blocked.png
         assets/icons/actions/copy.png
         assets/icons/actions/delete.png
         assets/icons/actions/edit.png
+        assets/icons/actions/link.png
         assets/icons/actions/open.png
         assets/icons/actions/option.png
         assets/icons/actions/speech-bubble.png

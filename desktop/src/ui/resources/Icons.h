@@ -7,7 +7,7 @@
 #include <QPixmap>
 
 namespace Icons {
-    enum class Appearance { MainTheme, Destructive, Original };
+    enum class Appearance { MainTheme, Destructive, Original, Hierarchy, Dependency, PreferredOrder, Related };
 
     struct Resource {
         const char *path{};
@@ -17,10 +17,13 @@ namespace Icons {
     inline constexpr Resource Misa{.path = ":/assets/icons/app/misa.png"};
     inline constexpr Resource MisaWindows{.path = ":/assets/icons/app/misa.ico"};
 
+    inline constexpr Resource ArrowLeft{.path = ":/assets/icons/navigation/arrow-left.png"};
     inline constexpr Resource ArrowRight{.path = ":/assets/icons/navigation/arrow-right.png"};
     inline constexpr Resource ChevronLeft{.path = ":/assets/icons/navigation/chevron-left.png"};
     inline constexpr Resource ChevronRight{.path = ":/assets/icons/navigation/chevron-right.png"};
     inline constexpr Resource Close{.path = ":/assets/icons/navigation/close.png"};
+    inline constexpr Resource HierarchyDown{.path = ":/assets/icons/navigation/hierarchy_arrow_down.png"};
+    inline constexpr Resource HierarchyUp{.path = ":/assets/icons/navigation/hierarchy_arrow_up.png"};
     inline constexpr Resource Maximize{.path = ":/assets/icons/navigation/maximize.png"};
     inline constexpr Resource Minimize{.path = ":/assets/icons/navigation/minimize.png"};
     inline constexpr Resource Sidebar{.path = ":/assets/icons/navigation/sidebar.png"};
@@ -73,9 +76,11 @@ namespace Icons {
     inline constexpr Resource Volume{.path = ":/assets/icons/features/volume.png"};
 
     inline constexpr Resource Add{.path = ":/assets/icons/actions/add.png"};
+    inline constexpr Resource Blocked{.path = ":/assets/icons/actions/blocked.png"};
     inline constexpr Resource Copy{.path = ":/assets/icons/actions/copy.png"};
     inline constexpr Resource Delete{.path = ":/assets/icons/actions/delete.png", .appearance = Appearance::Destructive};
     inline constexpr Resource Edit{.path = ":/assets/icons/actions/edit.png"};
+    inline constexpr Resource Link{.path = ":/assets/icons/actions/link.png"};
     inline constexpr Resource Open{.path = ":/assets/icons/actions/open.png"};
     inline constexpr Resource Options{.path = ":/assets/icons/actions/option.png"};
     inline constexpr Resource Comments{.path = ":/assets/icons/actions/speech-bubble.png"};
@@ -90,12 +95,21 @@ namespace Icons {
         return QIcon(pixmap);
     }
 
+    inline QColor appearanceColor(const Appearance appearance) {
+        switch (appearance) {
+            case Appearance::Destructive: return Theme::color("destructiveIcon");
+            case Appearance::Hierarchy: return Theme::color("info");
+            case Appearance::Dependency: return Theme::color("destructiveIcon");
+            case Appearance::PreferredOrder: return Theme::color("relationPreferredOrder");
+            case Appearance::Related: return Theme::color("textSecondary");
+            default: return QColor(Qt::white);
+        }
+    }
+
     inline QIcon get(const Resource &resource) {
         if (resource.appearance == Appearance::Original) {
             return QIcon(resource.path);
         }
-        const QColor color = resource.appearance == Appearance::Destructive
-                                 ? Theme::color("destructiveIcon") : QColor(Qt::white);
-        return get(resource, color);
+        return get(resource, appearanceColor(resource.appearance));
     }
 }
