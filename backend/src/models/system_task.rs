@@ -95,17 +95,26 @@ pub enum TaskRelationType {
     ShouldPrecede = 7,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskRelationTarget {
+    Task,
+    Person,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TaskRelation {
     pub id: i32,
-    pub related_task_id: i32,
-    pub related_task_name: String,
+    pub target_id: i32,
+    pub target_name: String,
+    pub target_kind: TaskRelationTarget,
     pub relation_type_id: i32,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct CreateTaskRelationRequest {
-    pub related_task_id: i32,
+    pub target_id: i32,
+    pub target_kind: TaskRelationTarget,
     pub relation_type_id: i32,
 }
 

@@ -51,17 +51,32 @@ QJsonValue optionalDate(const QDate &date) {
 }
 
 void ApiClient::getPersons() {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(PATH_PERSONS)));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        QJsonDocument response;
-        if (readJson(reply, "Personen laden", response) && response.isArray()) {
-            std::vector<Person> persons;
-            for (const QJsonValue &value : response.array()) {
-                persons.push_back(personFromJson(value.toObject()));
-            }
-            emit personsReceived(persons);
+    requestPersons(*this, false, [this](auto persons) {
+        if (persons) {
+            emit personsReceived(*persons);
         }
-        reply->deleteLater();
+    });
+}
+
+void ApiClient::getPersons(QObject &context, std::function<void(std::optional<std::vector<Person>>)> finished) {
+    requestPersons(context, true, std::move(finished));
+}
+
+void ApiClient::requestPersons(QObject &context, const bool handleErrorLocally,
+                               std::function<void(std::optional<std::vector<Person>>)> finished) {
+    auto *reply = getData(PATH_PERSONS, handleErrorLocally);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, finished = std::move(finished)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Personen laden", response) || !response.isArray()) {
+            finished(std::nullopt);
+            return;
+        }
+        std::vector<Person> persons;
+        for (const QJsonValue &value : response.array()) {
+            persons.push_back(personFromJson(value.toObject()));
+        }
+        finished(std::move(persons));
     });
 }
 

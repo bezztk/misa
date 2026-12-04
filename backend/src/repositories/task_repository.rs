@@ -1,7 +1,7 @@
 use crate::models::entity::{EntityRelationType, EntityType};
 use crate::models::system_task::{
     COMPLETED_SYSTEM_TASK_STATE_ID, IN_PROGRESS_SYSTEM_TASK_STATE_ID, OPEN_SYSTEM_TASK_STATE_ID,
-    TaskField, TaskFieldUpdate, TaskListItem, TaskRelation, TaskRelationType,
+    TaskField, TaskFieldUpdate, TaskListItem, TaskRelation, TaskRelationTarget, TaskRelationType,
 };
 use crate::repositories::context_repository::ContextAssignmentUpdate;
 use crate::repositories::{
@@ -65,25 +65,33 @@ async fn get_task_relations_for_tasks(
     pool: &PgPool,
     task_ids: &[i32],
 ) -> Result<HashMap<i32, Vec<TaskRelation>>, sqlx::Error> {
-    let rows = sqlx::query_as::<_, (i32, i32, i32, String, EntityRelationType, bool)>(
-        "SELECT task.entity_id, relation.id, other.entity_id, other.name,
+    let rows = sqlx::query_as::<_, (i32, i32, i32, String, bool, EntityRelationType, bool)>(
+        "SELECT task.entity_id, relation.id, other.id,
+                COALESCE(other_task.name, NULLIF(BTRIM(person.display_name), ''),
+                         NULLIF(BTRIM(CONCAT_WS(' ', NULLIF(BTRIM(person.first_name), ''),
+                                                    NULLIF(BTRIM(person.last_name), ''))), ''),
+                         'Unbenannte Person') AS target_name,
+                person.entity_id IS NOT NULL AS is_person,
                 relation.relation_type_id, relation.source_entity_id = task.entity_id AS outgoing
          FROM systemtasks task
          JOIN entity_relations relation
              ON task.entity_id IN (relation.source_entity_id, relation.target_entity_id)
-         JOIN systemtasks other ON other.entity_id = CASE
+         JOIN entities other ON other.id = CASE
              WHEN relation.source_entity_id = task.entity_id THEN relation.target_entity_id
              ELSE relation.source_entity_id
          END
-         WHERE task.entity_id = ANY($1)
-         ORDER BY task.entity_id, other.name, other.entity_id, relation.relation_type_id",
+         LEFT JOIN systemtasks other_task ON other_task.entity_id = other.id
+         LEFT JOIN persons person ON person.entity_id = other.id AND relation.relation_type_id = $2
+         WHERE task.entity_id = ANY($1) AND (other_task.entity_id IS NOT NULL OR person.entity_id IS NOT NULL)
+         ORDER BY task.entity_id, target_name, other.id, relation.relation_type_id",
     )
     .bind(task_ids)
+    .bind(EntityRelationType::RelatesTo as i32)
     .fetch_all(pool)
     .await?;
 
     let mut relations = HashMap::<_, Vec<_>>::new();
-    for (task_id, id, related_task_id, related_task_name, relation_type, outgoing) in rows {
+    for (task_id, id, target_id, target_name, is_person, relation_type, outgoing) in rows {
         let perspective = match (relation_type, outgoing) {
             (EntityRelationType::Contains, true) => TaskRelationType::Contains,
             (EntityRelationType::Contains, false) => TaskRelationType::PartOf,
@@ -95,8 +103,13 @@ async fn get_task_relations_for_tasks(
         };
         relations.entry(task_id).or_default().push(TaskRelation {
             id,
-            related_task_id,
-            related_task_name,
+            target_id,
+            target_name,
+            target_kind: if is_person {
+                TaskRelationTarget::Person
+            } else {
+                TaskRelationTarget::Task
+            },
             relation_type_id: perspective as i32,
         });
     }
@@ -111,23 +124,31 @@ pub enum CreateTaskRelationResult {
 
 pub async fn create_task_relation(
     pool: &PgPool,
+    task_id: i32,
     source_id: i32,
     target_id: i32,
+    target_kind: TaskRelationTarget,
     relation_type: EntityRelationType,
 ) -> Result<CreateTaskRelationResult, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    let tasks = sqlx::query_scalar::<_, i32>(
-        "SELECT entity.id FROM entities entity
-         JOIN systemtasks task ON task.entity_id = entity.id
-         WHERE entity.id IN ($1, $2)
-         ORDER BY entity.id
-         FOR KEY SHARE OF entity",
+    let other_type = match target_kind {
+        TaskRelationTarget::Task => EntityType::SystemTask,
+        TaskRelationTarget::Person => EntityType::Person,
+    };
+    let entities = sqlx::query_scalar::<_, i32>(
+        "SELECT id FROM entities
+         WHERE id IN ($1, $2) AND type_id = CASE WHEN id = $3 THEN $4::integer ELSE $5 END
+         ORDER BY id
+         FOR KEY SHARE",
     )
     .bind(source_id)
     .bind(target_id)
+    .bind(task_id)
+    .bind(EntityType::SystemTask as i32)
+    .bind(other_type as i32)
     .fetch_all(&mut *transaction)
     .await?;
-    if tasks.len() != 2 {
+    if entities.len() != 2 {
         return Ok(CreateTaskRelationResult::NotFound);
     }
 
@@ -157,14 +178,21 @@ pub async fn delete_task_relation(
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "DELETE FROM entity_relations relation
-         USING systemtasks source, systemtasks target
+         USING systemtasks task, entities other
          WHERE relation.id = $2
-           AND source.entity_id = relation.source_entity_id
-           AND target.entity_id = relation.target_entity_id
-           AND $1 IN (source.entity_id, target.entity_id)",
+           AND task.entity_id = $1
+           AND task.entity_id IN (relation.source_entity_id, relation.target_entity_id)
+           AND other.id = CASE
+               WHEN relation.source_entity_id = task.entity_id THEN relation.target_entity_id
+               ELSE relation.source_entity_id
+           END
+           AND (other.type_id = $3 OR (other.type_id = $4 AND relation.relation_type_id = $5))",
     )
     .bind(task_id)
     .bind(relation_id)
+    .bind(EntityType::SystemTask as i32)
+    .bind(EntityType::Person as i32)
+    .bind(EntityRelationType::RelatesTo as i32)
     .execute(pool)
     .await?;
     Ok(result.rows_affected() > 0)

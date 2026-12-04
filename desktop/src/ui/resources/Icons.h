@@ -58,6 +58,7 @@ namespace Icons {
     inline constexpr Resource Layers{.path = ":/assets/icons/features/layers.png"};
     inline constexpr Resource Media{.path = ":/assets/icons/features/film.png"};
     inline constexpr Resource Music{.path = ":/assets/icons/features/sound.png"};
+    inline constexpr Resource Person{.path = ":/assets/icons/features/person.png"};
     inline constexpr Resource Persons{.path = ":/assets/icons/features/multiple-users-silhouette.png"};
     inline constexpr Resource Node{.path = ":/assets/icons/features/node.png"};
     inline constexpr Resource Pause{.path = ":/assets/icons/features/pause-button.png"};

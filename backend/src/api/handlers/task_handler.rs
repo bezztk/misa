@@ -3,7 +3,7 @@ use crate::api::response::IdResponse;
 use crate::models::entity::EntityRelationType;
 use crate::models::system_task::{
     CreateTaskRelationRequest, CreateTaskRequest, TaskContextsRequest, TaskField, TaskFieldUpdate,
-    TaskFieldUpdateRequest, TaskListItem, TaskRelation, TaskRelationType,
+    TaskFieldUpdateRequest, TaskListItem, TaskRelation, TaskRelationTarget, TaskRelationType,
 };
 use crate::repositories::context_repository::ContextAssignmentUpdate;
 use crate::repositories::task_repository::{self, CreateTaskRelationResult, TaskFieldUpdateResult};
@@ -29,8 +29,11 @@ pub async fn create_task_relation(
     Path(id): Path<i32>,
     Json(payload): Json<CreateTaskRelationRequest>,
 ) -> ApiResult<StatusCode> {
-    let other_id = payload.related_task_id;
-    if id == other_id {
+    let other_id = payload.target_id;
+    if id == other_id
+        || (payload.target_kind == TaskRelationTarget::Person
+            && payload.relation_type_id != TaskRelationType::RelatesTo as i32)
+    {
         return Err(ApiError::BadRequest);
     }
 
@@ -52,7 +55,16 @@ pub async fn create_task_relation(
         _ => return Err(ApiError::BadRequest),
     };
 
-    match task_repository::create_task_relation(&pool, source_id, target_id, relation_type).await? {
+    match task_repository::create_task_relation(
+        &pool,
+        id,
+        source_id,
+        target_id,
+        payload.target_kind,
+        relation_type,
+    )
+    .await?
+    {
         CreateTaskRelationResult::Created => Ok(StatusCode::CREATED),
         CreateTaskRelationResult::NotFound => Err(ApiError::NotFound),
         CreateTaskRelationResult::Duplicate => Err(ApiError::Conflict),

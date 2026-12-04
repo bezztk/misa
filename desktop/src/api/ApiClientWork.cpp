@@ -25,8 +25,10 @@ static std::vector<TaskRelation> parseTaskRelations(const QJsonArray &array) {
         const QJsonObject object = value.toObject();
         relations.push_back({
             .id = object["id"].toInt(),
-            .relatedTaskId = object["related_task_id"].toInt(),
-            .relatedTaskName = object["related_task_name"].toString(),
+            .targetId = object["target_id"].toInt(),
+            .targetName = object["target_name"].toString(),
+            .targetKind = object["target_kind"].toString() == "person"
+                ? TaskRelationTarget::Person : TaskRelationTarget::Task,
             .type = static_cast<TaskRelationType>(object["relation_type_id"].toInt()),
         });
     }
@@ -130,11 +132,12 @@ void ApiClient::getTaskRelations(
 }
 
 void ApiClient::createTaskRelation(
-    const int taskId, const int relatedTaskId, const TaskRelationType type,
+    const int taskId, const int targetId, const TaskRelationTarget targetKind, const TaskRelationType type,
     QObject &context, std::function<void(int)> finished
 ) {
     sendTaskRelationChange(taskRelationsPath(taskId), "POST", {
-        {"related_task_id", relatedTaskId},
+        {"target_id", targetId},
+        {"target_kind", targetKind == TaskRelationTarget::Person ? "person" : "task"},
         {"relation_type_id", static_cast<int>(type)},
     }, context, std::move(finished));
 }

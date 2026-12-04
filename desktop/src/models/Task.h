@@ -25,10 +25,13 @@ enum class TaskRelationType {
     ShouldPrecede = 7
 };
 
+enum class TaskRelationTarget { Task, Person };
+
 struct TaskRelation {
     int id;
-    int relatedTaskId;
-    QString relatedTaskName;
+    int targetId;
+    QString targetName;
+    TaskRelationTarget targetKind;
     TaskRelationType type;
 };
 

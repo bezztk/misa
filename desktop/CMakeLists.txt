@@ -272,6 +272,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/sound.png
         assets/icons/features/node.png
         assets/icons/features/pause-button.png
+        assets/icons/features/person.png
         assets/icons/features/play-button.png
         assets/icons/features/play-next.png
         assets/icons/features/play-previous.png

@@ -53,7 +53,7 @@ void TaskLink::showMenu(QWidget *parent, ApiClient &apiClient, Task task, const 
     if (task.routine && !task.routine->systemTypeKey.isEmpty()) {
         feature = menu.addAction("Verknüpfte Funktion öffnen");
     }
-    const auto *relations = menu.addAction("Beziehungen verwalten");
+    const auto *relations = menu.addAction(Icons::get(Icons::Link), "Beziehungen verwalten");
     const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
     const auto *history = menu.addAction(Icons::get(Icons::VersionHistory), "Versionshistorie");
     QAction *remove = nullptr;
