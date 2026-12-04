@@ -15,6 +15,7 @@
 
 class ApiClient;
 class QListWidget;
+class QPoint;
 class QScrollArea;
 class QHBoxLayout;
 class QVBoxLayout;
@@ -34,6 +35,7 @@ signals:
 
 private:
     void renderNavigation();
+    void showNavigationContextMenu(const QPoint &position);
     void renderContent();
     void addContextHeader(const Context *context);
     void populateDetails(QVBoxLayout &layout, const Context *context);
@@ -48,6 +50,7 @@ private:
     QScrollArea *scroll;
     QVBoxLayout *contentLayout;
     QSet<std::pair<int, int>> collapsedNotes;
+    QSet<int> collapsedGoals;
     QSet<int> showCompletedGoals;
     std::vector<Task> tasks;
     std::vector<DomainNode> domainNodes;

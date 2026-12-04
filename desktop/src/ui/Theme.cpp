@@ -453,7 +453,7 @@ const char comments[] = R"(
 )";
 
 const char contextSections[] = R"(
-    QFrame#contextGoalHeader {
+    QFrame#contextHeader, QFrame#contextGoalHeader {
         background: ${surfaceRaised};
         border-radius: 0;
     }

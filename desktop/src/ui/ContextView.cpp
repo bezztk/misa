@@ -41,14 +41,14 @@
 
 namespace {
 constexpr int NAVIGATION_WIDTH = 240;
-constexpr int NAVIGATION_ITEM_HEIGHT = 36;
 constexpr int WITHOUT_CONTEXT = 0;
 const QString WITHOUT_CONTEXT_TITLE = QStringLiteral("Ohne Kontext");
+constexpr int CONTEXT_HEADER_HEIGHT = 64;
 constexpr int GOAL_HEADER_HEIGHT = 48;
 constexpr int MENU_SIZE = 28;
 constexpr int CONTEXT_ARROW_SIZE = 24;
 
-QColor navigationTextColor(const QColor &background) {
+QColor contrastingTextColor(const QColor &background) {
     const auto linear = [](const qreal channel) {
         return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
     };
@@ -65,21 +65,14 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         auto item = option;
         initStyleOption(&item, index);
-        painter->fillRect(item.rect, item.backgroundBrush);
+        if (item.backgroundBrush.style() != Qt::NoBrush) {
+            painter->fillRect(item.rect, item.backgroundBrush);
+        }
         item.backgroundBrush = Qt::NoBrush;
         item.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus | QStyle::State_MouseOver);
         const int inset = Theme::metric("spaceSm");
         item.rect.adjust(inset, 0, -inset, 0);
         list.style()->drawControl(QStyle::CE_ItemViewItem, &item, painter, &list);
-
-        if (index == list.currentIndex()) {
-            painter->save();
-            const auto lineStyle = option.state.testFlag(QStyle::State_HasFocus) ? Qt::DashLine : Qt::SolidLine;
-            painter->setPen(QPen(item.palette.color(QPalette::Text), 1, lineStyle));
-            painter->setBrush(Qt::NoBrush);
-            painter->drawRect(option.rect.adjusted(1, 1, -2, -2));
-            painter->restore();
-        }
     }
 
 private:
@@ -288,14 +281,22 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     navigation->setAccessibleName("Kontexte");
     navigation->setFixedWidth(NAVIGATION_WIDTH);
     auto navigationFont = navigation->font();
-    navigationFont.setPixelSize(Theme::metric("fontBody"));
+    navigationFont.setPixelSize(Theme::metric("fontTitle"));
     navigation->setFont(navigationFont);
     navigation->setIconSize(Theme::iconSize("iconStandard"));
-    navigation->setSpacing(2);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    navigation->setStyleSheet(Theme::style(Theme::navigationList));
+    navigation->setStyleSheet(Theme::style(R"(
+        QListWidget {
+            background: transparent;
+            border: none;
+            border-right: ${borderWidth}px solid ${borderSubtle};
+            outline: 0;
+            padding: 0;
+        }
+    )"));
     navigation->setItemDelegate(new ContextNavigationDelegate(*navigation));
+    navigation->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(navigation);
 
     scroll->setAccessibleName("Kontextinhalt");
@@ -319,6 +320,7 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
         scroll->verticalScrollBar()->setValue(0);
         renderContent();
     });
+    connect(navigation, &QListWidget::customContextMenuRequested, this, &ContextView::showNavigationContextMenu);
     connect(&apiClient, &ApiClient::contextsReceived, this, &ContextView::renderNavigation);
     connect(&apiClient, &ApiClient::contextsChanged, this, [this] { this->apiClient.getDomainTree(); });
     connect(&apiClient, &ApiClient::taskReceived, this, [this](const std::vector<Task> &received) {
@@ -435,16 +437,17 @@ void ContextView::renderNavigation() {
     const auto addItem = [this](const QString &title, const int id, const QIcon &icon, const QColor &background) {
         auto *item = new QListWidgetItem(icon, title, navigation);
         item->setData(Qt::UserRole, id);
-        item->setSizeHint(QSize(0, NAVIGATION_ITEM_HEIGHT));
+        item->setSizeHint(QSize(0, Theme::metric("navigationCardHeight")));
         item->setToolTip(title);
-        item->setBackground(QBrush(background));
-        item->setForeground(QBrush(navigationTextColor(background)));
+        if (background.isValid()) {
+            item->setBackground(QBrush(background));
+            item->setForeground(QBrush(contrastingTextColor(background)));
+        }
         return item;
     };
-    auto *selected = addItem(WITHOUT_CONTEXT_TITLE, WITHOUT_CONTEXT, {}, Theme::color("surfaceRaised"));
+    auto *selected = addItem(WITHOUT_CONTEXT_TITLE, WITHOUT_CONTEXT, {}, {});
     for (const Context &context : apiClient.contexts()) {
-        const QColor background = context.color.isValid() ? context.color : Theme::color("surfaceRaised");
-        auto *item = addItem(context.title, context.id, contextIcon(context.icon), background);
+        auto *item = addItem(context.title, context.id, contextIcon(context.icon), context.color);
         if (context.id == selectedId) {
             selected = item;
         }
@@ -459,6 +462,47 @@ void ContextView::renderNavigation() {
         scroll->verticalScrollBar()->setValue(0);
     }
     renderContent();
+}
+
+void ContextView::showNavigationContextMenu(const QPoint &position) {
+    const auto *item = navigation->itemAt(position);
+    if (!item) {
+        return;
+    }
+    const int id = item->data(Qt::UserRole).toInt();
+    const auto &contexts = apiClient.contexts();
+    const auto match = std::ranges::find(contexts, id, &Context::id);
+    const auto context = match != contexts.end() ? std::optional(*match) : std::nullopt;
+
+    QMenu menu(this);
+    const auto *createGoal = menu.addAction(Icons::get(Icons::Add), "Ziel erstellen");
+    auto *showCompleted = menu.addAction("Abgeschlossene Ziele anzeigen");
+    showCompleted->setCheckable(true);
+    showCompleted->setChecked(showCompletedGoals.contains(id));
+    menu.addSeparator();
+    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
+    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
+    if (!context) {
+        for (auto *action : menu.actions()) {
+            action->setEnabled(false);
+        }
+    }
+
+    const auto *action = menu.exec(navigation->viewport()->mapToGlobal(position));
+    if (action == createGoal) {
+        openGoalDialog(id, std::nullopt);
+    } else if (action == showCompleted) {
+        if (showCompleted->isChecked()) {
+            showCompletedGoals.insert(id);
+        } else {
+            showCompletedGoals.remove(id);
+        }
+        renderContent();
+    } else if (action == edit) {
+        openContextDialog(context);
+    } else if (action == remove) {
+        apiClient.deleteContext(id);
+    }
 }
 
 void ContextView::renderContent() {
@@ -484,42 +528,34 @@ void ContextView::addContextHeader(const Context *context) {
     auto *header = new QFrame(contentLayout->parentWidget());
     header->setObjectName("contextHeader");
     header->setAccessibleName(title);
+    header->setMinimumHeight(CONTEXT_HEADER_HEIGHT);
+    if (context && context->color.isValid()) {
+        header->setStyleSheet(QStringLiteral("QFrame#contextHeader { background: %1; } QLabel { color: %2; }")
+            .arg(context->color.name(), contrastingTextColor(context->color).name()));
+    }
     auto *headerLayout = new QHBoxLayout(header);
     const int inset = Theme::metric("spaceLg");
     const int verticalInset = Theme::metric("spaceSm");
     headerLayout->setContentsMargins(inset, verticalInset, inset, verticalInset);
     headerLayout->setSpacing(Theme::metric("spaceSm"));
+    if (context) {
+        const QIcon contextImage = contextIcon(context->icon);
+        if (!contextImage.isNull()) {
+            auto *icon = new QLabel(header);
+            icon->setPixmap(contextImage.pixmap(Theme::iconSize("iconNavigation"), header->devicePixelRatioF()));
+            headerLayout->addWidget(icon, 0, Qt::AlignVCenter);
+        }
+    }
     headerLayout->addWidget(new ContextSectionTitle(
-        title, Theme::metric("fontSection"), Theme::fontWeight("fontWeightEmphasis"), header), 1);
+        title, Theme::metric("fontHeading"), Theme::fontWeight("fontWeightEmphasis"), header), 1);
 
     if (context) {
-        const int id = context->id;
         const QString countText = context->entityCount == 1
             ? "1 verknüpfter Eintrag"
             : QString("%1 verknüpfte Einträge").arg(context->entityCount);
         auto *count = new QLabel(countText, header);
         count->setObjectName("contextHeaderDetail");
-        headerLayout->addWidget(count);
-
-        auto *menu = addActionsMenu(*headerLayout, "Kontextaktionen", "Aktionen für " + title);
-        auto *createGoal = menu->addAction(Icons::get(Icons::Add), "Ziel erstellen");
-        connect(createGoal, &QAction::triggered, this, [this, id] { openGoalDialog(id, std::nullopt); });
-        auto *showCompleted = menu->addAction("Abgeschlossene Ziele anzeigen");
-        showCompleted->setCheckable(true);
-        showCompleted->setChecked(showCompletedGoals.contains(id));
-        connect(showCompleted, &QAction::toggled, this, [this, id](const bool checked) {
-            if (checked) {
-                showCompletedGoals.insert(id);
-            } else {
-                showCompletedGoals.remove(id);
-            }
-            QMetaObject::invokeMethod(this, &ContextView::renderContent, Qt::QueuedConnection);
-        });
-        menu->addSeparator();
-        auto *edit = menu->addAction(Icons::get(Icons::Edit), "Bearbeiten");
-        auto *remove = menu->addAction(Icons::get(Icons::Delete), "Löschen");
-        connect(edit, &QAction::triggered, this, [this, context] { openContextDialog(*context); });
-        connect(remove, &QAction::triggered, this, [this, id] { apiClient.deleteContext(id); });
+        headerLayout->addWidget(count, 0, Qt::AlignRight | Qt::AlignVCenter);
     }
     contentLayout->addWidget(header);
 }
@@ -561,6 +597,13 @@ void ContextView::addGoal(QVBoxLayout &layout, const Context &context, const Goa
     auto *titleRow = new QHBoxLayout;
     titleRow->setSpacing(spacing);
     headerLayout->addLayout(titleRow);
+    auto *toggle = new QToolButton(header);
+    const int toggleSize = Theme::metric("spaceXl");
+    toggle->setCheckable(true);
+    toggle->setFixedSize(toggleSize, toggleSize);
+    toggle->setIconSize(Theme::iconSize("iconSmall"));
+    toggle->setCursor(Qt::PointingHandCursor);
+    titleRow->addWidget(toggle);
     static const QIcon goalIcon = Icons::get(Icons::Goal);
     auto *icon = new QLabel(header);
     icon->setPixmap(goalIcon.pixmap(Theme::iconSize("iconAction"), header->devicePixelRatioF()));
@@ -596,6 +639,22 @@ void ContextView::addGoal(QVBoxLayout &layout, const Context &context, const Goa
     if (entries.count() == 0) {
         addDetailLabel(entries, "Keine zugeordneten Elemente")->setForegroundRole(QPalette::PlaceholderText);
     }
+
+    const auto applyExpansion = [toggle, entriesWidget = entries.parentWidget(), title = goal.name](const bool open) {
+        updateExpansionButton(*toggle, title, open);
+        entriesWidget->setVisible(open);
+    };
+    const bool open = !collapsedGoals.contains(goal.entityId);
+    toggle->setChecked(open);
+    applyExpansion(open);
+    connect(toggle, &QToolButton::toggled, header, [this, id = goal.entityId, applyExpansion](const bool open) {
+        if (open) {
+            collapsedGoals.remove(id);
+        } else {
+            collapsedGoals.insert(id);
+        }
+        applyExpansion(open);
+    });
 }
 
 void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, const Goal *goal) {
