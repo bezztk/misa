@@ -1071,6 +1071,19 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     editModeButton->setFixedHeight(buttonHeight);
     editModeButton->setStyleSheet(Theme::style(Theme::navigationSegments));
 
+    auto *actionsButton = new QToolButton(toolbar);
+    actionsButton->setIcon(Icons::get(Icons::Options));
+    actionsButton->setIconSize(Theme::iconSize("iconStandard"));
+    actionsButton->setAutoRaise(true);
+    actionsButton->setFixedSize(buttonHeight, buttonHeight);
+    actionsButton->setAccessibleName("Aufschrieb-Aktionen");
+    actionsButton->setToolTip("Aufschrieb-Aktionen");
+    connect(actionsButton, &QToolButton::clicked, this, [this, actionsButton] {
+        if (const auto *item = findDomainNodeItem(currentNodeId)) {
+            showDomainNodeContextMenu(item->index(), actionsButton->mapToGlobal(QPoint(0, actionsButton->height())));
+        }
+    });
+
     detailsButton = new QToolButton(toolbar);
     detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
     detailsButton->setIcon(Icons::get(Icons::Sidebar));
@@ -1082,6 +1095,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     detailsButton->setToolTip("Details einblenden");
     toolbarLayout->addWidget(editModeButton);
     toolbarLayout->addStretch();
+    toolbarLayout->addWidget(actionsButton);
     toolbarLayout->addWidget(detailsButton);
     editorLayout->addWidget(toolbar);
 
@@ -1520,9 +1534,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 saveStatus->setState(SaveStatus::Saved);
             });
     connect(treeView, &QTreeView::customContextMenuRequested, this,
-            [this](const QPoint &position) {
-                showDomainNodeContextMenu(position);
-            });
+            &DomainView::showDomainTreeContextMenu);
     connect(treeView, &QTreeView::clicked, this, [this](const QModelIndex &index) {
         if (commentIndicatorPressed) {
             commentIndicatorPressed = false;
@@ -2037,7 +2049,7 @@ void DomainView::updateDomainCounts() {
     }
 }
 
-void DomainView::showDomainNodeContextMenu(const QPoint &position) {
+void DomainView::showDomainTreeContextMenu(const QPoint &position) {
     QModelIndex index = treeView->indexAt(position);
 
     if (!index.isValid()) {
@@ -2108,7 +2120,12 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         return;
     }
 
-    QMenu menu(treeView);
+    showDomainNodeContextMenu(index, treeView->viewport()->mapToGlobal(position));
+}
+
+void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoint &globalPosition) {
+    const int nodeId = index.data(Qt::UserRole).toInt();
+    QMenu menu(this);
     QMenu *addMenu = menu.addMenu("Hinzufügen");
     QAction *createAction = addMenu->addAction(
         Icons::get(Icons::Node),
@@ -2164,12 +2181,20 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         deleteDocumentAction = menu.addAction(Icons::get(Icons::Delete), "Aufschrieb löschen");
     }
     QAction *deleteAction = menu.addAction(Icons::get(Icons::Delete), "Löschen");
-    QAction *selectedAction = menu.exec(treeView->viewport()->mapToGlobal(position));
-    const int nodeId = index.data(Qt::UserRole).toInt();
+    QAction *selectedAction = menu.exec(globalPosition);
+    if (!selectedAction) {
+        return;
+    }
+
+    const auto *item = findDomainNodeItem(nodeId);
+    if (!item) {
+        return;
+    }
+    const QModelIndex currentIndex = item->index();
 
     if (selectedAction == createAction) {
         const auto input = showTextInputDialog(
-            treeView,
+            this,
             "Unterknoten hinzufügen",
             "Name"
         );
@@ -2180,28 +2205,28 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         }
     } else if (selectedAction == editAction) {
         showDomainNodeDialog(
-            treeView,
+            this,
             apiClient,
             nodeId,
             apiClient.metadata(),
-            index.data(NODE_NAME_ROLE).toString(),
-            optionalRole(index, CONTEXT_ID_ROLE),
-            hasDocument,
-            optionalRole(index, KNOWLEDGE_LEVEL_ROLE),
-            optionalRole(index, COMPLETENESS_LEVEL_ROLE),
-            optionalRole(index, FLASHCARD_STATUS_ROLE),
-            optionalRole(index, VERIFICATION_STATUS_ROLE),
-            optionalRole(index, VERIFICATION_LEVEL_ROLE)
+            currentIndex.data(NODE_NAME_ROLE).toString(),
+            optionalRole(currentIndex, CONTEXT_ID_ROLE),
+            currentIndex.data(HAS_DOCUMENT_ROLE).toBool(),
+            optionalRole(currentIndex, KNOWLEDGE_LEVEL_ROLE),
+            optionalRole(currentIndex, COMPLETENESS_LEVEL_ROLE),
+            optionalRole(currentIndex, FLASHCARD_STATUS_ROLE),
+            optionalRole(currentIndex, VERIFICATION_STATUS_ROLE),
+            optionalRole(currentIndex, VERIFICATION_LEVEL_ROLE)
         );
     } else if (selectedAction == pursuitAction) {
-        showPursuitDialog(treeView, apiClient, nodeId, index.data(PURSUIT_ROLE).value<PursuitGoals>());
+        showPursuitDialog(this, apiClient, nodeId, currentIndex.data(PURSUIT_ROLE).value<PursuitGoals>());
     } else if (selectedAction == commentsAction) {
         showDomainNodeComments(nodeId);
     } else if (createDocumentAction && selectedAction == createDocumentAction) {
         apiClient.createDocument(nodeId);
     } else if (deleteDocumentAction && selectedAction == deleteDocumentAction
                && QMessageBox::question(
-                   treeView,
+                   this,
                    "Aufschrieb löschen",
                    "Aufschrieb dieses Domain Nodes löschen?"
                ) == QMessageBox::Yes) {
@@ -2211,10 +2236,10 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         );
     } else if (documentHistoryAction && selectedAction == documentHistoryAction) {
         const QString title = "Aufschrieb-Versionshistorie – "
-            + index.data(NODE_NAME_ROLE).toString();
+            + currentIndex.data(NODE_NAME_ROLE).toString();
         prepareNodeAction(nodeId, [view = QPointer<DomainView>(this), nodeId, title] {
             if (view) {
-                showDocumentVersionHistoryDialog(view->treeView, view->apiClient, nodeId, title);
+                showDocumentVersionHistoryDialog(view.data(), view->apiClient, nodeId, title);
             }
         });
     } else if (selectedAction == createTaskAction) {
@@ -2225,14 +2250,14 @@ void DomainView::showDomainNodeContextMenu(const QPoint &position) {
         addSource(nodeId);
     } else if (selectedAction == historyAction) {
         showVersionHistoryDialog(
-            treeView,
+            this,
             apiClient,
             nodeId,
-            "Versionshistorie – " + index.data(NODE_NAME_ROLE).toString()
+            "Versionshistorie – " + currentIndex.data(NODE_NAME_ROLE).toString()
         );
     } else if (selectedAction == deleteAction
                && QMessageBox::question(
-                   treeView,
+                   this,
                    "Bereich löschen",
                    "Bereich einschließlich aller Unterbereiche löschen?"
                ) == QMessageBox::Yes) {

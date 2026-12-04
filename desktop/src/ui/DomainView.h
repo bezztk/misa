@@ -45,7 +45,8 @@ private:
         const std::vector<MetadataItem> &domains,
         const std::vector<DomainNode> &nodes
     );
-    void showDomainNodeContextMenu(const QPoint &position);
+    void showDomainTreeContextMenu(const QPoint &position);
+    void showDomainNodeContextMenu(const QModelIndex &index, const QPoint &globalPosition);
     void showDomainNodeComments(int nodeId);
     void createTask(int nodeId);
     void editTask(int taskId);
