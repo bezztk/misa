@@ -525,9 +525,11 @@ RoutineView *MainWindow::openRoutines() {
 IdeaView *MainWindow::openIdeas() {
     bool created = false;
     auto *view = static_cast<IdeaView *>(workspaceManager->openView(
-        "ideas", "Ideen", Icons::get(Icons::Thoughts), [this, &created] {
+        "ideas", "Gedanken", Icons::get(Icons::Thoughts), [this, &created] {
             created = true;
             auto *view = new IdeaView(apiClient);
+            connect(view, &IdeaView::openContextRequested, this,
+                    [this](const int id) { openContexts()->showContext(id); });
             connect(&apiClient, &ApiClient::metadataReceived,
                     view, &IdeaView::refreshMetadata);
             view->refreshMetadata();

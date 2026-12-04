@@ -411,6 +411,17 @@ void ContextView::openCreateDialog() {
     openContextDialog(std::nullopt);
 }
 
+void ContextView::showContext(const int id) {
+    for (int row = 0; row < navigation->count(); ++row) {
+        auto *item = navigation->item(row);
+        if (item->data(Qt::UserRole).toInt() == id) {
+            navigation->setCurrentItem(item);
+            navigation->scrollToItem(item);
+            return;
+        }
+    }
+}
+
 void ContextView::renderNavigation() {
     const auto *current = navigation->currentItem();
     const int selectedId = current ? current->data(Qt::UserRole).toInt() : WITHOUT_CONTEXT;

@@ -12,11 +12,16 @@ class QScrollArea;
 class QVBoxLayout;
 
 class IdeaView final : public QWidget {
+    Q_OBJECT
+
 public:
     explicit IdeaView(ApiClient &apiClient, QWidget *parent = nullptr);
     void refreshMetadata();
     void openCreateDialog();
     void showIdea(int id);
+
+signals:
+    void openContextRequested(int id);
 
 private:
     void renderIdeas();

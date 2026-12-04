@@ -1,6 +1,7 @@
 #include "IdeaView.h"
 #include "resources/Icons.h"
 #include "Theme.h"
+#include "UiLocale.h"
 
 #include "CommentUi.h"
 #include "DialogUtils.h"
@@ -11,6 +12,7 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -70,7 +72,7 @@ protected:
 IdeaView::IdeaView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client), scroll(new QScrollArea(this)) {
     auto *outerLayout = new QHBoxLayout(this);
-    outerLayout->setContentsMargins(Theme::metric("spaceXl"), 0, Theme::metric("spaceXl"), 0);
+    outerLayout->setContentsMargins(0, 0, 0, 0);
 
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -81,8 +83,8 @@ IdeaView::IdeaView(ApiClient &client, QWidget *parent)
     auto *phaseContent = new QWidget;
     phaseContent->setStyleSheet(Theme::style(Theme::ideaPhases));
     phaseLayout = new QVBoxLayout(phaseContent);
-    phaseLayout->setContentsMargins(0, Theme::metric("spaceXl"), 0, Theme::metric("spaceXl"));
-    phaseLayout->setSpacing(Theme::metric("spaceXl"));
+    phaseLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceXl"));
+    phaseLayout->setSpacing(Theme::metric("spaceLg"));
     phaseLayout->setAlignment(Qt::AlignTop);
     scroll->setWidget(phaseContent);
     phaseContent->setAutoFillBackground(false);
@@ -143,9 +145,6 @@ void IdeaView::renderIdeas() {
         delete item;
     }
 
-    auto phaseFont = font();
-    phaseFont.setPixelSize(Theme::metric("fontHeading"));
-    phaseFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
     constexpr std::array phaseIcons{
         std::pair{1, Icons::Inbox},
         std::pair{2, Icons::Sprout},
@@ -162,34 +161,37 @@ void IdeaView::renderIdeas() {
         auto *section = new QWidget;
         auto *sectionLayout = new QVBoxLayout(section);
         sectionLayout->setContentsMargins(0, 0, 0, 0);
-        sectionLayout->setSpacing(Theme::metric("spaceXs"));
+        sectionLayout->setSpacing(0);
 
-        auto *heading = new QHBoxLayout;
+        auto *header = new QFrame(section);
+        header->setObjectName("ideaPhaseHeader");
+        header->setProperty("phaseId", phaseId);
+        auto *heading = new QHBoxLayout(header);
+        const int horizontalInset = Theme::metric("spaceLg");
+        const int verticalInset = Theme::metric("spaceMd");
+        heading->setContentsMargins(horizontalInset, verticalInset, horizontalInset, verticalInset);
         heading->setSpacing(Theme::metric("spaceSm"));
-        auto *phaseIcon = new QLabel(section);
-        phaseIcon->setPixmap(Icons::get(icon).pixmap(Theme::iconSize("iconAction")));
+        auto *phaseIcon = new QLabel(header);
+        phaseIcon->setPixmap(Icons::get(icon, Theme::color("textSecondary")).pixmap(Theme::iconSize("iconNavigation")));
         heading->addWidget(phaseIcon, 0, Qt::AlignVCenter);
-        auto *name = new QLabel(phase->name, section);
+        auto *name = new QLabel(phase->name, header);
         name->setObjectName("ideaPhaseName");
-        name->setProperty("phaseId", phaseId);
-        name->setFont(phaseFont);
         heading->addWidget(name, 1);
-        sectionLayout->addLayout(heading);
+        sectionLayout->addWidget(header);
 
-        auto *separator = new QFrame(section);
-        separator->setObjectName("ideaSeparator");
-        separator->setFixedHeight(1);
-        sectionLayout->addWidget(separator);
-
-        auto *rows = new QVBoxLayout;
-        rows->setSpacing(0);
         for (const Idea &idea : ideas) {
             const bool linked = linkedIdeaId == idea.id;
             if (idea.phaseId != phaseId || (idea.stateId != 1 && !linked)) {
                 continue;
             }
+            if (sectionLayout->count() > 1) {
+                auto *separator = new QFrame(section);
+                separator->setObjectName("ideaSeparator");
+                separator->setFixedHeight(Theme::metric("borderWidth"));
+                sectionLayout->addWidget(separator);
+            }
             auto *row = createRow(idea, section);
-            rows->addWidget(row);
+            sectionLayout->addWidget(row);
             if (linked) {
                 row->setProperty("linkedIdea", true);
                 if (revealLinkedIdea) {
@@ -197,13 +199,12 @@ void IdeaView::renderIdeas() {
                 }
             }
         }
-        if (rows->count() == 0) {
-            auto *empty = new QLabel(QString("Keine Idee in %1").arg(phase->name), section);
+        if (sectionLayout->count() == 1) {
+            auto *empty = new QLabel(QString("Kein Gedanke in %1").arg(phase->name), section);
             empty->setObjectName("ideaPhaseEmpty");
-            empty->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceXs"), 0, Theme::metric("spaceXs"));
-            rows->addWidget(empty);
+            empty->setContentsMargins(horizontalInset, verticalInset, horizontalInset, verticalInset);
+            sectionLayout->addWidget(empty);
         }
-        sectionLayout->addLayout(rows);
         phaseLayout->addWidget(section);
     }
     if (rowToReveal) {
@@ -219,26 +220,24 @@ void IdeaView::renderIdeas() {
 QWidget *IdeaView::createRow(const Idea &idea, QWidget *parent) {
     auto *ideaRow = new IdeaRow(parent);
     ideaRow->setAccessibleName("Idee bearbeiten: " + idea.title);
-    auto *row = new QHBoxLayout(ideaRow);
-    row->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceXs"),
-        Theme::metric("spaceSm"), Theme::metric("spaceXs"));
-    row->setSpacing(Theme::metric("spaceSm"));
+    auto *row = new QGridLayout(ideaRow);
+    const int horizontalInset = Theme::metric("spaceLg");
+    const int verticalInset = Theme::metric("spaceMd");
+    row->setContentsMargins(horizontalInset, verticalInset, horizontalInset, verticalInset);
+    row->setHorizontalSpacing(Theme::metric("spaceSm"));
+    row->setVerticalSpacing(Theme::metric("spaceXs"));
+    row->setColumnStretch(0, 1);
 
     auto *title = new ElidedLabel(idea.title, ideaRow);
     auto titleFont = title->font();
-    titleFont.setPixelSize(Theme::metric("fontBody"));
+    titleFont.setPixelSize(Theme::metric("fontTitle"));
     titleFont.setWeight(Theme::fontWeight("fontWeightNormal"));
     title->setFont(titleFont);
-    row->addWidget(title, 1);
+    row->addWidget(title, 0, 0);
 
-    const auto addMetadataSeparator = [row, ideaRow] {
-        if (row->count() > 1) {
-            auto *separator = new QLabel(QStringLiteral("·"), ideaRow);
-            separator->setObjectName("ideaMetadataSeparator");
-            row->addWidget(separator);
-        }
-    };
-
+    auto *metadata = new QHBoxLayout;
+    metadata->setSpacing(Theme::metric("spaceSm"));
+    row->addLayout(metadata, 0, 1, Qt::AlignRight);
     if (!idea.comments.empty()) {
         auto *comments = new QHBoxLayout;
         comments->setSpacing(Theme::metric("spaceTight"));
@@ -249,28 +248,36 @@ QWidget *IdeaView::createRow(const Idea &idea, QWidget *parent) {
         count->setObjectName("ideaCommentCount");
         count->setAccessibleName(QString("%1 Kommentare").arg(idea.comments.size()));
         comments->addWidget(count, 0, Qt::AlignVCenter);
-        row->addLayout(comments);
+        metadata->addLayout(comments);
+    }
+
+    const QString createdAt = germanUiLocale().toString(idea.createdAt.toLocalTime().date(), "dddd, d. MMMM");
+    if (!createdAt.isEmpty()) {
+        if (!idea.comments.empty()) {
+            auto *separator = new QLabel(QStringLiteral("·"), ideaRow);
+            separator->setObjectName("ideaMetadataSeparator");
+            metadata->addWidget(separator);
+        }
+        auto *date = new QLabel(createdAt, ideaRow);
+        date->setObjectName("ideaDate");
+        metadata->addWidget(date);
     }
 
     const auto context = std::ranges::find(contexts, idea.contextId.value_or(0), &Context::id);
     if (context != contexts.end() && !context->title.trimmed().isEmpty()) {
-        addMetadataSeparator();
-        auto *contextName = new ElidedLabel(context->title, ideaRow);
-        contextName->setObjectName("ideaContext");
-        contextName->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        if (context->color.isValid()) {
-            contextName->setStyleSheet("color: " + context->color.name() + ";");
-        }
-        contextName->setMaximumWidth(contextName->sizeHint().width());
-        row->addWidget(contextName, 1);
-    }
-
-    const QString createdAt = idea.createdAt.toLocalTime().toString("dd.MM.yyyy");
-    if (!createdAt.isEmpty()) {
-        addMetadataSeparator();
-        auto *date = new QLabel(createdAt, ideaRow);
-        date->setObjectName("ideaDate");
-        row->addWidget(date);
+        auto *assignment = new QLabel(ideaRow);
+        assignment->setObjectName("ideaContext");
+        assignment->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        assignment->setTextFormat(Qt::RichText);
+        assignment->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+        assignment->setContextMenuPolicy(Qt::NoContextMenu);
+        assignment->setText(QStringLiteral(
+            "Dem Kontext <a href=\"context\" style=\"color: %1;\">%2</a> zugewiesen"
+        ).arg(Theme::value("accent"), context->title.toHtmlEscaped()));
+        connect(assignment, &QLabel::linkActivated, this, [this, id = context->id] {
+            emit openContextRequested(id);
+        });
+        row->addWidget(assignment, 1, 0, 1, 2);
     }
 
     auto *menu = new QMenu(ideaRow);

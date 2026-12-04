@@ -81,10 +81,10 @@ const QHash<QString, QString> &tokens() {
         {"watchedSurface", "#293831"},
         {"watchedText", "#B8D9C1"},
         {"watchedBorder", "#3F5949"},
-        {"ideaInitial", "#AAB8CC"},
-        {"ideaExploration", "#C3AED8"},
-        {"ideaDevelopment", "#D8BE91"},
-        {"ideaCompleted", "#A8C5B0"},
+        {"ideaInitial", "rgba(170, 184, 204, 64)"},
+        {"ideaExploration", "rgba(195, 174, 216, 64)"},
+        {"ideaDevelopment", "rgba(216, 190, 145, 64)"},
+        {"ideaCompleted", "rgba(168, 197, 176, 64)"},
         {"calendarRoutineSurface", "#344934"},
         {"calendarTaskSurface", "#354C60"},
         {"calendarEntrySurface", "#30485B"},
@@ -772,10 +772,15 @@ const char formDialog[] = R"(
 )";
 
 const char ideaPhases[] = R"(
-    QLabel#ideaPhaseName[phaseId="1"] { color: ${ideaInitial}; }
-    QLabel#ideaPhaseName[phaseId="2"] { color: ${ideaExploration}; }
-    QLabel#ideaPhaseName[phaseId="3"] { color: ${ideaDevelopment}; }
-    QLabel#ideaPhaseName[phaseId="5"] { color: ${ideaCompleted}; }
+    QFrame#ideaPhaseHeader[phaseId="1"] { background: ${ideaInitial}; }
+    QFrame#ideaPhaseHeader[phaseId="2"] { background: ${ideaExploration}; }
+    QFrame#ideaPhaseHeader[phaseId="3"] { background: ${ideaDevelopment}; }
+    QFrame#ideaPhaseHeader[phaseId="5"] { background: ${ideaCompleted}; }
+    QLabel#ideaPhaseName {
+        color: ${textPrimary};
+        font-size: 22px;
+        font-weight: ${fontWeightEmphasis};
+    }
     QFrame#ideaSeparator {
         background: ${borderSubtle};
     }
@@ -787,6 +792,7 @@ const char ideaPhases[] = R"(
     QLabel#ideaPhaseEmpty {
         color: ${textSecondary};
     }
+    QLabel#ideaDate, QLabel#ideaContext { font-size: ${fontCaption}px; }
 )";
 
 const char learningAnswer[] = "font-size: ${fontStudyAnswer}px;";

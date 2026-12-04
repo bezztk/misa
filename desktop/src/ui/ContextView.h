@@ -25,6 +25,7 @@ class ContextView final : public QWidget {
 public:
     explicit ContextView(ApiClient &apiClient, QWidget *parent = nullptr);
     void openCreateDialog();
+    void showContext(int id);
 
 signals:
     void openTaskRequested(int id);
