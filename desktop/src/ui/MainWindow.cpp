@@ -733,7 +733,8 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         setEnabled(false);
         apiClient.flushPlaybackEvents([this] {
             closeAfterSave = true;
-            close();
+            // Let Qt finish processing the original close event before closing again.
+            QTimer::singleShot(0, this, &QWidget::close);
         });
     });
 }
