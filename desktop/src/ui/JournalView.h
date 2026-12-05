@@ -8,6 +8,7 @@
 #include <array>
 
 class ApiClient;
+class JournalCalendarButton;
 class QPlainTextEdit;
 class QScrollArea;
 class QToolButton;
@@ -39,8 +40,8 @@ private:
     const JournalEntry *answerFor(const JournalPrompt &prompt, const QDate &date) const;
     Progress progressFor(JournalPeriodType period, const QDate &date) const;
     void updateCalendar();
-    void updatePeriodButton(QToolButton &button, JournalPeriodType period, const QDate &date,
-                            const QString &title, bool stacked = false, bool today = false);
+    void updatePeriodButton(JournalCalendarButton &button, JournalPeriodType period, const QDate &date,
+                            const QString &title, bool today = false);
     void renderOverview();
     void renderOverviewGroup(QVBoxLayout &layout, JournalPeriodType period, const QDate &date);
     void renderReflection();
@@ -55,10 +56,10 @@ private:
     QDate selectedDate;
     QDate visibleMonth;
     JournalPeriodType selectedPeriod = JournalPeriodType::Daily;
-    QToolButton *monthButton;
-    QToolButton *yearButton;
-    std::array<QToolButton *, 6> weekButtons{};
-    std::array<QToolButton *, 42> dayButtons{};
+    JournalCalendarButton *monthButton;
+    JournalCalendarButton *yearButton;
+    std::array<JournalCalendarButton *, 6> weekButtons{};
+    std::array<JournalCalendarButton *, 42> dayButtons{};
     QScrollArea *overview;
     QScrollArea *scroll;
     std::optional<JournalMonth> monthData;

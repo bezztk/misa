@@ -1,12 +1,10 @@
-use crate::models::journal::{
-    CreateJournalEntry, JournalEntry, JournalPeriodType, JournalPrompt, JournalPromptAppearance,
-};
+use crate::models::journal::{CreateJournalEntry, JournalEntry, JournalPeriodType, JournalPrompt};
 use chrono::NaiveDate;
 use sqlx::PgPool;
 
 pub async fn get_prompts(pool: &PgPool) -> Result<Vec<JournalPrompt>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, period_type, title, icon, background_color, prompt_text_color, entry_text_color
+        "SELECT id, period_type, title, icon
          FROM journal_prompts
          ORDER BY id",
     )
@@ -47,23 +45,16 @@ pub async fn get_month_entries(
     .await
 }
 
-pub async fn update_prompt_appearance(
+pub async fn update_prompt_icon(
     pool: &PgPool,
     id: i32,
-    appearance: &JournalPromptAppearance,
+    icon: Option<&[u8]>,
 ) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query(
-        "UPDATE journal_prompts
-         SET icon = $2, background_color = $3, prompt_text_color = $4, entry_text_color = $5
-         WHERE id = $1",
-    )
-    .bind(id)
-    .bind(appearance.icon.as_deref())
-    .bind(appearance.background_color.as_deref())
-    .bind(appearance.prompt_text_color.as_deref())
-    .bind(appearance.entry_text_color.as_deref())
-    .execute(pool)
-    .await?;
+    let result = sqlx::query("UPDATE journal_prompts SET icon = $2 WHERE id = $1")
+        .bind(id)
+        .bind(icon)
+        .execute(pool)
+        .await?;
     Ok(result.rows_affected() != 0)
 }
 

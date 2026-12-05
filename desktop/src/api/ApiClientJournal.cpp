@@ -15,10 +15,7 @@ JournalPrompt journalPromptFromJson(const QJsonObject &data) {
         .id = data["id"].toInt(),
         .periodType = static_cast<JournalPeriodType>(data["period_type"].toInt(-1)),
         .title = data["title"].toString(),
-        .icon = ApiJson::toBytes(data["icon"]),
-        .backgroundColor = QColor(data["background_color"].toString()),
-        .promptTextColor = QColor(data["prompt_text_color"].toString()),
-        .entryTextColor = QColor(data["entry_text_color"].toString())
+        .icon = ApiJson::toBytes(data["icon"])
     };
 }
 
@@ -61,14 +58,8 @@ void ApiClient::getJournalMonth(
 }
 
 void ApiClient::updateJournalPromptAppearance(const JournalPrompt &prompt) {
-    const auto colorValue = [](const QColor &color) {
-        return color.isValid() ? QJsonValue(color.name()) : QJsonValue(QJsonValue::Null);
-    };
     const QJsonObject body{
-        {"icon", prompt.icon.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(ApiJson::fromBytes(prompt.icon))},
-        {"background_color", colorValue(prompt.backgroundColor)},
-        {"prompt_text_color", colorValue(prompt.promptTextColor)},
-        {"entry_text_color", colorValue(prompt.entryTextColor)}
+        {"icon", prompt.icon.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(ApiJson::fromBytes(prompt.icon))}
     };
     sendChange(QString("%1/prompts/%2/appearance").arg(PATH_JOURNAL).arg(prompt.id),
                "PUT", body, &ApiClient::journalPromptAppearanceChanged);

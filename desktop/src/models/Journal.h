@@ -2,7 +2,6 @@
 #define DESKTOP_JOURNAL_H
 
 #include <QByteArray>
-#include <QColor>
 #include <QDateTime>
 #include <QString>
 
@@ -16,9 +15,6 @@ struct JournalPrompt {
     JournalPeriodType periodType;
     QString title;
     QByteArray icon;
-    QColor backgroundColor;
-    QColor promptTextColor;
-    QColor entryTextColor;
 };
 
 struct JournalEntry {

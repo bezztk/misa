@@ -1190,13 +1190,10 @@ CREATE TABLE text_entries
 
 CREATE TABLE journal_prompts
 (
-    id                integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    period_type       integer NOT NULL CHECK (period_type BETWEEN 0 AND 3),
-    title             text NOT NULL,
-    icon              bytea,
-    background_color  varchar(7),
-    prompt_text_color varchar(7),
-    entry_text_color  varchar(7)
+    id          int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    period_type integer NOT NULL CHECK (period_type BETWEEN 0 AND 3),
+    title       text NOT NULL,
+    icon        bytea
 );
 
 INSERT INTO journal_prompts (period_type, title)

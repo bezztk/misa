@@ -23,10 +23,7 @@ pub async fn update_prompt_appearance(
     Path(id): Path<i32>,
     Json(appearance): Json<JournalPromptAppearance>,
 ) -> ApiResult<StatusCode> {
-    if !appearance.has_valid_colors() {
-        return Err(ApiError::BadRequest);
-    }
-    if !journal_repository::update_prompt_appearance(&pool, id, &appearance).await? {
+    if !journal_repository::update_prompt_icon(&pool, id, appearance.icon.as_deref()).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
