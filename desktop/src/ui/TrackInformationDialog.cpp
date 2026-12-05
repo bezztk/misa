@@ -104,7 +104,7 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
                                                QWidget *parent)
     : QDialog(parent) {
     setWindowTitle("Track bearbeiten");
-    resize(550, 690);
+    resize(550, 800);
     auto *layout = new QVBoxLayout(this);
 
     auto *scroll = new QScrollArea(this);

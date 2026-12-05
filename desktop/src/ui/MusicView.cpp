@@ -29,6 +29,7 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QRandomGenerator>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QSet>
 #include <QSignalBlocker>
@@ -67,6 +68,19 @@ struct TrackTaskTag {
 };
 
 using TrackTaskTags = QList<TrackTaskTag>;
+
+class TrackListWidget final : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override {
+        QListWidget::resizeEvent(event);
+        if (event->size().width() != event->oldSize().width()) {
+            scheduleDelayedItemsLayout();
+        }
+    }
+};
 
 QString formatPlaybackTime(const qint64 milliseconds) {
     const qint64 seconds = milliseconds / 1000;
@@ -367,7 +381,7 @@ private:
 }
 
 MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), list(new QListWidget(this)) {
+    : QWidget(parent), apiClient(apiClient), list(new TrackListWidget(this)) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
