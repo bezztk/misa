@@ -218,17 +218,21 @@ public:
         const bool open = option->state.testFlag(State_On);
         const bool focused = enabled && (open || option->state.testFlag(State_HasFocus));
         const bool hovered = enabled && option->state.testFlag(State_MouseOver);
+        const bool compact = widget && widget->property(compactComboBoxProperty).toBool();
         const QRect rect = option->rect;
         const QRect arrow = subControlRect(control, option, SC_ComboBoxArrow, widget);
         const int separatorX = option->direction == Qt::RightToLeft ? arrow.right() : arrow.left();
 
         painter->save();
-        painter->fillRect(rect, Theme::color(open ? "stateSelected" : hovered ? "stateHover" : "surfaceInput"));
-        painter->setPen(Theme::color(focused ? "borderFocus" : "borderControl"));
+        const char *surface = compact ? "surfaceRaised" : "surfaceInput";
+        painter->fillRect(rect, Theme::color(open ? "stateSelected" : hovered ? "stateHover" : surface));
+        painter->setPen(Theme::color(focused ? "borderFocus" : compact ? "borderSubtle" : "borderControl"));
         painter->setBrush(Qt::NoBrush);
         painter->drawRect(rect.adjusted(0, 0, -1, -1));
-        painter->setPen(Theme::color("borderControl"));
-        painter->drawLine(separatorX, arrow.top(), separatorX, arrow.bottom());
+        if (!compact) {
+            painter->setPen(Theme::color("borderControl"));
+            painter->drawLine(separatorX, arrow.top(), separatorX, arrow.bottom());
+        }
 
         const QPoint center = arrow.center();
         const int direction = open ? -1 : 1;

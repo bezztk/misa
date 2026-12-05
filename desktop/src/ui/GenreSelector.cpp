@@ -1,5 +1,6 @@
 #include "GenreSelector.h"
 
+#include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 #include "FlowLayout.h"
 #include "ListUi.h"
@@ -18,7 +19,7 @@
 #include <utility>
 
 namespace {
-constexpr int chipHeight = 22;
+constexpr int chipHeight = 25;
 constexpr int allIndex = 0;
 constexpr int standaloneIndex = 1;
 
@@ -26,7 +27,7 @@ constexpr auto chipStyle = R"(
     QToolButton#genreOption, QFrame#selectedGenre {
         background: ${surfaceInput};
         border: ${borderWidth}px solid transparent;
-        border-radius: ${radiusLg}px;
+        border-radius: ${radiusMd}px;
         font-size: ${fontCaption}px;
     }
     QFrame#selectedGenre {
@@ -40,6 +41,9 @@ constexpr auto chipStyle = R"(
     QToolButton#genreOption {
         color: ${textPrimary};
         padding: 0 ${spaceSm}px;
+    }
+    QToolButton#genreOption[subGenre="true"], QLabel#genreName[subGenre="true"] {
+        font-style: italic;
     }
     QToolButton#genreOption[subGenre="true"], QLabel#genreEmpty { color: ${textSecondary}; }
     QLabel#genreName {
@@ -93,9 +97,12 @@ GenreSelector::GenreSelector(std::vector<MusicGenre> genres, std::vector<int> se
     controls->setSpacing(Theme::metric("spaceSm"));
     layout->addLayout(controls);
     search = addSearchField(*controls, "Genres suchen");
+    search->setStyleSheet({});
     filter = addFilterComboBox(*controls, "Genres filtern");
+    filter->setProperty(compactComboBoxProperty, true);
+    filter->setFixedHeight(Theme::metric("compactFieldHeight"));
     filter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    filter->setMinimumContentsLength(16);
+    filter->setMinimumContentsLength(14);
     filter->addItem("Alle Genres");
     filter->addItem("Eigenständige Genres");
     for (const auto &genre : this->genres) {
@@ -104,6 +111,7 @@ GenreSelector::GenreSelector(std::vector<MusicGenre> genres, std::vector<int> se
         }
     }
     layout->addLayout(availableChips);
+    layout->addStretch();
     setStyleSheet(Theme::style(chipStyle));
 
     connect(search, &QLineEdit::textChanged, this, &GenreSelector::refreshAvailable);

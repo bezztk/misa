@@ -1,6 +1,7 @@
 #include "TrackInformationDialog.h"
 
 #include "../api/ApiClient.h"
+#include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 #include "GenreSelector.h"
 #include "Theme.h"
@@ -16,6 +17,8 @@
 #include <QLineEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QScreen>
 #include <QScrollArea>
 #include <QUrl>
 #include <QUrlQuery>
@@ -32,18 +35,17 @@ constexpr auto dialogStyle = R"(
         font-size: ${fontTitle}px;
         font-weight: ${fontWeightEmphasis};
     }
-    QFrame#trackInformationDivider { background: ${borderSubtle}; }
+    QLabel#trackInformationFlags,
+    QLabel#trackInformationLink {
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+    }
+    QLabel#trackInformationFlags { font-weight: ${fontWeightEmphasis}; }
+    QLineEdit[formField="true"] {
+        background: ${surfaceRaised};
+        border-color: ${borderSubtle};
+    }
 )";
-
-void addSectionHeading(QBoxLayout &layout, const QString &text) {
-    auto *divider = new QFrame(layout.parentWidget());
-    divider->setObjectName("trackInformationDivider");
-    divider->setFixedHeight(Theme::metric("borderWidth"));
-    layout.addWidget(divider);
-    auto *heading = new QLabel(text, layout.parentWidget());
-    heading->setObjectName("trackInformationHeading");
-    layout.addWidget(heading);
-}
 
 void addRow(QFormLayout &form, const QString &caption, QWidget *field) {
     form.addRow(caption, field);
@@ -52,17 +54,18 @@ void addRow(QFormLayout &form, const QString &caption, QWidget *field) {
 
 QFormLayout *addForm(QBoxLayout &sections) {
     auto *form = new QFormLayout;
-    form->setLabelAlignment(Qt::AlignLeft);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     form->setHorizontalSpacing(Theme::metric("spaceMd"));
     sections.addLayout(form);
     return form;
 }
 
-QComboBox *addOptions(QFormLayout &form, const QString &caption, const QString &emptyLabel,
-                      const std::vector<TrackOption> &options, const std::optional<int> selectedId) {
-    auto *combo = new QComboBox(form.parentWidget());
+QComboBox *createOptions(QWidget *parent, const QString &emptyLabel, const std::vector<TrackOption> &options,
+                         const std::optional<int> selectedId) {
+    auto *combo = new QComboBox(parent);
+    combo->setProperty(compactComboBoxProperty, true);
     combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    combo->setFixedHeight(Theme::metric("formFieldHeight"));
+    combo->setFixedHeight(Theme::metric("compactFieldHeight"));
     if (!emptyLabel.isEmpty()) {
         combo->addItem(emptyLabel);
     }
@@ -72,19 +75,27 @@ QComboBox *addOptions(QFormLayout &form, const QString &caption, const QString &
     if (selectedId) {
         combo->setCurrentIndex(qMax(0, combo->findData(*selectedId)));
     }
+    return combo;
+}
+
+QComboBox *addOptions(QFormLayout &form, const QString &caption, const QString &emptyLabel,
+                      const std::vector<TrackOption> &options, const std::optional<int> selectedId) {
+    auto *combo = createOptions(form.parentWidget(), emptyLabel, options, selectedId);
     addRow(form, caption, combo);
     return combo;
 }
 
 QLabel *linkLabel(QWidget *parent, const QString &text, const QUrl &url) {
     auto *label = new QLabel(parent);
+    label->setObjectName("trackInformationLink");
     label->setWordWrap(true);
     label->setTextFormat(Qt::PlainText);
     label->setText(text.isEmpty() ? QStringLiteral("—") : text);
     if (!text.isEmpty() && url.isValid() && url.scheme() == "https") {
         label->setTextFormat(Qt::RichText);
-        label->setText(QString("<a href=\"%1\">%2</a>")
-                           .arg(url.toString(QUrl::FullyEncoded).toHtmlEscaped(), text.toHtmlEscaped()));
+        label->setText(QString("<a href=\"%1\" style=\"color: %2;\">%3</a>")
+                           .arg(url.toString(QUrl::FullyEncoded).toHtmlEscaped(),
+                                Theme::value("textSecondary"), text.toHtmlEscaped()));
         label->setTextInteractionFlags(Qt::TextBrowserInteraction);
         label->setOpenExternalLinks(true);
     }
@@ -99,29 +110,25 @@ std::optional<int> selectedId(const QComboBox &combo) {
 
 TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int id, const TrackEditDetails &details,
                                                QWidget *parent)
-    : QDialog(parent) {
+    : QDialog(parent), scroll(new QScrollArea(this)) {
     setWindowTitle("Track bearbeiten");
-    resize(800, 800);
-    auto *layout = new QVBoxLayout(this);
+    resize(800, height());
+    auto *contentLayout = new QVBoxLayout(this);
 
-    auto *scroll = new QScrollArea(this);
     scroll->setObjectName("trackInformationScroll");
     scroll->viewport()->setObjectName("trackInformationViewport");
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
-    layout->addWidget(scroll, 1);
+    contentLayout->addWidget(scroll, 1);
     auto *body = new QWidget(scroll);
     body->setObjectName("trackInformationContent");
     auto *sections = new QVBoxLayout(body);
     sections->setContentsMargins(0, 0, Theme::metric("spaceSm"), 0);
-    sections->setSpacing(Theme::metric("spaceSm"));
-    scroll->setWidget(body);
+    sections->setSpacing(Theme::metric("spaceMd"));
 
     auto *titles = addForm(*sections);
 
     auto *title = new QLineEdit(details.fields.title, body);
-    title->setProperty("formField", true);
-    title->setFixedHeight(Theme::metric("formFieldHeight"));
     addRow(*titles, "&Anzeigetitel", title);
 
     QUrl videoUrl("https://www.youtube.com/watch");
@@ -147,6 +154,9 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     auto *flags = new QVBoxLayout;
     flags->setSpacing(Theme::metric("spaceXs"));
     columns->addLayout(flags, 1);
+    auto *flagsHeading = new QLabel("Markierungen", body);
+    flagsHeading->setObjectName("trackInformationFlags");
+    flags->addWidget(flagsHeading);
     std::array<QCheckBox *, trackResearchTaskOptions.size()> researchChecks;
     for (size_t index = 0; index < trackResearchTaskOptions.size(); ++index) {
         const auto &option = trackResearchTaskOptions[index];
@@ -157,13 +167,24 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     }
     flags->addStretch();
 
-    addSectionHeading(*sections, "Klassifikation");
-    auto *classificationForm = addForm(*sections);
-    auto *classificationRating = addOptions(*classificationForm, "&Klassifikationssicherheit", {},
-                                            details.genreClassificationRatings,
-                                            details.fields.genreClassificationRatingId);
+    auto *classification = new QVBoxLayout;
+    classification->setSpacing(Theme::metric("spaceSm"));
+    sections->addLayout(classification);
+    auto *classificationHeader = new QHBoxLayout;
+    classificationHeader->setSpacing(Theme::metric("spaceMd"));
+    classification->addLayout(classificationHeader);
+    auto *classificationHeading = new QLabel("&Klassifikation", body);
+    classificationHeading->setObjectName("trackInformationHeading");
+    classificationHeader->addWidget(classificationHeading);
+    auto *classificationRating = createOptions(body, {}, details.genreClassificationRatings,
+                                               details.fields.genreClassificationRatingId);
+    classificationRating->setAccessibleName("Klassifikationssicherheit");
+    classificationRating->setFixedWidth(176);
+    classificationHeading->setBuddy(classificationRating);
+    classificationHeader->addWidget(classificationRating);
+    classificationHeader->addStretch();
     auto *genres = new GenreSelector(details.genres, details.fields.genreIds, body);
-    sections->addWidget(genres);
+    classification->addWidget(genres);
     const auto syncClassificationRating = [genres, classificationRating] {
         const bool hasGenres = !genres->selectedGenreIds().empty();
         if (!hasGenres) {
@@ -175,6 +196,7 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     syncClassificationRating();
 
     sections->addStretch();
+    scroll->setWidget(body);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Close, this);
     auto *save = buttons->button(QDialogButtonBox::Save);
@@ -182,10 +204,34 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     save->setEnabled(!title->text().trimmed().isEmpty());
     buttons->button(QDialogButtonBox::Close)->setText("Schließen");
     prepareFormDialog(*this, *buttons);
-    for (auto *form : {titles, metadata, classificationForm}) {
+    contentLayout->setContentsMargins(Theme::metric("spaceXl"), Theme::metric("spaceLg"),
+                                     Theme::metric("spaceXl"), Theme::metric("spaceMd"));
+    QList<QWidget *> labels;
+    for (auto *form : {titles, metadata}) {
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        form->setVerticalSpacing(Theme::metric("spaceXs"));
+        for (int row = 0; row < form->rowCount(); ++row) {
+            labels.append(form->itemAt(row, QFormLayout::LabelRole)->widget());
+        }
+    }
+    for (auto *field : body->findChildren<QLineEdit *>()) {
+        field->setFixedHeight(Theme::metric("compactFieldHeight"));
     }
     setStyleSheet(styleSheet() + Theme::style(dialogStyle));
+    int labelWidth = 0;
+    for (auto *label : labels) {
+        labelWidth = qMax(labelWidth, label->sizeHint().width());
+    }
+    for (auto *label : labels) {
+        label->setMinimumWidth(labelWidth);
+    }
+
+    fitTimer.setSingleShot(true);
+    connect(&fitTimer, &QTimer::timeout, this, &TrackInformationDialog::fitContents);
+    body->installEventFilter(this);
+    scroll->viewport()->installEventFilter(this);
+    layout()->activate();
+    fitContents();
     title->setFocus();
 
     connect(title, &QLineEdit::textChanged, this, [save](const QString &text) {
@@ -226,6 +272,30 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
             }
         });
     });
+}
+
+bool TrackInformationDialog::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == scroll->widget() && event->type() == QEvent::LayoutRequest) {
+        fitTimer.start(0);
+    } else if (watched == scroll->viewport() && event->type() == QEvent::Resize) {
+        const auto *resize = static_cast<QResizeEvent *>(event);
+        if (resize->size().width() != resize->oldSize().width()) {
+            fitTimer.start(0);
+        }
+    }
+    return QDialog::eventFilter(watched, event);
+}
+
+void TrackInformationDialog::fitContents() {
+    const auto *contents = scroll->widget();
+    const int contentWidth = qMax(scroll->maximumViewportSize().width(), contents->minimumSizeHint().width());
+    const int contentHeight = contents->heightForWidth(contentWidth);
+    const int chromeHeight = height() - scroll->viewport()->height();
+    const QRect available = screen()->availableGeometry();
+    resize(width(), qMin(contentHeight + chromeHeight, available.height() * 9 / 10));
+    if (isVisible() && frameGeometry().bottom() > available.bottom()) {
+        move(x(), qMax(available.top(), available.bottom() - frameGeometry().height() + 1));
+    }
 }
 
 void TrackInformationDialog::reject() {

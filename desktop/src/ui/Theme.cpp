@@ -141,6 +141,7 @@ const QHash<QString, QString> &tokens() {
         {"learningProgressMaxWidth", "144"},
         {"dialogMinWidth", "460"},
         {"formFieldHeight", "38"},
+        {"compactFieldHeight", "32"},
         {"formActionHeight", "36"},
         {"formActionWidth", "60"},
         {"formPrimaryWidth", "80"},
