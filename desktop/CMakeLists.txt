@@ -107,6 +107,8 @@ add_executable(desktop
         src/ui/GoalSelection.h
         src/ui/TaskRelationsDialog.cpp
         src/ui/TaskRelationsDialog.h
+        src/ui/RelationLink.cpp
+        src/ui/RelationLink.h
         src/ui/TaskRelationRow.cpp
         src/ui/TaskRelationRow.h
         src/ui/VersionHistoryDialog.cpp
@@ -117,6 +119,8 @@ add_executable(desktop
         src/ui/TaskView.h
         src/ui/PersonView.cpp
         src/ui/PersonView.h
+        src/ui/PersonLink.cpp
+        src/ui/PersonLink.h
         src/ui/PersonEditDialog.cpp
         src/ui/PersonEditDialog.h
         src/ui/TaskRatingBadges.cpp
@@ -156,6 +160,7 @@ add_executable(desktop
         src/ui/TrackInformationView.cpp
         src/ui/TrackInformationView.h
         src/models/Task.h
+        src/models/EntityRelation.h
         src/models/Person.h
         src/models/Context.h
         src/models/Goal.h

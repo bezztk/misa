@@ -49,6 +49,18 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             patch(journal_handler::update_entry).delete(journal_handler::delete_entry),
         )
         .route(
+            "/journal/relation-targets",
+            get(journal_handler::get_relation_targets),
+        )
+        .route(
+            "/journal/entries/{id}/relations",
+            get(journal_handler::get_entry_relations).post(journal_handler::create_entry_relation),
+        )
+        .route(
+            "/journal/entries/{id}/relations/{relation_id}",
+            delete(journal_handler::delete_entry_relation),
+        )
+        .route(
             "/sources",
             get(source_handler::get_sources).post(source_handler::create_source),
         )

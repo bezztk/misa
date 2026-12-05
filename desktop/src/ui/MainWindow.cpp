@@ -243,6 +243,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             [this](const int id) { openCalendar()->showEntry(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::ideaOpenRequested, this,
             [this](const int id) { openIdeas()->showIdea(id); }, Qt::QueuedConnection);
+    connect(&apiClient, &ApiClient::personOpenRequested, this,
+            [this](const int id) { openPersons()->showPerson(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::contextOpenRequested, this,
             [this](const int id) { openContexts()->showContext(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::domainNodeOpenRequested, this,

@@ -35,6 +35,7 @@ pub enum EntityType {
     Goal = 12,
     Person = 13,
     Track = 14,
+    JournalEntry = 15,
 }
 
 #[repr(i32)]

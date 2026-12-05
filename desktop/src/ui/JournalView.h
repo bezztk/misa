@@ -9,6 +9,8 @@
 
 class ApiClient;
 class JournalCalendarButton;
+class QLabel;
+class QMenu;
 class QPlainTextEdit;
 class QScrollArea;
 class QToolButton;
@@ -46,6 +48,9 @@ private:
     void renderOverviewGroup(QVBoxLayout &layout, JournalPeriodType period, const QDate &date);
     void renderReflection();
     void renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt, const JournalEntry *entry);
+    void renderEntryRelations(QVBoxLayout &layout, const JournalEntry &entry);
+    void setAnswerContextMenu(QLabel &answer, int id, const QString &title);
+    void addEntryRelationsAction(QMenu &menu, int id, const QString &title);
     void editPromptAppearance(JournalPrompt prompt);
     void editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton &trigger, JournalEntry entry);
     bool discardEntryEditor();

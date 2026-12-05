@@ -50,7 +50,10 @@ void ApiClient::getJournalMonth(
                 data.prompts.push_back(journalPromptFromJson(value.toObject()));
             }
             for (const auto &value : journal["entries"].toArray()) {
-                data.entries.push_back(journalEntryFromJson(value.toObject()));
+                const auto object = value.toObject();
+                auto entry = journalEntryFromJson(object);
+                entry.relations = parseRelations(object["relations"].toArray());
+                data.entries.push_back(std::move(entry));
             }
             received(std::move(data));
         }

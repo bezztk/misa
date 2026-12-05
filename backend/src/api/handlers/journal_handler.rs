@@ -1,7 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::journal::{
-    CreateJournalEntry, JournalMonth, JournalMonthQuery, JournalPromptAppearance,
-    UpdateJournalEntry,
+    CreateJournalEntry, CreateJournalRelation, JournalMonth, JournalMonthQuery,
+    JournalPromptAppearance, JournalRelation, JournalRelationTarget, UpdateJournalEntry,
 };
 use crate::repositories::journal_repository;
 use axum::Json;
@@ -61,6 +61,45 @@ pub async fn delete_entry(
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
     if !journal_repository::delete_entry(&pool, id).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn get_entry_relations(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<Json<Vec<JournalRelation>>> {
+    Ok(Json(
+        journal_repository::get_entry_relations(&pool, &[id]).await?,
+    ))
+}
+
+pub async fn get_relation_targets(
+    State(pool): State<PgPool>,
+) -> ApiResult<Json<Vec<JournalRelationTarget>>> {
+    Ok(Json(
+        journal_repository::get_additional_relation_targets(&pool).await?,
+    ))
+}
+
+pub async fn create_entry_relation(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(target): Json<CreateJournalRelation>,
+) -> ApiResult<StatusCode> {
+    match journal_repository::create_entry_relation(&pool, id, target).await? {
+        Some(true) => Ok(StatusCode::CREATED),
+        Some(false) => Err(ApiError::Conflict),
+        None => Err(ApiError::NotFound),
+    }
+}
+
+pub async fn delete_entry_relation(
+    State(pool): State<PgPool>,
+    Path((id, relation_id)): Path<(i32, i32)>,
+) -> ApiResult<StatusCode> {
+    if !journal_repository::delete_entry_relation(&pool, id, relation_id).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

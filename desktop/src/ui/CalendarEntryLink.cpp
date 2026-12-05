@@ -12,6 +12,12 @@ CalendarEntryLink::CalendarEntryLink(ApiClient &apiClient, QWidget *parent)
     });
 }
 
+CalendarEntryLink::CalendarEntryLink(ApiClient &apiClient, const int id, const QString &label, QWidget *parent)
+    : CalendarEntryLink(apiClient, parent) {
+    entryId = id;
+    setLinkTitle(label);
+}
+
 void CalendarEntryLink::setEntry(const CalendarEntry &entry, const QString &label) {
     entryId = entry.id;
     const auto dateFormat = "dd.MM.yyyy, HH:mm 'Uhr'";

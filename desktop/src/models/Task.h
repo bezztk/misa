@@ -7,31 +7,12 @@
 #include <vector>
 
 #include "Comment.h"
+#include "EntityRelation.h"
 
 enum class TaskField {
     Name = 1,
     StateId = 2,
     DueAt = 4
-};
-
-enum class TaskRelationType {
-    Contains = 1,
-    DependsOn = 2,
-    ShouldFollow = 3,
-    RelatesTo = 4,
-    PartOf = 5,
-    Blocks = 6,
-    ShouldPrecede = 7
-};
-
-enum class TaskRelationTarget { Task, Person };
-
-struct TaskRelation {
-    int id;
-    int targetId;
-    QString targetName;
-    TaskRelationTarget targetKind;
-    TaskRelationType type;
 };
 
 struct RoutineTask {
@@ -59,7 +40,7 @@ struct Task {
     std::optional<int> urgencyId;
     QDateTime dueAt;
     std::vector<Comment> comments;
-    std::vector<TaskRelation> relations;
+    std::vector<EntityRelation> relations;
     std::optional<int> estimatedEffortMinutes;
     std::optional<RoutineTask> routine;
 

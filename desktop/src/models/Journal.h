@@ -1,6 +1,8 @@
 #ifndef DESKTOP_JOURNAL_H
 #define DESKTOP_JOURNAL_H
 
+#include "EntityRelation.h"
+
 #include <QByteArray>
 #include <QDateTime>
 #include <QString>
@@ -24,6 +26,7 @@ struct JournalEntry {
     QDate date;
     QDateTime createdAt;
     QDateTime updatedAt;
+    std::vector<EntityRelation> relations;
 };
 
 struct JournalMonth {

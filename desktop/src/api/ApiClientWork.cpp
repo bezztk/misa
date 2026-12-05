@@ -7,25 +7,48 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
+#include <algorithm>
+#include <array>
+
 static QJsonValue ratingValue(const std::optional<int> id) {
     return id ? QJsonValue(*id) : QJsonValue(QJsonValue::Null);
 }
 
-static QString taskRelationsPath(const int taskId) {
-    return QStringLiteral("/tasks/%1/relations").arg(taskId);
+static QString relationsPath(const RelationSource source, const int id) {
+    return (source == RelationSource::Task ? QStringLiteral("/tasks/%1/relations")
+                                           : QStringLiteral("/journal/entries/%1/relations")).arg(id);
 }
 
-static std::vector<TaskRelation> parseTaskRelations(const QJsonArray &array) {
-    std::vector<TaskRelation> relations;
+static constexpr std::array relationTargetNames{
+    "task", "person", "domain_node", "idea", "calendar_entry"
+};
+
+static std::optional<RelationTarget> parseRelationTarget(const QJsonObject &object) {
+    const QString name = object["target_kind"].toString();
+    const auto kind = std::ranges::find_if(relationTargetNames, [&name](const char *candidate) {
+        return name == QLatin1StringView(candidate);
+    });
+    if (kind == relationTargetNames.end()) {
+        return std::nullopt;
+    }
+    return RelationTarget{object["target_id"].toInt(), object["target_name"].toString(),
+                          static_cast<RelationTargetKind>(kind - relationTargetNames.begin())};
+}
+
+std::vector<EntityRelation> ApiClient::parseRelations(const QJsonArray &array) {
+    std::vector<EntityRelation> relations;
     relations.reserve(array.size());
     for (const QJsonValue &value : array) {
         const QJsonObject object = value.toObject();
+        const auto target = parseRelationTarget(object);
+        if (!target) {
+            continue;
+        }
         relations.push_back({
             .id = object["id"].toInt(),
-            .targetId = object["target_id"].toInt(),
-            .targetName = object["target_name"].toString(),
-            .targetKind = object["target_kind"].toString() == "person"
-                ? TaskRelationTarget::Person : TaskRelationTarget::Task,
+            .targetId = target->id,
+            .targetName = target->name,
+            .targetKind = target->kind,
             .type = static_cast<TaskRelationType>(object["relation_type_id"].toInt()),
         });
     }
@@ -92,7 +115,7 @@ void ApiClient::requestTasks(
             }
             task.dueAt = QDateTime::fromString(object["due_at"].toString(), Qt::ISODate).toLocalTime();
             task.comments = parseComments(object["comments"].toArray());
-            task.relations = parseTaskRelations(object["relations"].toArray());
+            task.relations = parseRelations(object["relations"].toArray());
             if (object["estimated_effort_minutes"].isDouble()) {
                 task.estimatedEffortMinutes = object["estimated_effort_minutes"].toInt();
             }
@@ -115,11 +138,11 @@ void ApiClient::requestTasks(
     });
 }
 
-void ApiClient::getTaskRelations(
-    const int taskId, QObject &context,
-    std::function<void(std::optional<std::vector<TaskRelation>>)> finished
+void ApiClient::getRelations(
+    const RelationSource source, const int id, QObject &context,
+    std::function<void(std::optional<std::vector<EntityRelation>>)> finished
 ) {
-    auto *reply = getData(taskRelationsPath(taskId), true);
+    auto *reply = getData(relationsPath(source, id), true);
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, finished = std::move(finished)] {
         QJsonDocument response;
@@ -128,30 +151,55 @@ void ApiClient::getTaskRelations(
             return;
         }
 
-        finished(parseTaskRelations(response.array()));
+        finished(parseRelations(response.array()));
     });
 }
 
-void ApiClient::createTaskRelation(
-    const int taskId, const int targetId, const TaskRelationTarget targetKind, const TaskRelationType type,
-    QObject &context, std::function<void(int)> finished
+void ApiClient::getAdditionalJournalRelationTargets(
+    QObject &context, std::function<void(std::optional<std::vector<RelationTarget>>)> finished
 ) {
-    sendTaskRelationChange(taskRelationsPath(taskId), "POST", {
+    auto *reply = getData(QStringLiteral("/journal/relation-targets"), true);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, finished = std::move(finished)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Beziehungsziele laden", response) || !response.isArray()) {
+            finished(std::nullopt);
+            return;
+        }
+        std::vector<RelationTarget> targets;
+        for (const QJsonValue &value : response.array()) {
+            if (auto target = parseRelationTarget(value.toObject())) {
+                targets.push_back(std::move(*target));
+            }
+        }
+        finished(std::move(targets));
+    });
+}
+
+void ApiClient::createRelation(
+    const RelationSource source, const int id, const int targetId, const RelationTargetKind targetKind,
+    const TaskRelationType type, QObject &context, std::function<void(int)> finished
+) {
+    QJsonObject body{
         {"target_id", targetId},
-        {"target_kind", targetKind == TaskRelationTarget::Person ? "person" : "task"},
-        {"relation_type_id", static_cast<int>(type)},
-    }, context, std::move(finished));
+        {"target_kind", relationTargetNames.at(static_cast<size_t>(targetKind))}
+    };
+    if (source == RelationSource::Task) {
+        body.insert("relation_type_id", static_cast<int>(type));
+    }
+    sendRelationChange(source, relationsPath(source, id), "POST", body, context, std::move(finished));
 }
 
-void ApiClient::deleteTaskRelation(
-    const int taskId, const int relationId, QObject &context, std::function<void(int)> finished
+void ApiClient::deleteRelation(
+    const RelationSource source, const int id, const int relationId, QObject &context,
+    std::function<void(int)> finished
 ) {
-    sendTaskRelationChange(taskRelationsPath(taskId) + "/" + QString::number(relationId),
-                           "DELETE", {}, context, std::move(finished));
+    sendRelationChange(source, relationsPath(source, id) + "/" + QString::number(relationId),
+                       "DELETE", {}, context, std::move(finished));
 }
 
-void ApiClient::sendTaskRelationChange(
-    const QString &path, const QByteArray &method, const QJsonObject &body,
+void ApiClient::sendRelationChange(
+    const RelationSource source, const QString &path, const QByteArray &method, const QJsonObject &body,
     QObject &context, std::function<void(int)> finished
 ) {
     QNetworkRequest request(buildUrl(path));
@@ -163,9 +211,14 @@ void ApiClient::sendTaskRelationChange(
     }
     auto *reply = manager.sendCustomRequest(request, method, data);
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        if (requestSucceeded(reply)) {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, source] {
+        if (!requestSucceeded(reply)) {
+            return;
+        }
+        if (source == RelationSource::Task) {
             getTasks();
+        } else {
+            emit journalEntriesChanged();
         }
     });
     connect(reply, &QNetworkReply::finished, &context, [reply, finished = std::move(finished)] {

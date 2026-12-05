@@ -40,11 +40,16 @@ void showIdeaMenu(QWidget *parent, ApiClient &apiClient, Idea idea, const QPoint
 }
 
 IdeaLink::IdeaLink(ApiClient &apiClient, const Idea &idea, QWidget *parent)
-    : EntryLink(Icons::get(Icons::Thoughts), idea.title, Presentation::Row, parent) {
-    connect(this, &QPushButton::clicked, this, [this, &apiClient, id = idea.id] {
-        openIdea(this, apiClient, id);
-    });
+    : IdeaLink(apiClient, idea.id, idea.title, parent, Presentation::Row) {
     connect(this, &EntryLink::menuRequested, this, [this, &apiClient, idea](const QPoint &position) {
         showIdeaMenu(window(), apiClient, idea, position);
+    });
+}
+
+IdeaLink::IdeaLink(ApiClient &apiClient, const int id, const QString &title, QWidget *parent,
+                   const Presentation presentation)
+    : EntryLink(Icons::get(Icons::Thoughts), title, presentation, parent) {
+    connect(this, &QPushButton::clicked, this, [this, &apiClient, id] {
+        openIdea(this, apiClient, id);
     });
 }

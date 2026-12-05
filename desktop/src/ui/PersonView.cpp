@@ -117,7 +117,7 @@ void PersonView::renderPersons() {
     const int categoryId = categoryFilter->currentData().toInt();
     const QString query = search->text().trimmed();
     const auto *selected = list->currentItem();
-    const int selectedId = selected ? selected->data(Qt::UserRole).toInt() : 0;
+    const int selectedId = personToShow.value_or(selected ? selected->data(Qt::UserRole).toInt() : 0);
 
     list->clear();
     for (const auto &person : persons) {
@@ -130,8 +130,22 @@ void PersonView::renderPersons() {
         item->setData(Qt::UserRole, person.id);
         if (person.id == selectedId) {
             list->setCurrentItem(item);
+            if (personToShow) {
+                list->scrollToItem(item);
+                personToShow.reset();
+            }
         }
     }
+}
+
+void PersonView::showPerson(const int id) {
+    const QSignalBlocker searchBlocker(search);
+    const QSignalBlocker categoryBlocker(categoryFilter);
+    search->clear();
+    categoryFilter->setCurrentIndex(0);
+    personToShow = id;
+    renderPersons();
+    list->setFocus();
 }
 
 const Person &PersonView::personById(const int id) const {

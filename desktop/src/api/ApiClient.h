@@ -63,6 +63,7 @@ signals:
     void taskOpenRequested(int id);
     void calendarEntryOpenRequested(int id);
     void ideaOpenRequested(int id);
+    void personOpenRequested(int id);
     void contextOpenRequested(int id);
     void domainNodeOpenRequested(int id, const QString &title);
     void ideasReceived(const std::vector<Idea>& ideas);
@@ -150,12 +151,14 @@ public:
     void getMetadata(LoadFinished finished = {});
     void getTasks(LoadFinished finished = {});
     void getTasks(QObject &context, std::function<void(std::optional<std::vector<Task>>)> finished);
-    void getTaskRelations(int taskId, QObject &context,
-                          std::function<void(std::optional<std::vector<TaskRelation>>)> finished);
-    void createTaskRelation(int taskId, int targetId, TaskRelationTarget targetKind, TaskRelationType type,
-                            QObject &context, std::function<void(int)> finished);
-    void deleteTaskRelation(int taskId, int relationId, QObject &context,
-                            std::function<void(int)> finished);
+    void getRelations(RelationSource source, int id, QObject &context,
+                      std::function<void(std::optional<std::vector<EntityRelation>>)> finished);
+    void createRelation(RelationSource source, int id, int targetId, RelationTargetKind targetKind,
+                        TaskRelationType type, QObject &context, std::function<void(int)> finished);
+    void deleteRelation(RelationSource source, int id, int relationId, QObject &context,
+                        std::function<void(int)> finished);
+    void getAdditionalJournalRelationTargets(QObject &context,
+        std::function<void(std::optional<std::vector<RelationTarget>>)> finished);
     void getPersons();
     void getPersons(QObject &context, std::function<void(std::optional<std::vector<Person>>)> finished);
     void savePerson(const Person &person, LoadFinished finished);
@@ -330,8 +333,9 @@ private:
                       std::function<void(std::optional<std::vector<Task>>)> finished);
     void requestPersons(QObject &context, bool handleErrorLocally,
                         std::function<void(std::optional<std::vector<Person>>)> finished);
-    void sendTaskRelationChange(const QString &path, const QByteArray &method, const QJsonObject &body,
-                                QObject &context, std::function<void(int)> finished);
+    static std::vector<EntityRelation> parseRelations(const QJsonArray &array);
+    void sendRelationChange(RelationSource source, const QString &path, const QByteArray &method,
+                            const QJsonObject &body, QObject &context, std::function<void(int)> finished);
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);

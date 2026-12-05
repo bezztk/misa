@@ -3,12 +3,16 @@
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
+#include "EntryLink.h"
+#include "RelationLink.h"
+#include "TaskRelationsDialog.h"
 #include "Theme.h"
 #include "UiLocale.h"
 #include "resources/Icons.h"
 
 #include <QApplication>
 #include <QBuffer>
+#include <QClipboard>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -621,6 +625,8 @@ void JournalView::renderOverviewGroup(QVBoxLayout &layout, const JournalPeriodTy
         text->setTextInteractionFlags(Qt::TextSelectableByMouse);
         text->setStyleSheet(Theme::style("color: ${journalAnswer};"));
         layout.addWidget(text);
+        renderEntryRelations(layout, *answer);
+        setAnswerContextMenu(*text, answer->id, prompt.title);
     }
 }
 
@@ -694,16 +700,25 @@ void JournalView::renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt,
     auto *answerLayout = new QVBoxLayout;
     answerLayout->setSpacing(gap);
     content->addLayout(answerLayout);
+    auto *menu = new QMenu(row);
     if (entry) {
-        auto *answer = journalLabel(entry->content, Theme::metric("fontDocumentReading"), QFont::Normal, row);
+        auto *answerRow = new QWidget(row);
+        auto *answerContent = new QVBoxLayout(answerRow);
+        answerContent->setContentsMargins(0, 0, 0, 0);
+        answerContent->setSpacing(gap);
+        auto *answer = journalLabel(entry->content, Theme::metric("fontDocumentReading"), QFont::Normal, answerRow);
         answer->setTextInteractionFlags(Qt::TextSelectableByMouse);
         answer->setStyleSheet(Theme::style("color: ${journalAnswer};"));
-        answerLayout->addWidget(answer);
+        answerContent->addWidget(answer);
+        renderEntryRelations(*answerContent, *entry);
+        answerLayout->addWidget(answerRow);
+        addEntryRelationsAction(*menu, entry->id, prompt.title);
+        setAnswerContextMenu(*answer, entry->id, prompt.title);
 
         auto *edit = actionButton(Icons::Edit, "Antwort bearbeiten", row->actions);
         actions->addWidget(edit);
-        connect(edit, &QToolButton::clicked, this, [this, answerLayout, answer, edit, entry = *entry] {
-            editEntry(*answerLayout, answer, *edit, entry);
+        connect(edit, &QToolButton::clicked, this, [this, answerLayout, answerRow, edit, entry = *entry] {
+            editEntry(*answerLayout, answerRow, *edit, entry);
         });
         auto *remove = actionButton(Icons::Delete, "Antwort löschen", row->actions);
         actions->addWidget(remove);
@@ -735,7 +750,6 @@ void JournalView::renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt,
     connect(appearance, &QToolButton::clicked, this, [this, prompt] { editPromptAppearance(prompt); });
 
     row->setContextMenuPolicy(Qt::CustomContextMenu);
-    auto *menu = new QMenu(row);
     menu->addAction(Icons::get(Icons::Edit, Theme::color("journalMuted")), "Darstellung bearbeiten", this,
                     [this, prompt] { editPromptAppearance(prompt); });
     connect(row, &QWidget::customContextMenuRequested, menu, [row, menu](const QPoint &position) {
@@ -743,6 +757,33 @@ void JournalView::renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt,
     });
 
     layout.addWidget(row);
+}
+
+void JournalView::renderEntryRelations(QVBoxLayout &layout, const JournalEntry &entry) {
+    for (const auto &relation : entry.relations) {
+        layout.addWidget(createRelationLink(apiClient, relation, layout.parentWidget()), 0, Qt::AlignLeft);
+    }
+}
+
+void JournalView::setAnswerContextMenu(QLabel &answer, const int id, const QString &title) {
+    answer.setContextMenuPolicy(Qt::CustomContextMenu);
+    auto *menu = new QMenu(&answer);
+    auto *copy = menu->addAction("Kopieren", &answer, [&answer] {
+        QApplication::clipboard()->setText(answer.selectedText().replace(QChar::ParagraphSeparator, '\n'));
+    });
+    menu->addAction("Alles auswählen", &answer, [&answer] { answer.setSelection(0, answer.text().size()); });
+    menu->addSeparator();
+    addEntryRelationsAction(*menu, id, title);
+    connect(&answer, &QWidget::customContextMenuRequested, menu, [&answer, menu, copy](const QPoint &position) {
+        copy->setEnabled(answer.hasSelectedText());
+        menu->popup(answer.mapToGlobal(position));
+    });
+}
+
+void JournalView::addEntryRelationsAction(QMenu &menu, const int id, const QString &title) {
+    menu.addAction(Icons::get(Icons::Link), "Beziehungen verwalten", this, [this, id, title] {
+        showRelationsDialog(this, apiClient, RelationSource::JournalEntry, id, title);
+    });
 }
 
 void JournalView::editPromptAppearance(JournalPrompt prompt) {

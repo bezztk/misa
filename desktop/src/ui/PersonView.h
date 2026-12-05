@@ -5,6 +5,8 @@
 
 #include <QWidget>
 
+#include <optional>
+
 class ApiClient;
 class QComboBox;
 class QLineEdit;
@@ -14,6 +16,7 @@ class PersonView final : public QWidget {
 public:
     explicit PersonView(ApiClient &apiClient, QWidget *parent = nullptr);
     void openCreateDialog();
+    void showPerson(int id);
 
 private:
     void renderCategories();
@@ -26,6 +29,7 @@ private:
     QComboBox *categoryFilter;
     QListWidget *list;
     std::vector<Person> persons;
+    std::optional<int> personToShow;
 };
 
 #endif // DESKTOP_PERSONVIEW_H

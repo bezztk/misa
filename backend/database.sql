@@ -14,7 +14,8 @@ VALUES (1, 'domain_node'),
        (11, 'routine'),
        (12, 'goal'),
        (13, 'person'),
-       (14, 'track');
+       (14, 'track'),
+       (15, 'journal_entry');
 
 CREATE TABLE importance_levels
 (
@@ -1212,7 +1213,7 @@ VALUES (0, 'Was ist gut gelaufen?'),
 
 CREATE TABLE journal_entries
 (
-    id         int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id         INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     prompt_id  int REFERENCES journal_prompts (id),
     content    text NOT NULL,
     date       date NOT NULL,

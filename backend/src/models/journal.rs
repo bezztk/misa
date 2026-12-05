@@ -1,3 +1,4 @@
+use crate::models::entity::EntityType;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -39,6 +40,43 @@ pub struct JournalEntry {
     pub date: NaiveDate,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[sqlx(skip)]
+    pub relations: Vec<JournalRelation>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, sqlx::Type)]
+#[repr(i32)]
+#[serde(rename_all = "snake_case")]
+pub enum JournalRelationTargetKind {
+    DomainNode = EntityType::DomainNode as i32,
+    Task = EntityType::SystemTask as i32,
+    CalendarEntry = EntityType::CalendarEntry as i32,
+    Idea = EntityType::Idea as i32,
+    Person = EntityType::Person as i32,
+}
+
+#[derive(FromRow, Serialize)]
+pub struct JournalRelationTarget {
+    pub target_id: i32,
+    pub target_name: String,
+    pub target_kind: JournalRelationTargetKind,
+}
+
+#[derive(FromRow, Serialize)]
+pub struct JournalRelation {
+    pub id: i32,
+    #[serde(skip)]
+    pub entry_id: i32,
+    #[sqlx(flatten)]
+    #[serde(flatten)]
+    pub target: JournalRelationTarget,
+    pub relation_type_id: i32,
+}
+
+#[derive(Deserialize)]
+pub struct CreateJournalRelation {
+    pub target_id: i32,
+    pub target_kind: JournalRelationTargetKind,
 }
 
 #[derive(Serialize)]

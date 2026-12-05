@@ -12,15 +12,35 @@
 #include <QMenu>
 #include <QPointer>
 
+#include <algorithm>
 #include <utility>
 
 TaskLink::TaskLink(ApiClient &apiClient, const Task &task, QWidget *parent, const Presentation presentation)
-    : EntryLink(Icons::get(Icons::Checklist), task.name, presentation, parent) {
-    connect(this, &QPushButton::clicked, this, [this, &apiClient, id = task.id] {
-        openTask(this, apiClient, id);
-    });
+    : TaskLink(apiClient, task.id, task.name, parent, presentation) {
     connect(this, &EntryLink::menuRequested, this, [this, &apiClient, task](const QPoint &position) {
         showMenu(window(), apiClient, task, position);
+    });
+}
+
+TaskLink::TaskLink(ApiClient &apiClient, const int id, const QString &name, QWidget *parent)
+    : TaskLink(apiClient, id, name, parent, Presentation::Compact) {
+    connect(this, &EntryLink::menuRequested, this, [this, &apiClient, id](const QPoint &position) {
+        apiClient.getTasks(*this, [this, &apiClient, id, position](auto tasks) {
+            if (tasks) {
+                const auto task = std::ranges::find(*tasks, id, &Task::id);
+                if (task != tasks->end()) {
+                    showMenu(window(), apiClient, *task, position);
+                }
+            }
+        });
+    });
+}
+
+TaskLink::TaskLink(ApiClient &apiClient, const int id, const QString &name, QWidget *parent,
+                   const Presentation presentation)
+    : EntryLink(Icons::get(Icons::Checklist), name, presentation, parent) {
+    connect(this, &QPushButton::clicked, this, [this, &apiClient, id] {
+        openTask(this, apiClient, id);
     });
 }
 
@@ -82,7 +102,7 @@ void TaskLink::showMenu(QWidget *parent, ApiClient &apiClient, Task task, const 
             dialog->accept();
         }
     } else if (selected == relations) {
-        showTaskRelationsDialog(owner, apiClient, task.id, task.name);
+        showRelationsDialog(owner, apiClient, RelationSource::Task, task.id, task.name);
     } else if (selected == comments) {
         showComments(owner, apiClient, std::move(task));
     } else if (selected == history) {

@@ -2,6 +2,8 @@
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
+#include "EntryLink.h"
+#include "RelationLink.h"
 #include "TaskRelationRow.h"
 #include "resources/Icons.h"
 
@@ -27,20 +29,25 @@
 
 namespace {
 using Type = TaskRelationType;
-using Target = TaskRelationTarget;
+using Target = RelationTargetKind;
 
-class AddTaskRelationDialog final : public QDialog {
+class AddRelationDialog final : public QDialog {
 public:
-    AddTaskRelationDialog(QWidget *parent, const int taskId, const std::vector<Task> &tasks,
-                          const QHash<QString, int> &taskNameCounts, const std::vector<TaskRelation> &relations,
-                          std::function<void(int, Target, Type)> submit)
-        : QDialog(parent), taskId(taskId), tasks(tasks), taskNameCounts(taskNameCounts), relations(relations) {
+    AddRelationDialog(QWidget *parent, const RelationSource source, const int id,
+                      const std::vector<Task> &tasks, const QHash<QString, int> &taskNameCounts,
+                      const std::vector<EntityRelation> &relations, std::function<void(int, Target, Type)> submit)
+        : QDialog(parent), source(source), id(id), tasks(tasks), taskNameCounts(taskNameCounts), relations(relations) {
         setWindowTitle("Beziehung hinzufügen");
         auto *body = new QVBoxLayout(this);
         form = new QFormLayout;
         kind = new QComboBox(this);
         kind->addItem(Icons::get(Icons::Checklist), "Aufgabe", static_cast<int>(Target::Task));
         kind->addItem(Icons::get(Icons::Person), "Person", static_cast<int>(Target::Person));
+        if (source == RelationSource::JournalEntry) {
+            kind->addItem(Icons::get(Icons::QuillPen), "Aufschrieb", static_cast<int>(Target::DomainNode));
+            kind->addItem(Icons::get(Icons::Thoughts), "Idee", static_cast<int>(Target::Idea));
+            kind->addItem(Icons::get(Icons::Calendar), "Kalendereintrag", static_cast<int>(Target::CalendarEntry));
+        }
         form->addRow("Zieltyp", kind);
         type = new QComboBox(this);
         type->addItem("Übergeordnete Aufgabe auswählen", static_cast<int>(Type::PartOf));
@@ -48,6 +55,7 @@ public:
         type->addItem("Bevorzugten Vorgänger hinzufügen", static_cast<int>(Type::ShouldFollow));
         type->addItem("Verwandte Aufgabe hinzufügen", static_cast<int>(Type::RelatesTo));
         form->addRow("Beziehung", type);
+        form->setRowVisible(type, source == RelationSource::Task);
         search = new QLineEdit(this);
         search->setPlaceholderText("Aufgaben suchen");
         form->addRow("Suche", search);
@@ -67,9 +75,9 @@ public:
         add = buttons->addButton("Hinzufügen", QDialogButtonBox::AcceptRole);
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
         connect(kind, &QComboBox::currentIndexChanged, this, [this] {
-            const bool person = isPerson();
-            form->setRowVisible(type, !person);
-            search->setPlaceholderText(person ? "Personen suchen" : "Aufgaben suchen");
+            form->setRowVisible(type, this->source == RelationSource::Task && selectedTarget() == Target::Task);
+            search->setPlaceholderText(selectedTarget() == Target::Task ? "Aufgaben suchen"
+                : selectedTarget() == Target::Person ? "Personen suchen" : "Namen suchen");
             target->setCurrentIndex(-1);
             renderTargets();
         });
@@ -98,6 +106,14 @@ public:
         renderTargets();
     }
 
+    void setAdditionalTargets(std::optional<std::vector<RelationTarget>> received) {
+        additionalTargetsReady = received.has_value();
+        if (received) {
+            additionalTargets = std::move(*received);
+        }
+        renderTargets();
+    }
+
     void setAvailable(const bool available) {
         this->available = available;
         updateActions();
@@ -112,10 +128,10 @@ public:
         const QSignalBlocker blocker(target);
         const auto previous = target->currentData();
         target->clear();
-        if (isPerson()) {
-            renderPersonTargets();
-        } else {
-            renderTaskTargets();
+        switch (selectedTarget()) {
+            case Target::Task: renderTaskTargets(); break;
+            case Target::Person: renderPersonTargets(); break;
+            default: renderAdditionalTargets(); break;
         }
         target->setCurrentIndex(previous.isValid() ? target->findData(previous) : -1);
         updateActions();
@@ -126,16 +142,13 @@ private:
         return static_cast<Target>(kind->currentData().toInt());
     }
 
-    bool isPerson() const {
-        return selectedTarget() == Target::Person;
-    }
-
     Type selectedType() const {
-        return isPerson() ? Type::RelatesTo : static_cast<Type>(type->currentData().toInt());
+        return source == RelationSource::Task && selectedTarget() == Target::Task
+            ? static_cast<Type>(type->currentData().toInt()) : Type::RelatesTo;
     }
 
     bool alreadyLinked(const int id) const {
-        return std::ranges::any_of(relations, [&](const TaskRelation &relation) {
+        return std::ranges::any_of(relations, [&](const EntityRelation &relation) {
             return relation.targetKind == selectedTarget() && relation.type == selectedType() && relation.targetId == id;
         });
     }
@@ -147,7 +160,7 @@ private:
         }
         const QString query = search->text().trimmed();
         for (const Task &task : tasks) {
-            if (task.id == taskId || alreadyLinked(task.id)) {
+            if ((source == RelationSource::Task && task.id == id) || alreadyLinked(task.id)) {
                 continue;
             }
             QString label = task.name;
@@ -186,8 +199,35 @@ private:
         target->setPlaceholderText(target->count() > 0 ? "Person auswählen" : "Keine passenden Personen");
     }
 
+    void renderAdditionalTargets() {
+        if (!additionalTargetsReady.value_or(false)) {
+            target->setPlaceholderText(additionalTargetsReady ? "Ziele konnten nicht geladen werden."
+                                                               : "Ziele werden geladen …");
+            return;
+        }
+        const auto selectedKind = selectedTarget();
+        const QString query = search->text().trimmed();
+        QHash<QString, int> nameCounts;
+        for (const auto &candidate : additionalTargets) {
+            if (candidate.kind == selectedKind) {
+                ++nameCounts[candidate.name];
+            }
+        }
+        for (const auto &candidate : additionalTargets) {
+            if (candidate.kind == selectedKind && !alreadyLinked(candidate.id)
+                && candidate.name.contains(query, Qt::CaseInsensitive)) {
+                const auto label = nameCounts.value(candidate.name) > 1
+                    ? QStringLiteral("%1 (#%2)").arg(candidate.name).arg(candidate.id) : candidate.name;
+                target->addItem(kind->itemIcon(kind->currentIndex()), label, candidate.id);
+            }
+        }
+        target->setPlaceholderText(target->count() > 0 ? "Ziel auswählen" : "Keine passenden Ziele");
+    }
+
     void updateActions() {
-        const bool canAdd = available && (isPerson() ? personsReady.value_or(false) : tasksReady);
+        const auto selectedKind = selectedTarget();
+        const bool canAdd = available && (selectedKind == Target::Task ? tasksReady
+            : selectedKind == Target::Person ? personsReady.value_or(false) : additionalTargetsReady.value_or(false));
         kind->setEnabled(available);
         type->setEnabled(canAdd);
         search->setEnabled(canAdd);
@@ -195,11 +235,13 @@ private:
         add->setEnabled(canAdd && target->currentIndex() >= 0);
     }
 
-    const int taskId;
+    const RelationSource source;
+    const int id;
     const std::vector<Task> &tasks;
     const QHash<QString, int> &taskNameCounts;
-    const std::vector<TaskRelation> &relations;
+    const std::vector<EntityRelation> &relations;
     std::vector<Person> persons;
+    std::vector<RelationTarget> additionalTargets;
     QFormLayout *form;
     QComboBox *kind;
     QComboBox *type;
@@ -210,14 +252,16 @@ private:
     bool tasksReady = false;
     bool taskLoadFailed = false;
     std::optional<bool> personsReady;
+    std::optional<bool> additionalTargetsReady;
     bool available = true;
 };
 
-class TaskRelationsDialog final : public QDialog {
+class RelationsDialog final : public QDialog {
 public:
-    TaskRelationsDialog(QWidget *parent, ApiClient &apiClient, const int taskId, const QString &taskName)
-        : QDialog(parent), apiClient(apiClient), taskId(taskId) {
-        setWindowTitle("Beziehungen verwalten – " + taskName);
+    RelationsDialog(QWidget *parent, ApiClient &apiClient, const RelationSource source,
+                    const int entityId, const QString &name)
+        : QDialog(parent), apiClient(apiClient), source(source), entityId(entityId) {
+        setWindowTitle("Beziehungen verwalten – " + name);
         auto *body = new QVBoxLayout(this);
         relationArea = new QScrollArea(this);
         relationArea->setAccessibleName("Bestehende Beziehungen");
@@ -278,12 +322,17 @@ protected:
 
 private:
     void showAddDialog() {
-        AddTaskRelationDialog dialog(this, taskId, tasks, taskNameCounts, relations,
+        AddRelationDialog dialog(this, source, entityId, tasks, taskNameCounts, relations,
             [this](const int targetId, const Target kind, const Type type) { addRelation(targetId, kind, type); });
         connect(this, &QDialog::finished, &dialog, &QDialog::reject);
         addDialog = &dialog;
         dialog.setTasksReady(tasksReady, taskLoadFailed);
         apiClient.getPersons(dialog, [&dialog](auto received) { dialog.setPersons(std::move(received)); });
+        if (source == RelationSource::JournalEntry) {
+            apiClient.getAdditionalJournalRelationTargets(dialog, [&dialog](auto received) {
+                dialog.setAdditionalTargets(std::move(received));
+            });
+        }
         updateActions();
         execDialog(dialog);
         addDialog = nullptr;
@@ -321,19 +370,14 @@ private:
             delete item->widget();
             delete item;
         }
-        for (const TaskRelation &relation : relations) {
+        for (const EntityRelation &relation : relations) {
             auto *row = new QWidget(relationArea->widget());
             auto *layout = new QHBoxLayout(row);
             layout->setContentsMargins(0, 0, 0, 0);
             layout->setSpacing(Theme::metric("spaceSm"));
-            if (relation.targetKind == Target::Person) {
-                auto *icon = new QLabel(row);
-                icon->setPixmap(Icons::get(Icons::Person).pixmap(Theme::iconSize("iconAction"), row->devicePixelRatioF()));
-                auto *name = new QLabel(relation.targetName, row);
-                name->setTextFormat(Qt::PlainText);
-                name->setWordWrap(true);
-                layout->addWidget(icon, 0, Qt::AlignVCenter);
-                layout->addWidget(name, 1);
+            if (source == RelationSource::JournalEntry || relation.targetKind == Target::Person) {
+                layout->addWidget(createRelationLink(apiClient, relation, row), 0, Qt::AlignVCenter);
+                layout->addStretch(1);
             } else {
                 const auto task = std::ranges::find(tasks, relation.targetId, &Task::id);
                 auto *content = task == tasks.end() ? nullptr
@@ -378,7 +422,7 @@ private:
             fitContents();
         }
         updateActions();
-        apiClient.getTaskRelations(taskId, *this, [this, message](auto received) {
+        apiClient.getRelations(source, entityId, *this, [this, message](auto received) {
             busy = false;
             relationsReady = received.has_value();
             if (received) {
@@ -406,7 +450,7 @@ private:
     void addRelation(const int targetId, const Target kind, const Type type) {
         busy = true;
         updateActions();
-        apiClient.createTaskRelation(taskId, targetId, kind, type, *this,
+        apiClient.createRelation(source, entityId, targetId, kind, type, *this,
             [this](const int code) {
                 if (code == 201) {
                     if (addDialog) {
@@ -424,20 +468,21 @@ private:
     void removeRelation(const int id) {
         busy = true;
         updateActions();
-        apiClient.deleteTaskRelation(taskId, id, *this, [this](const int code) {
+        apiClient.deleteRelation(source, entityId, id, *this, [this](const int code) {
             loadRelations(code == 204 ? QString{} : QStringLiteral("Die Beziehung konnte nicht entfernt werden."));
         });
     }
 
     ApiClient &apiClient;
-    const int taskId;
+    const RelationSource source;
+    const int entityId;
     QScrollArea *relationArea;
     QVBoxLayout *relationRows;
     QLabel *status;
     QPushButton *openAddDialog;
-    AddTaskRelationDialog *addDialog = nullptr;
+    AddRelationDialog *addDialog = nullptr;
     std::vector<Task> tasks;
-    std::vector<TaskRelation> relations;
+    std::vector<EntityRelation> relations;
     QHash<QString, int> taskNameCounts;
     bool busy = false;
     bool tasksReady = false;
@@ -446,9 +491,9 @@ private:
 };
 }
 
-void showTaskRelationsDialog(
-    QWidget *parent, ApiClient &apiClient, const int taskId, const QString &taskName
+void showRelationsDialog(
+    QWidget *parent, ApiClient &apiClient, const RelationSource source, const int id, const QString &name
 ) {
-    TaskRelationsDialog dialog(parent, apiClient, taskId, taskName);
+    RelationsDialog dialog(parent, apiClient, source, id, name);
     execDialog(dialog);
 }
