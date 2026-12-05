@@ -1004,6 +1004,17 @@ VALUES ('Remix'),
        ('Remastered'),
        ('Mashup');
 
+CREATE TABLE genre_classification_ratings
+(
+    id   INT PRIMARY KEY,
+    name text NOT NULL UNIQUE
+);
+INSERT INTO genre_classification_ratings (id, name)
+VALUES (0, 'Nicht klassifiziert'),
+       (1, 'Unsicher'),
+       (2, 'Teilweise sicher'),
+       (3, 'Sicher');
+
 CREATE TABLE tracks
 (
     entity_id    integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
@@ -1021,6 +1032,7 @@ CREATE TABLE tracks
     thumbnail    bytea,
     variant_id   integer REFERENCES track_variants (id),
     parent_track_id integer REFERENCES tracks (entity_id) ON DELETE SET NULL,
+    genre_classification_rating_id INT NOT NULL DEFAULT 0 REFERENCES genre_classification_ratings (id),
 
     CHECK (parent_track_id IS NULL OR variant_id IS NOT NULL),
     CHECK (entity_id <> parent_track_id)

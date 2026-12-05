@@ -20,6 +20,8 @@
 #include <QVBoxLayout>
 
 namespace {
+constexpr int unclassifiedRatingId = 0;
+
 constexpr auto viewStyle = R"(
     QWidget#trackInformationView { background: ${surfaceBase}; }
     QFrame#trackInformationToolbar {
@@ -68,12 +70,25 @@ void addRow(QFormLayout &form, const QString &caption, QWidget *field) {
     form.labelForField(field)->setProperty("formLabel", true);
 }
 
+QFormLayout *addForm(QBoxLayout &sections) {
+    auto *form = new QFormLayout;
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setLabelAlignment(Qt::AlignLeft);
+    form->setHorizontalSpacing(Theme::metric("spaceMd"));
+    form->setVerticalSpacing(Theme::metric("spaceSm"));
+    sections.addLayout(form);
+    return form;
+}
+
 QComboBox *addOptions(QFormLayout &form, const QString &caption, const QString &emptyLabel,
                       const std::vector<TrackOption> &options, const std::optional<int> selectedId) {
     auto *combo = new QComboBox(form.parentWidget());
     combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     combo->setFixedHeight(Theme::metric("formFieldHeight"));
-    combo->addItem(emptyLabel);
+    if (!emptyLabel.isEmpty()) {
+        combo->addItem(emptyLabel);
+    }
     for (const auto &option : options) {
         combo->addItem(option.title, option.id);
     }
@@ -165,13 +180,7 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     contentLayout->addLayout(centered);
     contentLayout->addStretch(1);
 
-    auto *form = new QFormLayout;
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form->setLabelAlignment(Qt::AlignLeft);
-    form->setHorizontalSpacing(Theme::metric("spaceMd"));
-    form->setVerticalSpacing(vertical);
-    sections->addLayout(form);
+    auto *form = addForm(*sections);
 
     auto *title = new QLineEdit(details.fields.title, body);
     title->setProperty("formField", true);
@@ -198,8 +207,21 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     sections->addSpacing(vertical);
     sections->addWidget(divider);
     addHeading(*sections, "Klassifikation");
+    auto *classificationForm = addForm(*sections);
+    auto *classificationRating = addOptions(*classificationForm, "&Klassifikationssicherheit", {},
+                                            details.genreClassificationRatings,
+                                            details.fields.genreClassificationRatingId);
     auto *genres = new GenreSelector(details.genres, details.fields.genreIds, body);
     sections->addWidget(genres);
+    const auto syncClassificationRating = [genres, classificationRating] {
+        const bool hasGenres = !genres->selectedGenreIds().empty();
+        if (!hasGenres) {
+            classificationRating->setCurrentIndex(classificationRating->findData(unclassifiedRatingId));
+        }
+        classificationRating->setEnabled(hasGenres);
+    };
+    connect(genres, &GenreSelector::selectionChanged, this, syncClassificationRating);
+    syncClassificationRating();
 
     save->setEnabled(!title->text().trimmed().isEmpty());
     connect(title, &QLineEdit::textChanged, this, [save](const QString &text) {
@@ -216,10 +238,11 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     escape->setContext(Qt::WidgetWithChildrenShortcut);
     connect(escape, &QShortcut::activated, close, &QToolButton::click);
     connect(save, &QToolButton::clicked, this, [this, &apiClient, id, title, rating, language, variant,
-                                               parentTrack, flag, genres] {
+                                               parentTrack, flag, genres, classificationRating] {
         const TrackEditFields fields{
             .title = title->text().trimmed(),
             .ratingId = selectedId(*rating),
+            .genreClassificationRatingId = classificationRating->currentData().toInt(),
             .languageId = selectedId(*language),
             .variantId = selectedId(*variant),
             .parentTrackId = selectedId(*parentTrack),

@@ -34,6 +34,7 @@ struct MusicGenre {
 struct TrackEditFields {
     QString title;
     std::optional<int> ratingId;
+    int genreClassificationRatingId;
     std::optional<int> languageId;
     std::optional<int> variantId;
     std::optional<int> parentTrackId;
@@ -50,6 +51,7 @@ struct TrackEditDetails {
     qint64 playCount;
     qint64 listeningDurationMs;
     std::vector<TrackOption> ratings;
+    std::vector<TrackOption> genreClassificationRatings;
     std::vector<TrackOption> languages;
     std::vector<TrackOption> variants;
     std::vector<TrackOption> parentTracks;

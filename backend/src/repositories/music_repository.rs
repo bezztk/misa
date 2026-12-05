@@ -7,9 +7,20 @@ use crate::repositories::entity_repository;
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 
+const UNCLASSIFIED_RATING_ID: i32 = 0;
+
 pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Error> {
     sqlx::query_as(
         "SELECT tracks.entity_id, tracks.title, tracks.duration, tracks.rating_id,
+                tracks.genre_classification_rating_id,
+                EXISTS (
+                    SELECT 1 FROM entity_relations AS relation
+                    JOIN persons ON persons.entity_id = CASE WHEN relation.source_entity_id = tracks.entity_id
+                        THEN relation.target_entity_id ELSE relation.source_entity_id END
+                    WHERE tracks.entity_id IN (relation.source_entity_id, relation.target_entity_id)
+                ) AS has_artist,
+                EXISTS (SELECT 1 FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS has_genres,
+                tracks.rating_id IS NOT NULL AS has_rating,
                 tracks.needs_review, music_channels.name AS channel_name, tracks.thumbnail,
                 ARRAY(
                     SELECT music_genres.name
@@ -76,6 +87,15 @@ pub async fn track_edit_details(
 ) -> Result<Option<TrackEditDetails>, sqlx::Error> {
     let track = sqlx::query_as::<_, TrackDetails>(
         "SELECT tracks.title, tracks.youtube_id, tracks.rating_id, tracks.language_id, tracks.variant_id,
+                tracks.genre_classification_rating_id,
+                EXISTS (
+                    SELECT 1 FROM entity_relations AS relation
+                    JOIN persons ON persons.entity_id = CASE WHEN relation.source_entity_id = tracks.entity_id
+                        THEN relation.target_entity_id ELSE relation.source_entity_id END
+                    WHERE tracks.entity_id IN (relation.source_entity_id, relation.target_entity_id)
+                ) AS has_artist,
+                EXISTS (SELECT 1 FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS has_genres,
+                tracks.rating_id IS NOT NULL AS has_rating,
                 tracks.parent_track_id, tracks.needs_review, tracks.metadata, music_channels.name AS channel_name,
                 music_channels.youtube_url AS channel_url, tracks.view_count, tracks.like_count,
                 ARRAY(SELECT genre_id FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS genre_ids,
@@ -94,6 +114,10 @@ pub async fn track_edit_details(
     .await?;
     let Some(track) = track else { return Ok(None) };
     let ratings = list_ratings(pool).await?;
+    let genre_classification_ratings =
+        sqlx::query_as("SELECT id, name FROM genre_classification_ratings ORDER BY id")
+            .fetch_all(pool)
+            .await?;
     let languages =
         sqlx::query_as("SELECT id, display_name FROM music_languages ORDER BY display_name")
             .fetch_all(pool)
@@ -114,6 +138,7 @@ pub async fn track_edit_details(
     Ok(Some(TrackEditDetails {
         track,
         ratings,
+        genre_classification_ratings,
         languages,
         variants,
         parent_tracks,
@@ -126,10 +151,15 @@ pub async fn update_track(
     entity_id: i32,
     fields: &UpdateTrackRequest,
 ) -> Result<bool, sqlx::Error> {
+    let classification_rating_id = if fields.genre_ids.is_empty() {
+        UNCLASSIFIED_RATING_ID
+    } else {
+        fields.genre_classification_rating_id
+    };
     let mut transaction = pool.begin().await?;
     let result = sqlx::query(
         "UPDATE tracks SET title = $2, rating_id = $3, language_id = $4, needs_review = $5,
-                           variant_id = $6, parent_track_id = $7
+                           variant_id = $6, parent_track_id = $7, genre_classification_rating_id = $8
          WHERE entity_id = $1",
     )
     .bind(entity_id)
@@ -139,6 +169,7 @@ pub async fn update_track(
     .bind(fields.needs_review)
     .bind(fields.variant_id)
     .bind(fields.parent_track_id)
+    .bind(classification_rating_id)
     .execute(&mut *transaction)
     .await?;
     if result.rows_affected() == 0 {
@@ -210,7 +241,9 @@ pub async fn create_track(
          VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7, $8, $9, $10)
          ON CONFLICT (youtube_id) DO NOTHING
          RETURNING entity_id, title, rating_id, language_id, variant_id, parent_track_id,
-                   youtube_id, file_path, duration, needs_review, metadata, channel_id, view_count, like_count",
+                   youtube_id, file_path, duration, needs_review, metadata, channel_id, view_count, like_count,
+                   genre_classification_rating_id, FALSE AS has_artist, FALSE AS has_genres,
+                   rating_id IS NOT NULL AS has_rating",
     )
     .bind(entity_id)
     .bind(track.youtube_id)

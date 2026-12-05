@@ -145,6 +145,7 @@ void GenreSelector::refreshSelected() {
             std::erase(selectedIds, id);
             refreshSelected();
             refreshAvailable();
+            emit selectionChanged();
         });
 
         selectedChips->addWidget(chip);
@@ -179,6 +180,7 @@ void GenreSelector::refreshAvailable() {
             selectedIds.push_back(id);
             refreshSelected();
             refreshAvailable();
+            emit selectionChanged();
         });
 
         availableChips->addWidget(chip);
