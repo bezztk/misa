@@ -74,6 +74,8 @@ add_executable(desktop
         src/ui/CalendarView.h
         src/ui/CalendarEntryDialog.cpp
         src/ui/CalendarEntryDialog.h
+        src/ui/CalendarEntryLink.cpp
+        src/ui/CalendarEntryLink.h
         src/ui/RoutineDialog.cpp
         src/ui/RoutineDialog.h
         src/ui/RoutineView.cpp

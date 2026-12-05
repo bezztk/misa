@@ -10,10 +10,9 @@
 #include <QStylePainter>
 
 EntryLink::EntryLink(const QIcon &icon, const QString &title, const Presentation presentation, QWidget *parent)
-    : QPushButton(icon, QString(title).replace('&', "&&"), parent), title(title) {
+    : QPushButton(icon, QString(), parent) {
     const bool compact = presentation == Presentation::Compact;
-    setAccessibleName(title);
-    setToolTip(QStringLiteral("<qt>%1</qt>").arg(title.toHtmlEscaped()));
+    setLinkTitle(title);
     setIconSize(Theme::iconSize(compact ? "iconTiny" : "iconStandard"));
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::StrongFocus);
@@ -45,6 +44,13 @@ EntryLink::EntryLink(const QIcon &icon, const QString &title, const Presentation
         QPushButton[entryLinkIndented="true"] { padding-left: 48px; }
     )");
     setStyleSheet(linkStyle);
+}
+
+void EntryLink::setLinkTitle(const QString &title) {
+    this->title = title;
+    setText(QString(title).replace('&', "&&"));
+    setAccessibleName(title);
+    setToolTip(QStringLiteral("<qt>%1</qt>").arg(title.toHtmlEscaped()));
 }
 
 QSize EntryLink::minimumSizeHint() const {

@@ -1,10 +1,12 @@
 #ifndef DESKTOP_TASKVIEW_H
 #define DESKTOP_TASKVIEW_H
 
+#include "../models/CalendarEntry.h"
 #include "../models/Context.h"
 #include "../models/Routine.h"
 #include "../models/Task.h"
 
+#include <QHash>
 #include <QWidget>
 
 class ApiClient;
@@ -25,7 +27,7 @@ private:
     void renderFilters();
     void updateContextCounts();
     void renderTasks();
-    void scheduleDueRefresh();
+    void refreshCardTimes();
     int selectedContextId() const;
     const Task &taskById(int id) const;
     void showTaskMenu(const QPoint &position);
@@ -36,7 +38,8 @@ private:
     QComboBox *statusFilter;
     QLabel *taskCount;
     QListWidget *taskList;
-    QTimer *dueClock;
+    QTimer *cardClock;
+    QHash<int, std::vector<CalendarEntry>> taskPlannings;
     std::vector<Context> contexts;
     std::vector<Task> tasks;
     std::vector<Routine> routines;

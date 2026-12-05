@@ -27,6 +27,7 @@ public:
     explicit CalendarView(ApiClient &apiClient, QWidget *parent = nullptr);
     void openCreateDialog();
     void refresh();
+    void showEntry(int id);
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -38,7 +39,7 @@ private:
     enum class ViewMode { Day, Week, Month };
     class TimeGrid;
 
-    void showDate(QDate date, ViewMode mode);
+    void showDate(QDate date, ViewMode mode, std::optional<int> entryId = std::nullopt);
     void navigate(int step);
     void renderCalendar();
     void renderRoutineDetails();
@@ -53,6 +54,8 @@ private:
     QDate today = QDate::currentDate();
     QDate selectedDate;
     ViewMode viewMode = ViewMode::Day;
+    std::optional<int> pendingEntryId;
+    std::optional<int> highlightedEntryId;
     std::vector<CalendarEntry> entries;
     std::vector<CalendarEntry> sessionEntries;
     std::vector<Task> tasks;

@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace {
 
@@ -64,7 +65,7 @@ QIcon calendarEntryIcon(const CalendarEntry &entry) {
 class CalendarEntryButton final : public QAbstractButton {
 public:
     CalendarEntryButton(ApiClient &apiClient, const CalendarEntry &entry, const Task *task,
-                        const Context *context, QWidget *parent)
+                        const Context *context, const bool highlighted, QWidget *parent)
         : QAbstractButton(parent),
           title(entry.name),
           startTime(entry.startAt.toLocalTime().toString("HH:mm")),
@@ -80,6 +81,7 @@ public:
               : Theme::color(entry.isFlashcardSession ? "flashcardSessionAccent"
                   : entry.isReminder() ? "calendarReminder"
                   : entry.routineExecutionId ? "calendarRoutineAccent" : "calendarEntryAccent")),
+          highlighted(highlighted),
           showCompactRange((entry.isFlashcardSession || entry.routineExecutionId) && entry.endAt.has_value()),
           isFlashcardSession(entry.isFlashcardSession),
           taskIsTypeIcon(entry.systemTaskId.has_value() && !entry.routineExecutionId),
@@ -159,6 +161,11 @@ protected:
         painter.setPen(hasFocus() ? Theme::color("borderFocus") : fill.lighter(140));
         painter.drawRect(rect().adjusted(0, 0, -1, -1));
         painter.fillRect(1, 1, 3, height() - 2, accent);
+        if (highlighted) {
+            painter.setBrush(Qt::NoBrush);
+            painter.setPen(QPen(Theme::color("borderFocus"), 2));
+            painter.drawRect(rect().adjusted(1, 1, -1, -1));
+        }
 
         const QRect row = firstRow();
         QRect label = textRect(row);
@@ -273,6 +280,7 @@ private:
     QIcon typeIcon;
     QColor fill;
     QColor accent;
+    bool highlighted;
     bool showCompactRange;
     bool isFlashcardSession;
     bool taskIsTypeIcon;
@@ -287,7 +295,7 @@ private:
 class CalendarView::TimeGrid final : public QWidget {
 public:
     TimeGrid(CalendarView &calendar, QScrollArea &scroll)
-        : QWidget(&scroll), calendar(calendar), weekHeader(new QWidget(scroll.viewport())),
+        : QWidget(&scroll), calendar(calendar), scroll(scroll), weekHeader(new QWidget(scroll.viewport())),
           currentTimeLine(new QWidget(this)), currentTimeLabel(new QLabel(this)) {
         weekHeader->setAttribute(Qt::WA_StyledBackground);
         weekHeader->setStyleSheet(Theme::style(Theme::calendarWeekSurface));
@@ -306,6 +314,7 @@ public:
     }
 
     void setRange(const QDate first, const int dayCount, const std::vector<CalendarEntry> &entries) {
+        highlightedButton = nullptr;
         for (const auto &day : positionedDays) {
             for (const PositionedEntry &entry : day) {
                 entry.button->hide();
@@ -335,8 +344,11 @@ public:
                 if (entry.endAt) {
                     end = *entry.endAt >= dayEnd ? gridBottom : timePosition(*entry.endAt);
                 }
-                day.push_back({top, std::max(end, top + entryMinimumHeight),
-                               calendar.createEntryButton(entry, this)});
+                auto *button = calendar.createEntryButton(entry, this);
+                if (!entry.isFlashcardSession && calendar.highlightedEntryId == entry.id) {
+                    highlightedButton = button;
+                }
+                day.push_back({top, std::max(end, top + entryMinimumHeight), button});
             }
             assignColumns(day);
 
@@ -360,6 +372,13 @@ public:
         weekHeader->raise();
         showCurrentTime(QDateTime::currentDateTime());
         update();
+    }
+
+    void revealHighlightedEntry() {
+        if (highlightedButton) {
+            highlightedButton->setFocus();
+            scroll.verticalScrollBar()->setValue(highlightedButton->y() - hourHeight / 2);
+        }
     }
 
     void showCurrentTime(const QDateTime &now) {
@@ -508,6 +527,8 @@ private:
     }
 
     CalendarView &calendar;
+    QScrollArea &scroll;
+    QAbstractButton *highlightedButton = nullptr;
     QWidget *weekHeader;
     std::array<QLabel *, daysPerWeek> weekDays;
     QWidget *currentTimeLine;
@@ -643,6 +664,10 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::calendarEntriesReceived, this,
             [this](const std::vector<CalendarEntry> &receivedEntries) {
                 entries = receivedEntries;
+                if (const auto id = std::exchange(pendingEntryId, std::nullopt); id && findEntry(*id)) {
+                    showEntry(*id);
+                    return;
+                }
                 renderCalendar();
             });
     connect(&apiClient, &ApiClient::flashcardSessionsReceived, this,
@@ -678,26 +703,31 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         renderCalendar();
     });
     connect(&apiClient, &ApiClient::metadataReceived, this, &CalendarView::renderCalendar);
-    const auto reloadEntries = [this] { apiClient.getCalendarEntries(); };
-    connect(&apiClient, &ApiClient::calendarEntryCreated, this, reloadEntries);
-    connect(&apiClient, &ApiClient::calendarEntryUpdated, this, reloadEntries);
-    connect(&apiClient, &ApiClient::calendarEntryDeleted, this, reloadEntries);
-    connect(&apiClient, &ApiClient::taskDeleted, this, reloadEntries);
-    connect(&apiClient, &ApiClient::taskUpdated, this, reloadEntries);
-    connect(&apiClient, &ApiClient::routineCreated, this, reloadEntries);
-    connect(&apiClient, &ApiClient::domainNodeDeleted, this, reloadEntries);
-    connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, reloadEntries);
-    connect(&apiClient, &ApiClient::routinesChanged, this, reloadEntries);
     const auto reloadRoutines = [this] { apiClient.getRoutines(); };
     connect(&apiClient, &ApiClient::routineCreated, this, reloadRoutines);
     connect(&apiClient, &ApiClient::routinesChanged, this, reloadRoutines);
-    reloadEntries();
+    apiClient.getCalendarEntries();
     reloadRoutines();
     apiClient.getTasks();
     apiClient.getContexts();
 }
 
-void CalendarView::showDate(const QDate date, const ViewMode mode) {
+void CalendarView::showEntry(const int id) {
+    if (const auto *entry = findEntry(id)) {
+        const auto now = QDateTime::currentDateTime();
+        const bool ongoing = entry->endAt && entry->startAt <= now && now < *entry->endAt;
+        const auto date = ongoing ? now.date() : entry->startAt.toLocalTime().date();
+        showDate(date, ViewMode::Day, id);
+        grid->revealHighlightedEntry();
+    } else {
+        pendingEntryId = id;
+        apiClient.getCalendarEntries();
+    }
+}
+
+void CalendarView::showDate(const QDate date, const ViewMode mode, const std::optional<int> entryId) {
+    pendingEntryId.reset();
+    highlightedEntryId = entryId;
     selectedDate = date;
     viewMode = mode;
     viewButtons->button(static_cast<int>(mode))->setChecked(true);
@@ -914,7 +944,8 @@ QAbstractButton *CalendarView::createEntryButton(const CalendarEntry &entry, QWi
         contextId = task->contextIds.front();
     }
     const auto context = contextId ? std::ranges::find(contexts, *contextId, &Context::id) : contexts.end();
-    auto *button = new CalendarEntryButton(apiClient, entry, task, context == contexts.end() ? nullptr : &*context, parent);
+    auto *button = new CalendarEntryButton(apiClient, entry, task, context == contexts.end() ? nullptr : &*context,
+        !entry.isFlashcardSession && highlightedEntryId == entry.id, parent);
     if (task) {
         if (task->domainNodeId) {
             connect(button->nodeButton(), &QToolButton::clicked, this,

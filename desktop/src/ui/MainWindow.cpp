@@ -243,6 +243,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
 
     connect(&apiClient, &ApiClient::taskOpenRequested, this,
             [this](const int id) { openTasks()->showTask(id); }, Qt::QueuedConnection);
+    connect(&apiClient, &ApiClient::calendarEntryOpenRequested, this,
+            [this](const int id) { openCalendar()->showEntry(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::ideaOpenRequested, this,
             [this](const int id) { openIdeas()->showIdea(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::contextOpenRequested, this,
@@ -261,6 +263,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::routineCreated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::routinesChanged, this, refreshSharedTasks);
+    const auto refreshCalendarEntries = [this] { apiClient.getCalendarEntries(); };
+    connect(&apiClient, &ApiClient::calendarEntryCreated, this, refreshCalendarEntries);
+    connect(&apiClient, &ApiClient::calendarEntryUpdated, this, refreshCalendarEntries);
+    connect(&apiClient, &ApiClient::calendarEntryDeleted, this, refreshCalendarEntries);
+    connect(&apiClient, &ApiClient::taskDeleted, this, refreshCalendarEntries);
+    connect(&apiClient, &ApiClient::taskUpdated, this, refreshCalendarEntries);
+    connect(&apiClient, &ApiClient::domainNodeDeleted, this, refreshCalendarEntries);
+    connect(&apiClient, &ApiClient::routineCreated, this, refreshCalendarEntries);
+    connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, refreshCalendarEntries);
+    connect(&apiClient, &ApiClient::routinesChanged, this, refreshCalendarEntries);
     connect(&apiClient, &ApiClient::routineFeatureRequested, this, [this](const QString &key) {
         if (key == "rss") openRss();
         else if (key == "ideas") openIdeas();
@@ -459,6 +471,7 @@ void MainWindow::finishStartupRequest(const QString &name, const bool loaded) {
 
     startupComplete = true;
     pages->setCurrentWidget(workspacePage);
+    apiClient.getCalendarEntries();
     apiClient.refreshAllRssFeeds([this](const bool refreshed) {
         if (refreshed) {
             apiClient.getRssFeeds([](bool) {});
@@ -478,6 +491,7 @@ TaskView *MainWindow::openTasks() {
     if (created && startupComplete) {
         apiClient.getContexts();
         apiClient.getTasks();
+        apiClient.getCalendarEntries();
     }
     return view;
 }

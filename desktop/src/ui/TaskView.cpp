@@ -4,6 +4,7 @@
 #include "UiLocale.h"
 
 #include "CalendarEntryDialog.h"
+#include "CalendarEntryLink.h"
 #include "CommentUi.h"
 #include "ContextMenuStyle.h"
 #include "DomainNodeLink.h"
@@ -34,7 +35,6 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <array>
 #include <functional>
 #include <utility>
 
@@ -47,7 +47,7 @@ constexpr int TASK_RATINGS_ROLE = Qt::UserRole + 1;
 constexpr int TASK_STATUS_ROLE = Qt::UserRole + 2;
 constexpr int TASK_STATUS_COLOR_ROLE = Qt::UserRole + 3;
 constexpr int TASK_COMMENT_COUNT_ROLE = Qt::UserRole + 4;
-constexpr int TASK_PLANNING_COUNT_ROLE = Qt::UserRole + 5;
+constexpr int TASK_PLANNING_TEXT_ROLE = Qt::UserRole + 5;
 constexpr int TASK_DETAILS_ROLE = Qt::UserRole + 6;
 constexpr int TASK_RELATION_COUNT_ROLE = Qt::UserRole + 7;
 constexpr int routineHeaderRole = Qt::UserRole + 8;
@@ -68,6 +68,9 @@ constexpr int indicatorGap = 10;
 constexpr int personCardGap = 4;
 constexpr int personCardPadding = 6;
 constexpr int personCardHeight = 18;
+constexpr int reminderDueSeconds = 15 * 60;
+constexpr qint64 millisecondsPerMinute = 60'000;
+constexpr qint64 millisecondsPerHour = 60 * millisecondsPerMinute;
 
 class ContextLink final : public EntryLink {
 public:
@@ -109,11 +112,61 @@ QString absoluteDueText(const QDateTime &dueAt) {
     return QStringLiteral("Fällig am %1").arg(germanUiLocale().toString(dueAt.toLocalTime(), "dd.MM.yyyy, HH:mm"));
 }
 
+struct TaskPlanning {
+    const CalendarEntry *active = nullptr;
+    const CalendarEntry *upcoming = nullptr;
+    int upcomingCount = 0;
+};
+
+TaskPlanning currentPlanning(const std::vector<CalendarEntry> &entries, const QDateTime &now) {
+    TaskPlanning planning;
+    for (const CalendarEntry &entry : entries) {
+        if (entry.startAt > now) {
+            ++planning.upcomingCount;
+            if (!planning.upcoming || entry.startAt < planning.upcoming->startAt) {
+                planning.upcoming = &entry;
+            }
+        } else {
+            const auto until = entry.endAt ? *entry.endAt : entry.startAt.addSecs(reminderDueSeconds);
+            if (now < until && (!planning.active || entry.startAt > planning.active->startAt)) {
+                planning.active = &entry;
+            }
+        }
+    }
+    return planning;
+}
+
+QString upcomingPlanningText(const QDateTime &start, const QDateTime &now, QDateTime &nextChange) {
+    const QString time = start.time().toString("HH:mm 'Uhr'");
+    const qint64 days = now.date().daysTo(start.date());
+    if (days == 1) {
+        return QStringLiteral("Morgen, %1").arg(time);
+    }
+    if (days > 1 && days <= 6) {
+        return QStringLiteral("%1, %2").arg(germanUiLocale().dayName(start.date().dayOfWeek()), time);
+    }
+    if (days > 6) {
+        return QStringLiteral("Am %1, %2").arg(start.date().toString("dd.MM."), time);
+    }
+
+    const qint64 remaining = now.msecsTo(start);
+    if (remaining < millisecondsPerHour) {
+        const qint64 minutes = (remaining - 1) / millisecondsPerMinute + 1;
+        nextChange = qMin(nextChange, start.addMSecs(-(minutes - 1) * millisecondsPerMinute));
+        return minutes == 1 ? QStringLiteral("In 1 Minute")
+                            : QStringLiteral("In %1 Minuten").arg(minutes);
+    }
+    const qint64 hours = remaining / millisecondsPerHour;
+    nextChange = qMin(nextChange, start.addMSecs(1 - hours * millisecondsPerHour));
+    return hours == 1 ? QStringLiteral("In 1 Stunde") : QStringLiteral("In %1 Stunden").arg(hours);
+}
+
 struct TaskCardLinks final : QWidget {
     using QWidget::QWidget;
 
     QWidget *breadcrumb = nullptr;
     QWidget *relationRows = nullptr;
+    CalendarEntryLink *planning = nullptr;
 };
 
 struct TaskCardLine {
@@ -164,12 +217,14 @@ struct TaskCardLine {
         }
         content = QRect(bodyLeft, lineTop, qMax(0, right - bodyLeft), taskLineHeight);
 
-        const auto indicatorWidth = [&detailMetrics, &index](const int role) {
-            const QString count = index.data(role).toString();
-            return count.isEmpty() ? 0 : indicatorIconSize + indicatorIconGap + detailMetrics.horizontalAdvance(count);
-        };
-        const int commentWidth = indicatorWidth(TASK_COMMENT_COUNT_ROLE);
-        const int planningWidth = indicatorWidth(TASK_PLANNING_COUNT_ROLE);
+        const auto comments = index.data(TASK_COMMENT_COUNT_ROLE).toString();
+        const int commentWidth = comments.isEmpty() ? 0
+            : indicatorIconSize + indicatorIconGap + detailMetrics.horizontalAdvance(comments);
+        const auto planning = index.data(TASK_PLANNING_TEXT_ROLE).toString();
+        const int linkPadding = Theme::metric("spaceXs");
+        const int planningWidth = planning.isEmpty() ? 0 : qMin(content.width() / 2,
+            detailMetrics.horizontalAdvance(planning) + Theme::metric("iconTiny")
+            + 3 * linkPadding + 2 * Theme::metric("borderWidth"));
         const int indicatorsWidth = commentWidth + planningWidth
             + (commentWidth > 0 ? indicatorGap : 0) + (planningWidth > 0 ? indicatorGap : 0);
         const int titleAndPeopleWidth = qMax(qMin(content.width(), titleMetrics.horizontalAdvance("…")),
@@ -181,7 +236,7 @@ struct TaskCardLine {
         const int titleWidth = titleAndPeopleWidth - firstCardSpace;
         title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, titleWidth);
         titleRect = QRect(bodyLeft, lineTop, titleWidth, taskLineHeight);
-        indicatorsLeft = bodyLeft + titleMetrics.horizontalAdvance(title);
+        int indicatorsLeft = bodyLeft + titleMetrics.horizontalAdvance(title);
         if (!names.isEmpty() && bodyWidth > nameInset) {
             int x = indicatorsLeft + indicatorGap;
             int personRight = bodyLeft + titleAndPeopleWidth;
@@ -202,7 +257,8 @@ struct TaskCardLine {
         }
         commentRect = QRect(indicatorsLeft + indicatorGap, lineTop, commentWidth, taskLineHeight).intersected(content);
         const int planningLeft = indicatorsLeft + indicatorGap + (commentWidth > 0 ? indicatorGap + commentWidth : 0);
-        planningRect = QRect(planningLeft, lineTop, planningWidth, taskLineHeight).intersected(content);
+        planningRect = QRect(planningLeft, lineTop + (taskLineHeight - personCardHeight) / 2,
+            planningWidth, personCardHeight).intersected(content);
     }
 
     QFont titleFont;
@@ -219,18 +275,14 @@ struct TaskCardLine {
     QRect titleRect;
     QRect commentRect;
     QRect planningRect;
-    int indicatorsLeft;
     int extraPersonLines = 0;
     std::vector<PersonCard> people;
 };
 
 class TaskCardDelegate final : public QStyledItemDelegate {
 public:
-    TaskCardDelegate(
-        std::function<void(int)> openComments, std::function<void(int)> openPlanning,
-        QListWidget *list
-    ) : QStyledItemDelegate(list), list(*list), openComments(std::move(openComments)),
-        openPlanning(std::move(openPlanning)) {}
+    TaskCardDelegate(std::function<void(int)> openComments, QListWidget *list)
+        : QStyledItemDelegate(list), list(*list), openComments(std::move(openComments)) {}
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const int detailCount = static_cast<int>(index.data(TASK_DETAILS_ROLE).toStringList().size());
@@ -255,6 +307,10 @@ public:
         links->setGeometry(option.rect);
         if (links->breadcrumb) {
             links->breadcrumb->setGeometry(line.breadcrumbRect.translated(-origin));
+        }
+        if (links->planning) {
+            links->planning->setGeometry(line.planningRect.translated(-origin));
+            links->planning->setVisible(line.planningRect.width() >= links->planning->minimumSizeHint().width());
         }
         if (links->relationRows) {
             const int height = index.data(TASK_RELATION_COUNT_ROLE).toInt() * taskLineHeight;
@@ -311,29 +367,15 @@ public:
         painter->setPen(textColor);
         painter->drawText(line.titleRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, line.title);
 
-        struct Indicator {
-            const QIcon &icon;
-            QString text;
-        };
-        const std::array indicators{
-            Indicator{commentIcon, index.data(TASK_COMMENT_COUNT_ROLE).toString()},
-            Indicator{planningIcon, index.data(TASK_PLANNING_COUNT_ROLE).toString()}
-        };
-        const int y = line.bounds.top();
-        int x = line.indicatorsLeft;
-        painter->setFont(line.detailFont);
-        painter->setPen(detailColor);
-        for (const auto &indicator : indicators) {
-            if (!indicator.text.isEmpty()) {
-                x += indicatorGap;
-                indicator.icon.paint(painter, QRect(x, y + (taskLineHeight - indicatorIconSize) / 2,
-                    indicatorIconSize, indicatorIconSize));
-                x += indicatorIconSize + indicatorIconGap;
-                const int width = detailMetrics.horizontalAdvance(indicator.text);
-                painter->drawText(QRect(x, y, width, taskLineHeight),
-                    Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, indicator.text);
-                x += width;
-            }
+        if (!line.commentRect.isEmpty()) {
+            painter->setFont(line.detailFont);
+            painter->setPen(detailColor);
+            commentIcon.paint(painter, QRect(line.commentRect.left(),
+                line.commentRect.top() + (taskLineHeight - indicatorIconSize) / 2,
+                indicatorIconSize, indicatorIconSize));
+            painter->drawText(line.commentRect.adjusted(indicatorIconSize + indicatorIconGap, 0, 0, 0),
+                Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                index.data(TASK_COMMENT_COUNT_ROLE).toString());
         }
         painter->restore();
 
@@ -406,18 +448,15 @@ public:
             return false;
         }
         const TaskCardLine line(option, index);
-        const auto point = mouse->position().toPoint();
-        const bool planning = line.planningRect.contains(point);
-        const bool hit = planning || line.commentRect.contains(point);
+        const bool hit = line.commentRect.contains(mouse->position().toPoint());
         if (type == QEvent::MouseButtonRelease) {
-            const bool clicked = hit && pressedItem == index && pressedPlanning == planning;
+            const bool clicked = hit && pressedItem == index;
             pressedItem = QModelIndex{};
             if (clicked) {
-                (planning ? openPlanning : openComments)(index.data(Qt::UserRole).toInt());
+                openComments(index.data(Qt::UserRole).toInt());
             }
         } else {
             pressedItem = hit ? index : QModelIndex{};
-            pressedPlanning = planning;
         }
         return hit;
     }
@@ -425,11 +464,8 @@ public:
 private:
     const QListWidget &list;
     std::function<void(int)> openComments;
-    std::function<void(int)> openPlanning;
     QPersistentModelIndex pressedItem;
-    bool pressedPlanning = false;
     const QIcon commentIcon = Icons::get(Icons::Comments);
-    const QIcon planningIcon = Icons::get(Icons::Clock);
     const QIcon personIcon = Icons::get(Icons::Person);
 };
 
@@ -479,19 +515,13 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     taskList->setContextMenuPolicy(Qt::CustomContextMenu);
     taskList->setItemDelegate(new TaskCardDelegate([this](const int id) {
         TaskLink::showComments(this, apiClient, taskById(id));
-    }, [this](const int id) {
-        showTaskPlanningDialog(this, apiClient, taskById(id));
     }, taskList));
     layout->addWidget(taskList, 1);
 
-    dueClock = new QTimer(this);
-    dueClock->setSingleShot(true);
-    dueClock->setTimerType(Qt::PreciseTimer);
-    connect(dueClock, &QTimer::timeout, this, [this] {
-        taskList->doItemsLayout();
-        taskList->viewport()->update();
-        scheduleDueRefresh();
-    });
+    cardClock = new QTimer(this);
+    cardClock->setSingleShot(true);
+    cardClock->setTimerType(Qt::PreciseTimer);
+    connect(cardClock, &QTimer::timeout, this, &TaskView::refreshCardTimes);
 
     connect(contextFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(search, &QLineEdit::textChanged, this, &TaskView::renderTasks);
@@ -518,6 +548,15 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
             });
     connect(&apiClient, &ApiClient::routinesReceived, this, [this](const std::vector<Routine> &received) {
         routines = received;
+        renderTasks();
+    });
+    connect(&apiClient, &ApiClient::calendarEntriesReceived, this, [this](const std::vector<CalendarEntry> &entries) {
+        taskPlannings.clear();
+        for (const CalendarEntry &entry : entries) {
+            if (entry.systemTaskId) {
+                taskPlannings[*entry.systemTaskId].push_back(entry);
+            }
+        }
         renderTasks();
     });
     const auto refreshRoutines = [this] { apiClient.getRoutines(); };
@@ -667,11 +706,6 @@ void TaskView::renderTasks() {
             details.append(task.comments.size() == 1 ? "1 Kommentar"
                 : QString("%1 Kommentare").arg(task.comments.size()));
         }
-        if (task.planningCount > 0) {
-            item->setData(TASK_PLANNING_COUNT_ROLE, task.planningCount);
-            details.append(task.planningCount == 1 ? "1 Planung"
-                : QString("%1 Planungen").arg(task.planningCount));
-        }
         TaskCardLinks *links = nullptr;
         const auto ensureLinks = [&] {
             if (!links) {
@@ -680,6 +714,12 @@ void TaskView::renderTasks() {
         };
         auto linkFont = taskList->font();
         linkFont.setPixelSize(Theme::metric("fontCaption"));
+        if (taskPlannings.contains(task.id)) {
+            ensureLinks();
+            links->planning = new CalendarEntryLink(apiClient, links);
+            links->planning->setFont(linkFont);
+            links->planning->hide();
+        }
         QHBoxLayout *breadcrumbLayout = nullptr;
         const auto ensureBreadcrumb = [&] {
             if (!breadcrumbLayout) {
@@ -850,28 +890,62 @@ void TaskView::renderTasks() {
     taskCount->setText(count == 0 ? QStringLiteral("Keine Aufgaben in der Liste")
         : count == 1 ? QStringLiteral("1 Aufgabe in der Liste")
         : QString("%1 Aufgaben in der Liste").arg(count));
-    scheduleDueRefresh();
+    refreshCardTimes();
 }
 
-void TaskView::scheduleDueRefresh() {
+void TaskView::refreshCardTimes() {
     const auto now = QDateTime::currentDateTime();
     const auto midnight = now.date().addDays(1).startOfDay();
     QDateTime next;
-    for (int row = 0; row < taskList->count(); ++row) {
-        const auto dueAt = taskList->item(row)->data(TASK_DUE_AT_ROLE).toDateTime();
-        if (!dueAt.isValid()) {
-            continue;
-        }
-        const auto transition = dueAt >= now ? qMin(dueAt.addMSecs(1), midnight) : midnight;
+    const auto refreshAt = [&next](const QDateTime &transition) {
         if (!next.isValid() || transition < next) {
             next = transition;
         }
+    };
+    for (int row = 0; row < taskList->count(); ++row) {
+        auto *item = taskList->item(row);
+        const auto dueAt = item->data(TASK_DUE_AT_ROLE).toDateTime();
+        if (dueAt.isValid()) {
+            refreshAt(dueAt >= now ? qMin(dueAt.addMSecs(1), midnight) : midnight);
+        }
+        auto *links = static_cast<TaskCardLinks *>(taskList->itemWidget(item));
+        if (!links || !links->planning) {
+            continue;
+        }
+        const auto entries = taskPlannings.constFind(item->data(Qt::UserRole).toInt());
+        const auto planning = currentPlanning(entries.value(), now);
+        QString text;
+        if (planning.upcoming) {
+            refreshAt(planning.upcoming->startAt);
+        }
+        if (const auto *active = planning.active) {
+            refreshAt(midnight);
+            if (active->endAt) {
+                text = QStringLiteral("Läuft gerade · bis %1").arg(active->endAt->toLocalTime().toString("HH:mm 'Uhr'"));
+                refreshAt(*active->endAt);
+            } else {
+                text = QStringLiteral("Jetzt fällig");
+                refreshAt(active->startAt.addSecs(reminderDueSeconds));
+            }
+            links->planning->setEntry(*active, text);
+        } else if (const auto *upcoming = planning.upcoming) {
+            auto nextLabelChange = midnight;
+            text = upcomingPlanningText(upcoming->startAt.toLocalTime(), now, nextLabelChange);
+            refreshAt(nextLabelChange);
+            if (planning.upcomingCount > 1) {
+                text.prepend(QStringLiteral("Nächste Planung: "));
+            }
+            links->planning->setEntry(*upcoming, text);
+        }
+        item->setData(TASK_PLANNING_TEXT_ROLE, text);
     }
 
+    taskList->doItemsLayout();
+    taskList->viewport()->update();
     if (next.isValid()) {
-        dueClock->start(static_cast<int>(qMax<qint64>(1, QDateTime::currentDateTime().msecsTo(next))));
+        cardClock->start(static_cast<int>(qMax<qint64>(1, QDateTime::currentDateTime().msecsTo(next))));
     } else {
-        dueClock->stop();
+        cardClock->stop();
     }
 }
 

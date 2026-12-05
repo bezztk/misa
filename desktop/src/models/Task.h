@@ -58,7 +58,6 @@ struct Task {
     std::optional<int> importanceId;
     std::optional<int> urgencyId;
     QDateTime dueAt;
-    qint64 planningCount;
     std::vector<Comment> comments;
     std::vector<TaskRelation> relations;
     std::optional<int> estimatedEffortMinutes;

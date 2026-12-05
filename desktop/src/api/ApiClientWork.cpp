@@ -91,7 +91,6 @@ void ApiClient::requestTasks(
                 task.urgencyId = object["urgency_id"].toInt();
             }
             task.dueAt = QDateTime::fromString(object["due_at"].toString(), Qt::ISODate).toLocalTime();
-            task.planningCount = object["planning_count"].toInteger();
             task.comments = parseComments(object["comments"].toArray());
             task.relations = parseTaskRelations(object["relations"].toArray());
             if (object["estimated_effort_minutes"].isDouble()) {

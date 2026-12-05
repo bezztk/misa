@@ -20,12 +20,13 @@ signals:
     void menuRequested(const QPoint &globalPosition);
 
 protected:
+    void setLinkTitle(const QString &title);
     void paintEvent(QPaintEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
 
 private:
-    const QString title;
+    QString title;
 };
 
 #endif // DESKTOP_ENTRYLINK_H
