@@ -10,6 +10,7 @@
 #include "DomainNodeLink.h"
 #include "EntryLink.h"
 #include "ListUi.h"
+#include "PersonLink.h"
 #include "RoutineDialog.h"
 #include "RoutineView.h"
 #include "TaskEditDialog.h"
@@ -166,14 +167,10 @@ struct TaskCardLinks final : QWidget {
     QWidget *relationRows = nullptr;
     CalendarEntryLink *planning = nullptr;
     EntryLink *comments = nullptr;
+    std::vector<PersonLink *> people;
 };
 
 struct TaskCardLine {
-    struct PersonCard {
-        QString name;
-        QRect rect;
-    };
-
     TaskCardLine(const QStyleOptionViewItem &option, const QModelIndex &index)
         : titleFont(option.font), detailFont(option.font),
           details(index.data(TASK_DETAILS_ROLE).toStringList()),
@@ -248,7 +245,7 @@ struct TaskCardLine {
                     personRight = bounds.right() + 1;
                 }
                 const int y = lineTop + extraPersonLines * taskLineHeight + (taskLineHeight - personCardHeight) / 2;
-                people.push_back({name, QRect(x, y, width, personCardHeight)});
+                people.emplace_back(x, y, width, personCardHeight);
                 if (extraPersonLines == 0) {
                     indicatorsLeft = x + width;
                 }
@@ -278,7 +275,7 @@ struct TaskCardLine {
     QRect commentRect;
     QRect planningRect;
     int extraPersonLines = 0;
-    std::vector<PersonCard> people;
+    std::vector<QRect> people;
 };
 
 class TaskCardDelegate final : public QStyledItemDelegate {
@@ -316,6 +313,12 @@ public:
         if (links->comments) {
             links->comments->setGeometry(line.commentRect.translated(-origin));
             links->comments->setVisible(line.commentRect.width() >= links->comments->minimumSizeHint().width());
+        }
+        for (size_t i = 0; i < links->people.size(); ++i) {
+            auto *link = links->people[i];
+            const auto rect = i < line.people.size() ? line.people[i] : QRect{};
+            link->setGeometry(rect.translated(-origin));
+            link->setVisible(rect.width() >= link->minimumSizeHint().width());
         }
         if (links->relationRows) {
             const int height = index.data(TASK_RELATION_COUNT_ROLE).toInt() * taskLineHeight;
@@ -375,24 +378,6 @@ public:
         painter->restore();
 
         painter->setFont(line.detailFont);
-        for (const auto &person : line.people) {
-            painter->save();
-            painter->setRenderHint(QPainter::Antialiasing);
-            painter->setPen(Theme::color("borderSubtle"));
-            painter->setBrush(Theme::color("surfaceInput"));
-            painter->drawRoundedRect(person.rect.adjusted(0, 0, -1, -1),
-                Theme::metric("radiusMd"), Theme::metric("radiusMd"));
-            painter->restore();
-            const int iconLeft = person.rect.left() + personCardPadding;
-            personIcon.paint(painter, QRect(iconLeft, person.rect.top() + (personCardHeight - indicatorIconSize) / 2,
-                indicatorIconSize, indicatorIconSize));
-            const QRect nameRect = person.rect.adjusted(personCardPadding + indicatorIconSize + indicatorIconGap,
-                0, -personCardPadding, 0);
-            painter->setPen(textColor);
-            painter->drawText(nameRect, Qt::AlignVCenter | Qt::TextSingleLine,
-                detailMetrics.elidedText(person.name, Qt::ElideRight, nameRect.width()));
-        }
-
         painter->setPen(detailColor);
         QRect detailLine = line.bounds;
         detailLine.translate(0, line.extraPersonLines * taskLineHeight);
@@ -429,7 +414,6 @@ public:
 
 private:
     const QListWidget &list;
-    const QIcon personIcon = Icons::get(Icons::Person);
 };
 
 QColor taskStatusColor(const QString &name) {
@@ -701,6 +685,17 @@ void TaskView::renderTasks() {
                 item->setData(TASK_BREADCRUMB_ROLE, true);
             }
         };
+        const auto startBreadcrumbLevel = [&] {
+            if (!breadcrumbLayout) {
+                ensureBreadcrumb();
+                return;
+            }
+            auto *separator = new QLabel(links->breadcrumb);
+            separator->setPixmap(Icons::get(Icons::ChevronRight, Theme::color("textPrimary"))
+                .pixmap(Theme::iconSize("iconSmall"), separator->devicePixelRatioF()));
+            breadcrumbLayout->addWidget(separator, 0, Qt::AlignVCenter);
+        };
+        QStringList goalNames;
         for (const int id : task.contextIds) {
             const auto context = std::ranges::find(contexts, id, &Context::id);
             if (context == contexts.end()) {
@@ -718,16 +713,28 @@ void TaskView::renderTasks() {
             link->setFont(linkFont);
             breadcrumbLayout->addWidget(link);
             details.append("Kontext: " + context->title);
+            for (const Goal &goal : context->goals) {
+                if (std::ranges::contains(goal.entityIds, task.id)) {
+                    goalNames.append(goal.name);
+                    details.append("Ziel: " + goal.name);
+                }
+            }
+        }
+        if (!goalNames.isEmpty()) {
+            startBreadcrumbLevel();
+            const QString names = goalNames.join(", ");
+            auto *label = new QLabel(links->breadcrumb);
+            label->setTextFormat(Qt::PlainText);
+            label->setText(names);
+            label->setFont(linkFont);
+            const int inset = Theme::metric("spaceXs");
+            label->setContentsMargins(inset, 0, inset, 0);
+            label->setMinimumWidth(1);
+            label->setToolTip(QStringLiteral("<qt>%1</qt>").arg(names.toHtmlEscaped()));
+            breadcrumbLayout->addWidget(label);
         }
         if (task.domainNodeId && !task.domainNodeName.isEmpty()) {
-            const bool hasContext = breadcrumbLayout != nullptr;
-            ensureBreadcrumb();
-            if (hasContext) {
-                auto *separator = new QLabel(QStringLiteral("›"), links->breadcrumb);
-                separator->setFont(linkFont);
-                separator->setForegroundRole(QPalette::PlaceholderText);
-                breadcrumbLayout->addWidget(separator);
-            }
+            startBreadcrumbLevel();
             auto *link = DomainNodeLink::createInline(apiClient, *task.domainNodeId, task.domainNodeName, links->breadcrumb);
             link->setFont(linkFont);
             breadcrumbLayout->addWidget(link);
@@ -750,8 +757,12 @@ void TaskView::renderTasks() {
         QStringList personNames;
         QVBoxLayout *relationLayout = nullptr;
         int relationCount = 0;
-        for (const TaskRelation &relation : task.relations) {
-            if (relation.targetKind == TaskRelationTarget::Person) {
+        for (const EntityRelation &relation : task.relations) {
+            if (relation.targetKind == RelationTargetKind::Person) {
+                ensureLinks();
+                auto *link = new PersonLink(apiClient, relation.targetId, relation.targetName, links);
+                link->hide();
+                links->people.push_back(link);
                 personNames.append(relation.targetName);
                 continue;
             }
