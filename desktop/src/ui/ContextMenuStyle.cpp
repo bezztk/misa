@@ -133,6 +133,7 @@ public:
         if (qobject_cast<const QComboBox *>(widget)) {
             switch (hint) {
                 case SH_ComboBox_Popup: return false;
+                case SH_ComboBox_AllowWheelScrolling: return false;
                 case SH_ComboBox_ListMouseTracking: return true;
                 case SH_ComboBox_PopupFrameStyle: return QFrame::NoFrame;
                 default: break;

@@ -41,6 +41,14 @@ public:
         return hint;
     }
 
+    QSize minimumSize() const override {
+        QSize minimum(0, 0);
+        for (const auto *item : items) {
+            minimum = minimum.expandedTo(item->minimumSize());
+        }
+        return minimum;
+    }
+
     bool hasHeightForWidth() const override { return true; }
     int heightForWidth(int width) const override { return arrange(QRect(0, 0, width, 0), false); }
     void setGeometry(const QRect &bounds) override {

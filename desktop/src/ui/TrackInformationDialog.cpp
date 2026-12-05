@@ -11,6 +11,7 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
@@ -38,7 +39,6 @@ void addSectionHeading(QBoxLayout &layout, const QString &text) {
     auto *divider = new QFrame(layout.parentWidget());
     divider->setObjectName("trackInformationDivider");
     divider->setFixedHeight(Theme::metric("borderWidth"));
-    layout.addSpacing(layout.spacing());
     layout.addWidget(divider);
     auto *heading = new QLabel(text, layout.parentWidget());
     heading->setObjectName("trackInformationHeading");
@@ -52,11 +52,8 @@ void addRow(QFormLayout &form, const QString &caption, QWidget *field) {
 
 QFormLayout *addForm(QBoxLayout &sections) {
     auto *form = new QFormLayout;
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     form->setLabelAlignment(Qt::AlignLeft);
     form->setHorizontalSpacing(Theme::metric("spaceMd"));
-    form->setVerticalSpacing(Theme::metric("spaceSm"));
     sections.addLayout(form);
     return form;
 }
@@ -104,7 +101,7 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
                                                QWidget *parent)
     : QDialog(parent) {
     setWindowTitle("Track bearbeiten");
-    resize(550, 800);
+    resize(800, 800);
     auto *layout = new QVBoxLayout(this);
 
     auto *scroll = new QScrollArea(this);
@@ -120,25 +117,45 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     sections->setSpacing(Theme::metric("spaceSm"));
     scroll->setWidget(body);
 
-    auto *form = addForm(*sections);
+    auto *titles = addForm(*sections);
 
     auto *title = new QLineEdit(details.fields.title, body);
     title->setProperty("formField", true);
     title->setFixedHeight(Theme::metric("formFieldHeight"));
-    addRow(*form, "&Anzeigetitel", title);
+    addRow(*titles, "&Anzeigetitel", title);
 
     QUrl videoUrl("https://www.youtube.com/watch");
     QUrlQuery videoQuery;
     videoQuery.addQueryItem("v", details.youtubeId);
     videoUrl.setQuery(videoQuery);
-    addRow(*form, "Originaltitel", linkLabel(body, details.originalTitle, videoUrl));
-    addRow(*form, "Kanalname", linkLabel(body, details.channelName, QUrl(details.channelUrl)));
-    auto *rating = addOptions(*form, "&Bewertung", "Keine Bewertung", details.ratings, details.fields.ratingId);
-    auto *language = addOptions(*form, "&Sprache", "Keine Sprache", details.languages, details.fields.languageId);
-    auto *variant = addOptions(*form, "&Variante", "Keine Variante", details.variants, details.fields.variantId);
-    auto *parentTrack = addOptions(*form, "&Parent-Track", "Kein Parent-Track",
+    addRow(*titles, "Originaltitel", linkLabel(body, details.originalTitle, videoUrl));
+    addRow(*titles, "Kanalname", linkLabel(body, details.channelName, QUrl(details.channelUrl)));
+
+    auto *columns = new QHBoxLayout;
+    columns->setSpacing(Theme::metric("spaceXl"));
+    sections->addLayout(columns);
+
+    auto *metadata = addForm(*columns);
+    columns->setStretch(0, 1);
+    auto *rating = addOptions(*metadata, "&Bewertung", "Keine Bewertung", details.ratings, details.fields.ratingId);
+    auto *language = addOptions(*metadata, "&Sprache", "Keine Sprache", details.languages, details.fields.languageId);
+    auto *variant = addOptions(*metadata, "&Variante", "Keine Variante", details.variants, details.fields.variantId);
+    auto *parentTrack = addOptions(*metadata, "&Parent-Track", "Kein Parent-Track",
                                    details.parentTracks, details.fields.parentTrackId);
-    form->setRowVisible(parentTrack, variant->currentIndex() > 0);
+    metadata->setRowVisible(parentTrack, variant->currentIndex() > 0);
+
+    auto *flags = new QVBoxLayout;
+    flags->setSpacing(Theme::metric("spaceXs"));
+    columns->addLayout(flags, 1);
+    std::array<QCheckBox *, trackResearchTaskOptions.size()> researchChecks;
+    for (size_t index = 0; index < trackResearchTaskOptions.size(); ++index) {
+        const auto &option = trackResearchTaskOptions[index];
+        auto *checkBox = new QCheckBox(option.label, body);
+        checkBox->setChecked(details.fields.researchTasks.*option.enabled);
+        flags->addWidget(checkBox);
+        researchChecks[index] = checkBox;
+    }
+    flags->addStretch();
 
     addSectionHeading(*sections, "Klassifikation");
     auto *classificationForm = addForm(*sections);
@@ -157,15 +174,6 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     connect(genres, &GenreSelector::selectionChanged, this, syncClassificationRating);
     syncClassificationRating();
 
-    addSectionHeading(*sections, "Rechercheaufgaben");
-    std::array<QCheckBox *, trackResearchTaskOptions.size()> researchChecks;
-    for (size_t index = 0; index < trackResearchTaskOptions.size(); ++index) {
-        const auto &option = trackResearchTaskOptions[index];
-        auto *checkBox = new QCheckBox(option.label, body);
-        checkBox->setChecked(details.fields.researchTasks.*option.enabled);
-        sections->addWidget(checkBox);
-        researchChecks[index] = checkBox;
-    }
     sections->addStretch();
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Close, this);
@@ -174,14 +182,17 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     save->setEnabled(!title->text().trimmed().isEmpty());
     buttons->button(QDialogButtonBox::Close)->setText("Schließen");
     prepareFormDialog(*this, *buttons);
+    for (auto *form : {titles, metadata, classificationForm}) {
+        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    }
     setStyleSheet(styleSheet() + Theme::style(dialogStyle));
     title->setFocus();
 
     connect(title, &QLineEdit::textChanged, this, [save](const QString &text) {
         save->setEnabled(!text.trimmed().isEmpty());
     });
-    connect(variant, &QComboBox::currentIndexChanged, this, [form, parentTrack](const int index) {
-        form->setRowVisible(parentTrack, index > 0);
+    connect(variant, &QComboBox::currentIndexChanged, this, [metadata, parentTrack](const int index) {
+        metadata->setRowVisible(parentTrack, index > 0);
         if (index == 0) {
             parentTrack->setCurrentIndex(0);
         }

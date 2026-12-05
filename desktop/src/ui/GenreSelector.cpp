@@ -11,7 +11,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QPushButton>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -19,30 +18,32 @@
 #include <utility>
 
 namespace {
-constexpr int chipHeight = 26;
+constexpr int chipHeight = 22;
 constexpr int allIndex = 0;
 constexpr int standaloneIndex = 1;
 
 constexpr auto chipStyle = R"(
-    QPushButton#genreOption, QFrame#selectedGenre {
+    QToolButton#genreOption, QFrame#selectedGenre {
         background: ${surfaceInput};
         border: ${borderWidth}px solid transparent;
         border-radius: ${radiusLg}px;
         font-size: ${fontCaption}px;
     }
-    QFrame#selectedGenre { background: ${stateSelected}; }
-    QPushButton#genreOption[subGenre="true"] { background: ${surfaceRaised}; }
-    QPushButton#genreOption[mainGenre="true"], QLabel#genreName[mainGenre="true"] {
+    QFrame#selectedGenre {
+        background: #2D4056;
+        border-color: #486581;
+    }
+    QToolButton#genreOption[subGenre="true"] { background: ${surfaceRaised}; }
+    QToolButton#genreOption[mainGenre="true"], QLabel#genreName[mainGenre="true"] {
         font-weight: ${fontWeightEmphasis};
     }
-    QPushButton#genreOption[subGenre="true"], QLabel#genreName[subGenre="true"], QLabel#genreEmpty {
-        color: ${textSecondary};
-    }
-    QPushButton#genreOption {
+    QToolButton#genreOption {
         color: ${textPrimary};
-        padding: 0 ${spaceMd}px;
+        padding: 0 ${spaceSm}px;
     }
+    QToolButton#genreOption[subGenre="true"], QLabel#genreEmpty { color: ${textSecondary}; }
     QLabel#genreName {
+        color: #D7E5F5;
         font-size: ${fontCaption}px;
     }
     QToolButton#removeGenre {
@@ -51,13 +52,13 @@ constexpr auto chipStyle = R"(
         border-radius: ${radiusLg}px;
         padding: 0;
     }
-    QPushButton#genreOption:enabled:hover,
+    QToolButton#genreOption:enabled:hover,
     QToolButton#removeGenre:enabled:hover { background: ${stateHover}; }
-    QPushButton#genreOption:enabled:pressed,
+    QToolButton#genreOption:enabled:pressed,
     QToolButton#removeGenre:enabled:pressed { background: ${statePressed}; }
-    QPushButton#genreOption:focus,
+    QToolButton#genreOption:focus,
     QToolButton#removeGenre:focus { border-color: ${borderFocus}; }
-    QPushButton#genreOption:disabled { color: ${textDisabled}; }
+    QToolButton#genreOption:disabled { color: ${textDisabled}; }
 )";
 
 void setGenreKind(QWidget &widget, const MusicGenre &genre) {
@@ -83,7 +84,9 @@ GenreSelector::GenreSelector(std::vector<MusicGenre> genres, std::vector<int> se
       availableChips(new FlowLayout) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(Theme::metric("spaceSm"));
+    layout->setSpacing(Theme::metric("spaceXs"));
+    selectedChips->setSpacing(Theme::metric("spaceXs"));
+    availableChips->setSpacing(Theme::metric("spaceXs"));
     layout->addLayout(selectedChips);
 
     auto *controls = new QHBoxLayout;
@@ -123,21 +126,20 @@ void GenreSelector::refreshSelected() {
         chip->setObjectName("selectedGenre");
         chip->setFixedHeight(chipHeight);
         auto *row = new QHBoxLayout(chip);
-        row->setContentsMargins(Theme::metric("spaceMd"), 0, Theme::metric("spaceXs"), 0);
+        row->setContentsMargins(Theme::metric("spaceSm"), 0, Theme::metric("spaceTight"), 0);
         row->setSpacing(Theme::metric("spaceTight"));
 
         auto *label = new QLabel(genre.name, chip);
         label->setObjectName("genreName");
         setGenreKind(*label, genre);
         label->setTextFormat(Qt::PlainText);
-        label->setMinimumWidth(1);
         label->setToolTip(genre.name);
         row->addWidget(label, 1);
         auto *remove = createRemoveButton(chip, QString("„%1“ entfernen").arg(genre.name));
         remove->setObjectName("removeGenre");
         remove->setIcon(Icons::get(Icons::Close));
         remove->setIconSize(Theme::iconSize("iconTiny"));
-        remove->setFixedSize(20, 20);
+        remove->setFixedSize(16, 16);
         remove->setFocusPolicy(Qt::StrongFocus);
         remove->setCursor(Qt::PointingHandCursor);
         row->addWidget(remove);
@@ -167,16 +169,17 @@ void GenreSelector::refreshAvailable() {
         }
         QString buttonText = genre.name;
         buttonText.replace('&', "&&");
-        auto *chip = new QPushButton(buttonText, this);
+        auto *chip = new QToolButton(this);
         chip->setObjectName("genreOption");
+        chip->setText(buttonText);
+        chip->setToolButtonStyle(Qt::ToolButtonTextOnly);
         setGenreKind(*chip, genre);
-        chip->setAutoDefault(false);
         chip->setFixedHeight(chipHeight);
-        chip->setMinimumWidth(1);
+        chip->setFocusPolicy(Qt::StrongFocus);
         chip->setCursor(Qt::PointingHandCursor);
         chip->setToolTip(genre.name);
         chip->setAccessibleName(genre.name);
-        connect(chip, &QPushButton::clicked, this, [this, id = genre.id] {
+        connect(chip, &QToolButton::clicked, this, [this, id = genre.id] {
             selectedIds.push_back(id);
             refreshSelected();
             refreshAvailable();
