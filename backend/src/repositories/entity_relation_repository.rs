@@ -1,5 +1,5 @@
 use crate::models::entity::EntityRelationType;
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgConnection;
 
 pub async fn link(
     connection: &mut PgConnection,
@@ -21,7 +21,7 @@ pub async fn link(
 }
 
 pub async fn unlink(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     source_entity_id: i32,
     target_entity_id: i32,
     relation_type: EntityRelationType,
@@ -33,7 +33,7 @@ pub async fn unlink(
     .bind(source_entity_id)
     .bind(target_entity_id)
     .bind(relation_type as i32)
-    .execute(pool)
+    .execute(connection)
     .await?;
     Ok(())
 }

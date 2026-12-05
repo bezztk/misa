@@ -1,22 +1,23 @@
 #ifndef DESKTOP_GOALSELECTION_H
 #define DESKTOP_GOALSELECTION_H
 
-#include <QComboBox>
+#include <QListWidget>
 
-#include <optional>
+#include <vector>
 
 class ApiClient;
+class QComboBox;
 class QFormLayout;
 
-class GoalSelection final : public QComboBox {
+class GoalSelection final : public QListWidget {
 public:
     GoalSelection(ApiClient &apiClient, QFormLayout &form, QComboBox &context, int entityId);
 
-    [[nodiscard]] std::optional<int> goalId() const;
+    [[nodiscard]] std::vector<int> goalIds() const;
     [[nodiscard]] bool hasChanged() const;
 
 private:
-    std::optional<int> initialGoalId;
+    std::vector<int> initialGoalIds;
 };
 
 #endif // DESKTOP_GOALSELECTION_H

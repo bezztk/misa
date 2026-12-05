@@ -73,6 +73,6 @@ void showIdeaEditDialog(QWidget *parent, ApiClient &apiClient, const Idea idea) 
     const int contextId = contextEdit->currentData().toInt();
     if ((contextEdit->currentIndex() >= 0 && contextId != idea.contextId.value_or(0)) || goalSelection->hasChanged()) {
         apiClient.updateIdeaContext(id, contextId == 0 ? std::nullopt : std::optional(contextId),
-                                    goalSelection->goalId());
+                                    goalSelection->goalIds());
     }
 }

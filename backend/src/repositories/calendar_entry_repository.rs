@@ -6,16 +6,13 @@ use sqlx::PgPool;
 pub async fn get_calendar_entries(pool: &PgPool) -> Result<Vec<CalendarEntry>, sqlx::Error> {
     sqlx::query_as::<_, CalendarEntry>(
         "SELECT entry.entity_id AS id, entry.systemtask_id,
-                entry.routine_execution_id,
-                routine.systemtask_id AS routine_systemtask_id,
+                NULL::integer AS routine_execution_id,
                 NULL::text AS routine_system_type_key, assignment.context_id,
                 entry.name, entry.note, entry.start_at, entry.end_at, entry.is_locked
          FROM calendar_entries entry
-         LEFT JOIN systemtask_routine_executions execution ON execution.id = entry.routine_execution_id
-         LEFT JOIN systemtask_routines routine ON routine.id = execution.routine_id
          LEFT JOIN context_entities assignment ON assignment.entity_id = entry.entity_id
          UNION ALL
-         SELECT task.entity_id, task.entity_id, execution.id, NULL, routine.system_routine_type_key,
+         SELECT task.entity_id, task.entity_id, execution.id, routine.system_routine_type_key,
                 NULL, task.name, NULL, execution.scheduled_at,
                 execution.scheduled_at + task.estimated_effort_minutes * INTERVAL '1 minute', false
          FROM routine_executions execution

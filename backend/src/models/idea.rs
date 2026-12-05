@@ -49,7 +49,7 @@ pub struct IdeaFieldUpdateRequest {
 #[derive(Debug, Deserialize)]
 pub struct IdeaContextRequest {
     pub context_id: Option<i32>,
-    pub goal_id: Option<i32>,
+    pub goal_ids: Vec<i32>,
 }
 
 #[repr(i32)]

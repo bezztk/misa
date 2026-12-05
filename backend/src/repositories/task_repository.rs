@@ -10,7 +10,7 @@ use crate::repositories::{
 };
 use chrono::{DateTime, Utc};
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use std::collections::HashMap;
 
 pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> {
@@ -101,6 +101,7 @@ async fn get_task_relations_for_tasks(
             (EntityRelationType::ShouldFollow, true) => TaskRelationType::ShouldFollow,
             (EntityRelationType::ShouldFollow, false) => TaskRelationType::ShouldPrecede,
             (EntityRelationType::RelatesTo, _) => TaskRelationType::RelatesTo,
+            (EntityRelationType::ContributesTo, _) => continue,
         };
         relations.entry(task_id).or_default().push(TaskRelation {
             id,
@@ -241,7 +242,7 @@ pub async fn update_task_contexts(
     pool: &PgPool,
     id: i32,
     context_ids: &[i32],
-    goal_id: Option<i32>,
+    goal_ids: &[i32],
 ) -> Result<ContextAssignmentUpdate, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let task = sqlx::query_scalar::<_, Option<i32>>(
@@ -258,8 +259,7 @@ pub async fn update_task_contexts(
     if node_id.is_none() {
         context_repository::set_entity_contexts(&mut transaction, id, context_ids).await?;
     }
-    let context_owner_id = node_id.unwrap_or(id);
-    if !goal_repository::set_entity_goal(&mut transaction, id, context_owner_id, goal_id).await? {
+    if !goal_repository::set_entity_goals(&mut transaction, id, goal_ids).await? {
         return Ok(ContextAssignmentUpdate::InvalidGoal);
     }
     transaction.commit().await?;
@@ -391,42 +391,26 @@ pub async fn delete_task(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
         return Ok(false);
     }
 
-    sqlx::query(
-        "DELETE FROM systemtask_sessions
-         WHERE systemtask_id = $1
-            OR routine_execution_id IN (
-                SELECT execution.id
-                FROM systemtask_routine_executions execution
-                JOIN systemtask_routines routine ON routine.id = execution.routine_id
-                WHERE routine.systemtask_id = $1
-            )",
-    )
-    .bind(id)
-    .execute(&mut *transaction)
-    .await?;
-    sqlx::query(
-        "DELETE FROM entities
-         WHERE id IN (
-             SELECT entry.entity_id
-             FROM calendar_entries entry
-             WHERE entry.systemtask_id = $1
-                OR entry.routine_execution_id IN (
-                    SELECT execution.id
-                    FROM systemtask_routine_executions execution
-                    JOIN systemtask_routines routine ON routine.id = execution.routine_id
-                    WHERE routine.systemtask_id = $1
-                )
-         )",
-    )
-    .bind(id)
-    .execute(&mut *transaction)
-    .await?;
-    let result = sqlx::query("DELETE FROM entities WHERE id = $1")
-        .bind(id)
-        .execute(&mut *transaction)
-        .await?;
-
+    delete_task_entities(&mut transaction, &[id]).await?;
     transaction.commit().await?;
+    Ok(true)
+}
 
-    Ok(result.rows_affected() > 0)
+pub async fn delete_task_entities(
+    connection: &mut PgConnection,
+    task_ids: &[i32],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM entities USING calendar_entries
+         WHERE entities.id = calendar_entries.entity_id
+           AND calendar_entries.systemtask_id = ANY($1)",
+    )
+    .bind(task_ids)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query("DELETE FROM entities WHERE id = ANY($1)")
+        .bind(task_ids)
+        .execute(connection)
+        .await?;
+    Ok(())
 }

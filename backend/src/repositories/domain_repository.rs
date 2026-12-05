@@ -163,7 +163,7 @@ pub async fn update_domain_node_context(
     pool: &PgPool,
     id: i32,
     context_id: Option<i32>,
-    goal_id: Option<i32>,
+    goal_ids: &[i32],
 ) -> Result<ContextAssignmentUpdate, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let node = sqlx::query_scalar::<_, i32>(
@@ -179,7 +179,7 @@ pub async fn update_domain_node_context(
     }
 
     context_repository::set_entity_contexts(&mut transaction, id, context_id.as_slice()).await?;
-    if !goal_repository::set_entity_goal(&mut transaction, id, id, goal_id).await? {
+    if !goal_repository::set_entity_goals(&mut transaction, id, goal_ids).await? {
         return Ok(ContextAssignmentUpdate::InvalidGoal);
     }
     goal_repository::remove_mismatched_task_goals(&mut transaction, id, context_id).await?;
@@ -189,74 +189,52 @@ pub async fn update_domain_node_context(
 
 pub async fn delete_domain_node(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    sqlx::query(
+    let node_ids: Vec<i32> = sqlx::query_scalar(
         "WITH RECURSIVE node_tree (entity_id) AS (
              SELECT entity_id FROM domain_nodes WHERE entity_id = $1
              UNION ALL
              SELECT node.entity_id
              FROM domain_nodes node
              JOIN node_tree parent ON parent.entity_id = node.parent_id
-         ),
-         task_entities (entity_id) AS (
-             SELECT task.entity_id
-             FROM systemtasks task
-             JOIN node_tree node ON node.entity_id = task.domain_node_id
          )
-         DELETE FROM systemtask_sessions
-         WHERE systemtask_id IN (SELECT entity_id FROM task_entities)
-            OR routine_execution_id IN (
-                SELECT execution.id
-                FROM systemtask_routine_executions execution
-                JOIN systemtask_routines routine ON routine.id = execution.routine_id
-                WHERE routine.systemtask_id IN (SELECT entity_id FROM task_entities)
-            )",
+         SELECT node.entity_id FROM domain_nodes node
+         JOIN node_tree USING (entity_id)
+         ORDER BY node.entity_id FOR UPDATE OF node",
     )
     .bind(id)
-    .execute(&mut *transaction)
+    .fetch_all(&mut *transaction)
     .await?;
+    if node_ids.is_empty() {
+        return Ok(false);
+    }
 
-    let result = sqlx::query(
-        "WITH RECURSIVE node_tree (entity_id) AS (
-             SELECT entity_id FROM domain_nodes WHERE entity_id = $1
-             UNION ALL
-             SELECT node.entity_id
-             FROM domain_nodes node
-             JOIN node_tree parent ON parent.entity_id = node.parent_id
-         ),
-         task_entities (entity_id) AS (
-             SELECT task.entity_id
-             FROM systemtasks task
-             JOIN node_tree node ON node.entity_id = task.domain_node_id
-         ),
-         related_entities (entity_id) AS (
-             SELECT entity_id FROM node_tree
-             UNION
-             SELECT flashcard.entity_id
-             FROM flashcards flashcard
-             JOIN node_tree node ON node.entity_id = flashcard.domain_node_id
-             UNION
-             SELECT entity_id FROM task_entities
-             UNION
-             SELECT entry.entity_id
-             FROM calendar_entries entry
-             WHERE entry.systemtask_id IN (SELECT entity_id FROM task_entities)
-                OR entry.routine_execution_id IN (
-                    SELECT execution.id
-                    FROM systemtask_routine_executions execution
-                    JOIN systemtask_routines routine ON routine.id = execution.routine_id
-                    WHERE routine.systemtask_id IN (SELECT entity_id FROM task_entities)
-                )
-         )
-         DELETE FROM entities
-         WHERE id IN (SELECT entity_id FROM related_entities)",
+    let task_ids: Vec<i32> = sqlx::query_scalar(
+        "SELECT entity_id FROM systemtasks WHERE domain_node_id = ANY($1)
+         ORDER BY entity_id FOR UPDATE",
     )
-    .bind(id)
+    .bind(&node_ids)
+    .fetch_all(&mut *transaction)
+    .await?;
+    crate::repositories::task_repository::delete_task_entities(&mut transaction, &task_ids).await?;
+
+    sqlx::query(
+        "DELETE FROM entities USING flashcards
+         WHERE entities.id = flashcards.entity_id AND flashcards.domain_node_id = ANY($1)",
+    )
+    .bind(&node_ids)
     .execute(&mut *transaction)
     .await?;
+    // Entity cascades can remove a parent before its children within this transaction.
+    sqlx::query("SET CONSTRAINTS domain_nodes_parent_id_fkey DEFERRED")
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query("DELETE FROM entities WHERE id = ANY($1)")
+        .bind(&node_ids)
+        .execute(&mut *transaction)
+        .await?;
 
     transaction.commit().await?;
-
-    Ok(result.rows_affected() > 0)
+    Ok(true)
 }
 
 pub async fn update_domain_node_field(

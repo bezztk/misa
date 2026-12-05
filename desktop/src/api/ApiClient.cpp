@@ -626,12 +626,12 @@ void ApiClient::updateDomainNodeField(
 }
 
 void ApiClient::updateDomainNodeContext(
-    const int nodeId, const std::optional<int> contextId, const std::optional<int> goalId
+    const int nodeId, const std::optional<int> contextId, const std::vector<int> &goalIds
 ) {
     sendChange(
         QString("/domain-nodes/%1/context").arg(nodeId), "PUT",
         {{"context_id", contextId ? QJsonValue(*contextId) : QJsonValue(QJsonValue::Null)},
-         {"goal_id", goalId ? QJsonValue(*goalId) : QJsonValue(QJsonValue::Null)}},
+         {"goal_ids", ApiJson::fromIds(goalIds)}},
         nullptr, [this, nodeId, contextId](const bool success) {
             if (success) {
                 emit domainNodeContextUpdated(nodeId, contextId);

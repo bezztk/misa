@@ -830,7 +830,7 @@ static void showDomainNodeDialog(
 
     const std::optional<int> updatedContextId = selectedMetadata(contextEdit);
     if (updatedContextId != initialContextId || goalSelection->hasChanged()) {
-        apiClient.updateDomainNodeContext(nodeId, updatedContextId, goalSelection->goalId());
+        apiClient.updateDomainNodeContext(nodeId, updatedContextId, goalSelection->goalIds());
     }
 
     const std::optional<int> updatedKnowledgeLevelId = slider->selectedId();

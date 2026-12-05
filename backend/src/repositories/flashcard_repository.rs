@@ -173,12 +173,7 @@ pub async fn get_due_flashcard_contexts(
 }
 
 pub async fn delete_flashcard(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("DELETE FROM entities WHERE id = $1")
-        .bind(id)
-        .execute(pool)
-        .await?;
-
-    Ok(result.rows_affected() > 0)
+    entity_repository::delete_entity(pool, id, EntityType::Flashcard).await
 }
 
 pub async fn get_flashcard_review_context(

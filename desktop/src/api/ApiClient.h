@@ -162,7 +162,7 @@ public:
     void createTask(const CreateTask& task);
     void updateTaskField(int id, TaskField field, const QJsonValue& value);
     void updateTaskRatings(const Task &task, std::optional<int> importanceId, std::optional<int> urgencyId);
-    void updateTaskContexts(int id, const std::vector<int> &contextIds, std::optional<int> goalId);
+    void updateTaskContexts(int id, const std::vector<int> &contextIds, const std::vector<int> &goalIds);
     void deleteTask(int id);
     void getContexts(LoadFinished finished = {});
     void createContext(const QString &title, const QByteArray &icon, const QColor &color);
@@ -185,7 +185,7 @@ public:
     void getIdeas(LoadFinished finished = {});
     void createIdea(const CreateIdea& idea);
     void updateIdeaField(int id, IdeaField field, const QJsonValue& value);
-    void updateIdeaContext(int id, std::optional<int> contextId, std::optional<int> goalId);
+    void updateIdeaContext(int id, std::optional<int> contextId, const std::vector<int> &goalIds);
     void deleteIdea(int id);
     int getMedia();
     int importMedia(const QString &url);
@@ -285,7 +285,7 @@ public:
     void createRootDomainNode(int domainId, const QString& name);
     void deleteDomainNode(int id);
     void updateDomainNodeField(int id, DomainNodeField field, const QJsonValue& value);
-    void updateDomainNodeContext(int nodeId, std::optional<int> contextId, std::optional<int> goalId);
+    void updateDomainNodeContext(int nodeId, std::optional<int> contextId, const std::vector<int> &goalIds);
     void updatePursuit(int nodeId, const PursuitGoals &goals);
     void createDocument(int nodeId);
     void getDocument(int nodeId);

@@ -120,7 +120,7 @@ pub async fn update_task_contexts(
     Path(id): Path<i32>,
     Json(payload): Json<TaskContextsRequest>,
 ) -> ApiResult<StatusCode> {
-    match task_repository::update_task_contexts(&pool, id, &payload.context_ids, payload.goal_id)
+    match task_repository::update_task_contexts(&pool, id, &payload.context_ids, &payload.goal_ids)
         .await?
     {
         ContextAssignmentUpdate::Updated => Ok(StatusCode::NO_CONTENT),

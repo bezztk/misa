@@ -1,6 +1,6 @@
 use crate::models::entity::{EntityRelationType, EntityType};
 use crate::models::goal::SaveGoalRequest;
-use crate::repositories::{entity_relation_repository, entity_repository};
+use crate::repositories::{context_repository, entity_relation_repository, entity_repository};
 use sqlx::{PgConnection, PgPool};
 
 pub async fn create_goal(
@@ -78,50 +78,64 @@ pub async fn set_goal_completion(
     Ok(result.rows_affected() > 0)
 }
 
-pub async fn set_entity_goal(
+pub async fn set_entity_goals(
     connection: &mut PgConnection,
     entity_id: i32,
-    context_owner_id: i32,
-    goal_id: Option<i32>,
+    goal_ids: &[i32],
 ) -> Result<bool, sqlx::Error> {
-    if let Some(goal_id) = goal_id {
-        let valid_goal = sqlx::query_scalar::<_, i32>(
-            "SELECT goal.entity_id FROM goals goal
-             JOIN entities goal_entity ON goal_entity.id = goal.entity_id
-             JOIN context_entities assignment ON assignment.context_id = goal.context_id
-             WHERE goal.entity_id = $1 AND assignment.entity_id = $2
-             FOR KEY SHARE OF goal_entity FOR SHARE OF assignment",
-        )
-        .bind(goal_id)
-        .bind(context_owner_id)
-        .fetch_optional(&mut *connection)
-        .await?;
-        if valid_goal.is_none() {
-            return Ok(false);
-        }
+    let mut goal_ids = goal_ids.to_vec();
+    goal_ids.sort_unstable();
+    goal_ids.dedup();
+    if !validate_goal_context(connection, entity_id, &goal_ids).await? {
+        return Ok(false);
     }
 
     sqlx::query(
-        "DELETE FROM entity_relations relation USING goals goal
-         WHERE relation.source_entity_id = goal.entity_id
-           AND relation.target_entity_id = $1 AND relation.relation_type_id = $2
-           AND goal.entity_id IS DISTINCT FROM $3",
+        "DELETE FROM entity_relations
+         WHERE source_entity_id = $1 AND relation_type_id = $2
+           AND NOT (target_entity_id = ANY($3))",
     )
     .bind(entity_id)
-    .bind(EntityRelationType::Contains as i32)
-    .bind(goal_id)
+    .bind(EntityRelationType::ContributesTo as i32)
+    .bind(&goal_ids)
     .execute(&mut *connection)
     .await?;
-    if let Some(goal_id) = goal_id {
-        entity_relation_repository::link(
-            connection,
-            goal_id,
-            entity_id,
-            EntityRelationType::Contains,
-        )
-        .await?;
-    }
+    sqlx::query(
+        "INSERT INTO entity_relations (source_entity_id, target_entity_id, relation_type_id)
+         SELECT $1, goal_id, $2 FROM unnest($3::integer[]) AS requested(goal_id)
+         ON CONFLICT (source_entity_id, target_entity_id, relation_type_id) DO NOTHING",
+    )
+    .bind(entity_id)
+    .bind(EntityRelationType::ContributesTo as i32)
+    .bind(&goal_ids)
+    .execute(connection)
+    .await?;
     Ok(true)
+}
+
+async fn validate_goal_context(
+    connection: &mut PgConnection,
+    entity_id: i32,
+    goal_ids: &[i32],
+) -> Result<bool, sqlx::Error> {
+    let Some(owner_id) = context_repository::lock_context_owner(connection, entity_id).await?
+    else {
+        return Ok(false);
+    };
+    let valid_goals = sqlx::query_scalar::<_, i32>(
+        "SELECT goal.entity_id FROM goals goal
+         JOIN entities goal_entity ON goal_entity.id = goal.entity_id
+         JOIN context_entities assignment ON assignment.context_id = goal.context_id
+         WHERE assignment.entity_id = $1 AND goal.entity_id = ANY($2) AND goal.entity_id <> $3
+         ORDER BY goal.entity_id
+         FOR KEY SHARE OF goal_entity FOR SHARE OF assignment",
+    )
+    .bind(owner_id)
+    .bind(goal_ids)
+    .bind(entity_id)
+    .fetch_all(connection)
+    .await?;
+    Ok(valid_goals.len() == goal_ids.len())
 }
 
 pub async fn remove_mismatched_task_goals(
@@ -131,12 +145,12 @@ pub async fn remove_mismatched_task_goals(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "DELETE FROM entity_relations relation USING goals goal, systemtasks task
-         WHERE relation.source_entity_id = goal.entity_id
-           AND relation.target_entity_id = task.entity_id AND relation.relation_type_id = $2
+         WHERE relation.target_entity_id = goal.entity_id
+           AND relation.source_entity_id = task.entity_id AND relation.relation_type_id = $2
            AND task.domain_node_id = $1 AND goal.context_id IS DISTINCT FROM $3",
     )
     .bind(node_id)
-    .bind(EntityRelationType::Contains as i32)
+    .bind(EntityRelationType::ContributesTo as i32)
     .bind(context_id)
     .execute(connection)
     .await?;
@@ -145,39 +159,14 @@ pub async fn remove_mismatched_task_goals(
 
 pub async fn link_entity(pool: &PgPool, goal_id: i32, entity_id: i32) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    // Lock the entities before the assignment so their deletion cannot race the insert.
-    let entities = sqlx::query_scalar::<_, i32>(
-        "SELECT id FROM entities WHERE id IN ($1, $2) ORDER BY id FOR KEY SHARE",
-    )
-    .bind(goal_id)
-    .bind(entity_id)
-    .fetch_all(&mut *transaction)
-    .await?;
-    if entities.len() != 2 {
+    if !validate_goal_context(&mut transaction, entity_id, &[goal_id]).await? {
         return Ok(false);
     }
-
-    let assignment = sqlx::query_scalar::<_, i32>(
-        "SELECT assignment.id FROM goals goal
-         LEFT JOIN systemtasks task ON task.entity_id = $2
-         JOIN context_entities assignment ON assignment.context_id = goal.context_id
-             AND assignment.entity_id = COALESCE(task.domain_node_id, $2)
-         WHERE goal.entity_id = $1
-         FOR SHARE OF assignment",
-    )
-    .bind(goal_id)
-    .bind(entity_id)
-    .fetch_optional(&mut *transaction)
-    .await?;
-    if assignment.is_none() {
-        return Ok(false);
-    }
-
     entity_relation_repository::link(
         &mut transaction,
-        goal_id,
         entity_id,
-        EntityRelationType::Contains,
+        goal_id,
+        EntityRelationType::ContributesTo,
     )
     .await?;
     transaction.commit().await?;
@@ -185,14 +174,19 @@ pub async fn link_entity(pool: &PgPool, goal_id: i32, entity_id: i32) -> Result<
 }
 
 pub async fn unlink_entity(pool: &PgPool, goal_id: i32, entity_id: i32) -> Result<(), sqlx::Error> {
-    let is_goal: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM goals WHERE entity_id = $1)")
-            .bind(goal_id)
-            .fetch_one(pool)
-            .await?;
-    if is_goal {
-        entity_relation_repository::unlink(pool, goal_id, entity_id, EntityRelationType::Contains)
-            .await?;
+    let mut transaction = pool.begin().await?;
+    if context_repository::lock_context_owner(&mut transaction, entity_id)
+        .await?
+        .is_some()
+    {
+        entity_relation_repository::unlink(
+            &mut transaction,
+            entity_id,
+            goal_id,
+            EntityRelationType::ContributesTo,
+        )
+        .await?;
     }
+    transaction.commit().await?;
     Ok(())
 }

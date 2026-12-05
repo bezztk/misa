@@ -4,7 +4,17 @@
 #include <QByteArray>
 #include <QJsonArray>
 
+#include <vector>
+
 namespace ApiJson {
+inline QJsonArray fromIds(const std::vector<int> &ids) {
+    QJsonArray array;
+    for (const int id : ids) {
+        array.append(id);
+    }
+    return array;
+}
+
 inline QByteArray toBytes(const QJsonValue &value) {
     const auto array = value.toArray();
     QByteArray bytes;

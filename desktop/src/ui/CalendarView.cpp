@@ -923,7 +923,7 @@ QAbstractButton *CalendarView::createEntryButton(const CalendarEntry &entry, QWi
                     });
         }
     }
-    if (entry.isFlashcardSession || (entry.routineExecutionId && !entry.routineSystemTaskId && !entry.systemTaskId)) {
+    if (entry.isFlashcardSession) {
         button->setCursor(Qt::ArrowCursor);
         button->setContextMenuPolicy(Qt::NoContextMenu);
     } else {
@@ -1034,7 +1034,7 @@ const CalendarEntry *CalendarView::findEntry(const int id) const {
 }
 
 const Task *CalendarView::findLinkedTask(const CalendarEntry &entry) const {
-    const auto id = entry.systemTaskId ? entry.systemTaskId : entry.routineSystemTaskId;
+    const auto id = entry.systemTaskId;
     const auto task = id ? std::ranges::find(tasks, *id, &Task::id) : tasks.end();
     return task == tasks.end() ? nullptr : &*task;
 }

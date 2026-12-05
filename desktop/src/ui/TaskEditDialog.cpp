@@ -193,6 +193,6 @@ void showTaskEditDialog(
 
     const auto contextIds = selectedContextIds(*contextSelection);
     if ((!task.domainNodeId && contextIds != task.contextIds) || goalSelection->hasChanged()) {
-        apiClient.updateTaskContexts(task.id, contextIds, goalSelection->goalId());
+        apiClient.updateTaskContexts(task.id, contextIds, goalSelection->goalIds());
     }
 }

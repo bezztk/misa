@@ -44,6 +44,7 @@ pub enum EntityRelationType {
     DependsOn = 2,
     ShouldFollow = 3,
     RelatesTo = 4,
+    ContributesTo = 5,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]

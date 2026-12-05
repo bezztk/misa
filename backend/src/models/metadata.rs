@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use crate::models::flashcard::{FlashcardRetentionClass, FlashcardReviewState};
 use crate::models::idea::{IdeaPhase, IdeaState};
 use crate::models::person::PersonCategory;
-use crate::models::routine::SystemTaskRoutineExecutionState;
 use crate::models::session::{SystemTaskSessionPreset, SystemTaskSessionState};
 use crate::models::system_task::SystemTaskState;
 
@@ -52,7 +51,6 @@ pub struct Metadata {
     pub media_ratings: Vec<MediaRatingLookup>,
     pub person_categories: Vec<PersonCategory>,
     pub systemtask_states: Vec<SystemTaskState>,
-    pub systemtask_routine_execution_states: Vec<SystemTaskRoutineExecutionState>,
     pub systemtask_session_presets: Vec<SystemTaskSessionPreset>,
     pub systemtask_session_states: Vec<SystemTaskSessionState>,
 }

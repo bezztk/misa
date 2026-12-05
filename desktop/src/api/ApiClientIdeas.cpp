@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -96,11 +97,11 @@ void ApiClient::updateIdeaField(
 }
 
 void ApiClient::updateIdeaContext(const int id, const std::optional<int> contextId,
-                                const std::optional<int> goalId) {
+                                const std::vector<int> &goalIds) {
     sendChange(
         QString("%1/%2/context").arg(PATH_IDEAS).arg(id), "PUT",
         {{"context_id", contextId ? QJsonValue(*contextId) : QJsonValue(QJsonValue::Null)},
-         {"goal_id", goalId ? QJsonValue(*goalId) : QJsonValue(QJsonValue::Null)}},
+         {"goal_ids", ApiJson::fromIds(goalIds)}},
         &ApiClient::ideaUpdated, [this](const bool success) {
             if (success) {
                 emit goalsChanged();

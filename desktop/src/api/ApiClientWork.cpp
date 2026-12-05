@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -8,14 +9,6 @@
 
 static QJsonValue ratingValue(const std::optional<int> id) {
     return id ? QJsonValue(*id) : QJsonValue(QJsonValue::Null);
-}
-
-static QJsonArray contextIdsJson(const std::vector<int> &contextIds) {
-    QJsonArray values;
-    for (const int contextId : contextIds) {
-        values.append(contextId);
-    }
-    return values;
 }
 
 static QString taskRelationsPath(const int taskId) {
@@ -187,7 +180,7 @@ void ApiClient::createTask(const CreateTask &task) {
 
     QJsonObject json;
     json["name"] = task.name;
-    json["context_ids"] = contextIdsJson(task.contextIds);
+    json["context_ids"] = ApiJson::fromIds(task.contextIds);
     json["importance_id"] = ratingValue(task.importanceId);
     json["urgency_id"] = ratingValue(task.urgencyId);
     json["domain_node_id"] = task.domainNodeId.has_value()
@@ -287,11 +280,11 @@ void ApiClient::deleteTask(const int id) {
     });
 }
 
-void ApiClient::updateTaskContexts(const int id, const std::vector<int> &contextIds, const std::optional<int> goalId) {
+void ApiClient::updateTaskContexts(const int id, const std::vector<int> &contextIds, const std::vector<int> &goalIds) {
     sendChange(
         QString("%1/%2/contexts").arg(PATH_TASKS).arg(id), "PUT",
-        {{"context_ids", contextIdsJson(contextIds)},
-         {"goal_id", goalId ? QJsonValue(*goalId) : QJsonValue(QJsonValue::Null)}},
+        {{"context_ids", ApiJson::fromIds(contextIds)},
+         {"goal_ids", ApiJson::fromIds(goalIds)}},
         &ApiClient::taskUpdated, [this](const bool success) {
             if (success) {
                 emit goalsChanged();
@@ -331,9 +324,6 @@ void ApiClient::getCalendarEntries() {
             }
             if (!object["routine_execution_id"].isNull()) {
                 entry.routineExecutionId = object["routine_execution_id"].toInt();
-            }
-            if (const auto id = object["routine_systemtask_id"]; id.isDouble()) {
-                entry.routineSystemTaskId = id.toInt();
             }
             entry.routineSystemTypeKey = object["routine_system_type_key"].toString();
             if (const auto id = object["context_id"]; id.isDouble()) {

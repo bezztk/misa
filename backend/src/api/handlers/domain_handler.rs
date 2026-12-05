@@ -116,7 +116,7 @@ pub async fn update_domain_node_context(
         &pool,
         id,
         payload.context_id,
-        payload.goal_id,
+        &payload.goal_ids,
     )
     .await?
     {

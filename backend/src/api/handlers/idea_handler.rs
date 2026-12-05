@@ -65,7 +65,7 @@ pub async fn update_idea_context(
     Path(id): Path<i32>,
     Json(payload): Json<IdeaContextRequest>,
 ) -> ApiResult<StatusCode> {
-    match idea_repository::update_idea_context(&pool, id, payload.context_id, payload.goal_id)
+    match idea_repository::update_idea_context(&pool, id, payload.context_id, &payload.goal_ids)
         .await?
     {
         ContextAssignmentUpdate::Updated => Ok(StatusCode::NO_CONTENT),

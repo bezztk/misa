@@ -54,7 +54,7 @@ pub async fn update_idea_context(
     pool: &PgPool,
     id: i32,
     context_id: Option<i32>,
-    goal_id: Option<i32>,
+    goal_ids: &[i32],
 ) -> Result<ContextAssignmentUpdate, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let idea = sqlx::query_scalar::<_, i32>("SELECT id FROM ideas WHERE id = $1 FOR UPDATE")
@@ -66,7 +66,7 @@ pub async fn update_idea_context(
     }
 
     context_repository::set_entity_contexts(&mut transaction, id, context_id.as_slice()).await?;
-    if !goal_repository::set_entity_goal(&mut transaction, id, id, goal_id).await? {
+    if !goal_repository::set_entity_goals(&mut transaction, id, goal_ids).await? {
         return Ok(ContextAssignmentUpdate::InvalidGoal);
     }
     transaction.commit().await?;
@@ -175,10 +175,5 @@ pub async fn update_idea_field(
 }
 
 pub async fn delete_idea(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("DELETE FROM entities WHERE id = $1")
-        .bind(id)
-        .execute(pool)
-        .await?;
-
-    Ok(result.rows_affected() > 0)
+    entity_repository::delete_entity(pool, id, EntityType::Idea).await
 }

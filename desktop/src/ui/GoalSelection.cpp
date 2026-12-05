@@ -2,41 +2,48 @@
 
 #include "../api/ApiClient.h"
 
+#include <QComboBox>
 #include <QFormLayout>
 
 #include <algorithm>
 
 GoalSelection::GoalSelection(ApiClient &apiClient, QFormLayout &form, QComboBox &context, const int entityId)
-    : QComboBox(context.parentWidget()) {
-    form.addRow("Ziel", this);
+    : QListWidget(context.parentWidget()) {
+    setMaximumHeight(120);
+    form.addRow("Ziele", this);
     const int initialContextId = context.currentData().toInt();
     const auto populate = [this, &apiClient, &form, &context, initialContextId, entityId] {
         const int contextId = context.currentData().toInt();
         const auto &contexts = apiClient.contexts();
         const auto selected = std::ranges::find(contexts, contextId, &Context::id);
         clear();
-        addItem("Kein Ziel");
         if (selected != contexts.end()) {
             for (const Goal &goal : selected->goals) {
-                addItem(goal.completedAt.isValid() ? goal.name + " (abgeschlossen)" : goal.name, goal.entityId);
-                if (contextId == initialContextId && std::ranges::contains(goal.entityIds, entityId)) {
-                    setCurrentIndex(count() - 1);
-                }
+                auto *item = new QListWidgetItem(
+                    goal.completedAt.isValid() ? goal.name + " (abgeschlossen)" : goal.name, this);
+                item->setData(Qt::UserRole, goal.entityId);
+                const bool assigned = contextId == initialContextId && std::ranges::contains(goal.entityIds, entityId);
+                item->setCheckState(assigned ? Qt::Checked : Qt::Unchecked);
             }
         }
-        form.setRowVisible(this, contextId != 0);
-        setEnabled(count() > 1);
+        form.setRowVisible(this, count() > 0);
     };
     populate();
-    initialGoalId = goalId();
+    initialGoalIds = goalIds();
     connect(&context, &QComboBox::currentIndexChanged, this, populate);
 }
 
-std::optional<int> GoalSelection::goalId() const {
-    const auto value = currentData();
-    return value.isValid() ? std::optional(value.toInt()) : std::nullopt;
+std::vector<int> GoalSelection::goalIds() const {
+    std::vector<int> goals;
+    for (int row = 0; row < count(); ++row) {
+        const auto *goal = item(row);
+        if (goal->checkState() == Qt::Checked) {
+            goals.push_back(goal->data(Qt::UserRole).toInt());
+        }
+    }
+    return goals;
 }
 
 bool GoalSelection::hasChanged() const {
-    return goalId() != initialGoalId;
+    return goalIds() != initialGoalIds;
 }
