@@ -8,12 +8,19 @@
 #include <optional>
 #include <vector>
 
+struct TrackResearchTasks {
+    bool findSimilarTracks = false;
+    bool findOriginalVersion = false;
+    bool exploreYouTubeChannel = false;
+};
+
 struct TrackListItem {
     int id;
     QString title;
     int durationSeconds;
     std::optional<int> ratingId;
     bool needsReview;
+    TrackResearchTasks researchTasks;
     QString channelName;
     QStringList genres;
     QPixmap thumbnail;
@@ -39,6 +46,7 @@ struct TrackEditFields {
     std::optional<int> variantId;
     std::optional<int> parentTrackId;
     bool needsReview;
+    TrackResearchTasks researchTasks;
     std::vector<int> genreIds;
 };
 

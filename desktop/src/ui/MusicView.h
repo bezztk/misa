@@ -58,6 +58,7 @@ private:
     QStackedLayout *libraryStack;
     QLineEdit *search;
     QComboBox *ratingFilter;
+    QComboBox *researchFilter;
     QListWidget *list;
     QLabel *trackTitle;
     QLabel *trackTime;

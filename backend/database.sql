@@ -1033,6 +1033,9 @@ CREATE TABLE tracks
     variant_id   integer REFERENCES track_variants (id),
     parent_track_id integer REFERENCES tracks (entity_id) ON DELETE SET NULL,
     genre_classification_rating_id INT NOT NULL DEFAULT 0 REFERENCES genre_classification_ratings (id),
+    find_similar_tracks      BOOLEAN NOT NULL DEFAULT FALSE,
+    find_original_version   BOOLEAN NOT NULL DEFAULT FALSE,
+    explore_youtube_channel  BOOLEAN NOT NULL DEFAULT FALSE,
 
     CHECK (parent_track_id IS NULL OR variant_id IS NOT NULL),
     CHECK (entity_id <> parent_track_id)

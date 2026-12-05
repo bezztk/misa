@@ -160,6 +160,7 @@ add_executable(desktop
         src/ui/GenreSelector.h
         src/ui/TrackInformationView.cpp
         src/ui/TrackInformationView.h
+        src/ui/TrackResearchUi.h
         src/models/Task.h
         src/models/EntityRelation.h
         src/models/Person.h

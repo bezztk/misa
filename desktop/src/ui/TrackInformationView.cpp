@@ -3,8 +3,10 @@
 #include "../api/ApiClient.h"
 #include "GenreSelector.h"
 #include "Theme.h"
+#include "TrackResearchUi.h"
 #include "resources/Icons.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QFrame>
@@ -51,6 +53,15 @@ void addHeading(QBoxLayout &layout, const QString &text) {
     auto *heading = new QLabel(text, layout.parentWidget());
     heading->setObjectName("trackInformationHeading");
     layout.addWidget(heading);
+}
+
+void addSectionHeading(QBoxLayout &layout, const QString &text) {
+    auto *divider = new QFrame(layout.parentWidget());
+    divider->setObjectName("trackInformationDivider");
+    divider->setFixedHeight(Theme::metric("borderWidth"));
+    layout.addSpacing(layout.spacing());
+    layout.addWidget(divider);
+    addHeading(layout, text);
 }
 
 QToolButton *addToolbarButton(QHBoxLayout &layout, const QString &name, const QIcon &icon) {
@@ -201,12 +212,7 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
                                    details.parentTracks, details.fields.parentTrackId);
     form->setRowVisible(parentTrack, variant->currentIndex() > 0);
 
-    auto *divider = new QFrame(body);
-    divider->setObjectName("trackInformationDivider");
-    divider->setFixedHeight(Theme::metric("borderWidth"));
-    sections->addSpacing(vertical);
-    sections->addWidget(divider);
-    addHeading(*sections, "Klassifikation");
+    addSectionHeading(*sections, "Klassifikation");
     auto *classificationForm = addForm(*sections);
     auto *classificationRating = addOptions(*classificationForm, "&Klassifikationssicherheit", {},
                                             details.genreClassificationRatings,
@@ -223,6 +229,16 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     connect(genres, &GenreSelector::selectionChanged, this, syncClassificationRating);
     syncClassificationRating();
 
+    addSectionHeading(*sections, "Rechercheaufgaben");
+    std::array<QCheckBox *, trackResearchTaskOptions.size()> researchChecks;
+    for (size_t index = 0; index < trackResearchTaskOptions.size(); ++index) {
+        const auto &option = trackResearchTaskOptions[index];
+        auto *checkBox = new QCheckBox(option.label, body);
+        checkBox->setChecked(details.fields.researchTasks.*option.enabled);
+        sections->addWidget(checkBox);
+        researchChecks[index] = checkBox;
+    }
+
     save->setEnabled(!title->text().trimmed().isEmpty());
     connect(title, &QLineEdit::textChanged, this, [save](const QString &text) {
         save->setEnabled(!text.trimmed().isEmpty());
@@ -238,7 +254,11 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     escape->setContext(Qt::WidgetWithChildrenShortcut);
     connect(escape, &QShortcut::activated, close, &QToolButton::click);
     connect(save, &QToolButton::clicked, this, [this, &apiClient, id, title, rating, language, variant,
-                                               parentTrack, flag, genres, classificationRating] {
+                                               parentTrack, flag, genres, classificationRating, researchChecks] {
+        TrackResearchTasks researchTasks;
+        for (size_t index = 0; index < trackResearchTaskOptions.size(); ++index) {
+            researchTasks.*trackResearchTaskOptions[index].enabled = researchChecks[index]->isChecked();
+        }
         const TrackEditFields fields{
             .title = title->text().trimmed(),
             .ratingId = selectedId(*rating),
@@ -247,6 +267,7 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
             .variantId = selectedId(*variant),
             .parentTrackId = selectedId(*parentTrack),
             .needsReview = flag->isChecked(),
+            .researchTasks = researchTasks,
             .genreIds = genres->selectedGenreIds(),
         };
         setEnabled(false);

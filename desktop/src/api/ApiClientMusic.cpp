@@ -10,6 +10,14 @@
 #include <utility>
 
 namespace {
+TrackResearchTasks parseResearchTasks(const QJsonObject &track) {
+    return {
+        .findSimilarTracks = track["find_similar_tracks"].toBool(),
+        .findOriginalVersion = track["find_original_version"].toBool(),
+        .exploreYouTubeChannel = track["explore_youtube_channel"].toBool(),
+    };
+}
+
 std::vector<TrackOption> parseOptions(const QJsonArray &options, const char *nameKey = "name") {
     std::vector<TrackOption> parsed;
     for (const auto &option : options) {
@@ -66,6 +74,7 @@ void ApiClient::getMusicTracks(QObject &context,
                 .durationSeconds = track["duration"].toInt(),
                 .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
                 .needsReview = track["needs_review"].toBool(),
+                .researchTasks = parseResearchTasks(track),
                 .channelName = track["channel_name"].toString(),
                 .genres = std::move(genres),
                 .thumbnail = std::move(thumbnail),
@@ -255,6 +264,7 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
                 .variantId = variantId.isDouble() ? std::optional{variantId.toInt()} : std::nullopt,
                 .parentTrackId = parentTrackId.isDouble() ? std::optional{parentTrackId.toInt()} : std::nullopt,
                 .needsReview = track["needs_review"].toBool(),
+                .researchTasks = parseResearchTasks(track),
                 .genreIds = {},
             },
             .originalTitle = track["metadata"].toObject()["original_title"].toString(),
@@ -290,6 +300,9 @@ void ApiClient::updateTrack(const int id, const TrackEditFields &fields, LoadFin
         {"variant_id", fields.variantId ? QJsonValue(*fields.variantId) : QJsonValue(QJsonValue::Null)},
         {"parent_track_id", fields.parentTrackId ? QJsonValue(*fields.parentTrackId) : QJsonValue(QJsonValue::Null)},
         {"needs_review", fields.needsReview},
+        {"find_similar_tracks", fields.researchTasks.findSimilarTracks},
+        {"find_original_version", fields.researchTasks.findOriginalVersion},
+        {"explore_youtube_channel", fields.researchTasks.exploreYouTubeChannel},
         {"genre_ids", genreIds},
     }, &ApiClient::musicChanged, std::move(finished));
 }
