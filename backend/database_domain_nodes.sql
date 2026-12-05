@@ -2697,8 +2697,8 @@ DECLARE
     v_domain JSONB;
     v_parent JSONB;
     v_child JSONB;
-    v_domain_id domains.id%TYPE;
-    v_parent_id domain_nodes.entity_id%TYPE;
+    v_domain_id knowledge_domains.id%TYPE;
+    v_parent_id knowledge_nodes.entity_id%TYPE;
 BEGIN
     FOR v_domain IN SELECT value FROM jsonb_array_elements(v_data->'domains') LOOP
         IF jsonb_array_length(v_domain->'nodes') = 0 THEN
@@ -2706,12 +2706,12 @@ BEGIN
         END IF;
 
         SELECT d.id INTO STRICT v_domain_id
-        FROM domains AS d
+        FROM knowledge_domains AS d
         WHERE d.name = v_domain->>'name';
 
         FOR v_parent IN SELECT value FROM jsonb_array_elements(v_domain->'nodes') LOOP
             IF NOT EXISTS (
-                SELECT 1 FROM domain_nodes
+                SELECT 1 FROM knowledge_nodes
                 WHERE domain_id = v_domain_id
                   AND parent_id IS NULL
                   AND name = v_parent->>'name'
@@ -2721,14 +2721,14 @@ BEGIN
                     VALUES (1)
                     RETURNING id
                 )
-                INSERT INTO domain_nodes (
+                INSERT INTO knowledge_nodes (
                     entity_id, domain_id, parent_id, name, is_system_value)
                 SELECT id, v_domain_id, NULL, v_parent->>'name', TRUE
                 FROM new_entity
                 RETURNING entity_id INTO v_parent_id;
             ELSE
                 SELECT n.entity_id INTO STRICT v_parent_id
-                FROM domain_nodes AS n
+                FROM knowledge_nodes AS n
                 WHERE n.domain_id = v_domain_id
                   AND n.parent_id IS NULL
                   AND n.name = v_parent->>'name';
@@ -2736,7 +2736,7 @@ BEGIN
 
             FOR v_child IN SELECT value FROM jsonb_array_elements(v_parent->'children') LOOP
                 IF NOT EXISTS (
-                    SELECT 1 FROM domain_nodes
+                    SELECT 1 FROM knowledge_nodes
                     WHERE domain_id = v_domain_id
                       AND parent_id = v_parent_id
                       AND name = v_child->>'name'
@@ -2746,7 +2746,7 @@ BEGIN
                        VALUES (1)
                        RETURNING id
                    )
-                   INSERT INTO domain_nodes (
+                   INSERT INTO knowledge_nodes (
                        entity_id, domain_id, parent_id, name, is_system_value)
                    SELECT id, v_domain_id, v_parent_id, v_child->>'name', TRUE
                    FROM new_entity;

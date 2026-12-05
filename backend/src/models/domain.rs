@@ -35,7 +35,7 @@ pub struct DomainUpdateRequest {
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize)]
 pub struct DomainNode {
     pub id: i32,
-    pub domain_id: i32,
+    pub domain_id: Option<i32>,
     pub parent_id: Option<i32>,
     pub context_id: Option<i32>,
     pub knowledge_level_id: Option<i32>,

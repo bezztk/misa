@@ -286,7 +286,7 @@ public:
     void updateDomain(int id, const std::optional<QString>& color,
                       const std::optional<QByteArray>& icon);
     void createDomainNode(int parentId, const QString& name);
-    void createRootDomainNode(int domainId, const QString& name);
+    void createRootDomainNode(std::optional<int> domainId, const QString& name);
     void deleteDomainNode(int id);
     void updateDomainNodeField(int id, DomainNodeField field, const QJsonValue& value);
     void updateDomainNodeContext(int nodeId, std::optional<int> contextId, const std::vector<int> &goalIds);

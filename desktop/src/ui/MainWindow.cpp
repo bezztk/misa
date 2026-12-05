@@ -354,10 +354,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(&apiClient, &ApiClient::pursuitUpdated, this,
             [this] { showToast("Bestrebung aktualisiert"); });
     connect(&apiClient, &ApiClient::domainNodeCreated, this,
-            [this](const DomainNode &) { showToast("Knoten erstellt"); });
+            [this](const DomainNode &) { showToast("Knowledge Node erstellt"); });
     connect(&apiClient, &ApiClient::domainNodeFieldUpdated, this,
             [this](const int, const DomainNodeField, const QJsonValue &) {
-                showToast("Knoten aktualisiert");
+                showToast("Knowledge Node aktualisiert");
             });
     connect(&apiClient, &ApiClient::documentCreated, this,
             [this](const Document &) { showToast("Aufschrieb erstellt"); });

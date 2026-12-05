@@ -126,7 +126,7 @@ pub async fn get_entry_relations(
          END
          LEFT JOIN systemtasks task ON task.entity_id = other.id
          LEFT JOIN persons person ON person.entity_id = other.id
-         LEFT JOIN domain_nodes node ON node.entity_id = other.id
+         LEFT JOIN knowledge_nodes node ON node.entity_id = other.id
          LEFT JOIN ideas idea ON idea.id = other.id
          LEFT JOIN calendar_entries calendar ON calendar.entity_id = other.id
          WHERE entry.id = ANY($1) AND relation.relation_type_id = $2
@@ -143,7 +143,7 @@ pub async fn get_additional_relation_targets(
     pool: &PgPool,
 ) -> Result<Vec<JournalRelationTarget>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT entity_id AS target_id, name AS target_name, $1::integer AS target_kind FROM domain_nodes
+        "SELECT entity_id AS target_id, name AS target_name, $1::integer AS target_kind FROM knowledge_nodes
          UNION ALL SELECT id, title, $2 FROM ideas
          UNION ALL SELECT entity_id, name, $3 FROM calendar_entries
          ORDER BY target_name, target_id",

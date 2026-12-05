@@ -44,7 +44,7 @@ public:
         kind->addItem(Icons::get(Icons::Checklist), "Aufgabe", static_cast<int>(Target::Task));
         kind->addItem(Icons::get(Icons::Person), "Person", static_cast<int>(Target::Person));
         if (source == RelationSource::JournalEntry) {
-            kind->addItem(Icons::get(Icons::QuillPen), "Aufschrieb", static_cast<int>(Target::DomainNode));
+            kind->addItem(Icons::get(Icons::QuillPen), "Knowledge Node", static_cast<int>(Target::DomainNode));
             kind->addItem(Icons::get(Icons::Thoughts), "Idee", static_cast<int>(Target::Idea));
             kind->addItem(Icons::get(Icons::Calendar), "Kalendereintrag", static_cast<int>(Target::CalendarEntry));
         }

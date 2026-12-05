@@ -85,6 +85,7 @@ static constexpr int DOMAIN_PURSUIT_COUNT_ROLE = Qt::UserRole + 18;
 static constexpr int DOMAIN_DOCUMENT_COUNT_ROLE = Qt::UserRole + 19;
 static constexpr int FLASHCARD_BACK_ROLE = Qt::UserRole + 1;
 static constexpr int SOURCE_URL_ROLE = Qt::UserRole + 1;
+static constexpr int WITHOUT_DOMAIN_ID = 0;
 
 static bool hasPursuit(const QModelIndex &index) {
     return index.data(PURSUIT_ROLE).value<PursuitGoals>() != PursuitGoals{};
@@ -762,7 +763,7 @@ static void showDomainNodeDialog(
     const std::optional<int> verificationLevelId
 ) {
     QDialog dialog(parent);
-    dialog.setWindowTitle("Domain Node bearbeiten");
+    dialog.setWindowTitle("Knowledge Node bearbeiten");
     auto *layout = new QVBoxLayout(&dialog);
     auto *columns = new QHBoxLayout;
     auto *slider = addKnowledgeLevelColumn(
@@ -1086,8 +1087,8 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     actionsButton->setIconSize(Theme::iconSize("iconStandard"));
     actionsButton->setAutoRaise(true);
     actionsButton->setFixedSize(buttonHeight, buttonHeight);
-    actionsButton->setAccessibleName("Aufschrieb-Aktionen");
-    actionsButton->setToolTip("Aufschrieb-Aktionen");
+    actionsButton->setAccessibleName("Aktionen für Knowledge Node");
+    actionsButton->setToolTip("Aktionen für Knowledge Node");
     connect(actionsButton, &QToolButton::clicked, this, [this, actionsButton] {
         if (const auto *item = findDomainNodeItem(currentNodeId)) {
             showDomainNodeContextMenu(item->index(), actionsButton->mapToGlobal(QPoint(0, actionsButton->height())));
@@ -1351,16 +1352,20 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
             [this](const DomainNode &node) {
                 QStandardItem *parentItem = node.parentId.has_value()
                     ? findDomainNodeItem(*node.parentId)
-                    : findDomainItem(node.domainId);
+                    : findDomainItem(node.domainId.value_or(WITHOUT_DOMAIN_ID));
                 if (!parentItem) {
                     return;
                 }
+                domainNodes.push_back(node);
                 auto *item = new QStandardItem();
                 item->setData(node.id, Qt::UserRole);
                 setNodeDocument(item, node.hasDocument);
                 setDomainNodeRoles(item, node);
                 parentItem->appendRow(item);
                 refreshDomainNodeText(item);
+                if (!node.parentId && !node.domainId) {
+                    treeView->expand(parentItem->index());
+                }
             });
     connect(&apiClient, &ApiClient::domainNodeFieldUpdated, this,
             [this](const int nodeId, const DomainNodeField field,
@@ -1907,7 +1912,7 @@ void DomainView::renderDomainTree(
     model->setColumnCount(1);
 
     QModelIndexList itemsToExpand;
-    for (const MetadataItem &domain : domains) {
+    const auto addDomain = [&](const MetadataItem &domain) {
         auto *domainItem = new QStandardItem(domain.name);
         QFont font = treeView->font();
         font.setPixelSize(Theme::metric("fontBody"));
@@ -1925,7 +1930,8 @@ void DomainView::renderDomainTree(
         std::function<void(std::optional<int>, QStandardItem *)> addNodes;
         addNodes = [&](const std::optional<int> parentId, QStandardItem *parentItem) {
             for (const DomainNode &node : nodes) {
-                if (node.domainId != domain.id || node.parentId != parentId) {
+                if (node.domainId.value_or(WITHOUT_DOMAIN_ID) != domain.id
+                    || node.parentId != parentId) {
                     continue;
                 }
 
@@ -1943,6 +1949,11 @@ void DomainView::renderDomainTree(
         };
 
         addNodes(std::nullopt, domainItem);
+    };
+
+    addDomain({.id = WITHOUT_DOMAIN_ID, .name = "Ohne Bereich"});
+    for (const MetadataItem &domain : domains) {
+        addDomain(domain);
     }
 
     updateDomainCounts();
@@ -2011,20 +2022,27 @@ void DomainView::showDomainTreeContextMenu(const QPoint &position) {
     index = index.sibling(index.row(), 0);
 
     if (index.data(DOMAIN_ID_ROLE).isValid()) {
+        const int domainId = index.data(DOMAIN_ID_ROLE).toInt();
+        const bool hasDomain = domainId != WITHOUT_DOMAIN_ID;
+        const QString createLabel = "Wissensknoten hinzufügen";
         QMenu menu(treeView);
-        QAction *createAction = menu.addAction(
-            Icons::get(Icons::Add),
-            "Root-Knoten hinzufügen"
-        );
-        QAction *colorAction = menu.addAction(property("navigationMode").toBool()
-            ? "Fachfarbe auswählen" : "Schriftfarbe auswählen");
-        QAction *iconAction = menu.addAction("Icon auswählen");
-        QAction *removeIconAction = index.data(DOMAIN_ICON_ROLE).isValid()
-            ? menu.addAction("Icon entfernen")
-            : nullptr;
+        QAction *createAction = menu.addAction(Icons::get(Icons::Add), createLabel);
+        QAction *colorAction = nullptr;
+        QAction *iconAction = nullptr;
+        QAction *removeIconAction = nullptr;
+        if (hasDomain) {
+            colorAction = menu.addAction(property("navigationMode").toBool()
+                ? "Farbe der Knowledge Domain auswählen" : "Schriftfarbe auswählen");
+            iconAction = menu.addAction("Icon auswählen");
+            if (index.data(DOMAIN_ICON_ROLE).isValid()) {
+                removeIconAction = menu.addAction("Icon entfernen");
+            }
+        }
 
         QAction *selectedAction = menu.exec(treeView->viewport()->mapToGlobal(position));
-        const int domainId = index.data(DOMAIN_ID_ROLE).toInt();
+        if (!selectedAction) {
+            return;
+        }
         const std::optional<QString> color = index.data(DOMAIN_COLOR_ROLE).isValid()
             ? std::optional(index.data(DOMAIN_COLOR_ROLE).toString())
             : std::nullopt;
@@ -2035,13 +2053,15 @@ void DomainView::showDomainTreeContextMenu(const QPoint &position) {
         if (selectedAction == createAction) {
             const auto input = showTextInputDialog(
                 treeView,
-                "Root-Knoten hinzufügen",
+                createLabel,
                 "Name"
             );
             const QString name = input ? input->trimmed() : QString();
 
             if (!name.isEmpty()) {
-                apiClient.createRootDomainNode(domainId, name);
+                apiClient.createRootDomainNode(
+                    hasDomain ? std::optional(domainId) : std::nullopt, name
+                );
             }
         } else if (selectedAction == colorAction) {
             const QColor selectedColor = QColorDialog::getColor(
@@ -2065,7 +2085,7 @@ void DomainView::showDomainTreeContextMenu(const QPoint &position) {
                     apiClient.updateDomain(domainId, color, file.readAll());
                 }
             }
-        } else if (removeIconAction && selectedAction == removeIconAction) {
+        } else if (selectedAction == removeIconAction) {
             apiClient.updateDomain(domainId, color, std::nullopt);
         }
 
@@ -2081,7 +2101,7 @@ void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoin
     QMenu *addMenu = menu.addMenu("Hinzufügen");
     QAction *createAction = addMenu->addAction(
         Icons::get(Icons::Node),
-        "Unterknoten"
+        "Wissensknoten"
     );
     QAction *createTaskAction = addMenu->addAction(
         Icons::get(Icons::Checklist),
@@ -2147,7 +2167,7 @@ void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoin
     if (selectedAction == createAction) {
         const auto input = showTextInputDialog(
             this,
-            "Unterknoten hinzufügen",
+            "Untergeordneten Wissensknoten hinzufügen",
             "Name"
         );
         const QString name = input ? input->trimmed() : QString();
@@ -2180,7 +2200,7 @@ void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoin
                && QMessageBox::question(
                    this,
                    "Aufschrieb löschen",
-                   "Aufschrieb dieses Domain Nodes löschen?"
+                   "Aufschrieb dieses Knowledge Nodes löschen?"
                ) == QMessageBox::Yes) {
         prepareNodeAction(
             nodeId,
@@ -2210,8 +2230,8 @@ void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoin
     } else if (selectedAction == deleteAction
                && QMessageBox::question(
                    this,
-                   "Bereich löschen",
-                   "Bereich einschließlich aller Unterbereiche löschen?"
+                   "Knowledge Node löschen",
+                   "Knowledge Node einschließlich aller untergeordneten Knowledge Nodes löschen?"
                ) == QMessageBox::Yes) {
         prepareNodeAction(
             nodeId,

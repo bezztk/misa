@@ -36,7 +36,7 @@ EntryLink *createDomainNodeEntryLink(ApiClient &apiClient, const int id, const Q
 void showDomainNodeMenu(QWidget *parent, ApiClient &apiClient, DomainNode node, const QPoint &position) {
     const QPointer<QWidget> owner(parent);
     QMenu menu;
-    const auto *open = menu.addAction(Icons::get(Icons::QuillPen), "Aufschrieb öffnen");
+    const auto *open = menu.addAction(Icons::get(Icons::QuillPen), "Knowledge Node öffnen");
     const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
     const auto *pursuit = menu.addAction(Icons::get(Icons::Pursuit), "Bestrebung bearbeiten");
     const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare anzeigen");

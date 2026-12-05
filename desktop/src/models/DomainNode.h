@@ -29,7 +29,7 @@ struct PursuitGoals {
 
 struct DomainNode {
     int id;
-    int domainId;
+    std::optional<int> domainId{};
     std::optional<int> parentId{};
     std::optional<int> contextId{};
     std::optional<int> knowledgeLevelId{};

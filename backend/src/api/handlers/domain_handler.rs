@@ -57,11 +57,26 @@ pub async fn create_root_domain_node(
     Path(domain_id): Path<i32>,
     Json(payload): Json<DomainNodeNameRequest>,
 ) -> ApiResult<(StatusCode, Json<DomainNode>)> {
-    if !valid_name(&payload.name, 150) {
+    create_root_node(&pool, Some(domain_id), &payload.name).await
+}
+
+pub async fn create_domain_node_without_domain(
+    State(pool): State<PgPool>,
+    Json(payload): Json<DomainNodeNameRequest>,
+) -> ApiResult<(StatusCode, Json<DomainNode>)> {
+    create_root_node(&pool, None, &payload.name).await
+}
+
+async fn create_root_node(
+    pool: &PgPool,
+    domain_id: Option<i32>,
+    name: &str,
+) -> ApiResult<(StatusCode, Json<DomainNode>)> {
+    if !valid_name(name, 150) {
         return Err(ApiError::BadRequest);
     }
 
-    let node = domain_repository::create_root_domain_node(&pool, domain_id, payload.name.trim())
+    let node = domain_repository::create_root_domain_node(pool, domain_id, name.trim())
         .await?
         .ok_or(ApiError::NotFound)?;
 

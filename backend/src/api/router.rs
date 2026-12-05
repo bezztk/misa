@@ -194,6 +194,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/domain-tree", get(domain_handler::get_domain_tree))
         .route("/domains/{id}", patch(domain_handler::update_domain))
         .route(
+            "/domain-nodes",
+            post(domain_handler::create_domain_node_without_domain),
+        )
+        .route(
             "/domain-nodes/{parent_id}/children",
             post(domain_handler::create_domain_node),
         )

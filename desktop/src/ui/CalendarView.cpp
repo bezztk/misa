@@ -113,7 +113,7 @@ public:
         }
         if (task && task->domainNodeId && !task->domainNodeName.isEmpty()) {
             addDetailLink(DomainNodeLink::createInline(apiClient, *task->domainNodeId, task->domainNodeName, this));
-            details.append("Aufschrieb: " + task->domainNodeName);
+            details.append("Knowledge Node: " + task->domainNodeName);
         }
         for (const Context *context : contexts) {
             const QIcon icon = contextIcon(context->icon);
@@ -1040,7 +1040,7 @@ void CalendarView::showEntryContextMenu(const int id, const QPoint &position) {
             TaskLink::openTask(this, apiClient, id);
         });
         if (task->domainNodeId) {
-            menu.addAction(Icons::get(Icons::QuillPen), "Aufschrieb öffnen", this,
+            menu.addAction(Icons::get(Icons::QuillPen), "Knowledge Node öffnen", this,
                            [this, id = *task->domainNodeId, title = task->domainNodeName] {
                                emit openDomainNodeRequested(id, title);
                            });

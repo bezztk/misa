@@ -187,7 +187,6 @@ static PursuitGoals parsePursuitGoals(const QJsonObject &object) {
 static DomainNode parseDomainNode(const QJsonObject &object) {
     DomainNode node{
         .id = object["id"].toInt(),
-        .domainId = object["domain_id"].toInt(),
         .name = object["name"].toString(),
         .hasDocument = object["has_document"].toBool(),
         .flashcardCount = object["flashcard_count"].toInt(),
@@ -196,6 +195,9 @@ static DomainNode parseDomainNode(const QJsonObject &object) {
     };
     node.comments = parseComments(object["comments"].toArray());
 
+    if (const QJsonValue domainId = object["domain_id"]; domainId.isDouble()) {
+        node.domainId = domainId.toInt();
+    }
     if (!object["parent_id"].isNull()) {
         node.parentId = object["parent_id"].toInt();
     }
@@ -489,9 +491,9 @@ void ApiClient::getDomainTree(LoadFinished finished) {
 
     connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
         QJsonDocument response;
-        if (!readJson(reply, "Domänen laden", response) || !response.isObject()) {
+        if (!readJson(reply, "Knowledge Domains laden", response) || !response.isObject()) {
             if (!finished && !response.isNull() && !response.isObject()) {
-                emit requestFailed("Domänen laden: Unerwartetes Datenformat");
+                emit requestFailed("Knowledge Domains laden: Unerwartetes Datenformat");
             }
             reply->deleteLater();
             if (finished) finished(false);
@@ -531,7 +533,7 @@ void ApiClient::updateDomain(
     );
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         QJsonDocument response;
-        if (readJson(reply, "Domäne aktualisieren", response) && response.isObject()) {
+        if (readJson(reply, "Knowledge Domain aktualisieren", response) && response.isObject()) {
             emit domainUpdated(parseMetadataItem(response.object()));
         }
         reply->deleteLater();
@@ -550,21 +552,22 @@ void ApiClient::createDomainNode(const int parentId, const QString &name) {
 
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         QJsonDocument response;
-        if (readJson(reply, "Bereich konnte nicht erstellt werden", response)
+        if (readJson(reply, "Knowledge Node erstellen", response)
             && response.isObject()) {
             emit domainNodeCreated(parseDomainNode(response.object()));
         } else if (!response.isNull() && !response.isObject()) {
-            emit requestFailed("Bereich konnte nicht erstellt werden: Ungültige Serverantwort");
+            emit requestFailed("Knowledge Node erstellen: Ungültige Serverantwort");
         }
 
         reply->deleteLater();
     });
 }
 
-void ApiClient::createRootDomainNode(const int domainId, const QString &name) {
-    QNetworkRequest networkRequest(buildUrl(
-        "/domains/" + QString::number(domainId) + "/nodes"
-    ));
+void ApiClient::createRootDomainNode(const std::optional<int> domainId, const QString &name) {
+    const QString path = domainId
+        ? QString("/domains/%1/nodes").arg(*domainId)
+        : QString("/domain-nodes");
+    QNetworkRequest networkRequest(buildUrl(path));
     networkRequest.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
 
     QJsonObject json;
@@ -573,11 +576,11 @@ void ApiClient::createRootDomainNode(const int domainId, const QString &name) {
 
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         QJsonDocument response;
-        if (readJson(reply, "Wurzelbereich konnte nicht erstellt werden", response)
+        if (readJson(reply, "Knowledge Node erstellen", response)
             && response.isObject()) {
             emit domainNodeCreated(parseDomainNode(response.object()));
         } else if (!response.isNull() && !response.isObject()) {
-            emit requestFailed("Wurzelbereich konnte nicht erstellt werden: Ungültige Serverantwort");
+            emit requestFailed("Knowledge Node erstellen: Ungültige Serverantwort");
         }
 
         reply->deleteLater();

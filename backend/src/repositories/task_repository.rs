@@ -30,7 +30,7 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
                 ) AS context_ids
          FROM systemtasks task
          JOIN entities entity ON entity.id = task.entity_id
-         LEFT JOIN domain_nodes node ON node.entity_id = task.domain_node_id
+         LEFT JOIN knowledge_nodes node ON node.entity_id = task.domain_node_id
          LEFT JOIN routine_executions execution ON execution.id = task.routine_execution_id
          LEFT JOIN routines routine ON routine.id = execution.routine_id
          LEFT JOIN (

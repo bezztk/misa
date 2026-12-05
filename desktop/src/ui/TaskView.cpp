@@ -744,7 +744,7 @@ void TaskView::renderTasks() {
             auto *link = DomainNodeLink::createInline(apiClient, *task.domainNodeId, task.domainNodeName, links->breadcrumb);
             link->setFont(linkFont);
             breadcrumbLayout->addWidget(link);
-            details.append("Stammt aus dem Aufschrieb " + task.domainNodeName);
+            details.append("Stammt aus dem Knowledge Node " + task.domainNodeName);
         }
         if (breadcrumbLayout) {
             breadcrumbLayout->addStretch();

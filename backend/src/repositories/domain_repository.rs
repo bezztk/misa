@@ -10,7 +10,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 pub async fn get_domains(pool: &PgPool) -> Result<Vec<Domain>, sqlx::Error> {
-    sqlx::query_as::<_, Domain>("SELECT id, name, color, icon FROM domains ORDER BY id")
+    sqlx::query_as::<_, Domain>("SELECT id, name, color, icon FROM knowledge_domains ORDER BY id")
         .fetch_all(pool)
         .await
 }
@@ -22,7 +22,7 @@ pub async fn update_domain(
     icon: Option<&[u8]>,
 ) -> Result<Option<Domain>, sqlx::Error> {
     sqlx::query_as::<_, Domain>(
-        "UPDATE domains
+        "UPDATE knowledge_domains
          SET color = $2, icon = $3
          WHERE id = $1
          RETURNING id, name, color, icon",
@@ -57,7 +57,7 @@ pub async fn get_domain_nodes(pool: &PgPool) -> Result<Vec<DomainNode>, sqlx::Er
                 dn.pursuit_knowledge_level_id, dn.pursuit_completeness_level_id,
                 dn.pursuit_flashcard_status_id, dn.pursuit_verification_status_id,
                 dn.pursuit_verification_level_id
-         FROM domain_nodes dn
+         FROM knowledge_nodes dn
          LEFT JOIN context_entities link ON link.entity_id = dn.entity_id
          LEFT JOIN documents d ON d.domain_node_id = dn.entity_id
          LEFT JOIN flashcard_counts fc ON fc.domain_node_id = dn.entity_id
@@ -84,18 +84,19 @@ pub async fn create_domain_node(
     name: &str,
 ) -> Result<Option<DomainNode>, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    let domain_id =
-        sqlx::query_scalar::<_, i32>("SELECT domain_id FROM domain_nodes WHERE entity_id = $1")
-            .bind(parent_id)
-            .fetch_optional(&mut *transaction)
-            .await?;
+    let domain_id = sqlx::query_scalar::<_, Option<i32>>(
+        "SELECT domain_id FROM knowledge_nodes WHERE entity_id = $1",
+    )
+    .bind(parent_id)
+    .fetch_optional(&mut *transaction)
+    .await?;
     let Some(domain_id) = domain_id else {
         return Ok(None);
     };
     let entity_id =
         entity_repository::create_entity(&mut transaction, EntityType::DomainNode).await?;
     let node = sqlx::query_as::<_, DomainNode>(
-        "INSERT INTO domain_nodes (entity_id, domain_id, parent_id, name, is_system_value)
+        "INSERT INTO knowledge_nodes (entity_id, domain_id, parent_id, name, is_system_value)
          VALUES ($1, $2, $3, $4, FALSE)
          RETURNING entity_id AS id, domain_id, parent_id, knowledge_level_id, name, is_system_value,
                    last_reviewed_at, FALSE AS has_document, 0::BIGINT AS flashcard_count,
@@ -121,22 +122,25 @@ pub async fn create_domain_node(
 
 pub async fn create_root_domain_node(
     pool: &PgPool,
-    domain_id: i32,
+    domain_id: Option<i32>,
     name: &str,
 ) -> Result<Option<DomainNode>, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    let domain_exists =
-        sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1)")
-            .bind(domain_id)
-            .fetch_one(&mut *transaction)
-            .await?;
-    if !domain_exists {
-        return Ok(None);
+    if let Some(domain_id) = domain_id {
+        let domain_exists = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM knowledge_domains WHERE id = $1)",
+        )
+        .bind(domain_id)
+        .fetch_one(&mut *transaction)
+        .await?;
+        if !domain_exists {
+            return Ok(None);
+        }
     }
     let entity_id =
         entity_repository::create_entity(&mut transaction, EntityType::DomainNode).await?;
     let node = sqlx::query_as::<_, DomainNode>(
-        "INSERT INTO domain_nodes (entity_id, domain_id, parent_id, name, is_system_value)
+        "INSERT INTO knowledge_nodes (entity_id, domain_id, parent_id, name, is_system_value)
          VALUES ($1, $2, NULL, $3, FALSE)
          RETURNING entity_id AS id, domain_id, parent_id, knowledge_level_id, name, is_system_value,
                    last_reviewed_at, FALSE AS has_document, 0::BIGINT AS flashcard_count,
@@ -168,7 +172,7 @@ pub async fn update_domain_node_context(
     let mut transaction = pool.begin().await?;
     let node = sqlx::query_scalar::<_, i32>(
         "SELECT entity.id FROM entities entity
-         JOIN domain_nodes node ON node.entity_id = entity.id
+         JOIN knowledge_nodes node ON node.entity_id = entity.id
          WHERE entity.id = $1 FOR UPDATE OF entity",
     )
     .bind(id)
@@ -191,13 +195,13 @@ pub async fn delete_domain_node(pool: &PgPool, id: i32) -> Result<bool, sqlx::Er
     let mut transaction = pool.begin().await?;
     let node_ids: Vec<i32> = sqlx::query_scalar(
         "WITH RECURSIVE node_tree (entity_id) AS (
-             SELECT entity_id FROM domain_nodes WHERE entity_id = $1
+             SELECT entity_id FROM knowledge_nodes WHERE entity_id = $1
              UNION ALL
              SELECT node.entity_id
-             FROM domain_nodes node
+             FROM knowledge_nodes node
              JOIN node_tree parent ON parent.entity_id = node.parent_id
          )
-         SELECT node.entity_id FROM domain_nodes node
+         SELECT node.entity_id FROM knowledge_nodes node
          JOIN node_tree USING (entity_id)
          ORDER BY node.entity_id FOR UPDATE OF node",
     )
@@ -225,7 +229,7 @@ pub async fn delete_domain_node(pool: &PgPool, id: i32) -> Result<bool, sqlx::Er
     .execute(&mut *transaction)
     .await?;
     // Entity cascades can remove a parent before its children within this transaction.
-    sqlx::query("SET CONSTRAINTS domain_nodes_parent_id_fkey DEFERRED")
+    sqlx::query("SET CONSTRAINTS knowledge_nodes_parent_id_fkey DEFERRED")
         .execute(&mut *transaction)
         .await?;
     sqlx::query("DELETE FROM entities WHERE id = ANY($1)")
@@ -247,7 +251,7 @@ pub async fn update_domain_node_field(
     let (field, old_value, new_value) = match update {
         DomainNodeFieldUpdate::Name(value) => {
             let Some(old_value) = sqlx::query_scalar::<_, String>(
-                "SELECT name FROM domain_nodes WHERE entity_id = $1 FOR UPDATE",
+                "SELECT name FROM knowledge_nodes WHERE entity_id = $1 FOR UPDATE",
             )
             .bind(id)
             .fetch_optional(&mut *transaction)
@@ -258,7 +262,7 @@ pub async fn update_domain_node_field(
             if old_value == value {
                 return Ok(true);
             }
-            sqlx::query("UPDATE domain_nodes SET name = $2 WHERE entity_id = $1")
+            sqlx::query("UPDATE knowledge_nodes SET name = $2 WHERE entity_id = $1")
                 .bind(id)
                 .bind(&value)
                 .execute(&mut *transaction)
@@ -267,7 +271,7 @@ pub async fn update_domain_node_field(
         }
         DomainNodeFieldUpdate::KnowledgeLevelId(value) => {
             let Some(old_value) = sqlx::query_scalar::<_, Option<i32>>(
-                "SELECT knowledge_level_id FROM domain_nodes WHERE entity_id = $1 FOR UPDATE",
+                "SELECT knowledge_level_id FROM knowledge_nodes WHERE entity_id = $1 FOR UPDATE",
             )
             .bind(id)
             .fetch_optional(&mut *transaction)
@@ -278,7 +282,7 @@ pub async fn update_domain_node_field(
             if old_value == value {
                 return Ok(true);
             }
-            sqlx::query("UPDATE domain_nodes SET knowledge_level_id = $2 WHERE entity_id = $1")
+            sqlx::query("UPDATE knowledge_nodes SET knowledge_level_id = $2 WHERE entity_id = $1")
                 .bind(id)
                 .bind(value)
                 .execute(&mut *transaction)
@@ -417,7 +421,7 @@ pub async fn update_pursuit(
         "SELECT pursuit_knowledge_level_id, pursuit_completeness_level_id,
                 pursuit_flashcard_status_id, pursuit_verification_status_id,
                 pursuit_verification_level_id
-         FROM domain_nodes WHERE entity_id = $1 FOR UPDATE",
+         FROM knowledge_nodes WHERE entity_id = $1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *transaction)
@@ -430,7 +434,7 @@ pub async fn update_pursuit(
     }
 
     sqlx::query(
-        "UPDATE domain_nodes
+        "UPDATE knowledge_nodes
          SET pursuit_knowledge_level_id = $2, pursuit_completeness_level_id = $3,
              pursuit_flashcard_status_id = $4, pursuit_verification_status_id = $5,
              pursuit_verification_level_id = $6

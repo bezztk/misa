@@ -916,12 +916,7 @@
 - **Historische Religionen und Mythologien** (griechische, römische, ägyptische, germanische Religionen)
 - **Weitere Religionen und religiöse Bewegungen** (Sikhismus, Jainismus, Daoismus, Zoroastrismus, Bahaitum, neue religiöse Bewegungen)
 
-# 16. Geografie
 
-- **Physische Geografie** (Landschaften, Naturraumgliederung, Biogeografie, räumliche Verteilung natürlicher Phänomene)
-- **Humangeografie** (Bevölkerungsgeografie, Wirtschaftsgeografie, Sozialgeografie, Siedlungsgeografie)
-- **Kartografie und Geoinformationssysteme** (Karten, Geodaten, GIS, Fernerkundung, geografische Methoden)
-- **Regionalgeografie und Länderkunde** (Kontinente, Länder, Regionen, Landschaften, regionale Besonderheiten)
 
 # 17. Kunst
 
@@ -980,7 +975,3 @@
 - Koordinations- und Gleichgewichtstraining
 - Körperstabilisation und Haltungskontrolle
 - Akrobatik
-
-# 19. Geschichte (eigene Ansicht)
-
-# 20. Sprache und Kommunikation (eigene Ansicht)

@@ -142,7 +142,7 @@ void showTaskEditDialog(
     auto *contextSelection = createContextSelection(&dialog, apiClient.contexts(), contextId);
     if (task.domainNodeId) {
         contextSelection->setEnabled(false);
-        contextSelection->setToolTip("Kontext des Aufschriebs");
+        contextSelection->setToolTip("Kontext des Knowledge Nodes");
     }
     layout->addRow("Kontext", contextSelection);
     auto *goalSelection = new GoalSelection(apiClient, *layout, *contextSelection, task.id);
