@@ -43,6 +43,22 @@ pub async fn get_entries(pool: &PgPool, date: NaiveDate) -> Result<Vec<JournalEn
     .await
 }
 
+pub async fn get_entry_dates(
+    pool: &PgPool,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<Vec<NaiveDate>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT date FROM journal_entries
+         WHERE prompt_id IS NOT NULL AND date BETWEEN $1 AND $2
+         ORDER BY date",
+    )
+    .bind(from)
+    .bind(to)
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn update_prompt_appearance(
     pool: &PgPool,
     id: i32,

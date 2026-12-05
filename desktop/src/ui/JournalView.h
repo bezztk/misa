@@ -33,7 +33,7 @@ private:
     void clearContent();
     void render(const JournalDay &day);
     void renderPeriod(QVBoxLayout &layout, JournalPeriodType period, const QString &title, const JournalDay &day);
-    void renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt, const std::vector<JournalEntry> &entries);
+    void renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt, const JournalEntry *entry);
     void editPromptAppearance(JournalPrompt prompt);
     void editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton &trigger, JournalEntry entry);
     bool discardEntryEditor();

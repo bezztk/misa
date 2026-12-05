@@ -75,6 +75,12 @@ pub struct JournalDateQuery {
 }
 
 #[derive(Deserialize)]
+pub struct JournalDateRangeQuery {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+}
+
+#[derive(Deserialize)]
 pub struct CreateJournalEntry {
     pub prompt_id: Option<i32>,
     pub content: String,

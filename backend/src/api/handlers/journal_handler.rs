@@ -1,11 +1,13 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::journal::{
-    CreateJournalEntry, JournalDateQuery, JournalDay, JournalPromptAppearance, UpdateJournalEntry,
+    CreateJournalEntry, JournalDateQuery, JournalDateRangeQuery, JournalDay,
+    JournalPromptAppearance, UpdateJournalEntry,
 };
 use crate::repositories::journal_repository;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use chrono::NaiveDate;
 use sqlx::PgPool;
 
 pub async fn get_journal(
@@ -31,6 +33,15 @@ pub async fn update_prompt_appearance(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn get_entry_dates(
+    State(pool): State<PgPool>,
+    Query(query): Query<JournalDateRangeQuery>,
+) -> ApiResult<Json<Vec<NaiveDate>>> {
+    Ok(Json(
+        journal_repository::get_entry_dates(&pool, query.from, query.to).await?,
+    ))
+}
+
 pub async fn create_entry(
     State(pool): State<PgPool>,
     Json(entry): Json<CreateJournalEntry>,
@@ -40,7 +51,7 @@ pub async fn create_entry(
     }
     journal_repository::create_entry(&pool, &entry)
         .await
-        .map_err(invalid_reference)?;
+        .map_err(create_entry_error)?;
     Ok(StatusCode::CREATED)
 }
 
@@ -68,12 +79,14 @@ pub async fn delete_entry(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn invalid_reference(error: sqlx::Error) -> ApiError {
-    if error
-        .as_database_error()
-        .is_some_and(|error| error.is_foreign_key_violation())
-    {
-        return ApiError::BadRequest;
+fn create_entry_error(error: sqlx::Error) -> ApiError {
+    if let Some(database_error) = error.as_database_error() {
+        if database_error.is_unique_violation() {
+            return ApiError::Conflict;
+        }
+        if database_error.is_foreign_key_violation() {
+            return ApiError::BadRequest;
+        }
     }
     error.into()
 }

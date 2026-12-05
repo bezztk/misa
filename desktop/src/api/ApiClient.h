@@ -231,6 +231,8 @@ public:
     void saveTextCategory(int id, const QString &name);
     void deleteTextCategory(int id);
     void getJournal(const QDate &date, QObject &context, std::function<void(JournalDay)> received);
+    void getJournalEntryDates(const QDate &from, const QDate &to, QObject &context,
+                              std::function<void(const QList<QDate> &)> received);
     void updateJournalPromptAppearance(const JournalPrompt &prompt);
     void saveJournalEntry(const JournalEntry &entry, std::function<void(bool)> finished = {});
     void deleteJournalEntry(int id);

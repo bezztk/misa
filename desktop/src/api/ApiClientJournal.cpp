@@ -60,6 +60,29 @@ void ApiClient::getJournal(
     });
 }
 
+void ApiClient::getJournalEntryDates(
+    const QDate &from, const QDate &to, QObject &context,
+    std::function<void(const QList<QDate> &)> received
+) {
+    QUrl url = buildUrl(QStringLiteral("%1/dates").arg(PATH_JOURNAL));
+    QUrlQuery query;
+    query.addQueryItem("from", from.toString(Qt::ISODate));
+    query.addQueryItem("to", to.toString(Qt::ISODate));
+    url.setQuery(query);
+    auto *reply = manager.get(QNetworkRequest(url));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (readJson(reply, "Tagebuchdaten im Kalender laden", response) && response.isArray()) {
+            QList<QDate> dates;
+            for (const auto &value : response.array()) {
+                dates.append(QDate::fromString(value.toString(), Qt::ISODate));
+            }
+            received(dates);
+        }
+    });
+}
+
 void ApiClient::updateJournalPromptAppearance(const JournalPrompt &prompt) {
     const auto colorValue = [](const QColor &color) {
         return color.isValid() ? QJsonValue(color.name()) : QJsonValue(QJsonValue::Null);
