@@ -677,10 +677,10 @@ void MusicView::showTrackMenu(const QPoint &position) {
     moveDown->setEnabled(canEditOrder && index + 1 < playbackOrder.size());
     removeFromQueue->setEnabled(canEditOrder);
     menu.addSeparator();
-    const auto *information = menu.addAction(Icons::get(Icons::Edit), "Informationen");
+    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
     const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
     const auto *action = menu.exec(list->viewport()->mapToGlobal(position));
-    if (action == information) {
+    if (action == edit) {
         openTrackInformation(id);
     } else if (action == remove) {
         QMessageBox confirm(QMessageBox::Question, "Track löschen",

@@ -21,7 +21,7 @@
 
 namespace {
 constexpr auto viewStyle = R"(
-    QWidget#trackInformationView { background: rgba(28, 28, 28, 240); }
+    QWidget#trackInformationView { background: ${surfaceBase}; }
     QFrame#trackInformationToolbar {
         background: ${surfaceRaised};
         border-bottom: ${borderWidth}px solid ${borderSubtle};
@@ -33,7 +33,6 @@ constexpr auto viewStyle = R"(
         font-size: ${fontTitle}px;
         font-weight: ${fontWeightEmphasis};
     }
-    QLabel#trackInformationLabel { color: ${textSecondary}; }
     QFrame#trackInformationDivider { background: ${borderSubtle}; }
     QToolButton#trackInformationAction {
         background: transparent;
@@ -66,14 +65,14 @@ QToolButton *addToolbarButton(QHBoxLayout &layout, const QString &name, const QI
 
 void addRow(QFormLayout &form, const QString &caption, QWidget *field) {
     form.addRow(caption, field);
-    form.labelForField(field)->setObjectName("trackInformationLabel");
+    form.labelForField(field)->setProperty("formLabel", true);
 }
 
 QComboBox *addOptions(QFormLayout &form, const QString &caption, const QString &emptyLabel,
                       const std::vector<TrackOption> &options, const std::optional<int> selectedId) {
     auto *combo = new QComboBox(form.parentWidget());
     combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    combo->setFixedHeight(32);
+    combo->setFixedHeight(Theme::metric("formFieldHeight"));
     combo->addItem(emptyLabel);
     for (const auto &option : options) {
         combo->addItem(option.title, option.id);
@@ -124,7 +123,7 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     auto *actions = new QHBoxLayout(toolbar);
     actions->setContentsMargins(horizontal, vertical, horizontal, vertical);
     actions->setSpacing(Theme::metric("spaceXs"));
-    addHeading(*actions, "Informationen");
+    addHeading(*actions, "Track bearbeiten");
     actions->addStretch();
     auto *save = addToolbarButton(*actions, "Speichern", Icons::get(Icons::Save));
     const QIcon flagIcon = Icons::get(Icons::Flag);
@@ -158,21 +157,25 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     auto *sections = new QVBoxLayout(body);
     sections->setContentsMargins(0, 0, 0, 0);
     sections->setSpacing(vertical);
-    contentLayout->addWidget(body);
-    contentLayout->addStretch();
 
-    addHeading(*sections, "Informationen");
+    auto *centered = new QHBoxLayout;
+    centered->addStretch();
+    centered->addWidget(body, 1);
+    centered->addStretch();
+    contentLayout->addLayout(centered);
+    contentLayout->addStretch(1);
+
     auto *form = new QFormLayout;
-    form->setRowWrapPolicy(QFormLayout::DontWrapRows);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     form->setLabelAlignment(Qt::AlignLeft);
-    form->setHorizontalSpacing(horizontal);
-    form->setVerticalSpacing(Theme::metric("spaceXs"));
+    form->setHorizontalSpacing(Theme::metric("spaceMd"));
+    form->setVerticalSpacing(vertical);
     sections->addLayout(form);
 
     auto *title = new QLineEdit(details.fields.title, body);
     title->setProperty("formField", true);
-    title->setFixedHeight(32);
+    title->setFixedHeight(Theme::metric("formFieldHeight"));
     addRow(*form, "&Anzeigetitel", title);
     setFocusProxy(title);
 
@@ -182,13 +185,6 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     videoUrl.setQuery(videoQuery);
     addRow(*form, "Originaltitel", linkLabel(body, details.originalTitle, videoUrl));
     addRow(*form, "Kanalname", linkLabel(body, details.channelName, QUrl(details.channelUrl)));
-    addRow(*form, "Wiedergaben", new QLabel(QString::number(details.playCount), body));
-    const qint64 seconds = details.listeningDurationMs / 1000;
-    const QString listeningTime = QString("%1:%2:%3")
-        .arg(seconds / 3600)
-        .arg(seconds / 60 % 60, 2, 10, QChar('0'))
-        .arg(seconds % 60, 2, 10, QChar('0'));
-    addRow(*form, "Hördauer", new QLabel(listeningTime, body));
     auto *rating = addOptions(*form, "&Bewertung", "Keine Bewertung", details.ratings, details.fields.ratingId);
     auto *language = addOptions(*form, "&Sprache", "Keine Sprache", details.languages, details.fields.languageId);
     auto *variant = addOptions(*form, "&Variante", "Keine Variante", details.variants, details.fields.variantId);

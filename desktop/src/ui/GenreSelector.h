@@ -5,11 +5,9 @@
 
 #include <QWidget>
 
+class FlowLayout;
 class QComboBox;
-class QGridLayout;
 class QLineEdit;
-class QResizeEvent;
-class QScrollArea;
 
 class GenreSelector final : public QWidget {
 public:
@@ -17,7 +15,6 @@ public:
     const std::vector<int> &selectedGenreIds() const;
 
 private:
-    void resizeEvent(QResizeEvent *event) override;
     void refreshSelected();
     void refreshAvailable();
 
@@ -25,11 +22,8 @@ private:
     std::vector<int> selectedIds;
     QLineEdit *search;
     QComboBox *filter;
-    QScrollArea *selectedArea;
-    QScrollArea *availableArea;
-    QGridLayout *selectedCards;
-    QGridLayout *availableCards;
-    int columns = 1;
+    FlowLayout *selectedChips;
+    FlowLayout *availableChips;
 };
 
 #endif // DESKTOP_GENRESELECTOR_H

@@ -55,6 +55,7 @@ add_executable(desktop
         src/ui/UiLocale.h
         src/ui/ListUi.cpp
         src/ui/ListUi.h
+        src/ui/FlowLayout.h
         src/ui/MainWindow.cpp
         src/ui/MainWindow.h
         src/ui/ChromeBar.cpp
