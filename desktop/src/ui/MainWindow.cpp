@@ -490,6 +490,7 @@ TaskView *MainWindow::openTasks() {
         apiClient.getContexts();
         apiClient.getTasks();
         apiClient.getCalendarEntries();
+        apiClient.getRoutines();
     }
     return view;
 }

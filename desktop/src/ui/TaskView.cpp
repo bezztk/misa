@@ -509,7 +509,6 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::routineCreated, this, refreshRoutines);
     connect(&apiClient, &ApiClient::routinesChanged, this, refreshRoutines);
     connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, refreshRoutines);
-    apiClient.getRoutines();
     auto *clock = new QTimer(this);
     connect(clock, &QTimer::timeout, this, [this] {
         if (isVisible()) {
