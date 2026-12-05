@@ -88,8 +88,6 @@ const QHash<QString, QString> &tokens() {
         {"ideaDevelopment", "rgba(216, 190, 145, 100)"},
         {"ideaCompleted", "rgba(168, 197, 176, 100)"},
         {"calendarRoutineSurface", "#344934"},
-        {"calendarTaskSurface", "#354C60"},
-        {"calendarEntrySurface", "#30485B"},
         {"calendarReminder", "#D39A55"},
         {"calendarRoutineAccent", "#819D78"},
         {"calendarEntryAccent", "#7799B3"},
@@ -232,12 +230,6 @@ const char calendarCurrentTimeLabel[] = R"(
 const char calendarCurrentTimeLine[] = "background: ${calendarCurrentTime};";
 
 const char calendarDateLabel[] = "color: ${textPrimary}; font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};";
-
-const char calendarEntryLink[] = R"(
-    QToolButton { background: transparent; border: ${borderWidth}px solid transparent; padding: 0; }
-    QToolButton:hover { background: ${stateHover}; }
-    QToolButton:focus { border-color: ${borderFocus}; }
-)";
 
 const char calendarEntrySeparator[] = "background: ${borderSubtle};";
 

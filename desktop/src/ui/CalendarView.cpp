@@ -6,8 +6,10 @@
 
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
+#include "DomainNodeLink.h"
 #include "LearningUi.h"
 #include "TaskLink.h"
+#include "TaskRatingBadges.h"
 
 #include <QAbstractButton>
 #include <QButtonGroup>
@@ -58,239 +60,234 @@ QIcon calendarEntryIcon(const CalendarEntry &entry) {
         if (key == "media") return Icons::get(Icons::Media);
         return Icons::get(Icons::Routine);
     }
-    if (entry.systemTaskId) return Icons::get(Icons::Checklist);
-    return Icons::get(entry.isReminder() ? Icons::Clock : Icons::Calendar);
+    return {};
 }
 
-class CalendarEntryButton final : public QAbstractButton {
+} // namespace
+
+class CalendarView::EntryButton final : public QAbstractButton {
 public:
-    CalendarEntryButton(ApiClient &apiClient, const CalendarEntry &entry, const Task *task,
-                        const Context *context, const bool highlighted, QWidget *parent)
+    EntryButton(ApiClient &apiClient, const CalendarEntry &entry, const Task *task,
+                const std::vector<const Context *> &contexts, const bool highlighted, QWidget *parent)
         : QAbstractButton(parent),
-          title(entry.name),
+          title(task ? task->name : entry.name),
+          appointmentTitle(task && task->name != entry.name ? entry.name : QString()),
           startTime(entry.startAt.toLocalTime().toString("HH:mm")),
-          time(startTime),
-          nodeName(task ? task->domainNodeName : QString()),
-          contextName(context ? context->title : QString()),
-          contextImage(context ? contextIcon(context->icon) : QIcon()),
-          typeIcon(calendarEntryIcon(entry)),
-          fill(Theme::color(entry.isFlashcardSession ? "flashcardSessionSurface"
-              : entry.routineExecutionId ? "calendarRoutineSurface"
-              : entry.systemTaskId ? "calendarTaskSurface" : "calendarEntrySurface")),
-          accent(context && context->color.isValid() ? context->color
-              : Theme::color(entry.isFlashcardSession ? "flashcardSessionAccent"
-                  : entry.isReminder() ? "calendarReminder"
-                  : entry.routineExecutionId ? "calendarRoutineAccent" : "calendarEntryAccent")),
+          timeRange(entry.endAt ? startTime + " – " + entry.endAt->toLocalTime().toString("HH:mm") : startTime),
+          reminder(entry.isReminder()),
           highlighted(highlighted),
-          showCompactRange((entry.isFlashcardSession || entry.routineExecutionId) && entry.endAt.has_value()),
-          isFlashcardSession(entry.isFlashcardSession),
-          taskIsTypeIcon(entry.systemTaskId.has_value() && !entry.routineExecutionId),
+          typeIcon(reminder ? Icons::get(Icons::Clock) : calendarEntryIcon(entry)),
+          fill(Theme::color(entry.isFlashcardSession ? "flashcardSessionSurface"
+              : entry.routineExecutionId ? "calendarRoutineSurface" : "surfaceRaised")),
+          accent(Theme::color(reminder ? "calendarReminder" : entry.isFlashcardSession ? "flashcardSessionAccent"
+              : entry.routineExecutionId ? "calendarRoutineAccent" : "calendarEntryAccent")),
+          titleFont(font()),
+          timeFont(font()),
+          detailFont(font()),
           taskAction(task ? new TaskLink(apiClient, *task, this) : nullptr),
-          distinctTitle(task && task->name != entry.name),
-          entryAction(task ? createLink(Icons::get(Icons::Calendar), "Kalendereintrag öffnen · " + title)
-                           : nullptr),
-          nodeAction(task && task->domainNodeId
-                         ? createLink(Icons::get(Icons::Node), "Aufschrieb öffnen · " + nodeName)
-                         : nullptr) {
-        const auto dateFormat = "dd.MM.yyyy, HH:mm";
-        QString details = germanUiLocale().toString(entry.startAt.toLocalTime(), dateFormat);
-        if (entry.endAt) {
-            time += " – " + entry.endAt->toLocalTime().toString("HH:mm");
-            details += " – " + germanUiLocale().toString(entry.endAt->toLocalTime(), dateFormat);
-        }
-        if (!nodeName.isEmpty()) {
-            details += " · Aufschrieb: " + nodeName;
-        }
-        if (!contextName.isEmpty()) {
-            details += " · Kontext: " + contextName;
-        }
-        if (entry.isLocked) {
-            details += " · Gesperrt";
+          ratings(task ? TaskRatingBadges(apiClient.metadata(), *task) : TaskRatingBadges()) {
+        titleFont.setPixelSize(Theme::metric("fontBody"));
+        titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        timeFont.setPixelSize(Theme::metric("fontCaption"));
+        timeFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        detailFont.setPixelSize(Theme::metric("fontCaption"));
+        if (taskAction) {
+            taskAction->setFont(titleFont);
         }
 
-        setAccessibleName(title);
-        setAccessibleDescription(details);
-        if (task || isFlashcardSession) {
-            setToolTip(title + "\n" + details);
-        } else if (showCompactRange) {
-            setToolTip(title + "\n" + time);
+        const auto dateFormat = "dd.MM.yyyy, HH:mm";
+        QString date = germanUiLocale().toString(entry.startAt.toLocalTime(), dateFormat);
+        if (entry.endAt) {
+            date += " – " + germanUiLocale().toString(entry.endAt->toLocalTime(), dateFormat);
+            const auto coloredContext = std::ranges::find_if(contexts, [](const Context *context) {
+                return context->color.isValid();
+            });
+            if (coloredContext != contexts.end()) {
+                accent = (*coloredContext)->color;
+            }
         }
+        QStringList details{(reminder ? QStringLiteral("Erinnerung · ") : QString()) + date};
+        if (!appointmentTitle.isEmpty()) {
+            details.append(title);
+        }
+        if (task && task->domainNodeId && !task->domainNodeName.isEmpty()) {
+            addDetailLink(DomainNodeLink::createInline(apiClient, *task->domainNodeId, task->domainNodeName, this));
+            details.append("Aufschrieb: " + task->domainNodeName);
+        }
+        for (const Context *context : contexts) {
+            const QIcon icon = contextIcon(context->icon);
+            auto *link = new EntryLink(icon.isNull() ? Icons::get(Icons::Category) : icon,
+                context->title, EntryLink::Presentation::Compact, this);
+            connect(link, &QPushButton::clicked, this, [&apiClient, id = context->id] {
+                emit apiClient.contextOpenRequested(id);
+            });
+            addDetailLink(link);
+            details.append("Kontext: " + context->title);
+        }
+        details.append(ratings.labels());
+        if (entry.isLocked) {
+            details.append("Gesperrt");
+        }
+
+        setAccessibleName(entry.name);
+        setAccessibleDescription(details.join(" · "));
+        details.prepend(entry.name);
+        setToolTip(QStringLiteral("<qt>%1</qt>").arg(details.join('\n').toHtmlEscaped().replace('\n', "<br>")));
         setAttribute(Qt::WA_Hover);
         setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::PointingHandCursor);
         setContextMenuPolicy(Qt::CustomContextMenu);
-        if (entryAction) {
-            connect(entryAction, &QToolButton::clicked, this, &QAbstractButton::click);
-        }
     }
 
-    QToolButton *nodeButton() const { return nodeAction; }
+    int preferredHeight() const {
+        return !detailLinks.empty() || !appointmentTitle.isEmpty() || !ratings.isEmpty()
+            ? 2 * rowHeight() + 2 : entryMinimumHeight;
+    }
 
 protected:
     void resizeEvent(QResizeEvent *) override {
-        const QRect row = firstRow();
-        int right = row.right() + 1;
-        if (entryAction) {
-            const bool visible = row.width() >= iconWidth + taskAction->minimumSizeHint().width();
-            if (visible) {
-                right -= iconWidth;
-                entryAction->setGeometry(iconRect(right, row));
+        const QRect bounds(8, 1, std::max(0, width() - 13), height() - 2);
+        QRect row(bounds.left(), bounds.top(), bounds.width(), qMin(rowHeight(), bounds.height()));
+        const auto advanceRow = [&] {
+            const int top = row.top() + rowHeight();
+            if (top + rowHeight() > bounds.bottom() + 1) {
+                return false;
             }
-            entryAction->setVisible(visible);
+            row = QRect(bounds.left(), top, bounds.width(), rowHeight());
+            return true;
+        };
+        const int gap = Theme::metric("spaceXs");
+        const auto takeSpace = [&](const int itemWidth) {
+            const QRect item(row.topLeft(), QSize(itemWidth, row.height()));
+            row.setLeft(row.left() + qMin(row.width(), itemWidth + gap));
+            return item;
+        };
+
+        const QFontMetrics timeMetrics(timeFont);
+        const QFontMetrics titleMetrics(titleFont);
+        const int titleWidth = taskAction ? taskAction->sizeHint().width() : titleMetrics.horizontalAdvance(title);
+        const int linkInset = taskAction ? taskAction->minimumSizeHint().width() : 0;
+        const int minimumTitleWidth = qMin(titleWidth, linkInset + titleMetrics.horizontalAdvance("Mm…"));
+        const int rangeWidth = timeMetrics.horizontalAdvance(timeRange);
+        const int startWidth = timeMetrics.horizontalAdvance(startTime);
+        const int titleSpace = minimumTitleWidth + gap;
+        const bool inlineRange = rangeWidth + titleSpace <= row.width();
+        const bool separateTime = bounds.height() >= 2 * rowHeight() && !inlineRange
+            && (rangeWidth <= row.width() || startWidth + titleSpace > row.width());
+        const bool showRange = inlineRange || (separateTime && rangeWidth <= row.width());
+        displayedTime = showRange ? timeRange : startTime;
+        const int timeWidth = showRange ? rangeWidth : startWidth;
+
+        const int iconSize = Theme::metric("iconTiny");
+        const int primaryWidth = timeWidth + (separateTime ? 0 : titleSpace);
+        typeIconRect = !typeIcon.isNull() && row.width() >= primaryWidth + iconSize + gap
+            ? takeSpace(iconSize) : QRect();
+        timeRect = takeSpace(qMin(timeWidth, row.width()));
+        if (separateTime) {
+            advanceRow();
         }
-        if (nodeAction) {
-            const bool visible = right - row.left() >= 2 * iconWidth + 26;
-            nodeAction->setVisible(visible);
-            nodeAction->setGeometry(iconRect(right - iconWidth, row));
-        }
+        titleRect = takeSpace(qMin(titleWidth, row.width()));
         if (taskAction) {
-            QRect link = separateTitle() ? row.translated(0, row.height()) : textRect(row);
-            if (compact()) {
-                const int timeWidth = compactTimeWidth(link);
-                link.adjust(timeWidth, 0, 0, 0);
-            }
-            link.setWidth(qMin(link.width(), taskAction->sizeHint().width()));
-            taskAction->setGeometry(link.adjusted(0, -1, 0, 1));
-            taskAction->setVisible(link.width() >= taskAction->minimumSizeHint().width());
+            taskAction->setGeometry(titleRect);
+            taskAction->setVisible(titleRect.width() > linkInset);
         }
+
+        advanceRow();
+        const auto placeDetail = [&](const int itemWidth) {
+            if (itemWidth > bounds.width()) {
+                return QRect();
+            }
+            if (itemWidth > row.width() && !advanceRow()) {
+                return QRect();
+            }
+            return takeSpace(itemWidth);
+        };
+        appointmentTitleRect = appointmentTitle.isEmpty() ? QRect()
+            : placeDetail(QFontMetrics(detailFont).horizontalAdvance(appointmentTitle));
+        for (auto *link : detailLinks) {
+            const QRect area = placeDetail(link->sizeHint().width());
+            link->setGeometry(area);
+            link->setVisible(!area.isEmpty());
+        }
+        ratingsRect = ratings.isEmpty() ? QRect() : placeDetail(ratings.preferredWidth(detailFont));
     }
 
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         painter.setBrush(underMouse() || isDown() ? fill.lighter(115) : fill);
-        painter.setPen(hasFocus() ? Theme::color("borderFocus") : fill.lighter(140));
-        painter.drawRect(rect().adjusted(0, 0, -1, -1));
-        painter.fillRect(1, 1, 3, height() - 2, accent);
-        if (highlighted) {
-            painter.setBrush(Qt::NoBrush);
-            painter.setPen(QPen(Theme::color("borderFocus"), 2));
-            painter.drawRect(rect().adjusted(1, 1, -1, -1));
+        const QColor border = hasFocus() || highlighted ? Theme::color("borderFocus")
+            : reminder ? accent : Theme::color("borderSubtle");
+        painter.setPen(border);
+        const QRect card = rect().adjusted(0, 0, -1, -1);
+        if (reminder) {
+            painter.setRenderHint(QPainter::Antialiasing);
+            const int radius = Theme::metric("radiusLg");
+            painter.drawRoundedRect(card, radius, radius);
+        } else {
+            painter.drawRect(card);
+            painter.fillRect(1, 1, 3, height() - 2, accent);
         }
 
-        const QRect row = firstRow();
-        QRect label = textRect(row);
-        if (showsTypeIcon(row)) {
-            typeIcon.paint(&painter, iconRect(row.left(), row).adjusted(2, 2, -2, -2));
+        if (!typeIconRect.isEmpty()) {
+            const int size = Theme::metric("iconTiny");
+            typeIcon.paint(&painter, QRect(typeIconRect.left(), typeIconRect.top() + (typeIconRect.height() - size) / 2,
+                size, size));
         }
-
-        const QFontMetrics metrics = fontMetrics();
-        const auto drawLabel = [&](const QRect &area, const QString &text) {
-            if (area.width() > 0) {
+        const auto drawLabel = [&](const QRect &area, const QString &label, const QFont &font, const QColor &color) {
+            if (!area.isEmpty()) {
+                painter.setFont(font);
+                painter.setPen(color);
                 painter.drawText(area, Qt::AlignVCenter | Qt::TextSingleLine,
-                                 metrics.elidedText(text, Qt::ElideRight, area.width()));
+                    painter.fontMetrics().elidedText(label, Qt::ElideRight, area.width()));
             }
         };
-
-        painter.setPen(Theme::color("textPrimary"));
-        if (compact()) {
-            const QString &compactTime = showCompactRange ? time : startTime;
-            const int timeWidth = compactTimeWidth(label);
-            if (timeWidth > 0) {
-                drawLabel(QRect(label.left(), label.top(), timeWidth, label.height()), compactTime);
-                label.adjust(timeWidth, 0, 0, 0);
-            }
+        const QColor textColor = Theme::color("textPrimary");
+        drawLabel(timeRect, displayedTime, timeFont, reminder ? accent : textColor);
+        if (!taskAction || taskAction->isHidden()) {
+            drawLabel(titleRect, title, titleFont, textColor);
         }
-        if (!taskAction || separateTitle() || taskAction->isHidden()) {
-            drawLabel(label, title);
-        }
-
-        if (!compact()) {
-            painter.setPen(Theme::color("textSecondary"));
-            const int detailRow = separateTitle() ? 2 : 1;
-            QRect detail = row.translated(0, detailRow * row.height());
-            drawLabel(detail, time);
-            if (!nodeName.isEmpty() && detail.bottom() + row.height() < height() - 1) {
-                detail.translate(0, row.height());
-                drawLabel(detail, nodeName);
-            }
-            if (!contextName.isEmpty() && detail.bottom() + row.height() < height() - 1) {
-                detail.translate(0, row.height());
-                if (!contextImage.isNull()) {
-                    contextImage.paint(&painter, iconRect(detail.left(), detail).adjusted(2, 2, -2, -2));
-                    detail.adjust(iconWidth, 0, 0, 0);
-                }
-                drawLabel(detail, contextName);
-            }
+        drawLabel(appointmentTitleRect, appointmentTitle, detailFont, Theme::color("textSecondary"));
+        if (!ratingsRect.isEmpty()) {
+            painter.setFont(detailFont);
+            ratings.paint(painter, ratingsRect);
         }
     }
 
 private:
-    static constexpr int iconWidth = 17;
-
-    bool compact() const {
-        return height() < 2 * fontMetrics().height() + 6;
+    int rowHeight() const {
+        return qMax(entryMinimumHeight, QFontMetrics(titleFont).height() + 2);
     }
 
-    QRect firstRow() const {
-        const int textHeight = fontMetrics().height();
-        return {8, compact() ? (height() - textHeight) / 2 : 3, width() - 13, textHeight};
-    }
-
-    static QRect iconRect(const int x, const QRect &row) {
-        return {x, row.center().y() - iconWidth / 2, iconWidth, iconWidth};
-    }
-
-    bool separateTitle() const {
-        return distinctTitle && height() >= 3 * fontMetrics().height() + 6;
-    }
-
-    bool showsTypeIcon(const QRect &row) const {
-        return row.width() >= iconWidth && (!taskAction || (!taskIsTypeIcon && separateTitle()));
-    }
-
-    QRect textRect(QRect row) const {
-        if (showsTypeIcon(row)) {
-            row.adjust(iconWidth + 2, 0, 0, 0);
-        }
-        for (const auto *action : {entryAction, nodeAction}) {
-            if (action && !action->isHidden()) {
-                row.adjust(0, 0, -iconWidth, 0);
-            }
-        }
-        return row;
-    }
-
-    int compactTimeWidth(const QRect &label) const {
-        const auto metrics = fontMetrics();
-        const QString &compactTime = showCompactRange ? time : startTime;
-        const int timeWidth = metrics.horizontalAdvance(compactTime) + metrics.horizontalAdvance("  ");
-        const int titleWidth = taskAction ? qMin(taskAction->sizeHint().width(), 64)
-            : isFlashcardSession ? metrics.horizontalAdvance(title) : showCompactRange ? 0 : 34;
-        return label.width() >= timeWidth + titleWidth ? timeWidth : 0;
-    }
-
-    QToolButton *createLink(const QIcon &icon, const QString &name) {
-        auto *button = new QToolButton(this);
-        button->setIcon(icon);
-        button->setIconSize(Theme::iconSize("iconTiny"));
-        button->setAccessibleName(name);
-        button->setToolTip(QStringLiteral("<qt>%1</qt>").arg(name.toHtmlEscaped()));
-        button->setFocusPolicy(Qt::StrongFocus);
-        button->setCursor(Qt::PointingHandCursor);
-        button->setStyleSheet(Theme::style(Theme::calendarEntryLink));
-        return button;
+    void addDetailLink(EntryLink *link) {
+        link->setFont(detailFont);
+        connect(link, &EntryLink::menuRequested, this, [this](const QPoint &position) {
+            emit customContextMenuRequested(mapFromGlobal(position));
+        });
+        detailLinks.push_back(link);
     }
 
     QString title;
+    QString appointmentTitle;
     QString startTime;
-    QString time;
-    QString nodeName;
-    QString contextName;
-    QIcon contextImage;
+    QString timeRange;
+    bool reminder;
+    bool highlighted;
     QIcon typeIcon;
     QColor fill;
     QColor accent;
-    bool highlighted;
-    bool showCompactRange;
-    bool isFlashcardSession;
-    bool taskIsTypeIcon;
+    QFont titleFont;
+    QFont timeFont;
+    QFont detailFont;
     TaskLink *taskAction;
-    bool distinctTitle;
-    QToolButton *entryAction;
-    QToolButton *nodeAction;
+    TaskRatingBadges ratings;
+    std::vector<EntryLink *> detailLinks;
+    QString displayedTime;
+    QRect typeIconRect;
+    QRect timeRect;
+    QRect titleRect;
+    QRect appointmentTitleRect;
+    QRect ratingsRect;
 };
-
-} // namespace
 
 class CalendarView::TimeGrid final : public QWidget {
 public:
@@ -327,6 +324,7 @@ public:
         positionedDays.clear();
         positionedDays.resize(dayCount);
         gridBottom = isWeek() ? gridTop() + 24 * hourHeight : timePosition(first.addDays(1).startOfDay());
+        int contentBottom = gridBottom;
 
         for (int column = 0; column < dayCount; ++column) {
             const QDate date = first.addDays(column);
@@ -338,17 +336,17 @@ public:
                     continue;
                 }
 
-                const int start = timePosition(std::max(dayStart, entry.startAt));
-                const int top = std::min(start, gridBottom - entryMinimumHeight);
-                int end = top;
-                if (entry.endAt) {
-                    end = *entry.endAt >= dayEnd ? gridBottom : timePosition(*entry.endAt);
-                }
                 auto *button = calendar.createEntryButton(entry, this);
+                const int start = timePosition(std::max(dayStart, entry.startAt));
+                const int top = entry.isReminder() ? start : std::min(start, gridBottom - entryMinimumHeight);
+                const int bottom = entry.endAt
+                    ? std::max(top + entryMinimumHeight, *entry.endAt >= dayEnd ? gridBottom : timePosition(*entry.endAt))
+                    : top + button->preferredHeight();
+                contentBottom = std::max(contentBottom, bottom);
                 if (!entry.isFlashcardSession && calendar.highlightedEntryId == entry.id) {
                     highlightedButton = button;
                 }
-                day.push_back({top, std::max(end, top + entryMinimumHeight), button});
+                day.push_back({top, bottom, button});
             }
             assignColumns(day);
 
@@ -361,7 +359,7 @@ public:
             }
         }
 
-        setFixedHeight(gridBottom + gridPadding);
+        setFixedHeight(contentBottom + gridPadding);
         positionItems();
         for (const auto &day : positionedDays) {
             for (const PositionedEntry &entry : day) {
@@ -921,7 +919,7 @@ void CalendarView::renderMonth(const std::vector<CalendarEntry> &calendarItems) 
                 if (occursOnDay(entry, start, end)) {
                     auto *button = createEntryButton(entry, cell);
                     button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-                    button->setFixedHeight(entryMinimumHeight);
+                    button->setFixedHeight(button->preferredHeight());
                     items->addWidget(button);
                 }
             }
@@ -937,23 +935,27 @@ void CalendarView::renderMonth(const std::vector<CalendarEntry> &calendarItems) 
     monthScroll->verticalScrollBar()->setValue(scrollPosition);
 }
 
-QAbstractButton *CalendarView::createEntryButton(const CalendarEntry &entry, QWidget *parent) {
+CalendarView::EntryButton *CalendarView::createEntryButton(const CalendarEntry &entry, QWidget *parent) {
     const Task *task = findLinkedTask(entry);
-    auto contextId = entry.contextId;
-    if (!contextId && task && task->contextIds.size() == 1) {
-        contextId = task->contextIds.front();
+    std::vector<const Context *> linkedContexts;
+    const auto addContext = [&](const int id) {
+        const auto context = std::ranges::find(contexts, id, &Context::id);
+        if (context != contexts.end()) {
+            linkedContexts.push_back(&*context);
+        }
+    };
+    if (entry.contextId) {
+        addContext(*entry.contextId);
     }
-    const auto context = contextId ? std::ranges::find(contexts, *contextId, &Context::id) : contexts.end();
-    auto *button = new CalendarEntryButton(apiClient, entry, task, context == contexts.end() ? nullptr : &*context,
-        !entry.isFlashcardSession && highlightedEntryId == entry.id, parent);
     if (task) {
-        if (task->domainNodeId) {
-            connect(button->nodeButton(), &QToolButton::clicked, this,
-                    [this, id = *task->domainNodeId, title = task->domainNodeName] {
-                        emit openDomainNodeRequested(id, title);
-                    });
+        for (const int id : task->contextIds) {
+            if (entry.contextId != id) {
+                addContext(id);
+            }
         }
     }
+    auto *button = new EntryButton(apiClient, entry, task, linkedContexts,
+        !entry.isFlashcardSession && highlightedEntryId == entry.id, parent);
     if (entry.isFlashcardSession) {
         button->setCursor(Qt::ArrowCursor);
         button->setContextMenuPolicy(Qt::NoContextMenu);
@@ -1026,7 +1028,7 @@ void CalendarView::showEntryContextMenu(const int id, const QPoint &position) {
             TaskLink::openTask(this, apiClient, id);
         });
         if (task->domainNodeId) {
-            menu.addAction(Icons::get(Icons::Node), "Aufschrieb öffnen", this,
+            menu.addAction(Icons::get(Icons::QuillPen), "Aufschrieb öffnen", this,
                            [this, id = *task->domainNodeId, title = task->domainNodeName] {
                                emit openDomainNodeRequested(id, title);
                            });

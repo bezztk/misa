@@ -12,7 +12,6 @@
 #include <vector>
 
 class ApiClient;
-class QAbstractButton;
 class QButtonGroup;
 class QLabel;
 class QPoint;
@@ -37,6 +36,7 @@ signals:
 
 private:
     enum class ViewMode { Day, Week, Month };
+    class EntryButton;
     class TimeGrid;
 
     void showDate(QDate date, ViewMode mode, std::optional<int> entryId = std::nullopt);
@@ -44,7 +44,7 @@ private:
     void renderCalendar();
     void renderRoutineDetails();
     void renderMonth(const std::vector<CalendarEntry> &calendarItems);
-    QAbstractButton *createEntryButton(const CalendarEntry &entry, QWidget *parent);
+    EntryButton *createEntryButton(const CalendarEntry &entry, QWidget *parent);
     void openEditDialog(int id);
     void showEntryContextMenu(int id, const QPoint &position);
     [[nodiscard]] const CalendarEntry *findEntry(int id) const;

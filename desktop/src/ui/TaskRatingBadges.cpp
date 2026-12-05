@@ -41,6 +41,15 @@ QStringList TaskRatingBadges::labels() const {
     return result;
 }
 
+int TaskRatingBadges::preferredWidth(const QFont &font) const {
+    const QFontMetrics metrics(badgeFont(font));
+    int width = 0;
+    for (const auto &badge : badges) {
+        width += badgeWidth(metrics, badge.text);
+    }
+    return badges.size() > 1 ? width + Theme::metric("spaceXs") : width;
+}
+
 void TaskRatingBadges::paintBadge(QPainter &painter, const QRect &rect, const Badge &badge) {
     if (rect.isEmpty()) {
         return;

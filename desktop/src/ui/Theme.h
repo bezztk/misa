@@ -26,7 +26,6 @@ extern const char bookReader[];
 extern const char calendarCurrentTimeLabel[];
 extern const char calendarCurrentTimeLine[];
 extern const char calendarDateLabel[];
-extern const char calendarEntryLink[];
 extern const char calendarEntrySeparator[];
 extern const char calendarEntryTitle[];
 extern const char calendarMonthDay[];

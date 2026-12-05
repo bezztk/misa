@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <vector>
 
+class QFont;
 class QPainter;
 class QRect;
 class QWidget;
@@ -18,6 +19,7 @@ public:
 
     bool isEmpty() const { return badges.empty(); }
     QStringList labels() const;
+    int preferredWidth(const QFont &font) const;
     void paint(QPainter &painter, const QRect &row) const;
     QWidget *createStack(QWidget *parent) const;
 
