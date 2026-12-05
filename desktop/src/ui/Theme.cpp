@@ -42,6 +42,8 @@ const QHash<QString, QString> &tokens() {
         {"journalSelection", "#56634F"},
         {"journalHover", "#444D40"},
         {"journalSand", "#EBDBBE"},
+        {"journalPartial", "#DDB575"},
+        {"journalCompleted", "#8BCC98"},
 
         {"fontFamily", "Segoe UI"},
         {"fontCaption", "12"},

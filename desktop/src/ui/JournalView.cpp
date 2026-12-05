@@ -20,12 +20,13 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
-#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QTextDocument>
 #include <QTimer>
 #include <QToolButton>
@@ -43,32 +44,39 @@ public:
         setFocusPolicy(Qt::StrongFocus);
     }
 
-    void setProgressColor(const QColor &color) {
-        progressColor = color;
-        update();
+    QSize sizeHint() const override {
+        QSize size = QToolButton::sizeHint();
+        if (menu()) {
+            const int padding = Theme::metric("spaceSm");
+            size.setWidth(qMax(size.width(), fontMetrics().horizontalAdvance(text()) + 2 * padding + menuIndicatorWidth));
+        }
+        return size;
     }
 
 protected:
     void paintEvent(QPaintEvent *event) override {
-        QToolButton::paintEvent(event);
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        if (menu()) {
-            painter.setPen(QPen(Theme::color("journalAnswer"), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            const QPointF center(width() - menuIndicatorWidth / 2.0, height() / 2.0);
-            const QPointF chevron[]{center + QPointF(-3, -1), center + QPointF(0, 2), center + QPointF(3, -1)};
-            painter.drawPolyline(chevron, 3);
+        if (!menu()) {
+            QToolButton::paintEvent(event);
+            return;
         }
-        if (progressColor.isValid()) {
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(progressColor);
-            const qreal textCenter = (width() - (menu() ? menuIndicatorWidth : 0)) / 2.0;
-            painter.drawEllipse(QPointF(textCenter, height() - 6), 2.5, 2.5);
-        }
-    }
 
-private:
-    QColor progressColor;
+        QStyleOptionToolButton option;
+        initStyleOption(&option);
+        option.text.clear();
+        QStylePainter painter(this);
+        painter.drawComplexControl(QStyle::CC_ToolButton, option);
+
+        const int padding = Theme::metric("spaceSm");
+        const QRect label = rect().adjusted(padding, 0, -menuIndicatorWidth - padding, 0);
+        painter.drawItemText(label, Qt::AlignCenter | Qt::TextSingleLine,
+                             option.palette, isEnabled(), text(), QPalette::ButtonText);
+
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(Theme::color("journalAnswer"), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const QPointF center(width() - menuIndicatorWidth / 2.0, height() / 2.0);
+        const QPointF chevron[]{center + QPointF(-3, -1), center + QPointF(0, 2), center + QPointF(3, -1)};
+        painter.drawPolyline(chevron, 3);
+    }
 };
 
 namespace {
@@ -486,17 +494,14 @@ void JournalView::updatePeriodButton(JournalCalendarButton &button, const Journa
     }
     button.setAccessibleName(name + " · " + count);
     button.setToolTip(name + '\n' + count);
-    QColor dot;
-    if (progress.answered > 0) {
-        dot = Theme::color(progress.answered == progress.total ? "statusCompleted" : "statusInProgress");
-    }
-    button.setProgressColor(dot);
-
     const bool selected = period == selectedPeriod && periodStart(period, date) == periodStart(period, selectedDate);
     const bool week = period == JournalPeriodType::Weekly;
     const QString background = selected ? Theme::value("journalSelection") : QStringLiteral("transparent");
     const QString hover = selected ? background : Theme::value("journalHover");
-    const QString foreground = Theme::value(today ? "journalSand" : week && !selected ? "journalMuted" : "journalQuestion");
+    const char *textColor = today ? "journalSand" : week && !selected ? "journalMuted" : "journalQuestion";
+    if (progress.answered > 0) {
+        textColor = progress.answered == progress.total ? "journalCompleted" : "journalPartial";
+    }
     const QString border = today ? Theme::value("journalSand") : QStringLiteral("transparent");
     const int fontSize = Theme::metric(week ? "fontBody" : button.menu() ? "fontHeading" : "fontTitle");
     const QString weight = Theme::value(week || selected ? "fontWeightEmphasis" : "fontWeightMedium");
@@ -521,7 +526,7 @@ void JournalView::updatePeriodButton(JournalCalendarButton &button, const Journa
             background: transparent;
         }
         QToolButton::menu-arrow { image: none; }
-    )").arg(background, foreground, border).arg(fontSize)
+    )").arg(background, Theme::value(textColor), border).arg(fontSize)
        .arg(weight, hover).arg(JournalCalendarButton::menuIndicatorWidth));
 }
 
@@ -556,35 +561,25 @@ void JournalView::renderOverview() {
     auto *content = new QWidget;
     auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, Theme::metric("spaceSm"), Theme::metric("spaceLg"));
-    auto *timeline = new QWidget(content);
-    auto *timelineLayout = new QVBoxLayout(timeline);
-    timelineLayout->setContentsMargins(Theme::metric("spaceMd"), 0, 0, 0);
-    timelineLayout->setSpacing(Theme::metric("spaceTight"));
+    layout->setSpacing(Theme::metric("spaceTight"));
 
     if (monthData) {
         const QDate lastDay = visibleMonth.addDays(visibleMonth.daysInMonth() - 1);
         for (QDate date = lastDay; date >= visibleMonth; date = date.addDays(-1)) {
-            renderOverviewGroup(*timelineLayout, JournalPeriodType::Daily, date);
+            renderOverviewGroup(*layout, JournalPeriodType::Daily, date);
         }
         const QDate firstWeek = periodStart(JournalPeriodType::Weekly, visibleMonth);
         for (QDate date = periodStart(JournalPeriodType::Weekly, lastDay); date >= firstWeek; date = date.addDays(-7)) {
-            renderOverviewGroup(*timelineLayout, JournalPeriodType::Weekly, date);
+            renderOverviewGroup(*layout, JournalPeriodType::Weekly, date);
         }
-        renderOverviewGroup(*timelineLayout, JournalPeriodType::Monthly, visibleMonth);
-        renderOverviewGroup(*timelineLayout, JournalPeriodType::Yearly, visibleMonth);
+        renderOverviewGroup(*layout, JournalPeriodType::Monthly, visibleMonth);
+        renderOverviewGroup(*layout, JournalPeriodType::Yearly, visibleMonth);
     }
-    if (timelineLayout->count() == 0) {
-        delete timeline;
+    if (layout->count() == 0) {
         auto *message = journalLabel(monthData ? "Für diesen Monat liegen noch keine Antworten vor." : "Tagebuch wird geladen …",
                                      Theme::metric("fontBody"), QFont::Normal, content);
         message->setStyleSheet(Theme::style("color: ${journalMuted};"));
         layout->addWidget(message);
-    } else {
-        auto *timelineRow = new QHBoxLayout;
-        timelineRow->setSpacing(0);
-        timelineRow->addWidget(journalDivider(content, Qt::Vertical));
-        timelineRow->addWidget(timeline, 1);
-        layout->addLayout(timelineRow);
     }
     layout->addStretch();
     replaceContent(*overview, content, true);
