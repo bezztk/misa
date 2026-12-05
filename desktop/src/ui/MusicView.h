@@ -22,7 +22,6 @@ class QListWidget;
 class QListWidgetItem;
 class QNetworkReply;
 class QSlider;
-class QStackedLayout;
 class QToolButton;
 
 class MusicView final : public QWidget {
@@ -55,7 +54,6 @@ private:
     void showTime(qint64 position);
 
     ApiClient &apiClient;
-    QStackedLayout *libraryStack;
     QLineEdit *search;
     QComboBox *ratingFilter;
     QComboBox *researchFilter;

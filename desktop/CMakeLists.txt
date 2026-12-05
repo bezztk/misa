@@ -158,8 +158,8 @@ add_executable(desktop
         src/ui/MusicView.h
         src/ui/GenreSelector.cpp
         src/ui/GenreSelector.h
-        src/ui/TrackInformationView.cpp
-        src/ui/TrackInformationView.h
+        src/ui/TrackInformationDialog.cpp
+        src/ui/TrackInformationDialog.h
         src/ui/TrackResearchUi.h
         src/models/Task.h
         src/models/EntityRelation.h

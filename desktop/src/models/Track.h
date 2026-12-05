@@ -19,7 +19,8 @@ struct TrackListItem {
     QString title;
     int durationSeconds;
     std::optional<int> ratingId;
-    bool needsReview;
+    int genreClassificationRatingId;
+    bool hasArtist;
     TrackResearchTasks researchTasks;
     QString channelName;
     QStringList genres;
@@ -45,7 +46,6 @@ struct TrackEditFields {
     std::optional<int> languageId;
     std::optional<int> variantId;
     std::optional<int> parentTrackId;
-    bool needsReview;
     TrackResearchTasks researchTasks;
     std::vector<int> genreIds;
 };

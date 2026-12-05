@@ -1024,7 +1024,6 @@ CREATE TABLE tracks
     youtube_id   text NOT NULL UNIQUE,
     file_path    text NOT NULL,
     duration     integer NOT NULL CHECK (duration > 0), -- Whole seconds.
-    needs_review boolean NOT NULL,
     metadata     jsonb NOT NULL DEFAULT '{}'::jsonb,
     channel_id   integer REFERENCES music_channels (id),
     view_count   bigint CHECK (view_count >= 0),

@@ -21,7 +21,7 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
                 ) AS has_artist,
                 EXISTS (SELECT 1 FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS has_genres,
                 tracks.rating_id IS NOT NULL AS has_rating,
-                tracks.needs_review, tracks.find_similar_tracks, tracks.find_original_version,
+                tracks.find_similar_tracks, tracks.find_original_version,
                 tracks.explore_youtube_channel, music_channels.name AS channel_name, tracks.thumbnail,
                 ARRAY(
                     SELECT music_genres.name
@@ -97,7 +97,7 @@ pub async fn track_edit_details(
                 ) AS has_artist,
                 EXISTS (SELECT 1 FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS has_genres,
                 tracks.rating_id IS NOT NULL AS has_rating,
-                tracks.parent_track_id, tracks.needs_review, tracks.find_similar_tracks,
+                tracks.parent_track_id, tracks.find_similar_tracks,
                 tracks.find_original_version, tracks.explore_youtube_channel, tracks.metadata,
                 music_channels.name AS channel_name,
                 music_channels.youtube_url AS channel_url, tracks.view_count, tracks.like_count,
@@ -161,16 +161,15 @@ pub async fn update_track(
     };
     let mut transaction = pool.begin().await?;
     let result = sqlx::query(
-        "UPDATE tracks SET title = $2, rating_id = $3, language_id = $4, needs_review = $5,
-                           variant_id = $6, parent_track_id = $7, genre_classification_rating_id = $8,
-                           find_similar_tracks = $9, find_original_version = $10, explore_youtube_channel = $11
+        "UPDATE tracks SET title = $2, rating_id = $3, language_id = $4,
+                           variant_id = $5, parent_track_id = $6, genre_classification_rating_id = $7,
+                           find_similar_tracks = $8, find_original_version = $9, explore_youtube_channel = $10
          WHERE entity_id = $1",
     )
     .bind(entity_id)
     .bind(fields.title.trim())
     .bind(fields.rating_id)
     .bind(fields.language_id)
-    .bind(fields.needs_review)
     .bind(fields.variant_id)
     .bind(fields.parent_track_id)
     .bind(classification_rating_id)
@@ -243,12 +242,12 @@ pub async fn create_track(
     };
     let entity_id = entity_repository::create_entity(transaction, EntityType::Track).await?;
     sqlx::query_as(
-        "INSERT INTO tracks (entity_id, youtube_id, title, duration, file_path, metadata, needs_review,
+        "INSERT INTO tracks (entity_id, youtube_id, title, duration, file_path, metadata,
                              channel_id, view_count, like_count, thumbnail)
-         VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7, $8, $9, $10)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (youtube_id) DO NOTHING
          RETURNING entity_id, title, rating_id, language_id, variant_id, parent_track_id,
-                   youtube_id, file_path, duration, needs_review, metadata, channel_id, view_count, like_count,
+                   youtube_id, file_path, duration, metadata, channel_id, view_count, like_count,
                    find_similar_tracks, find_original_version, explore_youtube_channel,
                    genre_classification_rating_id, FALSE AS has_artist, FALSE AS has_genres,
                    rating_id IS NOT NULL AS has_rating",

@@ -1,22 +1,21 @@
-#include "TrackInformationView.h"
+#include "TrackInformationDialog.h"
 
 #include "../api/ApiClient.h"
+#include "DialogUtils.h"
 #include "GenreSelector.h"
 #include "Theme.h"
 #include "TrackResearchUi.h"
-#include "resources/Icons.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFrame>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
+#include <QPushButton>
 #include <QScrollArea>
-#include <QShortcut>
-#include <QToolButton>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -24,12 +23,7 @@
 namespace {
 constexpr int unclassifiedRatingId = 0;
 
-constexpr auto viewStyle = R"(
-    QWidget#trackInformationView { background: ${surfaceBase}; }
-    QFrame#trackInformationToolbar {
-        background: ${surfaceRaised};
-        border-bottom: ${borderWidth}px solid ${borderSubtle};
-    }
+constexpr auto dialogStyle = R"(
     QScrollArea#trackInformationScroll,
     QWidget#trackInformationViewport,
     QWidget#trackInformationContent { background: transparent; }
@@ -38,22 +32,7 @@ constexpr auto viewStyle = R"(
         font-weight: ${fontWeightEmphasis};
     }
     QFrame#trackInformationDivider { background: ${borderSubtle}; }
-    QToolButton#trackInformationAction {
-        background: transparent;
-        border: ${borderWidth}px solid transparent;
-        border-radius: ${radiusMd}px;
-        padding: 0;
-    }
-    QToolButton#trackInformationAction:hover:enabled { background: ${stateHover}; }
-    QToolButton#trackInformationAction:pressed { background: ${statePressed}; }
-    QToolButton#trackInformationAction:focus { border-color: ${borderFocus}; }
 )";
-
-void addHeading(QBoxLayout &layout, const QString &text) {
-    auto *heading = new QLabel(text, layout.parentWidget());
-    heading->setObjectName("trackInformationHeading");
-    layout.addWidget(heading);
-}
 
 void addSectionHeading(QBoxLayout &layout, const QString &text) {
     auto *divider = new QFrame(layout.parentWidget());
@@ -61,19 +40,9 @@ void addSectionHeading(QBoxLayout &layout, const QString &text) {
     divider->setFixedHeight(Theme::metric("borderWidth"));
     layout.addSpacing(layout.spacing());
     layout.addWidget(divider);
-    addHeading(layout, text);
-}
-
-QToolButton *addToolbarButton(QHBoxLayout &layout, const QString &name, const QIcon &icon) {
-    auto *button = new QToolButton(layout.parentWidget());
-    button->setObjectName("trackInformationAction");
-    button->setAccessibleName(name);
-    button->setToolTip(name);
-    button->setIcon(icon);
-    button->setIconSize(QSize(18, 18));
-    button->setFixedSize(32, 32);
-    layout.addWidget(button);
-    return button;
+    auto *heading = new QLabel(text, layout.parentWidget());
+    heading->setObjectName("trackInformationHeading");
+    layout.addWidget(heading);
 }
 
 void addRow(QFormLayout &form, const QString &caption, QWidget *field) {
@@ -131,38 +100,12 @@ std::optional<int> selectedId(const QComboBox &combo) {
 }
 }
 
-TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, const TrackEditDetails &details,
-                                           QWidget *parent)
-    : QWidget(parent) {
-    setObjectName("trackInformationView");
-    setAttribute(Qt::WA_StyledBackground);
-    setStyleSheet(Theme::style(viewStyle) + Theme::style(Theme::formDialog));
-
+TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int id, const TrackEditDetails &details,
+                                               QWidget *parent)
+    : QDialog(parent) {
+    setWindowTitle("Track bearbeiten");
+    resize(550, 690);
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
-    const int horizontal = Theme::metric("spaceXl");
-    const int vertical = Theme::metric("spaceSm");
-    auto *toolbar = new QFrame(this);
-    toolbar->setObjectName("trackInformationToolbar");
-    auto *actions = new QHBoxLayout(toolbar);
-    actions->setContentsMargins(horizontal, vertical, horizontal, vertical);
-    actions->setSpacing(Theme::metric("spaceXs"));
-    addHeading(*actions, "Track bearbeiten");
-    actions->addStretch();
-    auto *save = addToolbarButton(*actions, "Speichern", Icons::get(Icons::Save));
-    const QIcon flagIcon = Icons::get(Icons::Flag);
-    const QIcon activeFlagIcon = Icons::get(Icons::Flag, Theme::color("warning"));
-    auto *flag = addToolbarButton(*actions, "Überprüfung erforderlich",
-                                  details.fields.needsReview ? activeFlagIcon : flagIcon);
-    flag->setCheckable(true);
-    flag->setChecked(details.fields.needsReview);
-    connect(flag, &QToolButton::toggled, this, [flag, flagIcon, activeFlagIcon](const bool checked) {
-        flag->setIcon(checked ? activeFlagIcon : flagIcon);
-    });
-    auto *close = addToolbarButton(*actions, "Schließen", Icons::get(Icons::Close));
-    layout->addWidget(toolbar);
 
     auto *scroll = new QScrollArea(this);
     scroll->setObjectName("trackInformationScroll");
@@ -170,26 +113,12 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
     layout->addWidget(scroll, 1);
-    auto *content = new QWidget;
-    content->setObjectName("trackInformationContent");
-    auto *contentLayout = new QVBoxLayout(content);
-    const int sectionGap = Theme::metric("spaceLg");
-    contentLayout->setContentsMargins(horizontal, sectionGap, horizontal, sectionGap);
-    contentLayout->setSpacing(0);
-    scroll->setWidget(content);
-
-    auto *body = new QWidget(content);
-    body->setMaximumWidth(840);
+    auto *body = new QWidget(scroll);
+    body->setObjectName("trackInformationContent");
     auto *sections = new QVBoxLayout(body);
-    sections->setContentsMargins(0, 0, 0, 0);
-    sections->setSpacing(vertical);
-
-    auto *centered = new QHBoxLayout;
-    centered->addStretch();
-    centered->addWidget(body, 1);
-    centered->addStretch();
-    contentLayout->addLayout(centered);
-    contentLayout->addStretch(1);
+    sections->setContentsMargins(0, 0, Theme::metric("spaceSm"), 0);
+    sections->setSpacing(Theme::metric("spaceSm"));
+    scroll->setWidget(body);
 
     auto *form = addForm(*sections);
 
@@ -197,7 +126,6 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
     title->setProperty("formField", true);
     title->setFixedHeight(Theme::metric("formFieldHeight"));
     addRow(*form, "&Anzeigetitel", title);
-    setFocusProxy(title);
 
     QUrl videoUrl("https://www.youtube.com/watch");
     QUrlQuery videoQuery;
@@ -238,8 +166,17 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
         sections->addWidget(checkBox);
         researchChecks[index] = checkBox;
     }
+    sections->addStretch();
 
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Close, this);
+    auto *save = buttons->button(QDialogButtonBox::Save);
+    save->setText("Speichern");
     save->setEnabled(!title->text().trimmed().isEmpty());
+    buttons->button(QDialogButtonBox::Close)->setText("Schließen");
+    prepareFormDialog(*this, *buttons);
+    setStyleSheet(styleSheet() + Theme::style(dialogStyle));
+    title->setFocus();
+
     connect(title, &QLineEdit::textChanged, this, [save](const QString &text) {
         save->setEnabled(!text.trimmed().isEmpty());
     });
@@ -249,12 +186,9 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
             parentTrack->setCurrentIndex(0);
         }
     });
-    connect(close, &QToolButton::clicked, this, &TrackInformationView::finished);
-    auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
-    escape->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(escape, &QShortcut::activated, close, &QToolButton::click);
-    connect(save, &QToolButton::clicked, this, [this, &apiClient, id, title, rating, language, variant,
-                                               parentTrack, flag, genres, classificationRating, researchChecks] {
+    connect(buttons, &QDialogButtonBox::rejected, this, &TrackInformationDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, this, [this, &apiClient, id, title, rating, language, variant,
+                                                       parentTrack, genres, classificationRating, researchChecks] {
         TrackResearchTasks researchTasks;
         for (size_t index = 0; index < trackResearchTaskOptions.size(); ++index) {
             researchTasks.*trackResearchTaskOptions[index].enabled = researchChecks[index]->isChecked();
@@ -266,20 +200,25 @@ TrackInformationView::TrackInformationView(ApiClient &apiClient, const int id, c
             .languageId = selectedId(*language),
             .variantId = selectedId(*variant),
             .parentTrackId = selectedId(*parentTrack),
-            .needsReview = flag->isChecked(),
             .researchTasks = researchTasks,
             .genreIds = genres->selectedGenreIds(),
         };
         setEnabled(false);
-        apiClient.updateTrack(id, fields, [view = QPointer(this)](const bool saved) {
-            if (!view) {
+        apiClient.updateTrack(id, fields, [dialog = QPointer(this)](const bool saved) {
+            if (!dialog) {
                 return;
             }
             if (saved) {
-                emit view->finished();
+                dialog->accept();
             } else {
-                view->setEnabled(true);
+                dialog->setEnabled(true);
             }
         });
     });
+}
+
+void TrackInformationDialog::reject() {
+    if (isEnabled()) {
+        QDialog::reject();
+    }
 }

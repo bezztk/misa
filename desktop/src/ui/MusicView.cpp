@@ -4,7 +4,7 @@
 #include "DialogUtils.h"
 #include "ListUi.h"
 #include "Theme.h"
-#include "TrackInformationView.h"
+#include "TrackInformationDialog.h"
 #include "TrackResearchUi.h"
 #include "resources/Icons.h"
 
@@ -33,7 +33,6 @@
 #include <QSet>
 #include <QSignalBlocker>
 #include <QSlider>
-#include <QStackedLayout>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <QTimer>
@@ -50,6 +49,8 @@ constexpr int trackRowInset = 8;
 constexpr int trackThumbnailSize = trackRowHeight - 2 * trackRowInset;
 constexpr int allResearchTasks = -2;
 constexpr int anyResearchTask = -1;
+constexpr int uncertainGenreRatingId = 1;
+constexpr int partiallyCertainGenreRatingId = 2;
 
 enum TrackRole {
     TrackChannelRole = Qt::UserRole + 1,
@@ -57,8 +58,15 @@ enum TrackRole {
     TrackDurationRole,
     TrackRatingRole,
     TrackRatingIdRole,
-    TrackResearchTagsRole,
+    TrackTaskTagsRole,
 };
+
+struct TrackTaskTag {
+    QString label;
+    QColor color;
+};
+
+using TrackTaskTags = QList<TrackTaskTag>;
 
 QString formatPlaybackTime(const qint64 milliseconds) {
     const qint64 seconds = milliseconds / 1000;
@@ -103,9 +111,9 @@ int trackTextOffset() {
     return Theme::metric("spaceXl") + trackThumbnailSize + Theme::metric("spaceMd");
 }
 
-int layoutResearchTags(const QStringList &labels, const QFontMetrics &metrics, const QRect &area,
-                       QPainter *painter = nullptr) {
-    if (labels.isEmpty() || area.width() <= 0) {
+int layoutTaskTags(const TrackTaskTags &tags, const QFontMetrics &metrics, const QRect &area,
+                   QPainter *painter = nullptr) {
+    if (tags.isEmpty() || area.width() <= 0) {
         return 0;
     }
     const int gap = Theme::metric("spaceXs");
@@ -113,7 +121,7 @@ int layoutResearchTags(const QStringList &labels, const QFontMetrics &metrics, c
     const int height = metrics.height() + 2 * gap;
     int x = 0;
     int y = 0;
-    for (const auto &label : labels) {
+    for (const auto &[label, color] : tags) {
         const int width = qMin(area.width(), metrics.horizontalAdvance(label) + 2 * inset);
         if (x + width > area.width()) {
             x = 0;
@@ -123,9 +131,11 @@ int layoutResearchTags(const QStringList &labels, const QFontMetrics &metrics, c
             const QRect tag(area.topLeft() + QPoint(x, y), QSize(width, height));
             const int radius = Theme::metric("radiusLg");
             painter->setPen(Qt::NoPen);
-            painter->setBrush(Theme::color("surfaceInput"));
+            auto background = color;
+            background.setAlpha(38);
+            painter->setBrush(background);
             painter->drawRoundedRect(tag, radius, radius);
-            painter->setPen(Theme::color("textPrimary"));
+            painter->setPen(color);
             painter->drawText(tag.adjusted(inset, 0, -inset, 0), Qt::AlignVCenter | Qt::TextSingleLine,
                 metrics.elidedText(label, Qt::ElideRight, qMax(0, width - 2 * inset)));
         }
@@ -139,9 +149,9 @@ public:
     explicit TrackRowDelegate(QListWidget *list) : QStyledItemDelegate(list), list(*list) {}
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        const auto tags = index.data(TrackResearchTagsRole).toStringList();
+        const auto tags = index.data(TrackTaskTagsRole).value<TrackTaskTags>();
         const int width = list.viewport()->width() - trackTextOffset() - Theme::metric("spaceMd");
-        const int tagHeight = layoutResearchTags(tags, QFontMetrics(trackDetailFont(option.font)), QRect(0, 0, width, 0));
+        const int tagHeight = layoutTaskTags(tags, QFontMetrics(trackDetailFont(option.font)), QRect(0, 0, width, 0));
         return {0, tagHeight > 0 ? trackRowHeight + Theme::metric("spaceXs") + tagHeight : trackRowHeight};
     }
 
@@ -209,15 +219,14 @@ public:
         titleFont.setPixelSize(Theme::metric("fontTitle"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         painter->setFont(titleFont);
-        const auto titleColor = index.data(Qt::ForegroundRole).value<QBrush>();
-        painter->setPen(titleColor.style() == Qt::NoBrush ? option.palette.text().color() : titleColor.color());
+        painter->setPen(option.palette.text().color());
         painter->drawText(titleRect, textFlags,
             QFontMetrics(titleFont).elidedText(index.data().toString(), Qt::ElideRight, textWidth));
 
         painter->setFont(detailFont);
         painter->setRenderHint(QPainter::Antialiasing);
         const QRect tagsRect(textLeft, bounds.bottom() + 1 + Theme::metric("spaceXs"), bounds.right() + 1 - textLeft, 0);
-        layoutResearchTags(index.data(TrackResearchTagsRole).toStringList(), detailMetrics, tagsRect, painter);
+        layoutTaskTags(index.data(TrackTaskTagsRole).value<TrackTaskTags>(), detailMetrics, tagsRect, painter);
 
         if (index.row() + 1 < index.model()->rowCount()) {
             const int bottom = option.rect.bottom();
@@ -358,22 +367,13 @@ private:
 }
 
 MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), libraryStack(new QStackedLayout), list(new QListWidget(this)) {
+    : QWidget(parent), apiClient(apiClient), list(new QListWidget(this)) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    libraryStack->setStackingMode(QStackedLayout::StackAll);
-    layout->addLayout(libraryStack, 1);
-
-    auto *library = new QWidget(this);
-    auto *libraryLayout = new QVBoxLayout(library);
-    libraryLayout->setContentsMargins(0, 0, 0, 0);
-    libraryLayout->setSpacing(0);
-    libraryStack->addWidget(library);
-
     auto *toolbar = new QHBoxLayout;
-    libraryLayout->addLayout(toolbar);
+    layout->addLayout(toolbar);
     const int horizontal = Theme::metric("spaceXl");
     const int vertical = Theme::metric("spaceSm");
     toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
@@ -400,7 +400,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
-    libraryLayout->addWidget(list, 1);
+    layout->addWidget(list, 1);
     layout->addWidget(createPlayerBar());
 
     playbackClockEpoch = QDateTime::currentDateTimeUtc();
@@ -798,22 +798,9 @@ void MusicView::openTrackInformation(const int id) {
             return;
         }
 
-        auto *library = libraryStack->currentWidget();
-        auto *information = new TrackInformationView(apiClient, id, details, this);
-        connect(information, &TrackInformationView::finished, this, [this, library, information] {
-            const bool hadFocus = information->isAncestorOf(window()->focusWidget());
-            information->hide();
-            libraryStack->removeWidget(information);
-            information->deleteLater();
-            library->setEnabled(true);
-            if (hadFocus) {
-                list->setFocus();
-            }
-        });
-        libraryStack->addWidget(information);
-        libraryStack->setCurrentWidget(information);
-        library->setEnabled(false);
-        information->setFocus(Qt::OtherFocusReason);
+        auto *dialog = new TrackInformationDialog(apiClient, id, details, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
     });
 }
 
@@ -894,6 +881,9 @@ void MusicView::renderTracks(const bool resetPlaybackOrder) {
 }
 
 void MusicView::renderPlaybackOrder() {
+    const QColor missingColor("#E4AB7C");
+    const QColor uncertainColor("#DFCA81");
+    const QColor researchColor = Theme::color("mediaInProgress");
     const auto *selected = list->currentItem();
     const int selectedId = selected ? selected->data(trackIdRole).toInt() : currentTrackId;
     const int scrollPosition = list->verticalScrollBar()->value();
@@ -906,23 +896,37 @@ void MusicView::renderPlaybackOrder() {
         item->setData(TrackChannelRole, track.channelName);
         item->setData(TrackGenresRole, formatTrackGenres(track.genres));
         item->setData(TrackDurationRole, formatPlaybackTime(qint64(track.durationSeconds) * 1000));
-        QStringList researchTags;
+        TrackTaskTags tags;
+        if (!track.hasArtist) {
+            tags.append({"Künstler fehlt", missingColor});
+        }
+        if (track.genres.isEmpty()) {
+            tags.append({"Genre fehlt", missingColor});
+        } else if (track.genreClassificationRatingId == uncertainGenreRatingId) {
+            tags.append({"Genre unsicher", uncertainColor});
+        } else if (track.genreClassificationRatingId == partiallyCertainGenreRatingId) {
+            tags.append({"Genre teilweise sicher", uncertainColor});
+        }
+        if (!track.ratingId) {
+            tags.append({"Bewertung fehlt", missingColor});
+        }
         for (const auto &option : trackResearchTaskOptions) {
             if (track.researchTasks.*option.enabled) {
-                researchTags.append(option.label);
+                tags.append({option.label, researchColor});
             }
         }
-        if (!researchTags.isEmpty()) {
-            item->setData(TrackResearchTagsRole, researchTags);
-            item->setData(Qt::AccessibleDescriptionRole, researchTags.join(" · "));
-            item->setToolTip(researchTags.join('\n'));
+        if (!tags.isEmpty()) {
+            QStringList labels;
+            for (const auto &tag : tags) {
+                labels.append(tag.label);
+            }
+            item->setData(TrackTaskTagsRole, QVariant::fromValue(tags));
+            item->setData(Qt::AccessibleDescriptionRole, labels.join(" · "));
+            item->setToolTip(labels.join('\n'));
         }
         if (const int ratingIndex = ratingFilter->findData(track.ratingId.value_or(0)); track.ratingId && ratingIndex >= 0) {
             item->setData(TrackRatingRole, ratingFilter->itemText(ratingIndex));
             item->setData(TrackRatingIdRole, *track.ratingId);
-        }
-        if (track.needsReview) {
-            item->setForeground(Theme::color("warning"));
         }
         item->setData(Qt::DecorationRole, track.thumbnail);
         visibleTracks.insert(track.id, item);
