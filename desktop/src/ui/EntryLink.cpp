@@ -11,7 +11,8 @@
 
 EntryLink::EntryLink(const QIcon &icon, const QString &title, const Presentation presentation, QWidget *parent)
     : QPushButton(icon, QString(), parent) {
-    const bool compact = presentation == Presentation::Compact;
+    const bool chip = presentation == Presentation::Chip;
+    const bool compact = presentation == Presentation::Compact || chip;
     setLinkTitle(title);
     setIconSize(Theme::iconSize(compact ? "iconTiny" : "iconStandard"));
     setCursor(Qt::PointingHandCursor);
@@ -25,6 +26,9 @@ EntryLink::EntryLink(const QIcon &icon, const QString &title, const Presentation
     if (presentation == Presentation::IndentedRow) {
         setProperty("entryLinkIndented", true);
     }
+    if (chip) {
+        setProperty("entryLinkChip", true);
+    }
     static const QString linkStyle = Theme::style(R"(
         QPushButton {
             padding: 0 ${spaceXs}px;
@@ -33,6 +37,12 @@ EntryLink::EntryLink(const QIcon &icon, const QString &title, const Presentation
             border: ${borderWidth}px solid transparent;
             text-align: left;
             text-decoration: underline;
+        }
+        QPushButton[entryLinkChip="true"] {
+            background: ${surfaceInput};
+            border-color: ${borderSubtle};
+            border-radius: ${radiusMd}px;
+            text-decoration: none;
         }
         QPushButton:hover { background: ${stateHover}; }
         QPushButton:pressed { background: ${statePressed}; }

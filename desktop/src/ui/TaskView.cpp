@@ -25,7 +25,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QMouseEvent>
 #include <QPainter>
 #include <QSignalBlocker>
 #include <QStringList>
@@ -35,8 +34,6 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <functional>
-#include <utility>
 
 
 namespace {
@@ -46,7 +43,7 @@ constexpr int ALL_FILTER_VALUES = 0;
 constexpr int TASK_RATINGS_ROLE = Qt::UserRole + 1;
 constexpr int TASK_STATUS_ROLE = Qt::UserRole + 2;
 constexpr int TASK_STATUS_COLOR_ROLE = Qt::UserRole + 3;
-constexpr int TASK_COMMENT_COUNT_ROLE = Qt::UserRole + 4;
+constexpr int TASK_COMMENT_TEXT_ROLE = Qt::UserRole + 4;
 constexpr int TASK_PLANNING_TEXT_ROLE = Qt::UserRole + 5;
 constexpr int TASK_DETAILS_ROLE = Qt::UserRole + 6;
 constexpr int TASK_RELATION_COUNT_ROLE = Qt::UserRole + 7;
@@ -167,6 +164,7 @@ struct TaskCardLinks final : QWidget {
     QWidget *breadcrumb = nullptr;
     QWidget *relationRows = nullptr;
     CalendarEntryLink *planning = nullptr;
+    EntryLink *comments = nullptr;
 };
 
 struct TaskCardLine {
@@ -217,14 +215,15 @@ struct TaskCardLine {
         }
         content = QRect(bodyLeft, lineTop, qMax(0, right - bodyLeft), taskLineHeight);
 
-        const auto comments = index.data(TASK_COMMENT_COUNT_ROLE).toString();
-        const int commentWidth = comments.isEmpty() ? 0
-            : indicatorIconSize + indicatorIconGap + detailMetrics.horizontalAdvance(comments);
-        const auto planning = index.data(TASK_PLANNING_TEXT_ROLE).toString();
-        const int linkPadding = Theme::metric("spaceXs");
-        const int planningWidth = planning.isEmpty() ? 0 : qMin(content.width() / 2,
-            detailMetrics.horizontalAdvance(planning) + Theme::metric("iconTiny")
-            + 3 * linkPadding + 2 * Theme::metric("borderWidth"));
+        const int chipInset = Theme::metric("iconTiny")
+            + 3 * Theme::metric("spaceXs") + 2 * Theme::metric("borderWidth");
+        const auto chipWidth = [&](const int role) {
+            const auto label = index.data(role).toString();
+            return label.isEmpty() ? 0
+                : qMin(content.width() / 2, detailMetrics.horizontalAdvance(label) + chipInset);
+        };
+        const int commentWidth = chipWidth(TASK_COMMENT_TEXT_ROLE);
+        const int planningWidth = chipWidth(TASK_PLANNING_TEXT_ROLE);
         const int indicatorsWidth = commentWidth + planningWidth
             + (commentWidth > 0 ? indicatorGap : 0) + (planningWidth > 0 ? indicatorGap : 0);
         const int titleAndPeopleWidth = qMax(qMin(content.width(), titleMetrics.horizontalAdvance("…")),
@@ -255,10 +254,12 @@ struct TaskCardLine {
                 x += width + personCardGap;
             }
         }
-        commentRect = QRect(indicatorsLeft + indicatorGap, lineTop, commentWidth, taskLineHeight).intersected(content);
-        const int planningLeft = indicatorsLeft + indicatorGap + (commentWidth > 0 ? indicatorGap + commentWidth : 0);
-        planningRect = QRect(planningLeft, lineTop + (taskLineHeight - personCardHeight) / 2,
-            planningWidth, personCardHeight).intersected(content);
+        const int chipHeight = Theme::metric("ratingBadgeHeight");
+        const int chipTop = lineTop + (taskLineHeight - chipHeight) / 2;
+        const int planningLeft = indicatorsLeft + indicatorGap;
+        const int commentLeft = planningLeft + (planningWidth > 0 ? planningWidth + indicatorGap : 0);
+        planningRect = QRect(planningLeft, chipTop, planningWidth, chipHeight).intersected(content);
+        commentRect = QRect(commentLeft, chipTop, commentWidth, chipHeight).intersected(content);
     }
 
     QFont titleFont;
@@ -281,8 +282,7 @@ struct TaskCardLine {
 
 class TaskCardDelegate final : public QStyledItemDelegate {
 public:
-    TaskCardDelegate(std::function<void(int)> openComments, QListWidget *list)
-        : QStyledItemDelegate(list), list(*list), openComments(std::move(openComments)) {}
+    explicit TaskCardDelegate(QListWidget *list) : QStyledItemDelegate(list), list(*list) {}
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const int detailCount = static_cast<int>(index.data(TASK_DETAILS_ROLE).toStringList().size());
@@ -311,6 +311,10 @@ public:
         if (links->planning) {
             links->planning->setGeometry(line.planningRect.translated(-origin));
             links->planning->setVisible(line.planningRect.width() >= links->planning->minimumSizeHint().width());
+        }
+        if (links->comments) {
+            links->comments->setGeometry(line.commentRect.translated(-origin));
+            links->comments->setVisible(line.commentRect.width() >= links->comments->minimumSizeHint().width());
         }
         if (links->relationRows) {
             const int height = index.data(TASK_RELATION_COUNT_ROLE).toInt() * taskLineHeight;
@@ -367,16 +371,6 @@ public:
         painter->setPen(textColor);
         painter->drawText(line.titleRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, line.title);
 
-        if (!line.commentRect.isEmpty()) {
-            painter->setFont(line.detailFont);
-            painter->setPen(detailColor);
-            commentIcon.paint(painter, QRect(line.commentRect.left(),
-                line.commentRect.top() + (taskLineHeight - indicatorIconSize) / 2,
-                indicatorIconSize, indicatorIconSize));
-            painter->drawText(line.commentRect.adjusted(indicatorIconSize + indicatorIconGap, 0, 0, 0),
-                Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
-                index.data(TASK_COMMENT_COUNT_ROLE).toString());
-        }
         painter->restore();
 
         painter->setFont(line.detailFont);
@@ -432,40 +426,8 @@ public:
         return true;
     }
 
-    bool editorEvent(
-        QEvent *event,
-        QAbstractItemModel *model,
-        const QStyleOptionViewItem &option,
-        const QModelIndex &index
-    ) override {
-        const auto type = event->type();
-        if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonRelease
-            && type != QEvent::MouseButtonDblClick) {
-            return QStyledItemDelegate::editorEvent(event, model, option, index);
-        }
-        const auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->button() != Qt::LeftButton) {
-            return false;
-        }
-        const TaskCardLine line(option, index);
-        const bool hit = line.commentRect.contains(mouse->position().toPoint());
-        if (type == QEvent::MouseButtonRelease) {
-            const bool clicked = hit && pressedItem == index;
-            pressedItem = QModelIndex{};
-            if (clicked) {
-                openComments(index.data(Qt::UserRole).toInt());
-            }
-        } else {
-            pressedItem = hit ? index : QModelIndex{};
-        }
-        return hit;
-    }
-
 private:
     const QListWidget &list;
-    std::function<void(int)> openComments;
-    QPersistentModelIndex pressedItem;
-    const QIcon commentIcon = Icons::get(Icons::Comments);
     const QIcon personIcon = Icons::get(Icons::Person);
 };
 
@@ -513,9 +475,7 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     taskList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     taskList->setResizeMode(QListView::Adjust);
     taskList->setContextMenuPolicy(Qt::CustomContextMenu);
-    taskList->setItemDelegate(new TaskCardDelegate([this](const int id) {
-        TaskLink::showComments(this, apiClient, taskById(id));
-    }, taskList));
+    taskList->setItemDelegate(new TaskCardDelegate(taskList));
     layout->addWidget(taskList, 1);
 
     cardClock = new QTimer(this);
@@ -701,11 +661,6 @@ void TaskView::renderTasks() {
             item->setData(TASK_RATINGS_ROLE, QVariant::fromValue(ratings));
             details.append(ratingLabels);
         }
-        if (!task.comments.empty()) {
-            item->setData(TASK_COMMENT_COUNT_ROLE, static_cast<qint64>(task.comments.size()));
-            details.append(task.comments.size() == 1 ? "1 Kommentar"
-                : QString("%1 Kommentare").arg(task.comments.size()));
-        }
         TaskCardLinks *links = nullptr;
         const auto ensureLinks = [&] {
             if (!links) {
@@ -719,6 +674,19 @@ void TaskView::renderTasks() {
             links->planning = new CalendarEntryLink(apiClient, links);
             links->planning->setFont(linkFont);
             links->planning->hide();
+        }
+        if (!task.comments.empty()) {
+            const QString label = task.comments.size() == 1 ? QStringLiteral("1 Kommentar")
+                : QStringLiteral("%1 Kommentare").arg(task.comments.size());
+            item->setData(TASK_COMMENT_TEXT_ROLE, label);
+            details.append(label);
+            ensureLinks();
+            links->comments = new EntryLink(Icons::get(Icons::Comments), label, EntryLink::Presentation::Chip, links);
+            links->comments->setFont(linkFont);
+            links->comments->setToolTip(label + " anzeigen");
+            connect(links->comments, &QPushButton::clicked, this, [this, id = task.id] {
+                TaskLink::showComments(this, apiClient, taskById(id));
+            });
         }
         QHBoxLayout *breadcrumbLayout = nullptr;
         const auto ensureBreadcrumb = [&] {

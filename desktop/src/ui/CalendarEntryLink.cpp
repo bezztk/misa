@@ -1,25 +1,10 @@
 #include "CalendarEntryLink.h"
 
 #include "../api/ApiClient.h"
-#include "Theme.h"
 #include "resources/Icons.h"
 
 CalendarEntryLink::CalendarEntryLink(ApiClient &apiClient, QWidget *parent)
-    : EntryLink(Icons::get(Icons::Clock), {}, Presentation::Compact, parent) {
-    static const QString tagStyle = Theme::style(R"(
-        QPushButton {
-            padding: 0 ${spaceXs}px;
-            background: ${surfaceInput};
-            color: ${accent};
-            border: ${borderWidth}px solid ${borderSubtle};
-            border-radius: ${radiusMd}px;
-            text-align: left;
-        }
-        QPushButton:hover { background: ${stateHover}; }
-        QPushButton:pressed { background: ${statePressed}; }
-        QPushButton:focus { border-color: ${borderFocus}; }
-    )");
-    setStyleSheet(tagStyle);
+    : EntryLink(Icons::get(Icons::Clock), {}, Presentation::Chip, parent) {
     connect(this, &QPushButton::clicked, this, [this, &apiClient] {
         const int id = entryId;
         closeParentDialogs(this);

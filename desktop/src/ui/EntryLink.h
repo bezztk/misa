@@ -7,7 +7,7 @@ class EntryLink : public QPushButton {
     Q_OBJECT
 
 public:
-    enum class Presentation { Compact, Row, IndentedRow };
+    enum class Presentation { Compact, Row, IndentedRow, Chip };
 
     EntryLink(const QIcon &icon, const QString &title, Presentation presentation, QWidget *parent);
 
