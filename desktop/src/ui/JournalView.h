@@ -8,7 +8,6 @@
 #include <array>
 
 class ApiClient;
-class DateTimeButton;
 class QPlainTextEdit;
 class QScrollArea;
 class QToolButton;
@@ -29,10 +28,22 @@ private:
         QToolButton *trigger;
     };
 
+    struct Progress {
+        int answered = 0;
+        int total = 0;
+        QString text() const;
+    };
+
+    void selectPeriod(JournalPeriodType period, const QDate &date);
     void refresh();
-    void clearContent();
-    void render(const JournalDay &day);
-    void renderPeriod(QVBoxLayout &layout, JournalPeriodType period, const QString &title, const JournalDay &day);
+    const JournalEntry *answerFor(const JournalPrompt &prompt, const QDate &date) const;
+    Progress progressFor(JournalPeriodType period, const QDate &date) const;
+    void updateCalendar();
+    void updatePeriodButton(QToolButton &button, JournalPeriodType period, const QDate &date,
+                            const QString &title, bool stacked = false, bool today = false);
+    void renderOverview();
+    void renderOverviewGroup(QVBoxLayout &layout, JournalPeriodType period, const QDate &date);
+    void renderReflection();
     void renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt, const JournalEntry *entry);
     void editPromptAppearance(JournalPrompt prompt);
     void editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton &trigger, JournalEntry entry);
@@ -42,9 +53,15 @@ private:
 
     ApiClient &apiClient;
     QDate selectedDate;
-    DateTimeButton *dateButton;
+    QDate visibleMonth;
+    JournalPeriodType selectedPeriod = JournalPeriodType::Daily;
+    QToolButton *monthButton;
+    QToolButton *yearButton;
+    std::array<QToolButton *, 6> weekButtons{};
+    std::array<QToolButton *, 42> dayButtons{};
+    QScrollArea *overview;
     QScrollArea *scroll;
-    std::array<bool, 4> expandedPeriods{true, true, true, false};
+    std::optional<JournalMonth> monthData;
     std::optional<EntryEditor> entryEditor;
     bool refreshAfterEditing = false;
     quint64 requestId = 0;

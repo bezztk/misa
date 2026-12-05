@@ -2,7 +2,6 @@
 #include "WorkspaceManager.h"
 
 #include "../api/ApiClient.h"
-#include "DateTimePicker.h"
 #include "DialogUtils.h"
 #include "Theme.h"
 #include "UiLocale.h"
@@ -16,7 +15,9 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QGraphicsOpacityEffect>
+#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
@@ -25,38 +26,49 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QSignalBlocker>
 #include <QTextDocument>
 #include <QTimer>
 #include <QToolButton>
-#include <QTransform>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <utility>
 
 namespace {
-constexpr int journalContentWidth = 900;
+constexpr int journalContentWidth = 1000;
+constexpr int calendarWidth = 384;
+constexpr int daysPerWeek = 7;
 
-struct PeriodHeading {
-    JournalPeriodType period;
-    const char *title;
-};
-constexpr PeriodHeading periodHeadings[] = {
-    {JournalPeriodType::Daily, "Täglich"},
-    {JournalPeriodType::Weekly, "Wöchentlich"},
-    {JournalPeriodType::Monthly, "Monatlich"},
-    {JournalPeriodType::Yearly, "Jährlich"}
-};
+QDate periodStart(const JournalPeriodType period, const QDate &date) {
+    switch (period) {
+        case JournalPeriodType::Daily: return date;
+        case JournalPeriodType::Weekly: return date.addDays(1 - date.dayOfWeek());
+        case JournalPeriodType::Monthly: return QDate(date.year(), date.month(), 1);
+        case JournalPeriodType::Yearly: return QDate(date.year(), 1, 1);
+    }
+    return date;
+}
+
+QString periodName(const JournalPeriodType period) {
+    switch (period) {
+        case JournalPeriodType::Daily: return "Tägliche Reflexion";
+        case JournalPeriodType::Weekly: return "Wöchentliche Reflexion";
+        case JournalPeriodType::Monthly: return "Monatliche Reflexion";
+        case JournalPeriodType::Yearly: return "Jährliche Reflexion";
+    }
+    return {};
+}
 
 QString periodDateLabel(const JournalPeriodType period, const QDate &date) {
     const auto &locale = germanUiLocale();
     switch (period) {
         case JournalPeriodType::Daily:
-            return locale.toString(date, "d. MMMM");
+            return locale.toString(date, "dddd, d. MMMM yyyy");
         case JournalPeriodType::Weekly: {
-            const QDate monday = date.addDays(1 - date.dayOfWeek());
-            return QString("KW %1 (%2–%3)").arg(date.weekNumber())
+            const QDate monday = periodStart(period, date);
+            int weekYear;
+            const int week = date.weekNumber(&weekYear);
+            return QString("KW %1/%2 · %3–%4").arg(week).arg(weekYear)
                 .arg(locale.toString(monday, "dd.MM."), locale.toString(monday.addDays(6), "dd.MM."));
         }
         case JournalPeriodType::Monthly:
@@ -103,6 +115,33 @@ QLabel *journalLabel(const QString &text, const int fontSize, const QFont::Weigh
     font.setWeight(weight);
     label->setFont(font);
     return label;
+}
+
+void prepareScroll(QScrollArea &scroll) {
+    scroll.setFrameShape(QFrame::NoFrame);
+    scroll.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll.setWidgetResizable(true);
+    scroll.setStyleSheet(Theme::style(Theme::transparentScrollArea));
+    scroll.viewport()->setAutoFillBackground(false);
+}
+
+void replaceContent(QScrollArea &scroll, QWidget *content, const bool preservePosition = false) {
+    const int position = preservePosition ? scroll.verticalScrollBar()->value() : 0;
+    if (auto *old = scroll.takeWidget()) {
+        old->hide();
+        old->deleteLater();
+    }
+    scroll.setWidget(content);
+    content->setAutoFillBackground(false);
+    scroll.verticalScrollBar()->setValue(position);
+}
+
+QToolButton *periodButton(QWidget *parent) {
+    auto *button = new QToolButton(parent);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setFocusPolicy(Qt::StrongFocus);
+    button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    return button;
 }
 
 class JournalPromptRow final : public QWidget {
@@ -173,12 +212,10 @@ void addColorPicker(QFormLayout &form, QDialog &dialog, const QString &label, QC
 
 JournalView::JournalView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client), selectedDate(QDate::currentDate()),
-      dateButton(new DateTimeButton("Tagebuchdatum auswählen", selectedDate.startOfDay(),
-                                   this, DateTimeButton::Mode::Date)),
-      scroll(new QScrollArea(this)) {
+      visibleMonth(periodStart(JournalPeriodType::Monthly, selectedDate)),
+      overview(new QScrollArea(this)), scroll(new QScrollArea(this)) {
     auto *band = new QHBoxLayout(this);
     band->setContentsMargins(0, 0, 0, 0);
-    band->setSpacing(0);
     auto *column = new QWidget(this);
     column->setMaximumWidth(journalContentWidth);
     band->addStretch();
@@ -187,82 +224,177 @@ JournalView::JournalView(ApiClient &client, QWidget *parent)
 
     auto *layout = new QVBoxLayout(column);
     const int margin = Theme::metric("spaceMd");
-    layout->setContentsMargins(margin, margin, margin, margin);
-    layout->setSpacing(margin);
-
-    auto *header = new QHBoxLayout;
-    auto *previous = actionButton(Icons::ChevronLeft, "Vorheriger Tag", this);
-    auto *next = actionButton(Icons::ChevronRight, "Nächster Tag", this);
-    auto *today = new QPushButton("Heute", column);
-    today->setProperty("formAction", true);
-    today->setStyleSheet(Theme::style(Theme::formDialog));
-    dateButton->setDateFormat("d. MMMM yyyy");
-    dateButton->setStyleSheet(dateButton->styleSheet() + Theme::style(R"(
-        QPushButton#dateTimeField {
-            font-size: ${fontHeading}px;
-            font-weight: ${fontWeightEmphasis};
+    layout->setContentsMargins(margin, margin, margin, 0);
+    layout->setSpacing(Theme::metric("spaceLg"));
+    auto *upper = new QWidget(column);
+    auto *upperLayout = new QHBoxLayout(upper);
+    upperLayout->setContentsMargins(0, 0, 0, 0);
+    upperLayout->setSpacing(margin);
+    const QString paneStyle = Theme::style(R"(
+        QFrame#journalPane {
+            background: ${surfaceRaised};
+            border: ${borderWidth}px solid ${borderSubtle};
+            border-radius: ${radiusLg}px;
         }
-    )"));
-    dateButton->setMarkedDateLoader([this](const QDate &from, const QDate &to, QObject &context, auto received) {
-        apiClient.getJournalEntryDates(from, to, context, std::move(received));
+    )");
+
+    auto *overviewPanel = new QFrame(upper);
+    overviewPanel->setObjectName("journalPane");
+    overviewPanel->setStyleSheet(paneStyle);
+    auto *overviewLayout = new QVBoxLayout(overviewPanel);
+    overviewLayout->setContentsMargins(margin, margin, margin, margin);
+    overviewLayout->setSpacing(Theme::metric("spaceSm"));
+    auto *overviewTitle = journalLabel("Reflexionsübersicht", Theme::metric("fontTitle"), QFont::DemiBold, overviewPanel);
+    overviewLayout->addWidget(overviewTitle);
+    prepareScroll(*overview);
+    overviewLayout->addWidget(overview, 1);
+    upperLayout->addWidget(overviewPanel, 1);
+
+    auto *calendar = new QFrame(upper);
+    calendar->setObjectName("journalPane");
+    calendar->setStyleSheet(paneStyle);
+    calendar->setFixedWidth(calendarWidth);
+    auto *calendarLayout = new QVBoxLayout(calendar);
+    const int inset = Theme::metric("spaceSm");
+    calendarLayout->setContentsMargins(inset, inset, inset, inset);
+    calendarLayout->setSpacing(inset);
+    auto *navigation = new QHBoxLayout;
+    navigation->setSpacing(Theme::metric("spaceXs"));
+    auto *previous = actionButton(Icons::ChevronLeft, "Vorheriger Monat", calendar);
+    auto *next = actionButton(Icons::ChevronRight, "Nächster Monat", calendar);
+    monthButton = periodButton(calendar);
+    yearButton = periodButton(calendar);
+    for (auto *button : {monthButton, yearButton}) {
+        button->setFixedHeight(28);
+        button->setPopupMode(QToolButton::MenuButtonPopup);
+    }
+    navigation->addWidget(previous);
+    navigation->addWidget(monthButton, 3);
+    navigation->addWidget(yearButton, 2);
+    navigation->addWidget(next);
+    calendarLayout->addLayout(navigation);
+
+    auto *months = new QMenu(monthButton);
+    for (int month = 1; month <= 12; ++month) {
+        months->addAction(germanUiLocale().standaloneMonthName(month), this, [this, month] {
+            selectPeriod(JournalPeriodType::Monthly, QDate(visibleMonth.year(), month, 1));
+        });
+    }
+    monthButton->setMenu(months);
+    auto *years = new QMenu(yearButton);
+    yearButton->setMenu(years);
+    connect(years, &QMenu::aboutToShow, this, [this, years] {
+        years->clear();
+        const int current = visibleMonth.year();
+        for (int year = qMax(1, current - 3); year <= qMin(9999, current + 3); ++year) {
+            years->addAction(QString::number(year), this, [this, year] {
+                selectPeriod(JournalPeriodType::Yearly, QDate(year, visibleMonth.month(), 1));
+            });
+        }
+        years->addSeparator();
+        years->addAction("Anderes Jahr …", this, [this, current] {
+            bool accepted = false;
+            const int year = QInputDialog::getInt(this, "Jahr auswählen", "Jahr", current, 1, 9999, 1, &accepted);
+            if (accepted) {
+                selectPeriod(JournalPeriodType::Yearly, QDate(year, visibleMonth.month(), 1));
+            }
+        });
     });
-
-    header->addWidget(previous);
-    header->addWidget(dateButton);
-    header->addWidget(next);
-    header->addWidget(today);
-    header->addStretch();
-    auto *dateNavigation = new QVBoxLayout;
-    dateNavigation->setSpacing(Theme::metric("spaceXs"));
-    dateNavigation->addLayout(header);
-    auto *dateDetails = new QLabel(column);
-    dateDetails->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
-    dateNavigation->addWidget(dateDetails);
-    layout->addLayout(dateNavigation);
-    const auto updateDateDetails = [this, dateDetails] {
-        dateDetails->setText(QString("%1 · KW %2")
-            .arg(germanUiLocale().toString(selectedDate, "dddd")).arg(selectedDate.weekNumber()));
-    };
-    updateDateDetails();
-
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidgetResizable(true);
-    scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
-    scroll->viewport()->setAutoFillBackground(false);
-    layout->addWidget(scroll, 1);
-
     connect(previous, &QToolButton::clicked, this, [this] {
-        dateButton->setDateTime(dateButton->dateTime().date().addDays(-1).startOfDay());
+        selectPeriod(JournalPeriodType::Monthly, visibleMonth.addMonths(-1));
     });
     connect(next, &QToolButton::clicked, this, [this] {
-        dateButton->setDateTime(dateButton->dateTime().date().addDays(1).startOfDay());
+        selectPeriod(JournalPeriodType::Monthly, visibleMonth.addMonths(1));
     });
-    connect(today, &QPushButton::clicked, this, [this] {
-        dateButton->setDateTime(QDate::currentDate().startOfDay());
+    connect(monthButton, &QToolButton::clicked, this, [this] {
+        selectPeriod(JournalPeriodType::Monthly, visibleMonth);
     });
-    connect(dateButton, &DateTimeButton::dateTimeChanged, this, [this, updateDateDetails] {
-        const QDate date = dateButton->dateTime().date();
-        if (date == selectedDate) {
-            return;
+    connect(yearButton, &QToolButton::clicked, this, [this] {
+        selectPeriod(JournalPeriodType::Yearly, visibleMonth);
+    });
+
+    auto *grid = new QGridLayout;
+    grid->setSpacing(Theme::metric("spaceTight"));
+    for (int columnIndex = 0; columnIndex <= daysPerWeek; ++columnIndex) {
+        auto *label = new QLabel(columnIndex == 0 ? QStringLiteral("KW")
+            : germanUiLocale().dayName(columnIndex, QLocale::ShortFormat), calendar);
+        label->setAlignment(Qt::AlignCenter);
+        label->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
+        grid->addWidget(label, 0, columnIndex);
+        grid->setColumnStretch(columnIndex, 1);
+    }
+    for (int week = 0; week < static_cast<int>(weekButtons.size()); ++week) {
+        auto *button = periodButton(calendar);
+        button->setFixedHeight(34);
+        weekButtons[week] = button;
+        grid->setRowMinimumHeight(week + 1, button->height());
+        grid->addWidget(button, week + 1, 0);
+        connect(button, &QToolButton::clicked, this, [this, week] {
+            const QDate monday = periodStart(JournalPeriodType::Weekly, visibleMonth).addDays(week * daysPerWeek);
+            selectPeriod(JournalPeriodType::Weekly, std::max(monday, visibleMonth));
+        });
+        for (int day = 0; day < daysPerWeek; ++day) {
+            const int index = week * daysPerWeek + day;
+            auto *dayButton = periodButton(calendar);
+            dayButton->setFixedHeight(34);
+            dayButtons[index] = dayButton;
+            grid->addWidget(dayButton, week + 1, day + 1);
+            connect(dayButton, &QToolButton::clicked, this, [this, index] {
+                selectPeriod(JournalPeriodType::Daily,
+                             periodStart(JournalPeriodType::Weekly, visibleMonth).addDays(index));
+            });
         }
-        if (!discardEntryEditor()) {
-            const QSignalBlocker blocker(dateButton);
-            dateButton->setDateTime(selectedDate.startOfDay());
-            return;
-        }
-        selectedDate = date;
-        updateDateDetails();
-        clearContent();
-        refresh();
-    });
+    }
+    calendarLayout->addLayout(grid);
+    upperLayout->addWidget(calendar);
+    upper->setFixedHeight(calendar->sizeHint().height());
+    layout->addWidget(upper);
+    prepareScroll(*scroll);
+    layout->addWidget(scroll, 1);
+
+    updateCalendar();
+    renderOverview();
+    renderReflection();
     connect(&apiClient, &ApiClient::journalEntriesChanged, this, &JournalView::refresh);
     connect(&apiClient, &ApiClient::journalPromptAppearanceChanged, this, &JournalView::refresh);
+}
+
+QString JournalView::Progress::text() const {
+    return QString("%1/%2").arg(answered).arg(total);
 }
 
 void JournalView::showEvent(QShowEvent *event) {
     QWidget::showEvent(event);
     if (!WorkspaceManager::isTransferringView(this)) {
+        updateCalendar();
+        refresh();
+    }
+}
+
+void JournalView::selectPeriod(const JournalPeriodType period, const QDate &date) {
+    if (!date.isValid() || date.year() < 1 || date.year() > 9999) {
+        return;
+    }
+    const QDate month = periodStart(JournalPeriodType::Monthly, date);
+    const bool monthChanged = visibleMonth != month;
+    if (!monthChanged && period == selectedPeriod && periodStart(period, date) == periodStart(period, selectedDate)) {
+        return;
+    }
+    if (!discardEntryEditor()) {
+        return;
+    }
+    selectedPeriod = period;
+    selectedDate = date;
+    if (monthChanged) {
+        visibleMonth = month;
+        monthData.reset();
+        overview->verticalScrollBar()->setValue(0);
+        renderOverview();
+    }
+    scroll->verticalScrollBar()->setValue(0);
+    updateCalendar();
+    renderReflection();
+    if (monthChanged || refreshAfterEditing) {
         refresh();
     }
 }
@@ -273,217 +405,278 @@ void JournalView::refresh() {
         return;
     }
     refreshAfterEditing = false;
-    apiClient.getJournal(selectedDate, *this, [this, request = ++requestId](JournalDay day) {
+    apiClient.getJournalMonth(visibleMonth, *this, [this, request = ++requestId](JournalMonth data) {
         if (request != requestId) {
             return;
         }
         if (entryEditor) {
             refreshAfterEditing = true;
-        } else {
-            render(day);
+            return;
         }
+        monthData = std::move(data);
+        updateCalendar();
+        renderOverview();
+        renderReflection();
     });
 }
 
-void JournalView::clearContent() {
-    if (auto *content = scroll->takeWidget()) {
-        content->hide();
-        content->deleteLater();
+const JournalEntry *JournalView::answerFor(const JournalPrompt &prompt, const QDate &date) const {
+    const QDate start = periodStart(prompt.periodType, date);
+    const auto found = std::ranges::find_if(monthData->entries, [&prompt, &start](const JournalEntry &entry) {
+        return entry.promptId == prompt.id && periodStart(prompt.periodType, entry.date) == start;
+    });
+    return found == monthData->entries.end() ? nullptr : &*found;
+}
+
+JournalView::Progress JournalView::progressFor(const JournalPeriodType period, const QDate &date) const {
+    Progress progress;
+    if (monthData) {
+        for (const auto &prompt : monthData->prompts) {
+            if (prompt.periodType == period) {
+                ++progress.total;
+                progress.answered += answerFor(prompt, date) != nullptr;
+            }
+        }
+    }
+    return progress;
+}
+
+void JournalView::updatePeriodButton(QToolButton &button, const JournalPeriodType period, const QDate &date,
+                                     const QString &title, const bool stacked, const bool today) {
+    const Progress progress = progressFor(period, date);
+    const QString count = monthData ? progress.text() : QStringLiteral("–");
+    button.setText(title + (stacked ? "\n" : "   ") + count);
+    QString name = periodDateLabel(period, date) + " · " + count;
+    if (today) {
+        name += " · Heute";
+    }
+    button.setAccessibleName(name);
+    button.setToolTip(name);
+
+    const bool selected = period == selectedPeriod && periodStart(period, date) == periodStart(period, selectedDate);
+    const char *background = selected ? "stateSelected" : today ? "calendarTodaySurface" : "surfaceBase";
+    const char *border = today ? "accent" : selected ? "borderFocus" : "borderSubtle";
+    const char *text = progress.answered == 0 ? (selected || today ? "textPrimary" : "textSecondary")
+        : progress.answered == progress.total ? "statusCompleted" : "statusInProgress";
+    button.setAccessibleDescription(selected ? "Ausgewählt" : QString());
+    button.setStyleSheet(Theme::style(R"(
+        QToolButton {
+            background: %1;
+            color: %2;
+            border: ${borderWidth}px solid %3;
+            border-radius: ${radiusMd}px;
+            font-size: ${fontCaption}px;
+            font-weight: ${fontWeightMedium};
+            padding: 0;
+        }
+        QToolButton:hover { background: ${stateHover}; }
+        QToolButton:focus { border-color: ${textPrimary}; }
+    )").arg(Theme::value(background), Theme::value(text), Theme::value(border)));
+}
+
+void JournalView::updateCalendar() {
+    updatePeriodButton(*monthButton, JournalPeriodType::Monthly, visibleMonth,
+                       germanUiLocale().standaloneMonthName(visibleMonth.month()));
+    updatePeriodButton(*yearButton, JournalPeriodType::Yearly, visibleMonth, QString::number(visibleMonth.year()));
+
+    const QDate firstCell = periodStart(JournalPeriodType::Weekly, visibleMonth);
+    const QDate nextMonth = visibleMonth.addMonths(1);
+    const QDate today = QDate::currentDate();
+    for (int week = 0; week < static_cast<int>(weekButtons.size()); ++week) {
+        const QDate monday = firstCell.addDays(week * daysPerWeek);
+        auto &weekButton = *weekButtons[week];
+        weekButton.setVisible(monday < nextMonth);
+        if (monday < nextMonth) {
+            updatePeriodButton(weekButton, JournalPeriodType::Weekly, monday, QString::number(monday.weekNumber()), true);
+        }
+        for (int day = 0; day < daysPerWeek; ++day) {
+            const QDate date = monday.addDays(day);
+            auto &button = *dayButtons[week * daysPerWeek + day];
+            const bool inMonth = date >= visibleMonth && date < nextMonth;
+            button.setVisible(inMonth);
+            if (inMonth) {
+                updatePeriodButton(button, JournalPeriodType::Daily, date, QString::number(date.day()), true, date == today);
+            }
+        }
     }
 }
 
-void JournalView::render(const JournalDay &day) {
+void JournalView::renderOverview() {
     auto *content = new QWidget;
     auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, Theme::metric("spaceXs"), 0);
-    layout->setSpacing(Theme::metric("spaceMd"));
-    for (const auto &[period, title] : periodHeadings) {
-        renderPeriod(*layout, period, title, day);
+    layout->setSpacing(Theme::metric("spaceTight"));
+
+    if (monthData) {
+        const QDate lastDay = visibleMonth.addDays(visibleMonth.daysInMonth() - 1);
+        for (QDate date = lastDay; date >= visibleMonth; date = date.addDays(-1)) {
+            renderOverviewGroup(*layout, JournalPeriodType::Daily, date);
+        }
+        const QDate firstWeek = periodStart(JournalPeriodType::Weekly, visibleMonth);
+        for (QDate date = periodStart(JournalPeriodType::Weekly, lastDay); date >= firstWeek; date = date.addDays(-7)) {
+            renderOverviewGroup(*layout, JournalPeriodType::Weekly, date);
+        }
+        renderOverviewGroup(*layout, JournalPeriodType::Monthly, visibleMonth);
+        renderOverviewGroup(*layout, JournalPeriodType::Yearly, visibleMonth);
+    }
+    if (layout->count() == 0) {
+        auto *message = journalLabel(monthData ? "Für diesen Monat liegen noch keine Antworten vor." : "Tagebuch wird geladen …",
+                                     Theme::metric("fontBody"), QFont::Normal, content);
+        message->setStyleSheet(Theme::style("color: ${textSecondary};"));
+        layout->addWidget(message);
     }
     layout->addStretch();
-
-    const int scrollPosition = scroll->verticalScrollBar()->value();
-    clearContent();
-    scroll->setWidget(content);
-    content->setAutoFillBackground(false);
-    scroll->verticalScrollBar()->setValue(scrollPosition);
+    replaceContent(*overview, content, true);
 }
 
-void JournalView::renderPeriod(
-    QVBoxLayout &layout, const JournalPeriodType period, const QString &title, const JournalDay &day
-) {
-    auto *section = new QWidget(layout.parentWidget());
-    auto *sectionLayout = new QVBoxLayout(section);
-    sectionLayout->setContentsMargins(0, 0, 0, 0);
-    sectionLayout->setSpacing(0);
-
-    auto &expanded = expandedPeriods[static_cast<std::size_t>(period)];
-    auto *header = new QToolButton(section);
-    header->setCheckable(true);
-    header->setChecked(expanded);
-    header->setFocusPolicy(Qt::StrongFocus);
-    header->setCursor(Qt::PointingHandCursor);
-    header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    header->setStyleSheet(Theme::style(R"(
-        QToolButton {
-            background: ${surfaceRaised};
-            border: ${borderWidth}px solid transparent;
-            border-radius: ${radiusMd}px;
-        }
-        QToolButton:hover { background: ${stateHover}; }
-        QToolButton:pressed { background: ${statePressed}; }
-        QToolButton:focus { border-color: ${borderFocus}; }
-    )"));
-    auto *headerLayout = new QHBoxLayout(header);
-    const int inset = Theme::metric("spaceMd");
-    const int padding = Theme::metric("spaceSm");
-    headerLayout->setContentsMargins(inset, padding, inset, padding);
-    headerLayout->setSpacing(padding);
-    auto *chevron = new QLabel(header);
-    chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
-    auto *titleLabel = new QLabel(title, header);
-    titleLabel->setStyleSheet(Theme::style(R"(
-        color: ${textPrimary}; font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis};
-    )"));
-    titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
-    auto *details = journalLabel({}, Theme::metric("fontBody"), QFont::Normal, header);
-    details->setStyleSheet(Theme::style("color: ${textSecondary};"));
-    details->setAttribute(Qt::WA_TransparentForMouseEvents);
-    headerLayout->addWidget(chevron);
-    headerLayout->addWidget(titleLabel);
-    headerLayout->addWidget(details, 1);
-    header->setMinimumHeight(headerLayout->minimumSize().height());
-    sectionLayout->addWidget(header);
-
-    auto *body = new QWidget(section);
-    auto *bodyLayout = new QVBoxLayout(body);
-    bodyLayout->setContentsMargins(0, 0, 0, 0);
-    bodyLayout->setSpacing(0);
-    int total = 0;
-    int answered = 0;
-    for (const auto &prompt : day.prompts) {
+void JournalView::renderOverviewGroup(QVBoxLayout &layout, const JournalPeriodType period, const QDate &date) {
+    QLabel *heading = nullptr;
+    auto *parent = layout.parentWidget();
+    for (const auto &prompt : monthData->prompts) {
         if (prompt.periodType != period) {
             continue;
         }
-        if (total > 0) {
-            auto *separator = new QFrame(body);
-            separator->setFixedHeight(Theme::metric("borderWidth"));
-            separator->setStyleSheet(Theme::style("background: ${borderSubtle};"));
-            bodyLayout->addWidget(separator);
+        const JournalEntry *answer = answerFor(prompt, date);
+        if (!answer) {
+            continue;
         }
-        const auto found = std::ranges::find(day.entries, std::optional{prompt.id}, &JournalEntry::promptId);
-        const JournalEntry *entry = found == day.entries.end() ? nullptr : &*found;
-        renderPrompt(*bodyLayout, prompt, entry);
-        ++total;
-        answered += entry != nullptr;
+        if (!heading) {
+            if (layout.count() > 0) {
+                layout.addSpacing(Theme::metric("spaceSm"));
+            }
+            heading = journalLabel(periodDateLabel(period, date), Theme::metric("fontCaption"), QFont::DemiBold, parent);
+            heading->setStyleSheet(Theme::style("color: ${accent};"));
+            layout.addWidget(heading);
+        } else {
+            layout.addSpacing(Theme::metric("spaceXs"));
+        }
+        auto *question = journalLabel(prompt.title, Theme::metric("fontBody"), QFont::DemiBold, parent);
+        layout.addWidget(question);
+        auto *text = journalLabel(answer->content, Theme::metric("fontBody"), QFont::Normal, parent);
+        text->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        text->setStyleSheet(Theme::style("color: ${textSecondary};"));
+        layout.addWidget(text);
     }
-    details->setText(QString("· %1 · %2/%3 beantwortet")
-        .arg(periodDateLabel(period, selectedDate)).arg(answered).arg(total));
-    header->setAccessibleName(title + ' ' + details->text());
-    sectionLayout->addWidget(body);
+}
 
-    const QPixmap rightChevron = Icons::get(Icons::ChevronRight, Theme::color("textSecondary"))
-                                     .pixmap(Theme::iconSize("iconStandard"));
-    const QPixmap downChevron = rightChevron.transformed(QTransform().rotate(90));
-    const auto setExpanded = [&expanded, chevron, body, bodyLayout, rightChevron, downChevron](const bool open) {
-        expanded = open;
-        chevron->setPixmap(open ? downChevron : rightChevron);
-        body->setVisible(open && bodyLayout->count() > 0);
-    };
-    connect(header, &QToolButton::toggled, section, setExpanded);
-    setExpanded(expanded);
-    layout.addWidget(section);
+void JournalView::renderReflection() {
+    auto *content = new QWidget;
+    auto *band = new QHBoxLayout(content);
+    band->setContentsMargins(0, 0, 0, 0);
+    auto *readingColumn = new QWidget(content);
+    readingColumn->setMaximumWidth(740);
+    band->addStretch();
+    band->addWidget(readingColumn, 1);
+    band->addStretch();
+
+    auto *layout = new QVBoxLayout(readingColumn);
+    const int inset = Theme::metric("spaceLg");
+    layout->setContentsMargins(inset, Theme::metric("spaceSm"), inset, Theme::metric("spaceXl"));
+    layout->setSpacing(0);
+    auto *type = journalLabel(periodName(selectedPeriod), Theme::metric("fontCaption"), QFont::Medium, readingColumn);
+    type->setStyleSheet(Theme::style("color: ${textSecondary};"));
+    layout->addWidget(type);
+    const QString date = periodDateLabel(selectedPeriod, selectedDate);
+    layout->addWidget(journalLabel(date, Theme::metric("fontDocumentTitle"), QFont::DemiBold, readingColumn));
+    auto *progress = journalLabel(monthData ? progressFor(selectedPeriod, selectedDate).text() + " beantwortet"
+                                           : "Tagebuch wird geladen …",
+                                  Theme::metric("fontBody"), QFont::Normal, readingColumn);
+    progress->setStyleSheet(Theme::style("color: ${textSecondary};"));
+    layout->addWidget(progress);
+
+    if (monthData) {
+        layout->addSpacing(Theme::metric("spaceXl"));
+        auto *questions = new QVBoxLayout;
+        questions->setSpacing(Theme::metric("spaceXl"));
+        layout->addLayout(questions);
+        for (const auto &prompt : monthData->prompts) {
+            if (prompt.periodType == selectedPeriod) {
+                renderPrompt(*questions, prompt, answerFor(prompt, selectedDate));
+            }
+        }
+    }
+    layout->addStretch();
+    replaceContent(*scroll, content, true);
 }
 
 void JournalView::renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt, const JournalEntry *entry) {
     auto *row = new JournalPromptRow(layout.parentWidget());
-    auto *rowLayout = new QVBoxLayout(row);
-    const int inset = Theme::metric("spaceMd");
+    auto *rowLayout = new QHBoxLayout(row);
     const int gap = Theme::metric("spaceXs");
-    rowLayout->setContentsMargins(inset, gap, inset, gap);
-    rowLayout->setSpacing(gap);
-
-    auto *header = new QHBoxLayout;
-    header->setSpacing(Theme::metric("spaceSm"));
-    rowLayout->addLayout(header);
-
-    QPixmap smallIcon;
-    if (!prompt.icon.isEmpty() && smallIcon.loadFromData(prompt.icon, "PNG")) {
-        smallIcon = smallIcon.scaled(Theme::iconSize("iconSmall"), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    }
-    if (!smallIcon.isNull() && !prompt.backgroundColor.isValid()) {
-        auto *iconLabel = new QLabel(row);
-        iconLabel->setPixmap(smallIcon);
-        header->addWidget(iconLabel);
-    }
-
-    auto *title = journalLabel(prompt.title, Theme::metric("fontTitle"), QFont::DemiBold, row);
-    const QColor titleColor = prompt.promptTextColor.isValid() ? prompt.promptTextColor : Theme::color("textPrimary");
-    title->setStyleSheet(QString("color: %1;").arg(titleColor.name()));
-    header->addWidget(title, 1);
-
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(Theme::metric("spaceSm"));
+    auto *accent = new QFrame(row);
+    accent->setFixedWidth(Theme::metric("accentBorderWidth"));
     if (prompt.backgroundColor.isValid()) {
-        auto *tag = new QFrame(row);
-        tag->setObjectName("journalPriority");
-        tag->setStyleSheet(Theme::style(R"(
-            QFrame#journalPriority {
-                background: ${surfaceInput};
-                border: ${borderWidth}px solid ${borderSubtle};
-                border-left: ${accentBorderWidth}px solid %1;
-                border-radius: ${radiusMd}px;
-            }
-        )").arg(prompt.backgroundColor.name()));
-        auto *tagLayout = new QHBoxLayout(tag);
-        tagLayout->setContentsMargins(gap + 1, 0, gap + 1, 0);
-        tagLayout->setSpacing(gap);
-        if (!smallIcon.isNull()) {
-            auto *iconLabel = new QLabel(tag);
-            iconLabel->setPixmap(smallIcon);
-            tagLayout->addWidget(iconLabel);
-        }
-        auto *tagLabel = new QLabel("Priorität", tag);
-        tagLabel->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
-        tagLayout->addWidget(tagLabel);
-        header->addWidget(tag, 0, Qt::AlignVCenter);
+        accent->setStyleSheet(QString("background: %1;").arg(prompt.backgroundColor.name()));
     }
+    rowLayout->addWidget(accent);
 
-    auto *status = new QLabel(entry ? "Beantwortet" : "Offen", row);
-    status->setStyleSheet(Theme::style("font-size: ${fontCaption}px; color: %1;")
-        .arg(Theme::value(entry ? "statusCompleted" : "textSecondary")));
-    header->addWidget(status);
+    auto *content = new QVBoxLayout;
+    content->setSpacing(gap);
+    rowLayout->addLayout(content, 1);
+    auto *heading = new QHBoxLayout;
+    heading->setSpacing(Theme::metric("spaceSm"));
+    content->addLayout(heading);
 
-    auto *answerLayout = new QVBoxLayout;
-    answerLayout->setSpacing(gap);
-    rowLayout->addLayout(answerLayout);
-    QLabel *answer = nullptr;
-    if (entry) {
-        answer = journalLabel(entry->content, Theme::metric("fontBody"), QFont::Normal, row);
-        answer->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        const QColor answerColor = prompt.entryTextColor.isValid() ? prompt.entryTextColor : Theme::color("textSecondary");
-        answer->setStyleSheet(QString("color: %1;").arg(answerColor.name()));
-        answerLayout->addWidget(answer);
+    QPixmap icon;
+    if (!prompt.icon.isEmpty() && icon.loadFromData(prompt.icon, "PNG")) {
+        auto *iconLabel = new QLabel(row);
+        iconLabel->setPixmap(icon.scaled(Theme::iconSize("iconSmall"), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        heading->addWidget(iconLabel, 0, Qt::AlignVCenter);
     }
+    auto *question = journalLabel(prompt.title, Theme::metric("fontSection"), QFont::DemiBold, row);
+    const QColor questionColor = prompt.promptTextColor.isValid() ? prompt.promptTextColor : Theme::color("textPrimary");
+    question->setStyleSheet(QString("color: %1;").arg(questionColor.name()));
+    heading->addWidget(question, 1);
 
     auto *actions = new QHBoxLayout(row->actions);
     actions->setContentsMargins(0, 0, 0, 0);
     actions->setSpacing(gap);
-    auto *edit = actionButton(entry ? Icons::Edit : Icons::Add,
-                              entry ? "Antwort bearbeiten" : "Antwort schreiben", row->actions);
-    actions->addWidget(edit);
-    connect(edit, &QToolButton::clicked, this, [this, answerLayout, answer, edit,
-                                               entry = entry ? *entry : JournalEntry{.promptId = prompt.id, .date = selectedDate}] {
-        editEntry(*answerLayout, answer, *edit, entry);
-    });
+    heading->addWidget(row->actions);
 
+    auto *answerLayout = new QVBoxLayout;
+    answerLayout->setSpacing(gap);
+    content->addLayout(answerLayout);
     if (entry) {
+        auto *answer = journalLabel(entry->content, Theme::metric("fontDocumentReading"), QFont::Normal, row);
+        answer->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        const QColor answerColor = prompt.entryTextColor.isValid() ? prompt.entryTextColor : Theme::color("textSecondary");
+        answer->setStyleSheet(QString("color: %1;").arg(answerColor.name()));
+        answerLayout->addWidget(answer);
+
+        auto *edit = actionButton(Icons::Edit, "Antwort bearbeiten", row->actions);
+        actions->addWidget(edit);
+        connect(edit, &QToolButton::clicked, this, [this, answerLayout, answer, edit, entry = *entry] {
+            editEntry(*answerLayout, answer, *edit, entry);
+        });
         auto *remove = actionButton(Icons::Delete, "Antwort löschen", row->actions);
         actions->addWidget(remove);
         connect(remove, &QToolButton::clicked, this, [this, id = entry->id] { deleteEntry(id); });
+    } else {
+        auto *add = new QToolButton(row);
+        add->setText("Antwort hinzufügen");
+        add->setCursor(Qt::PointingHandCursor);
+        add->setFocusPolicy(Qt::StrongFocus);
+        add->setStyleSheet(Theme::style(R"(
+            QToolButton {
+                color: ${textSecondary};
+                background: transparent;
+                border: ${borderWidth}px solid transparent;
+                padding: ${spaceTight}px ${spaceXs}px;
+                font-size: ${fontBody}px;
+            }
+            QToolButton:hover { color: ${textPrimary}; background: ${stateHover}; }
+            QToolButton:focus { border-color: ${borderFocus}; }
+        )"));
+        answerLayout->addWidget(add, 0, Qt::AlignLeft);
+        connect(add, &QToolButton::clicked, this, [this, answerLayout, add, id = prompt.id] {
+            editEntry(*answerLayout, add, *add, {.promptId = id, .date = selectedDate});
+        });
     }
 
     auto *appearance = actionButton(Icons::Options, "Darstellung bearbeiten", row->actions);
     actions->addWidget(appearance);
-    header->addWidget(row->actions);
     connect(appearance, &QToolButton::clicked, this, [this, prompt] { editPromptAppearance(prompt); });
 
     row->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -547,7 +740,7 @@ void JournalView::editPromptAppearance(JournalPrompt prompt) {
     });
     updateIcon();
 
-    addColorPicker(*form, dialog, "Farbe des Prioritäts-Tags", prompt.backgroundColor, Theme::color("borderSubtle"));
+    addColorPicker(*form, dialog, "Akzentfarbe der Frage", prompt.backgroundColor, Theme::color("borderSubtle"));
     addColorPicker(*form, dialog, "Textfarbe der Frage", prompt.promptTextColor, Theme::color("textPrimary"));
     addColorPicker(*form, dialog, "Textfarbe der Antwort", prompt.entryTextColor, Theme::color("textSecondary"));
 

@@ -30,7 +30,7 @@ struct JournalEntry {
     QDateTime updatedAt;
 };
 
-struct JournalDay {
+struct JournalMonth {
     std::vector<JournalPrompt> prompts;
     std::vector<JournalEntry> entries;
 };

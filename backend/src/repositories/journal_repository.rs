@@ -14,47 +14,35 @@ pub async fn get_prompts(pool: &PgPool) -> Result<Vec<JournalPrompt>, sqlx::Erro
     .await
 }
 
-pub async fn get_entries(pool: &PgPool, date: NaiveDate) -> Result<Vec<JournalEntry>, sqlx::Error> {
+pub async fn get_month_entries(
+    pool: &PgPool,
+    month: NaiveDate,
+) -> Result<Vec<JournalEntry>, sqlx::Error> {
     sqlx::query_as(
-        "WITH bounds AS (
-             SELECT $1::date AS selected_date,
-                    date_trunc('week', $1::date::timestamp)::date AS week_start,
-                    date_trunc('month', $1::date::timestamp)::date AS month_start,
-                    date_trunc('year', $1::date::timestamp)::date AS year_start
+        "WITH month AS (
+             SELECT date_trunc('month', $1::date::timestamp)::date AS first_day
+         ), bounds AS (
+             SELECT first_day, (first_day + interval '1 month')::date AS next_month,
+                    date_trunc('year', first_day::timestamp)::date AS year_start
+             FROM month
          )
          SELECT entry.id, entry.prompt_id, entry.content, entry.date, entry.created_at, entry.updated_at
          FROM journal_entries entry
-         LEFT JOIN journal_prompts prompt ON prompt.id = entry.prompt_id
+         JOIN journal_prompts prompt ON prompt.id = entry.prompt_id
          CROSS JOIN bounds
-         WHERE (COALESCE(prompt.period_type, $2) = $2 AND entry.date = selected_date)
-            OR (prompt.period_type = $3 AND entry.date >= week_start AND entry.date < week_start + 7)
-            OR (prompt.period_type = $4 AND entry.date >= month_start
-                AND entry.date < (month_start + interval '1 month')::date)
+         WHERE (prompt.period_type IN ($2, $4) AND entry.date >= first_day AND entry.date < next_month)
+            OR (prompt.period_type = $3
+                AND entry.date >= date_trunc('week', first_day::timestamp)::date
+                AND entry.date < date_trunc('week', (next_month - 1)::timestamp)::date + 7)
             OR (prompt.period_type = $5 AND entry.date >= year_start
                 AND entry.date < (year_start + interval '1 year')::date)
          ORDER BY entry.date, entry.created_at, entry.id",
     )
-    .bind(date)
+    .bind(month)
     .bind(JournalPeriodType::Daily)
     .bind(JournalPeriodType::Weekly)
     .bind(JournalPeriodType::Monthly)
     .bind(JournalPeriodType::Yearly)
-    .fetch_all(pool)
-    .await
-}
-
-pub async fn get_entry_dates(
-    pool: &PgPool,
-    from: NaiveDate,
-    to: NaiveDate,
-) -> Result<Vec<NaiveDate>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT DISTINCT date FROM journal_entries
-         WHERE prompt_id IS NOT NULL AND date BETWEEN $1 AND $2
-         ORDER BY date",
-    )
-    .bind(from)
-    .bind(to)
     .fetch_all(pool)
     .await
 }

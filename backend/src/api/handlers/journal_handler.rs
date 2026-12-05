@@ -1,22 +1,21 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::journal::{
-    CreateJournalEntry, JournalDateQuery, JournalDateRangeQuery, JournalDay,
-    JournalPromptAppearance, UpdateJournalEntry,
+    CreateJournalEntry, JournalMonth, JournalMonthQuery, JournalPromptAppearance,
+    UpdateJournalEntry,
 };
 use crate::repositories::journal_repository;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use chrono::NaiveDate;
 use sqlx::PgPool;
 
 pub async fn get_journal(
     State(pool): State<PgPool>,
-    Query(query): Query<JournalDateQuery>,
-) -> ApiResult<Json<JournalDay>> {
-    let entries = journal_repository::get_entries(&pool, query.date).await?;
+    Query(query): Query<JournalMonthQuery>,
+) -> ApiResult<Json<JournalMonth>> {
+    let entries = journal_repository::get_month_entries(&pool, query.month).await?;
     let prompts = journal_repository::get_prompts(&pool).await?;
-    Ok(Json(JournalDay { prompts, entries }))
+    Ok(Json(JournalMonth { prompts, entries }))
 }
 
 pub async fn update_prompt_appearance(
@@ -31,15 +30,6 @@ pub async fn update_prompt_appearance(
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn get_entry_dates(
-    State(pool): State<PgPool>,
-    Query(query): Query<JournalDateRangeQuery>,
-) -> ApiResult<Json<Vec<NaiveDate>>> {
-    Ok(Json(
-        journal_repository::get_entry_dates(&pool, query.from, query.to).await?,
-    ))
 }
 
 pub async fn create_entry(

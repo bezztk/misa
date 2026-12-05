@@ -64,20 +64,14 @@ pub struct JournalEntry {
 }
 
 #[derive(Serialize)]
-pub struct JournalDay {
+pub struct JournalMonth {
     pub prompts: Vec<JournalPrompt>,
     pub entries: Vec<JournalEntry>,
 }
 
 #[derive(Deserialize)]
-pub struct JournalDateQuery {
-    pub date: NaiveDate,
-}
-
-#[derive(Deserialize)]
-pub struct JournalDateRangeQuery {
-    pub from: NaiveDate,
-    pub to: NaiveDate,
+pub struct JournalMonthQuery {
+    pub month: NaiveDate,
 }
 
 #[derive(Deserialize)]

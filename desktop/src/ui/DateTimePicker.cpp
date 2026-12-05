@@ -22,7 +22,6 @@
 #include <QVBoxLayout>
 
 #include <optional>
-#include <utility>
 
 namespace {
 
@@ -68,8 +67,7 @@ std::optional<QDateTime> selectDateTime(
     const QDateTime &initial,
     const QDateTime &minimum,
     const QDateTime &maximum,
-    const DateTimeButton::Mode mode,
-    const DateTimeButton::MarkedDateLoader &loadMarkedDates
+    const DateTimeButton::Mode mode
 ) {
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
@@ -102,29 +100,6 @@ std::optional<QDateTime> selectDateTime(
     calendar->setWeekdayTextFormat(Qt::Saturday, weekend);
     calendar->setWeekdayTextFormat(Qt::Sunday, weekend);
     selection->addWidget(calendar, 1);
-
-    if (loadMarkedDates) {
-        const auto markPage = [calendar, &loadMarkedDates](const int year, const int month) {
-            const QDate monthStart(year, month, 1);
-            const QDate firstCell = monthStart.addDays(1 - monthStart.dayOfWeek());
-            const QDate lastCell = firstCell.addDays(41);
-            calendar->setDateTextFormat(QDate(), QTextCharFormat());
-            loadMarkedDates(firstCell.addDays(-7), lastCell, *calendar, [calendar, monthStart](const QList<QDate> &dates) {
-                if (calendar->yearShown() != monthStart.year() || calendar->monthShown() != monthStart.month()) {
-                    return;
-                }
-                QTextCharFormat marker;
-                marker.setFontWeight(QFont::Bold);
-                marker.setFontUnderline(true);
-                marker.setForeground(Theme::color("accent"));
-                for (const QDate &date : dates) {
-                    calendar->setDateTextFormat(date, marker);
-                }
-            });
-        };
-        QObject::connect(calendar, &QCalendarWidget::currentPageChanged, calendar, markPage);
-        markPage(calendar->yearShown(), calendar->monthShown());
-    }
 
     auto *preview = new QLabel(&dialog);
     preview->setWordWrap(true);
@@ -296,8 +271,7 @@ DateTimeButton::DateTimeButton(
         if (maximumDateTime.isValid()) {
             initial = qMin(initial, maximumDateTime);
         }
-        if (const auto selected = selectDateTime(this, title, initial, minimumDateTime, maximumDateTime,
-                                                 this->mode, markedDateLoader)) {
+        if (const auto selected = selectDateTime(this, title, initial, minimumDateTime, maximumDateTime, this->mode)) {
             setDateTime(*selected);
         }
     });
@@ -311,10 +285,8 @@ void DateTimeButton::setDateTime(const QDateTime &dateTime) {
     const bool changed = value != dateTime;
     value = dateTime;
     const bool dateOnly = mode == Mode::Date;
-    const QString format = dateFormat.isEmpty()
-        ? (dateOnly ? "ddd, dd.MM.yyyy" : "ddd, dd.MM.yyyy   │   HH:mm") : dateFormat;
     setText(value.isValid()
-        ? germanUiLocale().toString(value, format)
+        ? germanUiLocale().toString(value, dateOnly ? "ddd, dd.MM.yyyy" : "ddd, dd.MM.yyyy   │   HH:mm")
         : (dateOnly ? "Datum auswählen" : "Datum und Uhrzeit auswählen"));
     setAccessibleDescription(value.isValid()
         ? germanUiLocale().toString(value, dateOnly ? "dddd, dd.MM.yyyy" : "dddd, dd.MM.yyyy, HH:mm")
@@ -322,15 +294,6 @@ void DateTimeButton::setDateTime(const QDateTime &dateTime) {
     if (changed) {
         emit dateTimeChanged();
     }
-}
-
-void DateTimeButton::setDateFormat(const QString &format) {
-    dateFormat = format;
-    setDateTime(value);
-}
-
-void DateTimeButton::setMarkedDateLoader(MarkedDateLoader loader) {
-    markedDateLoader = std::move(loader);
 }
 
 void DateTimeButton::setMinimumDateTime(const QDateTime &minimum) {

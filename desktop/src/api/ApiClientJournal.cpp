@@ -35,12 +35,12 @@ JournalEntry journalEntryFromJson(const QJsonObject &data) {
 }
 }
 
-void ApiClient::getJournal(
-    const QDate &date, QObject &context, std::function<void(JournalDay)> received
+void ApiClient::getJournalMonth(
+    const QDate &month, QObject &context, std::function<void(JournalMonth)> received
 ) {
     QUrl url = buildUrl(PATH_JOURNAL);
     QUrlQuery query;
-    query.addQueryItem("date", date.toString(Qt::ISODate));
+    query.addQueryItem("month", month.toString(Qt::ISODate));
     url.setQuery(query);
     auto *reply = manager.get(QNetworkRequest(url));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
@@ -48,37 +48,14 @@ void ApiClient::getJournal(
         QJsonDocument response;
         if (readJson(reply, "Tagebuch laden", response) && response.isObject()) {
             const auto journal = response.object();
-            JournalDay day;
+            JournalMonth data;
             for (const auto &value : journal["prompts"].toArray()) {
-                day.prompts.push_back(journalPromptFromJson(value.toObject()));
+                data.prompts.push_back(journalPromptFromJson(value.toObject()));
             }
             for (const auto &value : journal["entries"].toArray()) {
-                day.entries.push_back(journalEntryFromJson(value.toObject()));
+                data.entries.push_back(journalEntryFromJson(value.toObject()));
             }
-            received(std::move(day));
-        }
-    });
-}
-
-void ApiClient::getJournalEntryDates(
-    const QDate &from, const QDate &to, QObject &context,
-    std::function<void(const QList<QDate> &)> received
-) {
-    QUrl url = buildUrl(QStringLiteral("%1/dates").arg(PATH_JOURNAL));
-    QUrlQuery query;
-    query.addQueryItem("from", from.toString(Qt::ISODate));
-    query.addQueryItem("to", to.toString(Qt::ISODate));
-    url.setQuery(query);
-    auto *reply = manager.get(QNetworkRequest(url));
-    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
-        QJsonDocument response;
-        if (readJson(reply, "Tagebuchdaten im Kalender laden", response) && response.isArray()) {
-            QList<QDate> dates;
-            for (const auto &value : response.array()) {
-                dates.append(QDate::fromString(value.toString(), Qt::ISODate));
-            }
-            received(dates);
+            received(std::move(data));
         }
     });
 }
