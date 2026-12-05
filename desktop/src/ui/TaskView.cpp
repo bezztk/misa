@@ -61,6 +61,7 @@ constexpr int taskCardTopPadding = 12;
 constexpr int taskCardBottomPadding = 16;
 constexpr int routineTaskIndent = 28;
 constexpr int taskLineHeight = 22;
+constexpr int breadcrumbArrowSize = 8;
 constexpr int indicatorIconSize = 14;
 constexpr int indicatorIconGap = 4;
 constexpr int indicatorGap = 10;
@@ -690,11 +691,12 @@ void TaskView::renderTasks() {
                 return;
             }
             auto *separator = new QLabel(links->breadcrumb);
-            separator->setPixmap(Icons::get(Icons::ChevronRight, Theme::color("textPrimary"))
-                .pixmap(Theme::iconSize("iconSmall"), separator->devicePixelRatioF()));
+            static const QIcon arrow = Icons::get(Icons::ChevronRight, Theme::color("textSecondary"));
+            separator->setPixmap(arrow.pixmap(QSize(breadcrumbArrowSize, breadcrumbArrowSize),
+                separator->devicePixelRatioF()));
             breadcrumbLayout->addWidget(separator, 0, Qt::AlignVCenter);
         };
-        QStringList goalNames;
+        std::vector<const Goal *> breadcrumbGoals;
         for (const int id : task.contextIds) {
             const auto context = std::ranges::find(contexts, id, &Context::id);
             if (context == contexts.end()) {
@@ -714,23 +716,28 @@ void TaskView::renderTasks() {
             details.append("Kontext: " + context->title);
             for (const Goal &goal : context->goals) {
                 if (std::ranges::contains(goal.entityIds, task.id)) {
-                    goalNames.append(goal.name);
+                    breadcrumbGoals.push_back(&goal);
                     details.append("Ziel: " + goal.name);
                 }
             }
         }
-        if (!goalNames.isEmpty()) {
+        if (!breadcrumbGoals.empty()) {
             startBreadcrumbLevel();
-            const QString names = goalNames.join(", ");
-            auto *label = new QLabel(links->breadcrumb);
-            label->setTextFormat(Qt::PlainText);
-            label->setText(names);
-            label->setFont(linkFont);
-            const int inset = Theme::metric("spaceXs");
-            label->setContentsMargins(inset, 0, inset, 0);
-            label->setMinimumWidth(1);
-            label->setToolTip(QStringLiteral("<qt>%1</qt>").arg(names.toHtmlEscaped()));
-            breadcrumbLayout->addWidget(label);
+            static const QIcon goalIcon = Icons::get(Icons::Goal);
+            for (std::size_t index = 0; index < breadcrumbGoals.size(); ++index) {
+                if (index > 0) {
+                    auto *comma = new QLabel(QStringLiteral(","), links->breadcrumb);
+                    comma->setFont(linkFont);
+                    breadcrumbLayout->addWidget(comma);
+                }
+                const Goal &goal = *breadcrumbGoals[index];
+                auto *link = new EntryLink(goalIcon, goal.name, EntryLink::Presentation::Compact, links->breadcrumb);
+                link->setFont(linkFont);
+                connect(link, &QPushButton::clicked, this, [this, contextId = goal.contextId] {
+                    emit apiClient.contextOpenRequested(contextId);
+                });
+                breadcrumbLayout->addWidget(link);
+            }
         }
         if (task.domainNodeId && !task.domainNodeName.isEmpty()) {
             startBreadcrumbLevel();
