@@ -88,7 +88,7 @@ GenreSelector::GenreSelector(std::vector<MusicGenre> genres, std::vector<int> se
       availableChips(new FlowLayout) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(Theme::metric("spaceXs"));
+    layout->setSpacing(Theme::metric("spaceSm"));
     selectedChips->setSpacing(Theme::metric("spaceXs"));
     availableChips->setSpacing(Theme::metric("spaceXs"));
     layout->addLayout(selectedChips);

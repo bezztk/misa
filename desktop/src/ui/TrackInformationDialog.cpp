@@ -124,7 +124,7 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     body->setObjectName("trackInformationContent");
     auto *sections = new QVBoxLayout(body);
     sections->setContentsMargins(0, 0, Theme::metric("spaceSm"), 0);
-    sections->setSpacing(Theme::metric("spaceMd"));
+    sections->setSpacing(Theme::metric("spaceLg"));
 
     auto *titles = addForm(*sections);
 
@@ -152,7 +152,7 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     metadata->setRowVisible(parentTrack, variant->currentIndex() > 0);
 
     auto *flags = new QVBoxLayout;
-    flags->setSpacing(Theme::metric("spaceXs"));
+    flags->setSpacing(Theme::metric("spaceSm"));
     columns->addLayout(flags, 1);
     auto *flagsHeading = new QLabel("Markierungen", body);
     flagsHeading->setObjectName("trackInformationFlags");
@@ -168,7 +168,7 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     flags->addStretch();
 
     auto *classification = new QVBoxLayout;
-    classification->setSpacing(Theme::metric("spaceSm"));
+    classification->setSpacing(Theme::metric("spaceMd"));
     sections->addLayout(classification);
     auto *classificationHeader = new QHBoxLayout;
     classificationHeader->setSpacing(Theme::metric("spaceMd"));
@@ -205,11 +205,10 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     buttons->button(QDialogButtonBox::Close)->setText("Schließen");
     prepareFormDialog(*this, *buttons);
     contentLayout->setContentsMargins(Theme::metric("spaceXl"), Theme::metric("spaceLg"),
-                                     Theme::metric("spaceXl"), Theme::metric("spaceMd"));
+                                     Theme::metric("spaceXl"), Theme::metric("spaceLg"));
     QList<QWidget *> labels;
     for (auto *form : {titles, metadata}) {
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-        form->setVerticalSpacing(Theme::metric("spaceXs"));
         for (int row = 0; row < form->rowCount(); ++row) {
             labels.append(form->itemAt(row, QFormLayout::LabelRole)->widget());
         }
