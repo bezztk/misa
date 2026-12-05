@@ -8,6 +8,7 @@
 #include "CalendarEntryDialog.h"
 #include "DomainNodeLink.h"
 #include "LearningUi.h"
+#include "RoutineView.h"
 #include "TaskLink.h"
 #include "TaskRatingBadges.h"
 
@@ -587,6 +588,14 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         viewModeLayout->addWidget(button);
     }
     header->addLayout(viewModeLayout);
+    auto *manageRoutines = new QToolButton(this);
+    manageRoutines->setText("Routinen verwalten");
+    manageRoutines->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    manageRoutines->setIcon(Icons::get(Icons::Routine));
+    manageRoutines->setIconSize(Theme::iconSize("iconStandard"));
+    manageRoutines->setMinimumHeight(headerButtonHeight);
+    manageRoutines->setStyleSheet(Theme::style(Theme::calendarToolButton));
+    header->addWidget(manageRoutines);
     auto *detailsButton = new QToolButton(this);
     detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
     detailsButton->setIcon(Icons::get(Icons::Sidebar));
@@ -624,6 +633,9 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     body->addWidget(routineDetails);
     layout->addLayout(body, 1);
 
+    connect(manageRoutines, &QToolButton::clicked, this, [this] {
+        showRoutineManagementDialog(this, apiClient);
+    });
     connect(detailsButton, &QToolButton::toggled, this, [this, detailsButton](const bool shown) {
         detailsButton->setToolTip(shown ? "Details ausblenden" : "Details einblenden");
         routineDetails->setVisible(shown);

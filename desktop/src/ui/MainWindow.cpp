@@ -13,7 +13,6 @@
 #include "MusicView.h"
 #include "NavigationSidebar.h"
 #include "RssView.h"
-#include "RoutineView.h"
 #include "ShortTermLearningView.h"
 #include "SourceView.h"
 #include "TextCollectionView.h"
@@ -175,9 +174,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(navigation, &NavigationSidebar::openCalendarRequested,
             this, &MainWindow::openCalendar);
     connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
-    connect(navigation, &NavigationSidebar::openRoutinesRequested, this, &MainWindow::openRoutines);
-    connect(navigation, &NavigationSidebar::createRoutineRequested, this,
-            [this](const std::optional<SystemRoutineType> &type) { openRoutines()->openCreateDialog(type); });
     connect(navigation, &NavigationSidebar::openIdeasRequested,
             this, &MainWindow::openIdeas);
     connect(navigation, &NavigationSidebar::openLearningRequested,
@@ -526,13 +522,6 @@ void MainWindow::openJournal() {
     workspaceManager->openView(
         "journal", "Tagebuch", Icons::get(Icons::Journal), [this] { return new JournalView(apiClient); }
     );
-}
-
-RoutineView *MainWindow::openRoutines() {
-    return static_cast<RoutineView *>(workspaceManager->openView(
-        "routines", "Routinen", Icons::get(Icons::Routine),
-        [this] { return new RoutineView(apiClient); }
-    ));
 }
 
 IdeaView *MainWindow::openIdeas() {

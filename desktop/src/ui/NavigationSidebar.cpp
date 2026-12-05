@@ -358,7 +358,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
-    auto *routinesSection = new NavigationCard("Routinen", Icons::get(Icons::Routine), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
     auto *learningSection = new LearningNavigationSection(apiClient, cardContainer);
@@ -377,7 +376,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"tasks", tasksSection}, {"domain-notes", domainNotesSection},
         {"contexts", contextsSection},
         {"calendar", calendarSection}, {"journal", journalSection},
-        {"routines", routinesSection}, {"ideas", ideasSection},
+        {"ideas", ideasSection},
         {"persons", personsSection},
         {"learning", learningSection}, {"rss", rssSection},
         {"sources", sourcesSection}, {"text-entries", textCollectionSection},
@@ -448,32 +447,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(calendarSection, &CalendarNavigationSection::openRequested,
             this, &NavigationSidebar::openCalendarRequested);
     connect(journalSection, &NavigationCard::activated, this, &NavigationSidebar::openJournalRequested);
-    connect(routinesSection, &NavigationCard::activated, this, &NavigationSidebar::openRoutinesRequested);
-    auto *routineMenu = new QMenu(routinesSection);
-    routineMenu->addAction(Icons::get(Icons::Add), "Standardroutine erstellen", this, [this] {
-        emit createRoutineRequested(std::nullopt);
-    });
-    auto *systemRoutineMenu = routineMenu->addMenu("Systemroutine erstellen");
-    systemRoutineMenu->addAction("Systemroutinen werden geladen …")->setEnabled(false);
-    connect(routinesSection, &NavigationCard::contextMenuRequested, this,
-            [&apiClient, routineMenu](const QPoint &position) {
-                apiClient.getSystemRoutineTypes();
-                routineMenu->popup(position);
-            });
-    connect(&apiClient, &ApiClient::systemRoutineTypesReceived, this,
-            [this, systemRoutineMenu](const std::vector<SystemRoutineType> &types) {
-                systemRoutineMenu->clear();
-                for (const auto &type : types) {
-                    const QString label = type.isCreated ? type.name + " · Bereits eingerichtet" : type.name;
-                    auto *action = systemRoutineMenu->addAction(label, this, [this, type] {
-                        emit createRoutineRequested(type);
-                    });
-                    action->setEnabled(!type.isCreated);
-                }
-                if (systemRoutineMenu->isEmpty()) {
-                    systemRoutineMenu->addAction("Keine Systemroutine verfügbar")->setEnabled(false);
-                }
-            });
     connect(ideasSection, &IdeasNavigationSection::openRequested,
             this, &NavigationSidebar::openIdeasRequested);
     connect(learningSection, &LearningNavigationSection::openRequested,

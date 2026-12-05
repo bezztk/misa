@@ -20,7 +20,6 @@ class BooksView;
 class BookReader;
 class ContextView;
 class CalendarView;
-class RoutineView;
 class DomainView;
 class IdeaView;
 class LearningArea;
@@ -54,7 +53,6 @@ private:
     ContextView *openContexts();
     CalendarView *openCalendar();
     void openJournal();
-    RoutineView *openRoutines();
     IdeaView *openIdeas();
     LearningArea *openLearning();
     RssView *openRss();

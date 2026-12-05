@@ -1,8 +1,6 @@
 #ifndef DESKTOP_NAVIGATIONSIDEBAR_H
 #define DESKTOP_NAVIGATIONSIDEBAR_H
 
-#include "../models/Routine.h"
-
 #include <QFrame>
 #include <QHash>
 #include <QIcon>
@@ -133,8 +131,6 @@ signals:
     void createContextRequested();
     void openCalendarRequested();
     void openJournalRequested();
-    void openRoutinesRequested();
-    void createRoutineRequested(const std::optional<SystemRoutineType> &type);
     void openIdeasRequested();
     void openLearningRequested();
     void createLearningSetRequested();

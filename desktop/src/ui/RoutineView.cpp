@@ -1,14 +1,12 @@
 #include "RoutineView.h"
-#include "WorkspaceManager.h"
 #include "resources/Icons.h"
 
 #include "CommentUi.h"
-#include "CalendarEntryDialog.h"
 #include "DialogUtils.h"
+#include "EntryLink.h"
 #include "ListUi.h"
 #include "RoutineDialog.h"
 #include "Theme.h"
-#include "TaskLink.h"
 #include "UiLocale.h"
 #include "VersionHistoryDialog.h"
 #include "../api/ApiClient.h"
@@ -16,8 +14,6 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFontMetrics>
-#include <QHeaderView>
-#include <QHBoxLayout>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
@@ -25,10 +21,7 @@
 #include <QPushButton>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
-#include <QTreeWidget>
 #include <QVBoxLayout>
-
-#include <algorithm>
 
 namespace {
 
@@ -85,10 +78,45 @@ public:
 
 } // namespace
 
-RoutineView::RoutineView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client), list(new QListWidget(this)) {
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
+void showRoutineManagementDialog(QWidget *parent, ApiClient &apiClient) {
+    QDialog dialog(parent);
+    dialog.setWindowTitle("Routinen verwalten");
+    dialog.setWindowIcon(Icons::get(Icons::Routine));
+    dialog.resize(560, 440);
+    auto *layout = new QVBoxLayout(&dialog);
+
+    const auto createRoutine = [&dialog, &apiClient](const std::optional<SystemRoutineType> &type) {
+        if (const auto settings = showRoutineDialog(&dialog, QDate::currentDate(), type)) {
+            apiClient.createRoutine(*settings);
+        }
+    };
+    auto *createButton = new QPushButton(Icons::get(Icons::Add), "Routine erstellen", &dialog);
+    createButton->setAutoDefault(false);
+    auto *createMenu = new QMenu(createButton);
+    createButton->setMenu(createMenu);
+    createMenu->addAction("Standardroutine erstellen", &dialog, [createRoutine] {
+        createRoutine(std::nullopt);
+    });
+    auto *systemRoutineMenu = createMenu->addMenu("Systemroutine erstellen");
+    systemRoutineMenu->addAction("Systemroutinen werden geladen …")->setEnabled(false);
+    QObject::connect(createMenu, &QMenu::aboutToShow, &apiClient, &ApiClient::getSystemRoutineTypes);
+    QObject::connect(&apiClient, &ApiClient::systemRoutineTypesReceived, &dialog,
+        [&dialog, systemRoutineMenu, createRoutine](const std::vector<SystemRoutineType> &types) {
+            systemRoutineMenu->clear();
+            for (const auto &type : types) {
+                const QString label = type.isCreated ? type.name + " · Bereits eingerichtet" : type.name;
+                auto *action = systemRoutineMenu->addAction(label, &dialog, [createRoutine, type] {
+                    createRoutine(type);
+                });
+                action->setEnabled(!type.isCreated);
+            }
+            if (types.empty()) {
+                systemRoutineMenu->addAction("Keine Systemroutine verfügbar")->setEnabled(false);
+            }
+        });
+    layout->addWidget(createButton, 0, Qt::AlignLeft);
+
+    auto *list = new QListWidget(&dialog);
     list->setAccessibleName("Routinen");
     list->setFrameShape(QFrame::NoFrame);
     list->setStyleSheet(Theme::style(Theme::flatList));
@@ -98,13 +126,19 @@ RoutineView::RoutineView(ApiClient &client, QWidget *parent)
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     list->setItemDelegate(new RoutineListDelegate(list));
-    layout->addWidget(list);
+    layout->addWidget(list, 1);
 
-    connect(list, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
-        showRoutineDetail(this, apiClient, routines[list->row(item)]);
+    std::vector<Routine> routines;
+    QObject::connect(list, &QListWidget::itemActivated, &dialog, [&](const QListWidgetItem *item) {
+        const Routine selected = routines[list->row(item)];
+        showRoutineEditDialog(&dialog, apiClient, selected);
     });
-    connect(list, &QListWidget::customContextMenuRequested, this, &RoutineView::showRoutineMenu);
-    connect(&apiClient, &ApiClient::routinesReceived, this, [this](const std::vector<Routine> &received) {
+    QObject::connect(list, &QListWidget::customContextMenuRequested, &dialog, [&](const QPoint &position) {
+        if (const auto *item = list->itemAt(position)) {
+            showRoutineMenu(&dialog, apiClient, routines[list->row(item)], list->viewport()->mapToGlobal(position));
+        }
+    });
+    QObject::connect(&apiClient, &ApiClient::routinesReceived, &dialog, [&](const std::vector<Routine> &received) {
         routines = received;
         list->clear();
         for (const auto &routine : routines) {
@@ -120,53 +154,50 @@ RoutineView::RoutineView(ApiClient &client, QWidget *parent)
             item->setData(Qt::AccessibleDescriptionRole, details + " · Bisherige Ausführungen " + count);
         }
     });
-    connect(&apiClient, &ApiClient::routineCreated, this, [this] { apiClient.getRoutines(); });
-    connect(&apiClient, &ApiClient::routinesChanged, this, [this] { apiClient.getRoutines(); });
-    connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, [this] { apiClient.getRoutines(); });
+    const auto reload = [&apiClient] { apiClient.getRoutines(); };
+    QObject::connect(&apiClient, &ApiClient::routineCreated, &dialog, reload);
+    QObject::connect(&apiClient, &ApiClient::routinesChanged, &dialog, reload);
+    QObject::connect(&apiClient, &ApiClient::routineExecutionsGenerated, &dialog, reload);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    buttons->button(QDialogButtonBox::Close)->setText("Schließen");
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    prepareDialog(dialog);
+    list->setFocus();
+    apiClient.getRoutines();
+    dialog.exec();
 }
 
-void RoutineView::showEvent(QShowEvent *event) {
-    QWidget::showEvent(event);
-    if (!WorkspaceManager::isTransferringView(this)) {
-        apiClient.getRoutines();
-    }
-}
-
-void RoutineView::openCreateDialog(const std::optional<SystemRoutineType> &type) {
-    if (const auto settings = showRoutineDialog(this, QDate::currentDate(), type)) {
-        apiClient.createRoutine(*settings);
-    }
-}
-
-void RoutineView::showRoutineMenu(const QPoint &position) {
-    const auto *item = list->itemAt(position);
-    if (!item) {
-        return;
-    }
-    Routine routine = routines[list->row(item)];
+void showRoutineMenu(QWidget *parent, ApiClient &apiClient, Routine routine, const QPoint &position) {
     const QString &name = routine.settings.name;
-    QMenu menu(this);
-    const auto *open = menu.addAction(Icons::get(Icons::Routine), "Ausführungen öffnen");
+    QMenu menu(parent);
     const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
+    const auto *feature = routine.settings.systemRoutineTypeKey.isEmpty()
+        ? nullptr : menu.addAction("Verknüpfte Funktion öffnen");
     const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
     const auto *history = menu.addAction(Icons::get(Icons::VersionHistory), "Versionshistorie");
     menu.addSeparator();
     const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
 
-    const auto *selected = menu.exec(list->viewport()->mapToGlobal(position));
-    if (selected == open) {
-        showRoutineDetail(this, apiClient, routine);
-    } else if (selected == edit) {
-        showRoutineEditDialog(this, apiClient, routine);
+    const auto *selected = menu.exec(position);
+    if (!selected) {
+        return;
+    }
+    if (selected == edit) {
+        showRoutineEditDialog(parent, apiClient, routine);
+    } else if (selected == feature) {
+        EntryLink::closeParentDialogs(parent);
+        emit apiClient.routineFeatureRequested(routine.settings.systemRoutineTypeKey);
     } else if (selected == comments) {
-        showCommentsDialog(this, apiClient, routine.entityId, "Kommentare – " + name, routine.comments);
+        showCommentsDialog(parent, apiClient, routine.entityId, "Kommentare – " + name, routine.comments);
         apiClient.getRoutines();
     } else if (selected == history) {
-        showVersionHistoryDialog(this, apiClient, routine.entityId, "Versionshistorie – " + name);
+        showVersionHistoryDialog(parent, apiClient, routine.entityId, "Versionshistorie – " + name);
     } else if (selected == remove) {
         QMessageBox confirmation(QMessageBox::Warning, "Routine löschen",
             QString("„%1“ mit allen Aufgaben, Terminen und der Ausführungshistorie löschen?").arg(name),
-            QMessageBox::NoButton, this);
+            QMessageBox::NoButton, parent);
         auto *confirm = confirmation.addButton("Löschen", QMessageBox::DestructiveRole);
         auto *cancel = confirmation.addButton("Abbrechen", QMessageBox::RejectRole);
         confirmation.setDefaultButton(cancel);
@@ -175,107 +206,4 @@ void RoutineView::showRoutineMenu(const QPoint &position) {
             apiClient.deleteRoutine(routine.id);
         }
     }
-}
-
-namespace {
-
-QTreeWidget *executionTree(QWidget *parent, const QStringList &columns) {
-    auto *tree = new QTreeWidget(parent);
-    tree->setHeaderLabels(columns);
-    tree->setAlternatingRowColors(true);
-    tree->setRootIsDecorated(true);
-    tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    for (int column = 1; column < columns.size(); ++column) {
-        tree->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
-    }
-    return tree;
-}
-
-QTreeWidgetItem *executionGroup(QTreeWidget &tree, const QString &label) {
-    auto *group = new QTreeWidgetItem(&tree, {label});
-    group->setFirstColumnSpanned(true);
-    group->setFlags(group->flags() & ~Qt::ItemIsSelectable);
-    return group;
-}
-
-void addExecutionCloseButton(QDialog &dialog, QVBoxLayout &layout) {
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-    buttons->button(QDialogButtonBox::Close)->setText("Schließen");
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout.addWidget(buttons);
-}
-
-} // namespace
-
-void showRoutineDetail(QWidget *parent, ApiClient &apiClient, Routine routine) {
-    QDialog dialog(parent);
-    dialog.setWindowTitle(routine.settings.name);
-    dialog.resize(870, 480);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *actions = new QHBoxLayout;
-    auto *edit = new QPushButton(Icons::get(Icons::Edit), "Routine bearbeiten", &dialog);
-    actions->addWidget(edit);
-    if (!routine.settings.systemRoutineTypeKey.isEmpty()) {
-        auto *feature = new QPushButton("Verknüpfte Funktion öffnen", &dialog);
-        QObject::connect(feature, &QPushButton::clicked, &dialog, [&] {
-            emit apiClient.routineFeatureRequested(routine.settings.systemRoutineTypeKey);
-            dialog.accept();
-        });
-        actions->addWidget(feature);
-    }
-    actions->addStretch();
-    layout->addLayout(actions);
-    auto *tree = executionTree(&dialog, {"Aufgabe", "Zeitraum", "Termin", "Status"});
-    layout->addWidget(tree, 1);
-    addExecutionCloseButton(dialog, *layout);
-
-    std::vector<Task> tasks;
-    const auto render = [&] {
-        tree->clear();
-        const auto now = QDateTime::currentDateTimeUtc();
-        auto *current = executionGroup(*tree, "Aktuell");
-        auto *future = executionGroup(*tree, "Zukünftig");
-        auto *past = executionGroup(*tree, "Vergangen");
-        const auto &states = apiClient.metadata().systemTaskStates;
-        for (const Task &task : tasks) {
-            if (!task.routine || task.routine->routineId != routine.id) {
-                continue;
-            }
-            const auto &execution = *task.routine;
-            auto *group = execution.windowEnd <= now ? past : execution.windowStart > now ? future : current;
-            const auto state = std::ranges::find(states, task.stateId, &MetadataItem::id);
-            const auto status = state == states.end() ? QString() : state->displayName.value_or(state->name);
-            auto *row = new QTreeWidgetItem(group, {QString(), routineWindowText(task), routineTaskTimeText(task), status});
-            row->setData(0, Qt::AccessibleTextRole, task.name);
-            auto *link = new TaskLink(apiClient, task, tree);
-            row->setSizeHint(0, QSize(0, link->sizeHint().height()));
-            tree->setItemWidget(row, 0, link);
-        }
-        for (auto *group : {current, future, past}) {
-            if (group->childCount() == 0) {
-                auto *empty = new QTreeWidgetItem(group, {"Keine Ausführungen"});
-                empty->setFirstColumnSpanned(true);
-                empty->setFlags(empty->flags() & ~Qt::ItemIsSelectable);
-            }
-            group->setExpanded(true);
-        }
-    };
-    QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
-        showRoutineEditDialog(&dialog, apiClient, routine);
-    });
-    QObject::connect(&apiClient, &ApiClient::routinesReceived, &dialog, [&](const std::vector<Routine> &received) {
-        const auto updated = std::ranges::find(received, routine.id, &Routine::id);
-        if (updated != received.end()) {
-            routine = *updated;
-            dialog.setWindowTitle(routine.settings.name);
-        }
-    });
-    QObject::connect(&apiClient, &ApiClient::routinesChanged, &dialog, [&] { apiClient.getRoutines(); });
-    QObject::connect(&apiClient, &ApiClient::metadataReceived, &dialog, render);
-    QObject::connect(&apiClient, &ApiClient::taskReceived, &dialog, [&](const std::vector<Task> &received) {
-        tasks = received;
-        render();
-    });
-    apiClient.getTasks();
-    dialog.exec();
 }

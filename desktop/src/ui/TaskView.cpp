@@ -10,6 +10,7 @@
 #include "DomainNodeLink.h"
 #include "EntryLink.h"
 #include "ListUi.h"
+#include "RoutineDialog.h"
 #include "RoutineView.h"
 #include "TaskEditDialog.h"
 #include "TaskLink.h"
@@ -490,7 +491,8 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
         if (const int id = item->data(routineHeaderRole).toInt()) {
             const auto routine = std::ranges::find(routines, id, &Routine::id);
             if (routine != routines.end()) {
-                showRoutineDetail(this, apiClient, *routine);
+                const Routine selected = *routine;
+                showRoutineEditDialog(this, apiClient, selected);
             }
         } else {
             showTaskEditDialog(this, apiClient, taskById(item->data(Qt::UserRole).toInt()));
@@ -952,7 +954,7 @@ void TaskView::showTaskMenu(const QPoint &position) {
     if (const int id = item->data(routineHeaderRole).toInt()) {
         const auto routine = std::ranges::find(routines, id, &Routine::id);
         if (routine != routines.end()) {
-            showRoutineDetail(this, apiClient, *routine);
+            showRoutineMenu(this, apiClient, *routine, taskList->viewport()->mapToGlobal(position));
         }
         return;
     }
