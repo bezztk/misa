@@ -955,8 +955,13 @@ const char mediaDetail[] = R"(
     }
     QLabel#mediaGenre { background: ${mediaScrim}; color: ${textPrimary}; }
     QWidget#mediaActionBar { border-bottom: ${borderWidth}px solid ${borderSubtle}; }
+    QWidget#mediaColumnDivider { background: ${surfaceInput}; }
     QFrame#mediaSeason, QFrame#mediaEpisode { background: transparent; border: none; }
-    QFrame#mediaSeason[separated="true"] { border-top: ${accentBorderWidth}px solid ${borderSubtle}; }
+    QFrame#mediaSeason[separated="true"] {
+        border-top: ${borderWidth}px solid ${surfaceInput};
+        margin-top: 3px;
+        padding-top: 3px;
+    }
     QFrame#mediaEpisode { border-radius: ${radiusMd}px; }
     QFrame#mediaEpisode:hover { background: ${stateHover}; }
     QFrame#mediaEpisode[watched="true"] { background: ${watchedSurface}; }
@@ -969,18 +974,22 @@ const char mediaDetail[] = R"(
         padding: ${spaceSm}px ${spaceMd}px;
     }
     QToolButton#mediaNoteButton { padding: 0; }
-    QToolButton#mediaDetailBack, QToolButton#mediaSeasonToggle, QToolButton#mediaEpisodeWatchedButton {
+    QToolButton#mediaDetailBack, QToolButton#mediaSeasonToggle, QToolButton#mediaSeasonMarkWatched,
+    QToolButton#mediaEpisodeWatchedButton {
         background: transparent;
         border: ${borderWidth}px solid transparent;
         border-radius: ${radiusMd}px;
         padding: ${spaceSm}px;
     }
+    QToolButton#mediaSeasonToggle, QToolButton#mediaSeasonMarkWatched { padding: ${spaceXs}px; }
     QToolButton#mediaDetailBack { background: ${mediaScrim}; }
     QPushButton#mediaTrailer:hover, QToolButton#mediaNoteButton:hover,
     QToolButton#mediaDetailBack:hover, QToolButton#mediaSeasonToggle:hover,
+    QToolButton#mediaSeasonMarkWatched:enabled:hover,
     QToolButton#mediaEpisodeWatchedButton:hover { background: ${stateSelected}; }
     QPushButton#mediaTrailer:focus, QToolButton#mediaNoteButton:focus,
     QToolButton#mediaDetailBack:focus, QToolButton#mediaSeasonToggle:focus,
+    QToolButton#mediaSeasonMarkWatched:focus,
     QToolButton#mediaEpisodeWatchedButton:focus { border-color: ${borderFocus}; }
     QProgressBar#mediaRegularProgress, QProgressBar#mediaSeasonProgress {
         background: ${surfaceBase};

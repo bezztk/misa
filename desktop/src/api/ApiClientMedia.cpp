@@ -103,6 +103,10 @@ void ApiClient::updateMediaWatchStatus(const int entityId, const int watchStatus
     updateMediaPersonalData(entityId, {{"watch_status_id", watchStatusId}});
 }
 
+void ApiClient::deleteMedia(const int entityId) {
+    sendChange(QString("%1/%2").arg(PATH_MEDIA).arg(entityId), "DELETE", {}, &ApiClient::mediaDeleted);
+}
+
 int ApiClient::getMediaJson(
     const QString &path, const QString &operation,
     std::function<bool(int, const QJsonDocument &)> received
@@ -219,8 +223,17 @@ int ApiClient::updateMediaEpisodeWatched(
     return patchMediaJson(QString("%1/%2/seasons/%3/episodes/%4")
         .arg(PATH_MEDIA).arg(entityId).arg(seasonId).arg(episodeId), {{"is_watched", isWatched}},
         [this, entityId, seasonId](const int requestId, const bool successful) {
-            emit mediaEpisodeWatchedUpdateFinished(requestId, entityId, seasonId, successful);
+            emit mediaWatchedUpdateFinished(requestId, entityId, seasonId, successful);
         });
+}
+
+int ApiClient::markMediaSeasonWatched(const int entityId, const int seasonId) {
+    const int requestId = ++mediaRequestSequence;
+    sendChange(QString("%1/%2/seasons/%3/mark-watched").arg(PATH_MEDIA).arg(entityId).arg(seasonId),
+        "POST", {}, nullptr, [this, requestId, entityId, seasonId](const bool successful) {
+            emit mediaWatchedUpdateFinished(requestId, entityId, seasonId, successful);
+        });
+    return requestId;
 }
 
 void ApiClient::updateMediaRating(const int entityId, const std::optional<MediaRating> rating) {

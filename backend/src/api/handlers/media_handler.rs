@@ -140,6 +140,15 @@ pub async fn update_episode_watched(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn mark_season_watched(
+    State(pool): State<PgPool>,
+    Path((media_id, season_id)): Path<(i32, i32)>,
+) -> ApiResult<StatusCode> {
+    get_season(&pool, media_id, season_id).await?;
+    media_repository::mark_season_watched(&pool, season_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn get_series_progress(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,

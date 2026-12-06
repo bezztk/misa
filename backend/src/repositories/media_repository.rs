@@ -317,6 +317,18 @@ pub async fn get_episodes(pool: &PgPool, season_id: i32) -> Result<Vec<MediaEpis
         .await
 }
 
+pub async fn mark_season_watched(pool: &PgPool, season_id: i32) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE media_episodes
+         SET is_watched = TRUE, watched_at = NOW()
+         WHERE season_id = $1 AND NOT is_watched",
+    )
+    .bind(season_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn update_episode_watched(
     pool: &PgPool,
     media_id: i32,

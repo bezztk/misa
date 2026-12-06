@@ -8,6 +8,7 @@
 #include "MediaImages.h"
 #include "MediaImportDialog.h"
 #include "MediaUi.h"
+#include "resources/Icons.h"
 
 #include <QActionGroup>
 #include <QCache>
@@ -18,6 +19,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -218,6 +220,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
         }
     });
     connect(&apiClient, &ApiClient::mediaImported, this, &MediaView::refresh);
+    connect(&apiClient, &ApiClient::mediaDeleted, this, &MediaView::refresh);
     connect(&apiClient, &ApiClient::mediaPersonalDataUpdateFinished, this, [this](int, const bool successful) {
         if (successful) {
             refresh();
@@ -311,9 +314,10 @@ void MediaView::showCardContextMenu(const QPoint &position) {
     }
     const int entityId = item->data(EntityIdRole).toInt();
     const int currentStatus = item->data(WatchStatusRole).toInt();
+    const QString title = item->text();
 
     QMenu menu(this);
-    QMenu *statusMenu = menu.addMenu("Sichtungsstatus");
+    QMenu *statusMenu = menu.addMenu("Status bearbeiten");
     auto *statuses = new QActionGroup(statusMenu);
     for (int statusId = 1; statusId <= 5; ++statusId) {
         QAction *action = statusMenu->addAction(mediaWatchStatus(statusId).text);
@@ -323,7 +327,19 @@ void MediaView::showCardContextMenu(const QPoint &position) {
         action->setChecked(statusId == currentStatus);
     }
 
-    if (const QAction *selected = menu.exec(grid->viewport()->mapToGlobal(position))) {
+    menu.addSeparator();
+    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
+    const QAction *selected = menu.exec(grid->viewport()->mapToGlobal(position));
+    if (selected == remove) {
+        QMessageBox confirm(QMessageBox::Question, "Bibliothekseintrag löschen",
+            QString("„%1“ aus der Bibliothek löschen?").arg(title),
+            QMessageBox::Yes | QMessageBox::No, window());
+        confirm.setTextFormat(Qt::PlainText);
+        confirm.setDefaultButton(QMessageBox::No);
+        if (confirm.exec() == QMessageBox::Yes) {
+            apiClient.deleteMedia(entityId);
+        }
+    } else if (selected) {
         const int statusId = selected->data().toInt();
         if (statusId != currentStatus) {
             apiClient.updateMediaWatchStatus(entityId, statusId);

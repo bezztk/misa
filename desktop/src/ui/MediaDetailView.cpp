@@ -239,7 +239,7 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     actionControls->setSpacing(Theme::metric("spaceMd"));
     auto *statusField = new QVBoxLayout();
     statusField->setSpacing(Theme::metric("spaceXs"));
-    auto *statusLabel = new QLabel("&Sichtungsstatus", actionBar);
+    auto *statusLabel = new QLabel("&Status", actionBar);
     statusLabel->setObjectName("mediaFieldLabel");
     watchStatus = new QComboBox(actionBar);
     addMediaWatchStatuses(*watchStatus);
@@ -249,7 +249,7 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     actionControls->addLayout(statusField);
     auto *ratingField = new QVBoxLayout();
     ratingField->setSpacing(Theme::metric("spaceXs"));
-    auto *ratingLabel = new QLabel("&Persönliche Bewertung", actionBar);
+    auto *ratingLabel = new QLabel("&Bewertung", actionBar);
     ratingLabel->setObjectName("mediaFieldLabel");
     rating = new QComboBox(actionBar);
     ratingLabel->setBuddy(rating);
@@ -287,6 +287,13 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     main->addWidget(gallerySection);
     main->addStretch(1);
     columns->addWidget(primaryColumn, 3);
+
+    columnDivider = new QWidget(content);
+    columnDivider->setObjectName("mediaColumnDivider");
+    columnDivider->setAttribute(Qt::WA_StyledBackground);
+    columnDivider->setFixedWidth(1);
+    columnDivider->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    columns->addWidget(columnDivider);
 
     detailsColumn = new QWidget(content);
     auto *details = new QVBoxLayout(detailsColumn);
@@ -516,9 +523,16 @@ void MediaDetailView::updateLayout() {
     const bool stacked = width < 900;
     columns->setDirection(stacked ? QBoxLayout::BottomToTop : QBoxLayout::LeftToRight);
     columns->setStretch(0, stacked ? 0 : 3);
-    columns->setStretch(1, stacked ? 0 : 1);
+    columns->setStretch(2, stacked ? 0 : 1);
+    columns->setSpacing(Theme::metric(stacked ? "spaceXl" : "spaceMd"));
     columns->setContentsMargins(gutter, 16, gutter, 24);
     detailsColumn->setMinimumWidth(stacked ? 0 : 224);
+    updateColumnDivider();
+}
+
+void MediaDetailView::updateColumnDivider() {
+    columnDivider->setVisible(columns->direction() == QBoxLayout::LeftToRight
+        && !primaryColumn->isHidden() && !detailsColumn->isHidden());
 }
 
 void MediaDetailView::setRating(const std::optional<MediaRating> value) {
@@ -531,6 +545,7 @@ void MediaDetailView::updateNote() {
     noteText->setText(media.personalNotes);
     noteSection->setVisible(hasNote);
     detailsColumn->setVisible(!metadataSection->isHidden() || !keywordSection->isHidden() || hasNote);
+    updateColumnDivider();
     const QString label = hasNote ? QStringLiteral("Notiz bearbeiten") : QStringLiteral("Notiz hinzufügen");
     noteButton->setText(label);
     noteButton->setToolTip(label);

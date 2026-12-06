@@ -34,6 +34,7 @@ private:
     void resizeEvent(QResizeEvent *event) override;
     void setRating(std::optional<MediaRating> value);
     void updateLayout();
+    void updateColumnDivider();
     void updateKeywords();
     void updateMetadata();
     void updateNote();
@@ -46,6 +47,7 @@ private:
     QBoxLayout *actionControls;
     QBoxLayout *columns;
     QWidget *primaryColumn;
+    QWidget *columnDivider;
     QWidget *detailsColumn;
     MediaImage *cover;
     QLabel *title;

@@ -116,6 +116,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(media_handler::get_season_progress),
         )
         .route(
+            "/media/{id}/seasons/{season_id}/mark-watched",
+            post(media_handler::mark_season_watched),
+        )
+        .route(
             "/media/{id}/seasons/{season_id}/episodes/{episode_id}",
             patch(media_handler::update_episode_watched),
         )

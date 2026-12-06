@@ -73,6 +73,7 @@ signals:
     void mediaReceived(int requestId, const std::vector<Media> &media);
     void mediaLoadFailed(int requestId);
     void mediaImported(int requestId);
+    void mediaDeleted();
     void mediaImportFailed(int requestId, const QString &message);
     void musicChanged();
     void mediaSeasonsReceived(int requestId, const std::vector<MediaSeason> &seasons);
@@ -80,7 +81,7 @@ signals:
     void mediaSeriesProgressReceived(int requestId, const MediaSeriesProgress &progress);
     void mediaDetailsLoadFailed(int requestId);
     void mediaPersonalDataUpdateFinished(int requestId, bool successful);
-    void mediaEpisodeWatchedUpdateFinished(int requestId, int entityId, int seasonId, bool successful);
+    void mediaWatchedUpdateFinished(int requestId, int entityId, int seasonId, bool successful);
     void mediaRatingUpdateFinished(int entityId, std::optional<MediaRating> rating, bool successful);
     void flashcardsReceived(const std::vector<FlashcardReviewQueueItem>& flashcards);
     void dueFlashcardCountReceived(int count);
@@ -193,6 +194,7 @@ public:
     void deleteIdea(int id);
     int getMedia();
     int importMedia(const QString &url);
+    void deleteMedia(int entityId);
     void getMusicTracks(QObject &context, std::function<void(const std::vector<TrackListItem> &)> received);
     void getMusicRatings(QObject &context, std::function<void(const std::vector<TrackOption> &)> received);
     void getMusicGenreParents(QObject &context, std::function<void(const std::vector<TrackOption> &)> received);
@@ -209,6 +211,7 @@ public:
     int getMediaSeriesProgress(int entityId);
     int updateMediaPersonalData(int entityId, const QJsonObject &fields);
     int updateMediaEpisodeWatched(int entityId, int seasonId, int episodeId, bool isWatched);
+    int markMediaSeasonWatched(int entityId, int seasonId);
     void updateMediaWatchStatus(int entityId, int watchStatusId);
     void updateMediaRating(int entityId, std::optional<MediaRating> rating);
     void getRssFeeds(LoadFinished finished = {});

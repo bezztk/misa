@@ -97,7 +97,7 @@ public:
                         requestId = apiClient.updateMediaEpisodeWatched(mediaId, seasonId, episodeId, watched);
                     }
                 });
-        connect(&apiClient, &ApiClient::mediaEpisodeWatchedUpdateFinished, this,
+        connect(&apiClient, &ApiClient::mediaWatchedUpdateFinished, this,
                 [this](const int id, int, int, const bool successful) {
                     if (id != requestId) {
                         return;
@@ -183,7 +183,8 @@ private:
 
 class MediaSeasonCard final : public QFrame {
 public:
-    MediaSeasonCard(const Media &media, const MediaSeason &season, const bool separated, QWidget *parent)
+    MediaSeasonCard(ApiClient &apiClient, const Media &media, const MediaSeason &season,
+                    const bool separated, QWidget *parent)
         : QFrame(parent), season(season) {
         setObjectName("mediaSeason");
         setProperty("separated", separated);
@@ -191,9 +192,11 @@ public:
         layout->setContentsMargins(0, Theme::metric("spaceSm"), 0, Theme::metric("spaceSm"));
         layout->setSpacing(Theme::metric("spaceSm"));
 
-        auto *header = new QHBoxLayout();
+        headerWidget = new QWidget(this);
+        auto *header = new QHBoxLayout(headerWidget);
+        header->setContentsMargins(0, 0, 0, 0);
         header->setSpacing(Theme::metric("spaceMd"));
-        auto *poster = new MediaImage(this);
+        auto *poster = new MediaImage(headerWidget);
         poster->setFixedSize(56, 84);
         poster->setFocusPolicy(Qt::NoFocus);
         poster->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -202,7 +205,7 @@ public:
                         QSize(128, 192));
         header->addWidget(poster, 0, Qt::AlignTop);
 
-        auto *details = new QWidget(this);
+        auto *details = new QWidget(headerWidget);
         auto *text = new QVBoxLayout(details);
         text->setContentsMargins(0, 0, 0, 0);
         text->setSpacing(Theme::metric("spaceXs"));
@@ -224,21 +227,34 @@ public:
         progress = progressBar(details);
         progress->setObjectName("mediaSeasonProgress");
         progress->setFixedWidth(84);
+        progress->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         progress->setAccessibleName("Fortschritt · " + name);
-        heading->addWidget(progress);
+        heading->addWidget(progress, 0, Qt::AlignVCenter);
+        markWatched = new QToolButton(details);
+        markWatched->setObjectName("mediaSeasonMarkWatched");
+        markWatched->setFocusPolicy(Qt::StrongFocus);
+        markWatched->setFixedSize(30, 30);
+        markWatched->setIconSize(QSize(16, 16));
+        markWatched->setCursor(Qt::PointingHandCursor);
+        markOpacity = new QGraphicsOpacityEffect(markWatched);
+        markWatched->setGraphicsEffect(markOpacity);
+        heading->addWidget(markWatched, 0, Qt::AlignVCenter);
+        headerWidget->installEventFilter(this);
+        markWatched->installEventFilter(this);
         toggle = new QToolButton(details);
         toggle->setObjectName("mediaSeasonToggle");
         toggle->setAccessibleName(name + " ein- oder ausklappen");
         toggle->setCheckable(true);
         toggle->setArrowType(Qt::RightArrow);
+        toggle->setFixedSize(30, 30);
         toggle->setCursor(Qt::PointingHandCursor);
-        heading->addWidget(toggle);
+        heading->addWidget(toggle, 0, Qt::AlignVCenter);
         text->addLayout(heading);
         auto *description = new MediaDescription(300, details);
         description->setText(season.description);
         text->addWidget(description);
         header->addWidget(details, 1, Qt::AlignTop);
-        layout->addLayout(header);
+        layout->addWidget(headerWidget);
 
         auto *episodes = new QWidget(this);
         episodeLayout = new QVBoxLayout(episodes);
@@ -253,6 +269,11 @@ public:
             toggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
             episodes->setVisible(open);
         });
+        connect(markWatched, &QToolButton::clicked, this, [this, &apiClient, mediaId = media.entityId] {
+            markRequestId = apiClient.markMediaSeasonWatched(mediaId, this->season.id);
+            markWatched->setEnabled(false);
+            updateMarkVisibility();
+        });
         setCounts(season);
     }
 
@@ -265,6 +286,27 @@ public:
         progress->setFormat("%v / %m");
         progress->setToolTip(QString("%1 von %2 Episoden gesehen")
             .arg(season.watchedEpisodeCount).arg(season.episodeCount));
+        const bool completed = isComplete();
+        auto icon = Icons::get(completed ? Icons::Check : Icons::Checklist,
+            Theme::color(completed ? "mediaCompleted" : "textSecondary"));
+        if (completed) {
+            icon.addPixmap(icon.pixmap(markWatched->iconSize()), QIcon::Disabled);
+        }
+        markWatched->setIcon(icon);
+        const QString label = completed ? "Staffel vollständig gesehen" : "Staffel als gesehen markieren";
+        markWatched->setAccessibleName(label);
+        markWatched->setToolTip(completed ? "Vollständig gesehen" : "Als gesehen markieren");
+        markWatched->setEnabled(!completed && markRequestId == 0);
+        markWatched->setVisible(season.episodeCount > 0);
+        updateMarkVisibility();
+    }
+
+    void finishMarkWatched(const int requestId) {
+        if (requestId == markRequestId) {
+            markRequestId = 0;
+            markWatched->setEnabled(!isComplete());
+            updateMarkVisibility();
+        }
     }
 
     void showEpisodes(ApiClient &apiClient, const Media &media, const std::vector<MediaEpisode> &episodes) {
@@ -299,10 +341,37 @@ public:
     int episodeRequestId = 0;
     bool episodesLoaded = false;
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        const auto type = event->type();
+        if (watched == headerWidget && (type == QEvent::Enter || type == QEvent::Leave)) {
+            updateMarkVisibility(type == QEvent::Enter, markWatched->hasFocus());
+        } else if (watched == markWatched && (type == QEvent::FocusIn || type == QEvent::FocusOut)) {
+            updateMarkVisibility(headerWidget->underMouse(), type == QEvent::FocusIn);
+        }
+        return QFrame::eventFilter(watched, event);
+    }
+
 private:
+    bool isComplete() const {
+        return season.episodeCount > 0 && season.watchedEpisodeCount == season.episodeCount;
+    }
+
+    void updateMarkVisibility() {
+        updateMarkVisibility(headerWidget->underMouse(), markWatched->hasFocus());
+    }
+
+    void updateMarkVisibility(const bool hovered, const bool focused) {
+        markOpacity->setOpacity(isComplete() || hovered || focused || markRequestId != 0 ? 1 : 0);
+    }
+
+    QWidget *headerWidget;
+    QToolButton *markWatched;
+    QGraphicsOpacityEffect *markOpacity;
     QProgressBar *progress;
     QVBoxLayout *episodeLayout;
     std::vector<MediaEpisodeRow *> rows;
+    int markRequestId = 0;
 };
 
 MediaSeriesView::MediaSeriesView(ApiClient &apiClient, QWidget *parent)
@@ -360,17 +429,22 @@ MediaSeriesView::MediaSeriesView(ApiClient &apiClient, QWidget *parent)
                     }
                 }
             });
-    connect(&apiClient, &ApiClient::mediaEpisodeWatchedUpdateFinished, this,
-            [this](int, const int entityId, const int seasonId, const bool successful) {
-                if (!successful || entityId != series.entityId) {
+    connect(&apiClient, &ApiClient::mediaWatchedUpdateFinished, this,
+            [this](const int id, const int entityId, const int seasonId, const bool successful) {
+                if (entityId != series.entityId) {
                     return;
                 }
-                loadProgress();
                 for (MediaSeasonCard *card : cards) {
-                    if (card->season.id == seasonId && (card->episodesLoaded || card->toggle->isChecked())) {
-                        loadEpisodes(card);
+                    if (card->season.id == seasonId) {
+                        card->finishMarkWatched(id);
+                        if (successful && (card->episodesLoaded || card->toggle->isChecked())) {
+                            loadEpisodes(card);
+                        }
                         break;
                     }
+                }
+                if (successful) {
+                    loadProgress();
                 }
             });
     connect(&apiClient, &ApiClient::mediaDetailsLoadFailed, this, [this](const int id) {
@@ -449,7 +523,7 @@ void MediaSeriesView::showSeasons(const std::vector<MediaSeason> &seasons) {
     });
     MediaSeasonCard *firstUnfinished = nullptr;
     for (const MediaSeason &season : sorted) {
-        auto *card = new MediaSeasonCard(series, season, !cards.empty(), this);
+        auto *card = new MediaSeasonCard(apiClient, series, season, !cards.empty(), this);
         seasonLayout->addWidget(card);
         cards.push_back(card);
         connect(card->toggle, &QToolButton::toggled, this, [this, card](const bool open) {
