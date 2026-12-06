@@ -35,7 +35,6 @@ private:
     void setRating(std::optional<MediaRating> value);
     void updateLayout();
     void updateColumnDivider();
-    void updateKeywords();
     void updateMetadata();
     void updateNote();
     void openNoteDialog(ApiClient &apiClient);
@@ -69,7 +68,6 @@ private:
     QFormLayout *metadata;
     QWidget *keywordSection;
     QLayout *keywords;
-    QToolButton *moreKeywords;
     int backdropRequestId = 0;
     int statusRequestId = 0;
     int statusEntityId = 0;

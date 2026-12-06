@@ -29,8 +29,6 @@
 #include <utility>
 
 namespace {
-constexpr int KEYWORD_PREVIEW = 12;
-
 QLabel *sectionTitle(const QString &text, QWidget *parent) {
     auto *label = mediaText(text, parent);
     label->setObjectName("mediaSectionTitle");
@@ -68,19 +66,19 @@ bool isTrailerUrl(const QUrl &url) {
     return url.scheme() == "https" && url.host() == "www.youtube.com" && url.path() == "/watch";
 }
 
-void setTags(QLayout &layout, const QStringList &tags, const char *styleName, const qsizetype count) {
+void setTags(QLayout &layout, const QStringList &tags, const char *styleName) {
     while (auto *item = layout.takeAt(0)) {
         delete item->widget();
         delete item;
     }
-    for (qsizetype index = 0; index < count; ++index) {
-        auto *tag = new QLabel(tags[index], layout.parentWidget());
+    for (const QString &text : tags) {
+        auto *tag = new QLabel(text, layout.parentWidget());
         tag->setObjectName(styleName);
         tag->setTextFormat(Qt::PlainText);
         tag->setWordWrap(true);
         layout.addWidget(tag);
     }
-    layout.parentWidget()->setVisible(count > 0);
+    layout.parentWidget()->setVisible(!tags.isEmpty());
 }
 }
 
@@ -320,11 +318,6 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     keywords = new FlowLayout(keywordTags);
     keywords->setSpacing(Theme::metric("spaceXs"));
     keywordLayout->addWidget(keywordTags);
-    moreKeywords = new QToolButton(keywordSection);
-    moreKeywords->setAutoRaise(true);
-    moreKeywords->setCheckable(true);
-    moreKeywords->setCursor(Qt::PointingHandCursor);
-    keywordLayout->addWidget(moreKeywords, 0, Qt::AlignLeft);
     details->addWidget(keywordSection);
 
     noteSection = new QWidget(detailsColumn);
@@ -339,7 +332,6 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     details->addWidget(noteSection);
     details->addStretch(1);
     columns->addWidget(detailsColumn, 1);
-    connect(moreKeywords, &QToolButton::toggled, this, &MediaDetailView::updateKeywords);
     connect(trailer, &QPushButton::clicked, this, [this] {
         const QUrl url(media.trailerUrl);
         if (isTrailerUrl(url)) {
@@ -442,7 +434,7 @@ void MediaDetailView::setMedia(const Media &entry) {
     }
     facts->setText(info.join(" · "));
     facts->setVisible(!info.isEmpty());
-    setTags(*genres, media.genres, "mediaGenre", media.genres.size());
+    setTags(*genres, media.genres, "mediaGenre");
     description->setText(media.description);
     description->setVisible(!media.description.isEmpty());
     tmdbRating->setText(tmdbRatingText(media));
@@ -483,8 +475,7 @@ void MediaDetailView::setMedia(const Media &entry) {
     primaryColumn->setVisible(isSeries || !galleryFiles.isEmpty());
     updateMetadata();
     keywordSection->setVisible(!media.keywords.isEmpty());
-    moreKeywords->setChecked(false);
-    updateKeywords();
+    setTags(*keywords, media.keywords, "mediaKeyword");
     updateNote();
     series->setMedia(media);
     verticalScrollBar()->setValue(0);
@@ -583,16 +574,6 @@ void MediaDetailView::openNoteDialog(ApiClient &apiClient) {
     const QJsonValue value = pendingNotes.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(pendingNotes);
     personalRequestId = apiClient.updateMediaPersonalData(media.entityId, {{"personal_notes", value}});
     noteButton->setEnabled(false);
-}
-
-void MediaDetailView::updateKeywords() {
-    const bool showAll = moreKeywords->isChecked();
-    const qsizetype count = showAll ? media.keywords.size()
-        : qMin<qsizetype>(media.keywords.size(), KEYWORD_PREVIEW);
-    setTags(*keywords, media.keywords, "mediaKeyword", count);
-    moreKeywords->setVisible(media.keywords.size() > KEYWORD_PREVIEW);
-    moreKeywords->setText(showAll ? "Weniger Keywords anzeigen"
-        : QString("Alle %1 Keywords anzeigen").arg(media.keywords.size()));
 }
 
 void MediaDetailView::updateMetadata() {
