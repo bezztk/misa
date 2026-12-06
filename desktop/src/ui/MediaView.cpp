@@ -3,7 +3,6 @@
 #include "ListUi.h"
 
 #include "../api/ApiClient.h"
-#include "ContextMenuStyle.h"
 #include "CoverCard.h"
 #include "MediaDetailView.h"
 #include "MediaImages.h"
@@ -35,7 +34,11 @@
 #include <algorithm>
 
 namespace {
-constexpr QSize largeMediaPosterSize{220, 330};
+constexpr CoverCardLayout mediaCardLayout{
+    .imageSize = {220, 330},
+    .twoLineTitle = true,
+    .hoverOutline = true
+};
 
 enum MediaRole {
     EntityIdRole = Qt::UserRole,
@@ -57,15 +60,8 @@ public:
 
     void clearPosters() { posters.clear(); }
 
-    void setImageSize(const QSize &size) {
-        cardLayout.imageSize = size;
-        clearPosters();
-    }
-
-    QSize gridSize() const { return cardLayout.gridSize(); }
-
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
-        return cardLayout.size();
+        return mediaCardLayout.size();
     }
 
     void paint(
@@ -80,10 +76,10 @@ public:
         const QString mediaType = index.data(MediaTypeRole).toString() == "tv" ? "Serie" : "Film";
         const QString caption = year.isEmpty() ? mediaType : QString("%1 · %2").arg(year, mediaType);
         paintCoverCard(*painter, option, poster, placeholder,
-            index.data(Qt::DisplayRole).toString(), caption, cardLayout);
+            index.data(Qt::DisplayRole).toString(), caption, mediaCardLayout);
 
-        const QRect textArea = coverCardTextArea(option.rect.topLeft(), cardLayout)
-            .translated(0, cardLayout.extraTitleHeight());
+        const QRect textArea = coverCardTextArea(option.rect.topLeft(), mediaCardLayout)
+            .translated(0, mediaCardLayout.extraTitleHeight());
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         QFont metaFont = option.font;
@@ -125,8 +121,8 @@ private:
 
         QImageReader reader(file);
         const QSize target(
-            qRound(cardLayout.imageSize.width() * devicePixelRatio),
-            qRound(cardLayout.imageSize.height() * devicePixelRatio)
+            qRound(mediaCardLayout.imageSize.width() * devicePixelRatio),
+            qRound(mediaCardLayout.imageSize.height() * devicePixelRatio)
         );
         if (const QSize source = reader.size(); source.isValid()) {
             reader.setScaledSize(source.scaled(target, Qt::KeepAspectRatioByExpanding));
@@ -140,7 +136,6 @@ private:
     QIcon placeholder;
     const std::vector<MetadataItem> &ratingOptions;
     mutable QCache<QString, QPixmap> posters{32 * 1024};
-    CoverCardLayout cardLayout{.twoLineTitle = true, .hoverOutline = true};
 };
 }
 
@@ -161,7 +156,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     layout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceLg"), Theme::metric("spaceXs"), 0);
     layout->setSpacing(Theme::metric("spaceLg"));
     const QMargins margins = layout->contentsMargins();
-    setMinimumWidth(CoverCardLayout{.imageSize = largeMediaPosterSize}.gridSize().width()
+    setMinimumWidth(mediaCardLayout.gridSize().width()
                     + margins.left() + margins.right()
                     + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
 
@@ -176,7 +171,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
 
     typeFilter = addFilterComboBox(*toolbar, "Medientyp");
     typeFilter->setObjectName("mediaFilter");
-    typeFilter->addItem("Alle", QString());
+    typeFilter->addItem("Filme und Serien", QString());
     typeFilter->addItem("Filme", "movie");
     typeFilter->addItem("Serien", "tv");
     typeFilter->setMinimumWidth(100);
@@ -191,19 +186,10 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     genreFilter->setMinimumContentsLength(12);
     genreFilter->addItem("Alle Genres", QString());
 
-    auto *summary = new QHBoxLayout();
-    summary->setContentsMargins(0, 0, Theme::metric("spaceLg"), 0);
-    libraryControls->addLayout(summary);
     visibleCount = new QLabel(overview);
     visibleCount->setObjectName("mediaVisibleCount");
     visibleCount->hide();
-    summary->addWidget(visibleCount);
-    summary->addStretch(1);
-    auto *cardSize = addFilterComboBox(*summary, "Kartengröße");
-    cardSize->setProperty(compactComboBoxProperty, true);
-    cardSize->setFixedHeight(Theme::metric("compactFieldHeight"));
-    cardSize->addItem("Kompakt", coverCardImageSize);
-    cardSize->addItem("Groß", largeMediaPosterSize);
+    libraryControls->addWidget(visibleCount);
     setMinimumWidth(qMax(minimumWidth(), layout->minimumSize().width()));
 
     content = new QStackedWidget(overview);
@@ -227,9 +213,8 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     grid->setEditTriggers(QAbstractItemView::NoEditTriggers);
     grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    auto *cardDelegate = new MediaCardDelegate(grid, apiClient.metadata().mediaRatings);
-    grid->setItemDelegate(cardDelegate);
-    grid->setGridSize(cardDelegate->gridSize());
+    grid->setItemDelegate(new MediaCardDelegate(grid, apiClient.metadata().mediaRatings));
+    grid->setGridSize(mediaCardLayout.gridSize());
     grid->viewport()->setMouseTracking(true);
     grid->viewport()->installEventFilter(this);
     content->addWidget(grid);
@@ -245,11 +230,6 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     connect(typeFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
     connect(watchStatusFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
     connect(genreFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
-    connect(cardSize, &QComboBox::currentIndexChanged, this, [this, cardSize, cardDelegate] {
-        cardDelegate->setImageSize(cardSize->currentData().toSize());
-        grid->setGridSize(cardDelegate->gridSize());
-        grid->doItemsLayout();
-    });
     connect(&apiClient, &ApiClient::metadataReceived, grid, [this] {
         grid->viewport()->update();
     });
