@@ -1,0 +1,1391 @@
+--region Zentrale Entitaeten
+CREATE TABLE entity_types
+(
+    id   integer PRIMARY KEY,
+    name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO entity_types (id, name)
+VALUES (1, 'domain_node'),
+       (2, 'systemtask'),
+       (6, 'flashcard'),
+       (7, 'calendar_entry'),
+       (9, 'ideas'),
+       (10, 'media'),
+       (11, 'routine'),
+       (12, 'goal'),
+       (13, 'person'),
+       (14, 'track'),
+       (15, 'journal_entry');
+
+CREATE TABLE importance_levels
+(
+    id           INT PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL,
+    description  text        NOT NULL
+);
+INSERT INTO importance_levels (id, name, display_name, description)
+VALUES (1, 'Trivial', 'Triviale Wichtigkeit', 'Hat kaum nennenswerte Auswirkungen'),
+       (2, 'Low', 'Niedrige Wichtigkeit', 'Bringt einen geringfügigen persönlichen Nutzen'),
+       (3, 'Medium', 'Mittlere Wichtigkeit', 'Ist sinnvoll, aber nicht wesentlich'),
+       (4, 'High', 'Hohe Wichtigkeit', 'Leistet einen bedeutenden Beitrag'),
+       (5, 'VeryHigh', 'Sehr hohe Wichtigkeit', 'Hat wesentliche langfristige Auswirkungen'),
+       (6, 'Critical', 'Kritische Wichtigkeit', 'Hat entscheidende oder schwerwiegende Konsequenzen');
+
+CREATE TABLE urgency_levels
+(
+    id           INT PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL,
+    description  text        NOT NULL
+);
+INSERT INTO urgency_levels (id, name, display_name, description)
+VALUES (1, 'None', 'Keine Dringlichkeit', 'Unterliegt keinem zeitlichen Handlungsdruck'),
+       (2, 'Low', 'Niedrige Dringlichkeit', 'Kann weitgehend flexibel erledigt werden'),
+       (3, 'Medium', 'Mittlere Dringlichkeit', 'Sollte in absehbarer Zeit erfolgen'),
+       (4, 'High', 'Hohe Dringlichkeit', 'Sollte zeitnah erledigt werden'),
+       (5, 'VeryHigh', 'Sehr hohe Dringlichkeit', 'Sollte schnellstmöglich erledigt werden'),
+       (6, 'Critical', 'Kritische Dringlichkeit', 'Erfordert unmittelbares Handeln');
+
+CREATE TABLE entities
+(
+    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    type_id       integer     NOT NULL REFERENCES entity_types (id),
+    version       integer     NOT NULL DEFAULT 1,
+    created_at    timestamptz NOT NULL DEFAULT NOW(),
+    updated_at    timestamptz NOT NULL DEFAULT NOW(),
+    importance_id INT REFERENCES importance_levels (id),
+    urgency_id    INT REFERENCES urgency_levels (id)
+);
+
+CREATE TABLE entity_relation_types
+(
+    id   integer PRIMARY KEY,
+    name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO entity_relation_types (id, name)
+VALUES (1, 'contains'),
+       (2, 'depends_on'),
+       (3, 'should_follow'),
+       (4, 'relates_to'),
+       (5, 'contributes_to');
+
+CREATE TABLE entity_relations
+(
+    id               integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    source_entity_id integer NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    target_entity_id integer NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    relation_type_id integer NOT NULL REFERENCES entity_relation_types (id),
+
+    UNIQUE (source_entity_id, target_entity_id, relation_type_id),
+    CONSTRAINT entity_relations_distinct_entities CHECK (source_entity_id <> target_entity_id),
+    CONSTRAINT entity_relations_relates_to_order CHECK (
+        relation_type_id <> 4 OR source_entity_id < target_entity_id
+        )
+);
+CREATE INDEX idx_entity_relations_target_entity_id ON entity_relations (target_entity_id);
+
+CREATE TABLE contexts
+(
+    id    integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    title varchar(150) NOT NULL,
+    icon  bytea,
+    color varchar(7)
+);
+
+CREATE TABLE goals
+(
+    entity_id    integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    context_id   integer      NOT NULL REFERENCES contexts (id),
+    name         varchar(150) NOT NULL,
+    description  text,
+    deadline     date,
+    completed_at timestamptz
+);
+CREATE INDEX idx_goals_context_id ON goals (context_id);
+
+CREATE TABLE context_entities
+(
+    id         integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    context_id integer NOT NULL REFERENCES contexts (id) ON DELETE CASCADE,
+    entity_id  integer NOT NULL UNIQUE REFERENCES entities (id) ON DELETE CASCADE
+);
+CREATE INDEX idx_context_entities_context_id ON context_entities (context_id);
+
+CREATE TABLE entity_fields
+(
+    id             integer PRIMARY KEY,
+    entity_type_id integer     NOT NULL REFERENCES entity_types (id),
+    field_type_id  integer     NOT NULL,
+    name           varchar(50) NOT NULL,
+
+    UNIQUE (entity_type_id, field_type_id),
+    UNIQUE (entity_type_id, name)
+);
+INSERT INTO entity_fields (id, entity_type_id, field_type_id, name)
+VALUES (1, 1, 1, 'name'),
+       (2, 1, 2, 'knowledge_level_id'),
+       (3, 1, 3, 'completeness_level_id'),
+       (4, 1, 4, 'flashcard_status_id'),
+       (5, 1, 5, 'verification_status_id'),
+       (6, 1, 6, 'verification_level_id'),
+       (7, 2, 1, 'name'),
+       (8, 2, 2, 'state_id'),
+       (12, 6, 1, 'front'),
+       (13, 6, 2, 'back'),
+       (17, 9, 1, 'title'),
+       (18, 9, 2, 'content'),
+       (19, 9, 3, 'phase_id'),
+       (20, 9, 4, 'state_id'),
+       (21, 2, 4, 'due_at'),
+       (22, 11, 1, 'name'),
+       (23, 11, 2, 'recurrence_rule'),
+       (24, 11, 3, 'start_at'),
+       (25, 11, 4, 'end_on'),
+       (26, 11, 5, 'max_occurrences'),
+       (27, 11, 6, 'estimated_duration_minutes'),
+       (28, 11, 7, 'is_active'),
+       (29, 11, 8, 'system_routine_type_key'),
+       (30, 1, 7, 'pursuit_knowledge_level_id'),
+       (31, 1, 8, 'pursuit_completeness_level_id'),
+       (32, 1, 9, 'pursuit_flashcard_status_id'),
+       (33, 1, 10, 'pursuit_verification_status_id'),
+       (34, 1, 11, 'pursuit_verification_level_id'),
+       (35, 13, 1, 'first_name'),
+       (36, 13, 2, 'last_name'),
+       (37, 13, 3, 'display_name'),
+       (38, 13, 4, 'birth_date'),
+       (39, 13, 5, 'death_date'),
+       (40, 13, 6, 'gender'),
+       (41, 13, 7, 'birthplace'),
+       (42, 13, 8, 'nationality'),
+       (43, 13, 9, 'description'),
+       (44, 13, 10, 'email'),
+       (45, 13, 11, 'phone_number'),
+       (46, 13, 12, 'residence'),
+       (47, 13, 13, 'address'),
+       (48, 13, 14, 'website'),
+       (49, 13, 15, 'category_id'),
+       (50, 13, 16, 'social_accounts'),
+       (51, 11, 9, 'flexible_period'),
+       (52, 11, 10, 'occurrences_per_period'),
+       (53, 11, 11, 'expiration_policy');
+
+CREATE TABLE entity_field_versions
+(
+    entity_id  integer     NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    version    integer     NOT NULL,
+    field_id   integer     NOT NULL REFERENCES entity_fields (id),
+    old_value  jsonb       NOT NULL,
+    new_value  jsonb       NOT NULL,
+    changed_at timestamptz NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (entity_id, version)
+);
+
+CREATE TABLE comments
+(
+    id         integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    entity_id  integer     NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    content    text        NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT NOW(),
+    updated_at timestamptz NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_comments_entity_id ON comments (entity_id);
+--endregion
+
+--region Personen
+CREATE TABLE person_categories
+(
+    id   integer PRIMARY KEY,
+    name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO person_categories (id, name)
+VALUES (1, 'Privat'),
+       (2, 'Musiker'),
+       (3, 'Künstler');
+
+CREATE TABLE persons
+(
+    entity_id    integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    first_name   text,
+    last_name    text,
+    display_name text,
+    birth_date   date,
+    death_date   date,
+    gender       text,
+    birthplace   text,
+    nationality  text,
+    description  text,
+    email        text,
+    phone_number text,
+    residence    text,
+    address      text,
+    website      text,
+    category_id  integer NOT NULL REFERENCES person_categories (id)
+);
+
+CREATE TABLE person_social_accounts
+(
+    id        integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    person_id integer NOT NULL REFERENCES persons (entity_id) ON DELETE CASCADE,
+    platform  text    NOT NULL,
+    username  text,
+    url       text
+);
+CREATE INDEX idx_person_social_accounts_person_id ON person_social_accounts (person_id);
+--endregion
+
+--region Ideen
+CREATE TABLE idea_phases
+(
+    id   integer PRIMARY KEY,
+    name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO idea_phases (id, name)
+VALUES (1, 'Vormerkung'),
+       (2, 'Reifung'),
+       (3, 'Ausarbeitung'),
+       (5, 'Überprüfung');
+
+CREATE TABLE idea_states
+(
+    id           integer PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL UNIQUE,
+    description  text        NOT NULL
+);
+INSERT INTO idea_states (id, name, display_name, description)
+VALUES (1, 'active', 'Aktiv', 'Die Idee ist weiterhin relevant und kann jederzeit weiterentwickelt werden.'),
+       (2, 'done', 'Abgeschlossen',
+        'Die Idee wurde ausreichend ausgearbeitet, umgesetzt oder anderweitig abgeschlossen.'),
+       (3, 'canceled', 'Verworfen', 'Die Idee wird nicht weiterverfolgt, bleibt aber zur Dokumentation erhalten.');
+
+CREATE TABLE ideas
+(
+    id           integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    title        varchar(150) NOT NULL,
+    content      text         NOT NULL,
+    phase_id     integer      NOT NULL DEFAULT 1 REFERENCES idea_phases (id),
+    state_id     integer      NOT NULL DEFAULT 1 REFERENCES idea_states (id),
+    completed_at timestamptz
+);
+--endregion
+
+--region Verwirklichung
+
+--region Knowledge Level
+CREATE TABLE knowledge_levels
+(
+    id           integer PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL UNIQUE,
+    description  text        NOT NULL
+);
+INSERT INTO knowledge_levels (id, name, display_name, description)
+VALUES (0, 'none', 'Keine Kenntnisse', 'Kein relevantes Wissen vorhanden.'),
+       (1, 'elementary', 'Elementar', 'Grundlegendes Allgemeinwissen.'),
+       (2, 'basic', 'Grundlegend', 'Grundlegendes fachbezogenes Wissen.'),
+       (3, 'sound', 'Fundiert', 'Kenntnisse von Fakten, Prinzipien, Verfahren und allgemeinen Begriffen.'),
+       (4, 'advanced', 'Fortgeschritten', 'Breites theoretisches und praktisches Wissen.'),
+       (5, 'comprehensive', 'Umfassend', 'Umfassendes, spezialisiertes Fachwissen und Bewusstsein für dessen Grenzen.'),
+       (6, 'in_depth', 'Vertieft', 'Fortgeschrittenes Wissen und kritisches Verständnis von Theorien und Prinzipien.'),
+       (7, 'highly_specialized', 'Hoch spezialisiert',
+        'Hoch spezialisiertes Wissen und kritisches Bewusstsein für Wissensgrenzen und fachübergreifende Zusammenhänge.'),
+       (8, 'research_frontier', 'Wissenschaftlich führend',
+        'Wissen an den äußersten Grenzen eines Fachgebietes und an Schnittstellen zwischen Fachgebieten.');
+--endregion
+
+--region Metadaten des Dokumentes
+CREATE TABLE document_completeness_levels
+(
+    id           integer PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO document_completeness_levels (id, name, display_name)
+VALUES (1, 'none', 'Nicht vorhanden'),
+       (2, 'partial', 'Teilweise'),
+       (3, 'substantial', 'Weitgehend'),
+       (4, 'complete', 'Vollständig');
+
+CREATE TABLE document_flashcard_statuses
+(
+    id           integer PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO document_flashcard_statuses (id, name, display_name)
+VALUES (1, 'pending', 'Ausstehend'),
+       (2, 'partially_completed', 'Teilweise abgeschlossen'),
+       (3, 'completed', 'Abgeschlossen');
+
+CREATE TABLE document_verification_statuses
+(
+    id           integer PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO document_verification_statuses (id, name, display_name)
+VALUES (1, 'unverified', 'Nicht verifiziert'),
+       (2, 'partially_verified', 'Teilweise verifiziert'),
+       (3, 'verified', 'Verifiziert');
+
+CREATE TABLE document_verification_levels
+(
+    id           integer PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO document_verification_levels (id, name, display_name)
+VALUES (1, 'self_reviewed', 'Selbst überprüft'),
+       (2, 'cross_checked', 'Quellenabgleich'),
+       (3, 'validated', 'Validiert');
+--endregion
+
+--region Knotenpunkte
+CREATE TABLE knowledge_domains
+(
+    id    integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    name  varchar(50) NOT NULL UNIQUE,
+    color varchar(7),
+    icon  bytea
+);
+
+CREATE TABLE knowledge_nodes
+(
+    entity_id                      integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    domain_id                      integer REFERENCES knowledge_domains (id),
+    parent_id                      integer REFERENCES knowledge_nodes (entity_id) DEFERRABLE,
+    knowledge_level_id             integer REFERENCES knowledge_levels (id),
+
+    name                           varchar(150) NOT NULL,
+    is_system_value                boolean      NOT NULL,
+    last_reviewed_at               timestamptz  NOT NULL DEFAULT NOW(),
+
+    pursuit_knowledge_level_id     integer REFERENCES knowledge_levels (id),
+    pursuit_completeness_level_id  integer REFERENCES document_completeness_levels (id),
+    pursuit_flashcard_status_id    integer REFERENCES document_flashcard_statuses (id),
+    pursuit_verification_status_id integer REFERENCES document_verification_statuses (id),
+    pursuit_verification_level_id  integer REFERENCES document_verification_levels (id),
+
+    CHECK (entity_id <> parent_id),
+    UNIQUE NULLS NOT DISTINCT (domain_id, parent_id, name)
+);
+CREATE INDEX idx_knowledge_nodes_domain_parent
+    ON knowledge_nodes (domain_id, parent_id);
+CREATE TABLE documents
+(
+    domain_node_id         integer PRIMARY KEY REFERENCES knowledge_nodes (entity_id) ON DELETE CASCADE,
+
+    content                text NOT NULL DEFAULT '',
+    completeness_level_id  integer REFERENCES document_completeness_levels (id),
+    flashcard_status_id    integer REFERENCES document_flashcard_statuses (id),
+    verification_status_id integer REFERENCES document_verification_statuses (id),
+    verification_level_id  integer REFERENCES document_verification_levels (id)
+);
+CREATE TABLE document_versions
+(
+    domain_node_id    integer     NOT NULL REFERENCES documents (domain_node_id) ON DELETE CASCADE,
+    version           integer     NOT NULL,
+    content           text        NOT NULL,
+    window_started_at timestamptz NOT NULL DEFAULT NOW(),
+    captured_at       timestamptz NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (domain_node_id, version)
+);
+--endregion
+
+--region Lernkarten
+CREATE TABLE flashcard_retention_classes
+(
+    id                integer PRIMARY KEY,
+    name              varchar(50)   NOT NULL UNIQUE,
+    display_name      varchar(50)   NOT NULL UNIQUE,
+    desired_retention numeric(4, 3) NOT NULL,
+
+    CHECK (desired_retention BETWEEN 0 AND 1)
+);
+INSERT INTO flashcard_retention_classes (id, name, display_name, desired_retention)
+VALUES (1, 'supplementary', 'Zusatzwissen', 0.800),
+       (2, 'general', 'Allgemeinwissen', 0.850),
+       (3, 'specialized', 'Fachwissen', 0.900),
+       (4, 'fundamental', 'Kernwissen', 0.930),
+       (5, 'essential', 'Unverzichtbares Wissen', 0.950);
+
+CREATE TABLE flashcard_review_states
+(
+    id   integer PRIMARY KEY,
+    name varchar(30) NOT NULL UNIQUE
+);
+
+INSERT INTO flashcard_review_states (id, name)
+VALUES (1, 'new'),
+       (2, 'learning'),
+       (3, 'review'),
+       (4, 'relearning');
+
+CREATE TABLE flashcards
+(
+    entity_id          integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    domain_node_id     integer NOT NULL REFERENCES knowledge_nodes (entity_id),
+
+    front              text    NOT NULL,
+    back               text    NOT NULL,
+    hint               text,
+    explanation        text,
+
+    review_state_id    integer NOT NULL DEFAULT 1 REFERENCES flashcard_review_states (id),
+    retention_class_id integer NOT NULL REFERENCES flashcard_retention_classes (id),
+
+    stability          real,
+    difficulty         real,
+
+    last_reviewed_at   timestamptz,
+    due_at             timestamptz,
+
+    CHECK (stability > 0),
+
+    CHECK (difficulty BETWEEN 1 AND 10)
+);
+CREATE INDEX idx_flashcards_due_at
+    ON flashcards (due_at);
+
+CREATE TABLE flashcard_sessions
+(
+    id         integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    ended_at   timestamptz
+);
+
+CREATE TABLE flashcard_reviews
+(
+    id                     integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    flashcard_id           integer     NOT NULL REFERENCES flashcards (entity_id) ON DELETE CASCADE,
+    session_id             integer     REFERENCES flashcard_sessions (id) ON DELETE SET NULL,
+
+    rating                 smallint    NOT NULL,
+    stability              real        NOT NULL,
+    difficulty             real        NOT NULL,
+    review_state_before_id integer     NOT NULL REFERENCES flashcard_review_states (id),
+    review_state_after_id  integer     NOT NULL REFERENCES flashcard_review_states (id),
+
+    reviewed_at            timestamptz NOT NULL DEFAULT now(),
+    duration_ms            integer     NOT NULL,
+    next_due_at            timestamptz NOT NULL,
+
+    CHECK (rating BETWEEN 1 AND 4),
+
+    CHECK (stability > 0),
+
+    CHECK (difficulty BETWEEN 1 AND 10),
+
+    CHECK (duration_ms >= 0),
+
+    CHECK (next_due_at > reviewed_at)
+);
+CREATE INDEX idx_flashcard_reviews_card_time
+    ON flashcard_reviews (flashcard_id, reviewed_at DESC, id DESC);
+CREATE INDEX idx_flashcard_reviews_session_time
+    ON flashcard_reviews (session_id, reviewed_at DESC);
+--endregion
+
+--region Kurzzeitlernen
+CREATE TABLE short_term_learning_sets
+(
+    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    title         text        NOT NULL,
+    bidirectional boolean     NOT NULL,
+    created_at    timestamptz NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE short_term_learning_card_states
+(
+    id   integer PRIMARY KEY,
+    name varchar(30) NOT NULL UNIQUE
+);
+
+INSERT INTO short_term_learning_card_states (id, name)
+VALUES (1, 'new'),
+       (2, 'learning'),
+       (3, 'completed');
+
+CREATE TABLE short_term_learning_card_ratings
+(
+    id               integer PRIMARY KEY,
+    name             varchar(30) NOT NULL UNIQUE,
+    display_name     text        NOT NULL,
+    interval_minutes integer
+);
+
+INSERT INTO short_term_learning_card_ratings (id, name, display_name, interval_minutes)
+VALUES (1, 'again', 'Nochmal', 1),
+       (2, 'hard', 'Schwer', 4),
+       (3, 'good', 'Gut', 10),
+       (4, 'easy', 'Einfach', NULL);
+
+CREATE TABLE short_term_learning_cards
+(
+    id                           integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    set_id                       integer NOT NULL REFERENCES short_term_learning_sets (id) ON DELETE CASCADE,
+    front                        text    NOT NULL,
+    hint                         text,
+    back                         text    NOT NULL,
+    front_to_back_state_id       integer NOT NULL DEFAULT 1 REFERENCES short_term_learning_card_states (id),
+    back_to_front_state_id       integer REFERENCES short_term_learning_card_states (id),
+    front_to_back_last_rating_id integer REFERENCES short_term_learning_card_ratings (id),
+    front_to_back_due_at         timestamptz,
+    back_to_front_last_rating_id integer REFERENCES short_term_learning_card_ratings (id),
+    back_to_front_due_at         timestamptz
+);
+
+CREATE INDEX idx_short_term_learning_cards_set_id
+    ON short_term_learning_cards (set_id, id);
+--endregion Kurzzeitlernen
+
+--endregion Verwirklichung
+
+--region Systemaufgaben
+
+--region Metadaten der Systemtaufgaben
+CREATE TABLE systemtask_states
+(
+    id           integer PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50)
+);
+INSERT INTO systemtask_states (id, name, display_name)
+VALUES (1, 'open', 'Offen'),
+       (2, 'in_progress', 'In Bearbeitung'),
+       (3, 'completed', 'Abgeschlossen'),
+       (4, 'cancelled', 'Abgebrochen'),
+       (5, 'expired', 'Abgelaufen');
+
+--endregion
+
+CREATE TABLE system_routine_types
+(
+    key  text PRIMARY KEY,
+    name varchar(150) NOT NULL
+);
+
+INSERT INTO system_routine_types (key, name)
+VALUES ('rss', 'RSS-Feeds lesen'),
+       ('ideas', 'Gedanken prüfen'),
+       ('learning', 'Mit Lernkarten lernen'),
+       ('media', 'Filme und Serien schauen');
+
+CREATE TABLE routines
+(
+    id                         integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    name                       varchar(150)   NOT NULL,
+    recurrence_rule            text,
+    flexible_period            text,
+    occurrences_per_period     INT,
+    expiration_policy          text           NOT NULL DEFAULT 'Never',
+    start_at                   timestamp      NOT NULL,
+    end_on                     date,
+    max_occurrences            integer CHECK (max_occurrences > 0),
+    estimated_duration_minutes integer CHECK (estimated_duration_minutes > 0),
+    is_active                  boolean        NOT NULL DEFAULT true,
+    system_routine_type_key    text UNIQUE REFERENCES system_routine_types (key),
+    entity_id                  integer UNIQUE NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    CHECK (end_on IS NULL OR end_on >= start_at:: date
+) ,
+    CHECK (expiration_policy IN ('OnNextOccurrence', 'OnWindowEnd', 'Never')),
+    CHECK ((recurrence_rule IS NOT NULL AND flexible_period IS NULL AND occurrences_per_period IS NULL)
+        OR (recurrence_rule IS NULL AND flexible_period IS NOT NULL
+            AND flexible_period IN ('Daily', 'Weekly', 'Monthly')
+            AND occurrences_per_period IS NOT NULL AND occurrences_per_period > 0
+            AND estimated_duration_minutes IS NOT NULL AND max_occurrences IS NULL))
+);
+
+CREATE TABLE routine_executions
+(
+    id                  integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    routine_id          integer     NOT NULL REFERENCES routines (id) ON DELETE CASCADE,
+    scheduled_at        timestamptz,
+    window_start        timestamptz NOT NULL,
+    window_end          timestamptz NOT NULL,
+    slot                INT         NOT NULL,
+    has_next_occurrence boolean     NOT NULL,
+    UNIQUE (routine_id, window_start, slot),
+    CHECK (window_start < window_end),
+    CHECK (slot >= 0 AND (slot > 0 OR scheduled_at IS NOT NULL)),
+    CHECK (scheduled_at IS NULL OR (scheduled_at >= window_start AND scheduled_at < window_end))
+);
+
+CREATE TABLE systemtasks
+(
+    entity_id                integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    domain_node_id           integer REFERENCES knowledge_nodes (entity_id),
+    routine_execution_id     integer UNIQUE REFERENCES routine_executions (id),
+    name                     varchar(150) NOT NULL,
+    description              text,
+    motivation               text,
+    desired_outcome          text,
+
+    state_id                 integer      NOT NULL REFERENCES systemtask_states (id),
+
+    estimated_effort_minutes integer,
+
+    due_at                   timestamptz,
+
+    CHECK (estimated_effort_minutes > 0)
+);
+CREATE INDEX idx_systemtasks_domain_node
+    ON systemtasks (domain_node_id);
+
+DELETE
+FROM context_entities assignment USING systemtasks task
+WHERE assignment.entity_id = task.entity_id AND task.domain_node_id IS NOT NULL;
+
+--region Kalender
+CREATE TABLE calendar_entries
+(
+    entity_id     integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    systemtask_id integer REFERENCES systemtasks (entity_id),
+
+    name          varchar(150) NOT NULL,
+    note          text,
+
+    start_at      timestamptz  NOT NULL,
+    end_at        timestamptz,
+    is_locked     boolean      NOT NULL,
+    CHECK (end_at IS NULL OR end_at > start_at)
+);
+--endregion
+
+--region Sessions der Systemaufgaben
+CREATE TABLE systemtask_session_presets
+(
+    id                       integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    name                     varchar(100) NOT NULL UNIQUE,
+    planned_duration_minutes integer      NOT NULL,
+
+    CHECK (planned_duration_minutes > 0)
+);
+INSERT INTO systemtask_session_presets (name, planned_duration_minutes)
+VALUES ('Kurzfokus', 15),
+       ('Pomodoro', 25),
+       ('Standard', 45),
+       ('Fokus', 60),
+       ('Deep Work', 90),
+       ('Intensivarbeit', 120);
+
+CREATE TABLE systemtask_session_states
+(
+    id           integer PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO systemtask_session_states (id, name, display_name)
+VALUES (1, 'in_progress', 'In Bearbeitung'),
+       (2, 'paused', 'Pausiert'),
+       (3, 'completed', 'Abgeschlossen'),
+       (4, 'cancelled', 'Abgebrochen');
+
+CREATE TABLE systemtask_sessions
+(
+    id                       integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    systemtask_id            integer     NOT NULL REFERENCES systemtasks (entity_id) ON DELETE CASCADE,
+    calendar_entry_id        integer     REFERENCES calendar_entries (entity_id) ON DELETE SET NULL,
+
+    note                     text,
+    state_id                 integer     NOT NULL REFERENCES systemtask_session_states (id),
+
+    planned_duration_minutes integer,
+    started_at               timestamptz NOT NULL DEFAULT NOW(),
+    ended_at                 timestamptz,
+
+    CHECK (planned_duration_minutes IS NULL OR planned_duration_minutes > 0),
+    CHECK (ended_at IS NULL OR ended_at > started_at)
+);
+CREATE TABLE systemtask_session_segments
+(
+    id         integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    session_id integer     NOT NULL REFERENCES systemtask_sessions (id) ON DELETE CASCADE,
+
+    started_at timestamptz NOT NULL DEFAULT NOW(),
+    ended_at   timestamptz,
+
+    CHECK (ended_at IS NULL OR ended_at > started_at)
+);
+CREATE UNIQUE INDEX unique_active_session_segment
+    ON systemtask_session_segments (session_id) WHERE ended_at IS NULL;
+--endregion Sessions
+
+--endregion Systemaufgaben
+
+--region RSS
+CREATE TABLE rss_feeds
+(
+    id              integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    url             text        NOT NULL UNIQUE,
+    title           text        NOT NULL,
+    last_fetched_at timestamptz,
+    enabled         boolean     NOT NULL DEFAULT TRUE,
+    is_hidden       boolean     NOT NULL DEFAULT FALSE,
+    created_at      timestamptz NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE rss_entries
+(
+    id           integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    feed_id      integer     NOT NULL REFERENCES rss_feeds (id),
+    external_id  text        NOT NULL,
+    title        text        NOT NULL,
+    url          text,
+    summary      text,
+    published_at timestamptz,
+    is_read      boolean     NOT NULL DEFAULT FALSE,
+    created_at   timestamptz NOT NULL DEFAULT NOW(),
+
+    UNIQUE (feed_id, external_id)
+);
+CREATE INDEX idx_rss_entries_feed_published
+    ON rss_entries (feed_id, published_at DESC);
+--endregion RSS
+
+--region Media
+CREATE TABLE media_types
+(
+    id   integer PRIMARY KEY,
+    name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO media_types (id, name)
+VALUES (1, 'movie'),
+       (2, 'tv');
+
+CREATE TABLE media_watch_statuses
+(
+    id   integer PRIMARY KEY,
+    name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO media_watch_statuses (id, name)
+VALUES (1, 'planned'),
+       (2, 'watching'),
+       (3, 'completed'),
+       (4, 'paused'),
+       (5, 'dropped');
+
+CREATE TABLE media_ratings
+(
+    id           integer PRIMARY KEY,
+    name         varchar(50) NOT NULL UNIQUE,
+    display_name varchar(50) NOT NULL UNIQUE
+);
+INSERT INTO media_ratings (id, name, display_name)
+VALUES (1, 'disappointing', 'Enttäuschend'),
+       (2, 'average', 'Durchschnittlich'),
+       (3, 'worth_watching', 'Sehenswert'),
+       (4, 'outstanding', 'Herausragend');
+
+CREATE TABLE media
+(
+    entity_id                 integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    tmdb_id                   integer     NOT NULL CHECK (tmdb_id > 0),
+    media_type_id             integer     NOT NULL REFERENCES media_types (id),
+    title                     text,
+    original_title            text,
+    description               text,
+    poster_path               text,
+    backdrop_path             text,
+    trailer_url               text,
+    additional_backdrop_paths text[] NOT NULL DEFAULT '{}'
+        CHECK (cardinality(additional_backdrop_paths) <= 4),
+    release_date              date,
+    runtime_minutes           integer CHECK (runtime_minutes > 0),
+    production_status         text,
+    tmdb_vote_average         double precision CHECK (tmdb_vote_average BETWEEN 0 AND 10),
+    tmdb_vote_count           integer CHECK (tmdb_vote_count >= 0),
+    personal_rating           integer REFERENCES media_ratings (id),
+    personal_notes            text,
+    watch_status_id           integer     NOT NULL DEFAULT 1 REFERENCES media_watch_statuses (id),
+    watch_count               integer     NOT NULL DEFAULT 0 CHECK (watch_count >= 0),
+    completed_at              timestamptz,
+    last_synced_at            timestamptz NOT NULL DEFAULT NOW(),
+
+    UNIQUE (tmdb_id, media_type_id),
+    CHECK (runtime_minutes IS NULL OR media_type_id = 1),
+    CHECK ((watch_status_id = 3) = (completed_at IS NOT NULL))
+);
+
+CREATE TABLE media_seasons
+(
+    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    media_id      integer NOT NULL REFERENCES media (entity_id) ON DELETE CASCADE,
+    tmdb_id       integer NOT NULL UNIQUE CHECK (tmdb_id > 0),
+    season_number integer NOT NULL CHECK (season_number >= 0),
+    title         text,
+    description   text,
+    poster_path   text,
+    release_date  date
+);
+CREATE INDEX idx_media_seasons_media_number ON media_seasons (media_id, season_number);
+
+CREATE TABLE media_episodes
+(
+    id              integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    season_id       integer NOT NULL REFERENCES media_seasons (id) ON DELETE CASCADE,
+    tmdb_id         integer NOT NULL UNIQUE CHECK (tmdb_id > 0),
+    episode_number  integer NOT NULL CHECK (episode_number >= 0),
+    title           text,
+    description     text,
+    still_path      text,
+    runtime_minutes integer CHECK (runtime_minutes > 0),
+    release_date    date,
+    is_watched      boolean NOT NULL DEFAULT FALSE,
+    watched_at      timestamptz,
+
+    CONSTRAINT media_episodes_watched_at_check CHECK (is_watched = (watched_at IS NOT NULL))
+);
+CREATE INDEX idx_media_episodes_season_number ON media_episodes (season_id, episode_number);
+
+CREATE TABLE media_genres
+(
+    id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL UNIQUE
+);
+
+CREATE TABLE media_genre_assignments
+(
+    media_id integer NOT NULL REFERENCES media (entity_id) ON DELETE CASCADE,
+    genre_id integer NOT NULL REFERENCES media_genres (id),
+
+    PRIMARY KEY (media_id, genre_id)
+);
+CREATE INDEX idx_media_genre_assignments_genre_id ON media_genre_assignments (genre_id);
+
+CREATE TABLE media_keywords
+(
+    id   integer PRIMARY KEY CHECK (id > 0),
+    name text NOT NULL
+);
+
+CREATE TABLE media_keyword_assignments
+(
+    media_id   integer NOT NULL REFERENCES media (entity_id) ON DELETE CASCADE,
+    keyword_id integer NOT NULL REFERENCES media_keywords (id),
+
+    PRIMARY KEY (media_id, keyword_id)
+);
+CREATE INDEX idx_media_keyword_assignments_keyword_id ON media_keyword_assignments (keyword_id);
+--endregion Media
+
+--region Musik
+CREATE TABLE music_ratings
+(
+    id   integer PRIMARY KEY,
+    name text NOT NULL UNIQUE
+);
+INSERT INTO music_ratings (id, name)
+VALUES (1, 'Durchschnittlich'),
+       (2, 'Hörenswert'),
+       (3, 'Herausragend');
+
+CREATE TABLE music_genres
+(
+    id        integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name      text    NOT NULL,
+    parent_id integer REFERENCES music_genres (id),
+    is_parent boolean NOT NULL DEFAULT FALSE,
+
+    CHECK (id <> parent_id)
+);
+CREATE INDEX idx_music_genres_parent_id ON music_genres (parent_id);
+
+INSERT INTO music_genres (name, is_parent)
+VALUES ('Folk', FALSE),
+       ('Soundtrack', FALSE),
+       ('Jazz', FALSE),
+       ('Latin', FALSE),
+       ('Contemporary R&B', FALSE),
+       ('Soul', FALSE),
+       ('Funk', FALSE),
+       ('Disco', FALSE),
+       ('Classical', TRUE),
+       ('Electronic', TRUE),
+       ('Hip Hop', TRUE),
+       ('Pop', TRUE),
+       ('Rock', TRUE);
+
+CREATE TABLE music_channels
+(
+    id          integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    youtube_url text NOT NULL UNIQUE,
+    name        text
+);
+
+CREATE TABLE music_languages
+(
+    id           integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code         text NOT NULL UNIQUE,
+    display_name text NOT NULL
+);
+INSERT INTO music_languages (code, display_name)
+VALUES ('OTHER', 'Andere Sprache'),
+       ('AR', 'Arabisch'),
+       ('ZH', 'Chinesisch'),
+       ('DE', 'Deutsch'),
+       ('EN', 'Englisch'),
+       ('FR', 'Französisch'),
+       ('JA', 'Japanisch'),
+       ('KO', 'Koreanisch'),
+       ('MUL', 'Mehrsprachig'),
+       ('FA', 'Persisch'),
+       ('RU', 'Russisch'),
+       ('ES', 'Spanisch'),
+       ('TR', 'Türkisch');
+
+CREATE TABLE track_variants
+(
+    id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL UNIQUE
+);
+INSERT INTO track_variants (name)
+VALUES ('Remix'),
+       ('Verlangsamt'),
+       ('Beschleunigt'),
+       ('Nightcore'),
+       ('Orchesterversion'),
+       ('Instrumentalversion'),
+       ('Cover'),
+       ('Live'),
+       ('Langfassung'),
+       ('Remastered'),
+       ('Mashup');
+
+CREATE TABLE genre_classification_ratings
+(
+    id   INT PRIMARY KEY,
+    name text NOT NULL UNIQUE
+);
+INSERT INTO genre_classification_ratings (id, name)
+VALUES (0, 'Nicht klassifiziert'),
+       (1, 'Unsicher'),
+       (2, 'Teilweise sicher'),
+       (3, 'Sicher');
+
+CREATE TABLE tracks
+(
+    entity_id                      integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    title                          text    NOT NULL,
+    rating_id                      integer REFERENCES music_ratings (id),
+    language_id                    integer REFERENCES music_languages (id),
+    youtube_id                     text    NOT NULL UNIQUE,
+    file_path                      text    NOT NULL,
+    duration                       integer NOT NULL CHECK (duration > 0), -- Whole seconds.
+    metadata                       jsonb   NOT NULL DEFAULT '{}'::jsonb,
+    channel_id                     integer REFERENCES music_channels (id),
+    view_count                     bigint CHECK (view_count >= 0),
+    like_count                     bigint CHECK (like_count >= 0),
+    thumbnail                      bytea,
+    variant_id                     integer REFERENCES track_variants (id),
+    parent_track_id                integer REFERENCES tracks (entity_id) ON DELETE SET NULL,
+    genre_classification_rating_id INT     NOT NULL DEFAULT 0 REFERENCES genre_classification_ratings (id),
+    find_similar_tracks            BOOLEAN NOT NULL DEFAULT FALSE,
+    find_original_version          BOOLEAN NOT NULL DEFAULT FALSE,
+    explore_youtube_channel        BOOLEAN NOT NULL DEFAULT FALSE,
+
+    CHECK (parent_track_id IS NULL OR variant_id IS NOT NULL),
+    CHECK (entity_id <> parent_track_id)
+);
+CREATE INDEX idx_tracks_parent_track_id ON tracks (parent_track_id);
+
+CREATE TABLE track_genre_assignments
+(
+    track_id integer NOT NULL REFERENCES tracks (entity_id) ON DELETE CASCADE,
+    genre_id integer NOT NULL REFERENCES music_genres (id),
+
+    PRIMARY KEY (track_id, genre_id)
+);
+CREATE INDEX idx_track_genre_assignments_genre_id ON track_genre_assignments (genre_id);
+
+CREATE TABLE playback_sessions
+(
+    id           integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    track_id     integer     NOT NULL REFERENCES tracks (entity_id) ON DELETE CASCADE,
+    started_at   timestamptz NOT NULL,
+    ended_at     timestamptz,
+    is_completed boolean     NOT NULL DEFAULT false,
+
+    CHECK (NOT is_completed OR ended_at IS NOT NULL),
+    CHECK (ended_at >= started_at)
+);
+CREATE INDEX idx_playback_sessions_track_id ON playback_sessions (track_id);
+
+CREATE TABLE playback_segments
+(
+    id                integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    session_id        integer     NOT NULL REFERENCES playback_sessions (id) ON DELETE CASCADE,
+    started_at        timestamptz NOT NULL,
+    ended_at          timestamptz,
+    last_synced_at    timestamptz NOT NULL,
+    start_position_ms bigint      NOT NULL CHECK (start_position_ms >= 0),
+    end_position_ms   bigint      NOT NULL CHECK (end_position_ms >= start_position_ms),
+
+    CHECK (last_synced_at >= started_at),
+    CHECK (ended_at = last_synced_at)
+);
+CREATE INDEX idx_playback_segments_session_id ON playback_segments (session_id);
+CREATE UNIQUE INDEX unique_open_playback_segment
+    ON playback_segments (session_id) WHERE ended_at IS NULL;
+--endregion Musik
+
+--region Sources
+-- Zotero itemTypes und deutsche Anzeigenamen aus dem Translation-Server-Schema.
+CREATE TABLE resource_types
+(
+    id           smallint PRIMARY KEY,
+    name         text NOT NULL UNIQUE,
+    display_name text NOT NULL
+);
+INSERT INTO resource_types (id, name, display_name)
+VALUES (1, 'annotation', 'Anmerkung'),
+       (2, 'artwork', 'Kunstwerk'),
+       (3, 'attachment', 'Anhang'),
+       (4, 'audioRecording', 'Tonaufnahme'),
+       (5, 'bill', 'Gesetzentwurf'),
+       (6, 'blogPost', 'Blog-Post'),
+       (7, 'book', 'Buch'),
+       (8, 'bookSection', 'Buchteil'),
+       (9, 'case', 'Gerichtsentscheidung'),
+       (10, 'computerProgram', 'Software'),
+       (11, 'conferencePaper', 'Konferenz-Paper'),
+       (12, 'dataset', 'Datensatz'),
+       (13, 'dictionaryEntry', 'Wörterbucheintrag'),
+       (14, 'document', 'Dokument'),
+       (15, 'email', 'E-Mail'),
+       (16, 'encyclopediaArticle', 'Enzyklopädieartikel'),
+       (17, 'film', 'Film'),
+       (18, 'forumPost', 'Foren-Eintrag'),
+       (19, 'hearing', 'Anhörung'),
+       (20, 'instantMessage', 'Instant-Message'),
+       (21, 'interview', 'Interview'),
+       (22, 'journalArticle', 'Zeitschriftenartikel'),
+       (23, 'letter', 'Brief'),
+       (24, 'magazineArticle', 'Magazin-Artikel'),
+       (25, 'manuscript', 'Manuskript'),
+       (26, 'map', 'Karte'),
+       (27, 'newspaperArticle', 'Zeitungsartikel'),
+       (28, 'note', 'Notiz'),
+       (29, 'patent', 'Patent'),
+       (30, 'podcast', 'Podcast'),
+       (31, 'preprint', 'Preprint'),
+       (32, 'presentation', 'Vortrag'),
+       (33, 'radioBroadcast', 'Radiosendung'),
+       (34, 'report', 'Bericht'),
+       (35, 'standard', 'Norm'),
+       (36, 'statute', 'Gesetz'),
+       (37, 'thesis', 'Dissertation'),
+       (38, 'tvBroadcast', 'Fernsehsendung'),
+       (39, 'videoRecording', 'Videoaufnahme'),
+       (40, 'webpage', 'Webseite');
+
+CREATE TABLE sources
+(
+    id                INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    resource_type_id  smallint    NOT NULL REFERENCES resource_types (id),
+    title             text,
+    url               text,
+    file_path         text,
+    description       text,
+    thumbnail_url     text,
+    metadata          jsonb       NOT NULL,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    updated_at        timestamptz NOT NULL DEFAULT now(),
+    favicon           bytea,
+    favicon_mime_type text,
+    CONSTRAINT sources_location_check CHECK ((url IS NULL) <> (file_path IS NULL))
+);
+
+CREATE TABLE domain_node_sources
+(
+    domain_node_id integer NOT NULL REFERENCES knowledge_nodes (entity_id) ON DELETE CASCADE,
+    source_id      INT     NOT NULL REFERENCES sources (id) ON DELETE CASCADE,
+    PRIMARY KEY (domain_node_id, source_id)
+);
+--endregion Sources
+
+CREATE TABLE text_categories
+(
+    id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL
+);
+
+CREATE TABLE books
+(
+    id              INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    title           text    NOT NULL,
+    author          text    NOT NULL,
+    epub_file_path  text    NOT NULL UNIQUE,
+    cover_file_path text,
+    chapter_index   integer NOT NULL DEFAULT 0 CHECK (chapter_index >= 0)
+);
+
+CREATE TABLE text_entry_kinds
+(
+    name         text PRIMARY KEY,
+    display_name text NOT NULL
+);
+
+INSERT INTO text_entry_kinds (name, display_name)
+VALUES ('highlight', 'Markierung'),
+       ('quote', 'Zitat'),
+       ('poem', 'Gedicht');
+
+CREATE TABLE text_entries
+(
+    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind          text        NOT NULL REFERENCES text_entry_kinds (name),
+    category_id   integer     REFERENCES text_categories (id) ON DELETE SET NULL,
+    title         text,
+    content       text        NOT NULL,
+    author        text,
+    book_id       INT         REFERENCES books (id) ON DELETE SET NULL,
+    chapter_index integer CHECK (chapter_index >= 0),
+    start_offset  integer CHECK (start_offset >= 0),
+    end_offset    integer CHECK (end_offset > start_offset),
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    CHECK (author IS NULL OR (book_id IS NULL AND chapter_index IS NULL)),
+    CHECK ((start_offset IS NULL AND end_offset IS NULL)
+        OR (chapter_index IS NOT NULL AND start_offset IS NOT NULL AND end_offset IS NOT NULL)),
+    UNIQUE (book_id, chapter_index, start_offset, end_offset)
+);
+
+CREATE TABLE journal_prompts
+(
+    id          int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    period_type integer NOT NULL CHECK (period_type BETWEEN 0 AND 3),
+    title       text    NOT NULL,
+    icon        bytea
+);
+
+INSERT INTO journal_prompts (period_type, title)
+VALUES (0, 'Was ist gut gelaufen?'),
+       (0, 'Was habe ich dazugelernt?'),
+       (0, 'Was hat mich beschäftigt?'),
+       (1, 'Welche Fortschritte habe ich gemacht?'),
+       (1, 'Welche Schwierigkeiten sind aufgetreten?'),
+       (2, 'Welche Veränderungen habe ich an mir wahrgenommen?'),
+       (2, 'Wie zufrieden bin ich?'),
+       (3, 'Welche Ereignisse und Entscheidungen haben mich besonders geprägt?'),
+       (3, 'Was waren meine bedeutendsten Errungenschaften?'),
+       (3, 'Wie habe ich mich verändert?'),
+       (3, 'Wie wars?'),
+       (3, 'Was erhoffe ich mir vom kommenden Jahr?');
+
+CREATE TABLE journal_entries
+(
+    id         INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    prompt_id  int REFERENCES journal_prompts (id),
+    content    text        NOT NULL,
+    date       date        NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (prompt_id, date)
+);
+
+CREATE INDEX journal_entries_date_idx ON journal_entries (date);
+
+-- Wissensbereiche und ihre Systemknoten
+WITH domain_seed (position, name, node_names) AS (VALUES (1, 'Mathematik', ARRAY[
+    'Mengenlehre und Grundlagen der Mathematik',
+                                                          'Mathematische Logik und Beweistheorie',
+                                                          'Zahlentheorie',
+                                                          'Algebra und lineare Algebra',
+                                                          'Analysis und Differentialgleichungen',
+                                                          'Geometrie',
+                                                          'Topologie',
+                                                          'Diskrete Mathematik',
+                                                          'Wahrscheinlichkeitstheorie und stochastische Prozesse',
+                                                          'Statistik',
+                                                          'Numerische Mathematik',
+                                                          'Optimierung und Operations Research',
+                                                          'Mathematische Modellierung und angewandte Mathematik'
+                                                              ]),
+                                                         (2, 'Informatik und Informationswissenschaft', ARRAY[
+                                                             'Theoretische Informatik',
+                                                          'Informationswissenschaft',
+                                                          'Computational Science',
+                                                          'Data Science',
+                                                          'Programmierung und Programmiersprachen',
+                                                          'Softwaretechnik',
+                                                          'Betriebssysteme',
+                                                          'Rechnerarchitektur und Computersysteme',
+                                                          'Computernetzwerke',
+                                                          'Datenbanken und Informationssysteme',
+                                                          'IT-Sicherheit und Kryptografie',
+                                                          'Künstliche Intelligenz',
+                                                          'Computergrafik und Visualisierung',
+                                                          'Mensch-Computer-Interaktion',
+                                                          'Verteilte Systeme'
+                                                              ]),
+                                                         (3, 'Physik', ARRAY[
+                                                             'Mechanik',
+                                                          'Thermodynamik und statistische Physik ',
+                                                          'Elektromagnetismus',
+                                                          'Optik',
+                                                          'Akustik und Schwingungslehre',
+                                                          'Quantenphysik',
+                                                          'Relativitätstheorie und Gravitation',
+                                                          'Atom- und Molekülphysik',
+                                                          'Kern- und Teilchenphysik'
+                                                              ]),
+                                                         (4, 'Chemie', ARRAY[
+                                                             'Allgemeine Chemie',
+                                                          'Organische Chemie',
+                                                          'Anorganische Chemie',
+                                                          'Physikalische Chemie',
+                                                          'Analytische Chemie'
+                                                              ]),
+                                                         (5, 'Biologie', ARRAY[
+                                                             'Allgemeine Biologie',
+                                                          'Anatomie und Physiologie',
+                                                          'Zellbiologie',
+                                                          'Biochemie',
+                                                          'Molekularbiologie',
+                                                          'Genetik',
+                                                          'Biophysik',
+                                                          'Mikrobiologie',
+                                                          'Mykologie',
+                                                          'Virologie',
+                                                          'Botanik',
+                                                          'Zoologie',
+                                                          'Ökologie',
+                                                          'Evolutionsbiologie',
+                                                          'Entwicklungsbiologie',
+                                                          'Neurowissenschaften',
+                                                          'Immunologie'
+                                                              ]),
+                                                         (6, 'Astronomie und Astrophysik', ARRAY[
+                                                             'Kosmologie',
+                                                          'Stellarastronomie und Sternphysik',
+                                                          'Planetologie',
+                                                          'Galaktische und extragalaktische Astronomie'
+                                                              ]),
+                                                         (7, 'Geowissenschaften', ARRAY[
+                                                             'Geologie',
+                                                          'Geophysik',
+                                                          'Geochemie',
+                                                          'Mineralogie und Petrologie',
+                                                          'Geomorphologie und Bodenkunde',
+                                                          'Meteorologie und Klimatologie',
+                                                          'Ozeanografie und Hydrologie',
+                                                          'Glaziologie und Kryosphärenforschung'
+                                                              ]),
+                                                         (8, 'Umweltwissenschaften', ARRAY[
+                                                             'Umweltbelastungen und Umweltveränderungen',
+                                                          'Natur- und Biodiversitätsschutz',
+                                                          'Nachhaltigkeit und Ressourcenmanagement'
+                                                              ]),
+                                                         (9, 'Medizin und Gesundheitswissenschaften', ARRAY[
+                                                             'Pathologie und Pathophysiologie',
+                                                          'Innere Medizin',
+                                                          'Ernährungswissenschaften',
+                                                          'Neurologie',
+                                                          'Frauenheilkunde und Geburtshilfe',
+                                                          'Dermatologie',
+                                                          'Augenheilkunde',
+                                                          'Hals-Nasen-Ohren-Heilkunde',
+                                                          'Pharmakologie und Toxikologie',
+                                                          'Zahnmedizin',
+                                                          'Psychiatrie'
+                                                              ]),
+                                                         (10, 'Technologie und Ingenieurwesen', ARRAY[
+                                                             'Maschinenbau',
+                                                          'Elektrotechnik und Elektronik',
+                                                          'Energietechnik',
+                                                          'Mechatronik und Robotik',
+                                                          'Werkstoffwissenschaft und Materialtechnik',
+                                                          'Verfahrenstechnik',
+                                                          'Systemtechnik und Systems Engineering',
+                                                          'Architektur und Gebäudetechnik',
+                                                          'Bauingenieurwesen',
+                                                          'Fahrzeug- und Verkehrstechnik',
+                                                          'Kommunikations- und Nachrichtentechnik',
+                                                          'Produktionstechnik und Fertigung',
+                                                          'Landwirtschaft und Agrartechnik',
+                                                          'Medizintechnik',
+                                                          'Biotechnologie',
+                                                          'Umwelttechnik'
+                                                              ]),
+                                                         (11, 'Psychologie', ARRAY[
+                                                             'Allgemeine Psychologie',
+                                                          'Entwicklungspsychologie',
+                                                          'Differentielle und Persönlichkeitspsychologie',
+                                                          'Sozialpsychologie',
+                                                          'Biologische und Neuropsychologie'
+                                                              ]),
+                                                         (12, 'Sozialwissenschaften', ARRAY[
+                                                             'Soziologie',
+                                                          'Politikwissenschaft',
+                                                          'Rechtswissenschaft',
+                                                          'Kommunikations- und Medienwissenschaft',
+                                                          'Kriminologie',
+                                                          'Sozialpolitik und Sozialwesen'
+                                                              ]),
+                                                         (13, 'Wirtschaftswissenschaften', ARRAY[
+                                                             'Volkswirtschaftslehre Wirtschaftssysteme, Wirtschaftsgeschichte)',
+                                                          'Betriebswirtschaftslehre',
+                                                          'Finanzwirtschaft',
+                                                          'Produktions- und Logistikmanagement',
+                                                          'Wirtschaftspolitik und öffentliche Finanzen',
+                                                          'Internationale Wirtschaft'
+                                                              ]),
+                                                         (14, 'Philosophie', ARRAY[
+                                                             'Metaphysik',
+                                                          'Erkenntnistheorie',
+                                                          'Logik',
+                                                          'Ethik',
+                                                          'Ästhetik',
+                                                          'Philosophie des Geistes',
+                                                          'Philosophische Anthropologie'
+                                                              ]),
+                                                         (15, 'Kunst', ARRAY[
+                                                             'Kunst- und Farbtheorie',
+                                                          'Zeichnung und Malerei',
+                                                          'Musik',
+                                                          'Tanz'
+                                                              ]),
+                                                         (16, 'Sport', ARRAY[
+                                                             'Krafttraining',
+                                                          'Bodybuilding',
+                                                          'Calisthenics',
+                                                          'Funktionelles Fitnesstraining',
+                                                          'Beweglichkeit und Körperbeherrschung',
+                                                          'Ausdauer',
+                                                          'Schnellkraft- und Sprungkrafttraining'
+                                                              ])),
+     new_domains AS (
+INSERT
+INTO knowledge_domains (name)
+SELECT name
+FROM domain_seed
+ORDER BY position RETURNING id, name
+),
+node_seed AS (
+SELECT new_domains.id AS domain_id, node.name, nextval(pg_get_serial_sequence('entities', 'id')):: integer AS entity_id
+FROM domain_seed
+    JOIN new_domains
+ON new_domains.name = domain_seed.name
+    CROSS JOIN LATERAL unnest(domain_seed.node_names)
+WITH ORDINALITY AS node(name, position)
+ORDER BY domain_seed.position, node.position
+    ),
+    new_entities AS (
+INSERT
+INTO entities (id, type_id) OVERRIDING SYSTEM VALUE
+SELECT node_seed.entity_id, entity_types.id
+FROM node_seed
+    CROSS JOIN entity_types
+WHERE entity_types.name = 'domain_node'
+    RETURNING id
+    )
+INSERT
+INTO knowledge_nodes (entity_id, domain_id, name, is_system_value)
+SELECT node_seed.entity_id, node_seed.domain_id, node_seed.name, TRUE
+FROM node_seed
+         JOIN new_entities ON new_entities.id = node_seed.entity_id;
