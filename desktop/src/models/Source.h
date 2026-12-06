@@ -8,7 +8,7 @@
 #include <QUrl>
 
 struct Source {
-    QString id;
+    int id;
     QString title;
     QString url;
     QString filePath;

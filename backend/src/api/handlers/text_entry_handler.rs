@@ -7,7 +7,6 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 pub async fn get_collection(State(pool): State<PgPool>) -> ApiResult<Json<TextCollection>> {
     let entries = text_entry_repository::get_entries(&pool, None, None).await?;
@@ -20,7 +19,7 @@ pub async fn get_collection(State(pool): State<PgPool>) -> ApiResult<Json<TextCo
 
 pub async fn get_chapter_entries(
     State(pool): State<PgPool>,
-    Path((book_id, chapter_index)): Path<(Uuid, i32)>,
+    Path((book_id, chapter_index)): Path<(i32, i32)>,
 ) -> ApiResult<Json<Vec<TextEntry>>> {
     if chapter_index < 0 {
         return Err(ApiError::BadRequest);

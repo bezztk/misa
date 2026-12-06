@@ -58,7 +58,7 @@ private:
     RssView *openRss();
     SourceView *openSources();
     BooksView *openBooks();
-    BookReader *openBook(const QString &id, const QString &title);
+    BookReader *openBook(int id, const QString &title);
     TextCollectionView *openTextEntries();
     void openFiles();
     MediaView *openMedia();

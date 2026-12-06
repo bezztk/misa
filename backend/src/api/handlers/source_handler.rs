@@ -2,7 +2,6 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::source::{
@@ -28,7 +27,7 @@ pub async fn get_node_sources(
 
 pub async fn link_node_source(
     State(pool): State<PgPool>,
-    Path((node_id, source_id)): Path<(i32, Uuid)>,
+    Path((node_id, source_id)): Path<(i32, i32)>,
 ) -> ApiResult<StatusCode> {
     source_repository::link_node_source(&pool, node_id, source_id).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -36,7 +35,7 @@ pub async fn link_node_source(
 
 pub async fn unlink_node_source(
     State(pool): State<PgPool>,
-    Path((node_id, source_id)): Path<(i32, Uuid)>,
+    Path((node_id, source_id)): Path<(i32, i32)>,
 ) -> ApiResult<StatusCode> {
     source_repository::unlink_node_source(&pool, node_id, source_id).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -80,8 +79,9 @@ pub async fn create_document_source(
         return Err(ApiError::BadRequest);
     };
     if title.is_empty()
-        || folder.len() != 36
-        || Uuid::parse_str(folder).is_err()
+        || !folder
+            .parse::<i64>()
+            .is_ok_and(|id| id > 0 && id.to_string() == folder)
         || filename.trim_end_matches([' ', '.']).is_empty()
         || filename.contains(['/', '\\', ':', '\0'])
     {
@@ -94,7 +94,7 @@ pub async fn create_document_source(
 
 pub async fn delete_source(
     State(pool): State<PgPool>,
-    Path(id): Path<Uuid>,
+    Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
     if !source_repository::delete_source(&pool, id).await? {
         return Err(ApiError::NotFound);
@@ -104,7 +104,7 @@ pub async fn delete_source(
 
 pub async fn update_title(
     State(pool): State<PgPool>,
-    Path(id): Path<Uuid>,
+    Path(id): Path<i32>,
     Json(payload): Json<UpdateSourceTitleRequest>,
 ) -> ApiResult<StatusCode> {
     let title = payload.title.trim();

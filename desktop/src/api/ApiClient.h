@@ -223,10 +223,10 @@ public:
     void getSources();
     void createSource(const QString &url);
     bool createDocumentSource(const QString &file, const QString &title);
-    void updateSourceTitle(const QString &id, const QString &title);
+    void updateSourceTitle(int id, const QString &title);
     void deleteSource(const Source &source);
     void getTextEntries();
-    void getChapterTextEntries(const QString &bookId, int chapterIndex, QObject &context,
+    void getChapterTextEntries(int bookId, int chapterIndex, QObject &context,
                                std::function<void(QList<TextEntry>)> received);
     void getTextCategories(QObject &context, std::function<void(std::vector<TextCategory>)> received);
     void saveTextEntry(const TextEntry &entry);
@@ -238,11 +238,11 @@ public:
     void saveJournalEntry(const JournalEntry &entry, std::function<void(bool)> finished = {});
     void deleteJournalEntry(int id);
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
-    void getBook(const QString &id, QObject &context,
+    void getBook(int id, QObject &context,
                  std::function<void(std::optional<Book>)> received);
-    void createBook(const QString &id, const QString &title, const QString &author,
+    void createBook(qint64 directoryId, const QString &title, const QString &author,
                     bool hasCover, std::function<void()> rejected);
-    void updateBookChapter(const QString &id, int chapterIndex, LoadFinished finished);
+    void updateBookChapter(int id, int chapterIndex, LoadFinished finished);
     void getFileRoots(QObject &context, std::function<void(std::vector<FileRoot>)> received);
     void getFileEntries(const FileLocation &location, QObject &context,
                         std::function<void(std::vector<FileEntry>)> received);
@@ -280,8 +280,8 @@ public:
     void rateShortTermLearningCard(int id, bool reverse, ShortTermLearningRating rating,
         QObject &context, std::function<void(std::optional<ShortTermLearningProgress>)> received);
     void getNodeSources(int nodeId);
-    void linkNodeSource(int nodeId, const QString &sourceId);
-    void unlinkNodeSource(int nodeId, const QString &sourceId);
+    void linkNodeSource(int nodeId, int sourceId);
+    void unlinkNodeSource(int nodeId, int sourceId);
     void getDomainTree(LoadFinished finished = {});
     void updateDomain(int id, const std::optional<QString>& color,
                       const std::optional<QByteArray>& icon);
@@ -342,7 +342,7 @@ private:
     void sendChange(const QString &path, const QByteArray &method,
                     const QJsonObject &body, void (ApiClient::*changed)(),
                     std::function<void(bool)> finished = {});
-    void changeNodeSource(int nodeId, const QString &sourceId, const QByteArray &method);
+    void changeNodeSource(int nodeId, int sourceId, const QByteArray &method);
     static QUrl fileUrl(const QString &path, const FileLocation &location);
     void sendFileChange(const QUrl &url, const QByteArray &method, const QJsonObject &body,
                         QObject &context, LoadFinished finished);

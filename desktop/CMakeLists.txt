@@ -47,6 +47,7 @@ add_executable(desktop
         src/api/ApiClientWork.cpp
         src/api/ApiClient.h
         src/api/ApiJson.h
+        src/ImportDirectory.h
         src/books/Epub.cpp
         src/books/Epub.h
         src/ui/Theme.cpp

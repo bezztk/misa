@@ -1,10 +1,9 @@
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
-use uuid::Uuid;
 
 #[derive(FromRow, Serialize)]
 pub struct Book {
-    pub id: Uuid,
+    pub id: i32,
     pub title: String,
     pub author: String,
     pub epub_file_path: String,
@@ -14,7 +13,7 @@ pub struct Book {
 
 #[derive(Deserialize)]
 pub struct CreateBook {
-    pub id: Uuid,
+    pub directory_id: i64,
     pub title: String,
     pub author: String,
     pub has_cover: bool,

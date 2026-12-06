@@ -201,7 +201,7 @@ void TextCollectionView::renderCards() {
         details->setStyleSheet(detailStyle);
         cardLayout->addWidget(details, contentRow + 1, 0, 1, columns);
 
-        if (!entry.bookId.isEmpty()) {
+        if (entry.bookId) {
             auto *book = entryLabel(card, detailFontSize);
             book->setStyleSheet(detailStyle);
             if (entry.chapterIndex) {

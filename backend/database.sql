@@ -1085,7 +1085,7 @@ VALUES (1, 'annotation', 'Anmerkung'),
 
 CREATE TABLE sources
 (
-    id                uuid PRIMARY KEY     DEFAULT gen_random_uuid(),
+    id                INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     resource_type_id  smallint    NOT NULL REFERENCES resource_types (id),
     title             text,
     url               text,
@@ -1103,7 +1103,7 @@ CREATE TABLE sources
 CREATE TABLE domain_node_sources
 (
     domain_node_id integer NOT NULL REFERENCES knowledge_nodes (entity_id) ON DELETE CASCADE,
-    source_id      uuid    NOT NULL REFERENCES sources (id) ON DELETE CASCADE,
+    source_id      INT     NOT NULL REFERENCES sources (id) ON DELETE CASCADE,
     PRIMARY KEY (domain_node_id, source_id)
 );
 --endregion Sources
@@ -1116,10 +1116,10 @@ CREATE TABLE text_categories
 
 CREATE TABLE books
 (
-    id              uuid PRIMARY KEY,
+    id              INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     title           text    NOT NULL,
     author          text    NOT NULL,
-    epub_file_path  text    NOT NULL,
+    epub_file_path  text    NOT NULL UNIQUE,
     cover_file_path text,
     chapter_index   integer NOT NULL DEFAULT 0 CHECK (chapter_index >= 0)
 );
@@ -1143,7 +1143,7 @@ CREATE TABLE text_entries
     title         text,
     content       text        NOT NULL,
     author        text,
-    book_id       uuid        REFERENCES books (id) ON DELETE SET NULL,
+    book_id       INT         REFERENCES books (id) ON DELETE SET NULL,
     chapter_index integer CHECK (chapter_index >= 0),
     start_offset  integer CHECK (start_offset >= 0),
     end_offset    integer CHECK (end_offset > start_offset),

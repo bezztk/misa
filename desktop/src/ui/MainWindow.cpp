@@ -580,7 +580,7 @@ TextCollectionView *MainWindow::openTextEntries() {
         "text-entries", "Textsammlung", Icons::get(Icons::Quotes), [this] {
             auto *view = new TextCollectionView(apiClient);
             connect(view, &TextCollectionView::bookTextEntryRequested, this, [this](const TextEntry &entry) {
-                openBook(entry.bookId, entry.bookTitle)->openTextEntry(entry);
+                openBook(*entry.bookId, entry.bookTitle)->openTextEntry(entry);
             });
             return view;
         }
@@ -591,7 +591,7 @@ BooksView *MainWindow::openBooks() {
     return static_cast<BooksView *>(workspaceManager->openView(
         "books", "Bücher", Icons::get(Icons::Book), [this] {
             auto *view = new BooksView(apiClient);
-            connect(view, &BooksView::bookRequested, this, [this](const QString &id, const QString &title) {
+            connect(view, &BooksView::bookRequested, this, [this](const int id, const QString &title) {
                 openBook(id, title);
             });
             return view;
@@ -599,10 +599,10 @@ BooksView *MainWindow::openBooks() {
     ));
 }
 
-BookReader *MainWindow::openBook(const QString &id, const QString &title) {
+BookReader *MainWindow::openBook(const int id, const QString &title) {
     auto reader = std::make_shared<QPointer<BookReader>>();
     return static_cast<BookReader *>(workspaceManager->openView(
-        "books:" + id, title, Icons::get(Icons::Book),
+        QString("books:%1").arg(id), title, Icons::get(Icons::Book),
         [this, id, reader] {
             *reader = new BookReader(apiClient, id);
             return reader->data();

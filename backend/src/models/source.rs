@@ -1,11 +1,10 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use uuid::Uuid;
 
 #[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct Source {
-    pub id: Uuid,
+    pub id: i32,
     pub resource_type_id: i16,
     pub resource_type: String,
     pub title: Option<String>,
@@ -33,7 +32,7 @@ pub struct CreateDocumentSourceRequest {
 
 #[derive(Debug, Serialize)]
 pub struct CreateSourceResponse {
-    pub id: Uuid,
+    pub id: i32,
 }
 
 #[derive(Debug, Deserialize)]

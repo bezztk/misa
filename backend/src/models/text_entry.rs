@@ -1,7 +1,6 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
-use uuid::Uuid;
 
 #[derive(FromRow, Serialize)]
 pub struct TextEntry {
@@ -11,7 +10,7 @@ pub struct TextEntry {
     pub title: Option<String>,
     pub content: String,
     pub author: Option<String>,
-    pub book_id: Option<Uuid>,
+    pub book_id: Option<i32>,
     pub book_title: Option<String>,
     pub chapter_index: Option<i32>,
     pub start_offset: Option<i32>,
@@ -48,7 +47,7 @@ impl SaveTextEntry {
 pub struct CreateTextEntry {
     #[serde(flatten)]
     pub entry: SaveTextEntry,
-    pub book_id: Option<Uuid>,
+    pub book_id: Option<i32>,
     pub chapter_index: Option<i32>,
     pub start_offset: Option<i32>,
     pub end_offset: Option<i32>,

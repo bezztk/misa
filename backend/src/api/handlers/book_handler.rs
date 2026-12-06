@@ -5,13 +5,12 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 pub async fn list(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Book>>> {
     Ok(Json(book_repository::list(&pool).await?))
 }
 
-pub async fn get(State(pool): State<PgPool>, Path(id): Path<Uuid>) -> ApiResult<Json<Book>> {
+pub async fn get(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<Json<Book>> {
     let book = book_repository::get(&pool, id)
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -22,7 +21,7 @@ pub async fn create(
     State(pool): State<PgPool>,
     Json(book): Json<CreateBook>,
 ) -> ApiResult<StatusCode> {
-    if book.title.trim().is_empty() {
+    if book.title.trim().is_empty() || book.directory_id <= 0 {
         return Err(ApiError::BadRequest);
     }
     book_repository::create(&pool, &book).await?;
@@ -31,7 +30,7 @@ pub async fn create(
 
 pub async fn update_chapter(
     State(pool): State<PgPool>,
-    Path(id): Path<Uuid>,
+    Path(id): Path<i32>,
     Json(progress): Json<BookProgress>,
 ) -> ApiResult<StatusCode> {
     if progress.chapter_index < 0 {

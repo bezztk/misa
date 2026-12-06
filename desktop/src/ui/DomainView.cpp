@@ -1651,7 +1651,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 }
 
                 const int nodeId = currentNodeId;
-                const QString sourceId = index.data(Qt::UserRole).toString();
+                const int sourceId = index.data(Qt::UserRole).toInt();
                 QMenu menu(sourceListView);
                 QAction *unlinkAction = menu.addAction(
                     Icons::get(Icons::Delete),
@@ -2325,7 +2325,7 @@ void DomainView::addSource(const int nodeId) {
     search->setCompleter(completer);
     connect(completer, qOverload<const QModelIndex &>(&QCompleter::activated), &dialog,
             [this, &dialog, nodeId](const QModelIndex &index) {
-                apiClient.linkNodeSource(nodeId, index.data(Qt::UserRole).toString());
+                apiClient.linkNodeSource(nodeId, index.data(Qt::UserRole).toInt());
                 dialog.accept();
             });
 

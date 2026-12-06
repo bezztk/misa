@@ -10,7 +10,7 @@
 namespace {
 Book bookFromJson(const QJsonObject &book) {
     return {
-        book["id"].toString(),
+        book["id"].toInt(),
         book["title"].toString(),
         book["author"].toString(),
         book["epub_file_path"].toString(),
@@ -37,9 +37,9 @@ void ApiClient::getBooks(QObject &context, std::function<void(QList<Book>)> rece
 }
 
 void ApiClient::getBook(
-    const QString &id, QObject &context, std::function<void(std::optional<Book>)> received
+    const int id, QObject &context, std::function<void(std::optional<Book>)> received
 ) {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(QString(PATH_BOOKS) + '/' + id)));
+    auto *reply = manager.get(QNetworkRequest(buildUrl(QString("%1/%2").arg(PATH_BOOKS).arg(id))));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
         QJsonDocument response;
@@ -52,12 +52,14 @@ void ApiClient::getBook(
 }
 
 void ApiClient::createBook(
-    const QString &id, const QString &title, const QString &author, const bool hasCover,
+    const qint64 directoryId, const QString &title, const QString &author, const bool hasCover,
     std::function<void()> rejected
 ) {
     QNetworkRequest request(buildUrl(PATH_BOOKS));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    const QJsonObject body{{"id", id}, {"title", title}, {"author", author}, {"has_cover", hasCover}};
+    const QJsonObject body{
+        {"directory_id", directoryId}, {"title", title}, {"author", author}, {"has_cover", hasCover}
+    };
     auto *reply = manager.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     connect(reply, &QNetworkReply::finished, this, [this, reply, rejected = std::move(rejected)] {
         if (requestSucceeded(reply)) {
@@ -69,7 +71,7 @@ void ApiClient::createBook(
     });
 }
 
-void ApiClient::updateBookChapter(const QString &id, const int chapterIndex, LoadFinished finished) {
-    sendChange(QString(PATH_BOOKS) + '/' + id, "PATCH", {{"chapter_index", chapterIndex}},
+void ApiClient::updateBookChapter(const int id, const int chapterIndex, LoadFinished finished) {
+    sendChange(QString("%1/%2").arg(PATH_BOOKS).arg(id), "PATCH", {{"chapter_index", chapterIndex}},
                nullptr, std::move(finished));
 }

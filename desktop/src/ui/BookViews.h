@@ -29,7 +29,7 @@ public:
     void importBook(QAction &action);
 
 signals:
-    void bookRequested(const QString &id, const QString &title);
+    void bookRequested(int id, const QString &title);
 
 private:
     void refresh();
@@ -42,7 +42,7 @@ private:
 
 class BookReader final : public QWidget {
 public:
-    BookReader(ApiClient &apiClient, const QString &id, QWidget *parent = nullptr);
+    BookReader(ApiClient &apiClient, int id, QWidget *parent = nullptr);
     void openTextEntry(const TextEntry &entry);
     void saveBeforeClose(std::function<void()> continuation);
 
@@ -65,7 +65,7 @@ private:
     void savePendingBookmark();
 
     ApiClient &apiClient;
-    QString bookId;
+    int bookId;
     QString bookAuthor;
     QString epubFile;
     QLabel *status;

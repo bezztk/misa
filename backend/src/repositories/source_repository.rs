@@ -1,6 +1,5 @@
 use serde_json::Value;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use crate::models::source::{Favicon, Source};
 
@@ -32,7 +31,7 @@ pub async fn get_node_sources(pool: &PgPool, node_id: i32) -> Result<Vec<Source>
 pub async fn link_node_source(
     pool: &PgPool,
     node_id: i32,
-    source_id: Uuid,
+    source_id: i32,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO domain_node_sources (domain_node_id, source_id)
@@ -48,7 +47,7 @@ pub async fn link_node_source(
 pub async fn unlink_node_source(
     pool: &PgPool,
     node_id: i32,
-    source_id: Uuid,
+    source_id: i32,
 ) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM domain_node_sources WHERE domain_node_id = $1 AND source_id = $2")
         .bind(node_id)
@@ -66,7 +65,7 @@ pub async fn create_source(
     description: Option<&str>,
     metadata: &Value,
     favicon: Option<&Favicon>,
-) -> Result<Uuid, sqlx::Error> {
+) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO sources (resource_type_id, title, url, description, metadata, favicon, favicon_mime_type)
          VALUES ((SELECT id FROM resource_types WHERE name = $1), $2, $3, $4, $5, $6, $7)
@@ -87,7 +86,7 @@ pub async fn create_document_source(
     pool: &PgPool,
     title: &str,
     file_path: &str,
-) -> Result<Uuid, sqlx::Error> {
+) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO sources (resource_type_id, title, file_path, metadata)
          VALUES ((SELECT id FROM resource_types WHERE name = 'document'), $1, $2, '[]'::jsonb)
@@ -99,7 +98,7 @@ pub async fn create_document_source(
     .await
 }
 
-pub async fn delete_source(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn delete_source(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
     let result = sqlx::query("DELETE FROM sources WHERE id = $1")
         .bind(id)
         .execute(pool)
@@ -107,7 +106,7 @@ pub async fn delete_source(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error>
     Ok(result.rows_affected() > 0)
 }
 
-pub async fn update_title(pool: &PgPool, id: Uuid, title: &str) -> Result<bool, sqlx::Error> {
+pub async fn update_title(pool: &PgPool, id: i32, title: &str) -> Result<bool, sqlx::Error> {
     let result = sqlx::query("UPDATE sources SET title = $2, updated_at = now() WHERE id = $1")
         .bind(id)
         .bind(title)

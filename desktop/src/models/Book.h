@@ -4,7 +4,7 @@
 #include <QString>
 
 struct Book {
-    QString id;
+    int id;
     QString title;
     QString author;
     QString epubFilePath;

@@ -22,12 +22,12 @@ struct TextEntry {
     QDateTime createdAt;
     QDateTime updatedAt;
     std::optional<int> categoryId;
-    QString bookId;
+    std::optional<int> bookId;
     QString bookTitle;
     std::optional<int> chapterIndex;
     std::optional<TextPosition> position;
 
-    bool isFromBook() const { return !bookId.isEmpty() || chapterIndex.has_value(); }
+    bool isFromBook() const { return bookId.has_value() || chapterIndex.has_value(); }
 };
 
 struct TextCategory {

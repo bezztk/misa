@@ -2,11 +2,11 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use reqwest::Url;
 use serde::Deserialize;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::entity::EntityType;
@@ -71,12 +71,24 @@ fn youtube_id(input: &str) -> Option<String> {
 
 struct DownloadDirectory(PathBuf);
 
+fn temporary_name(prefix: &str, suffix: &str) -> String {
+    static NEXT_NUMBER: AtomicU64 = AtomicU64::new(1);
+    let process_id = std::process::id();
+    let number = NEXT_NUMBER.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}{process_id}-{number}{suffix}")
+}
+
 impl DownloadDirectory {
     fn new(music_root: &Path) -> io::Result<Self> {
         fs::create_dir_all(music_root)?;
-        let path = music_root.join(format!(".import-{}", Uuid::new_v4()));
-        fs::create_dir(&path)?;
-        Ok(Self(path))
+        loop {
+            let path = music_root.join(temporary_name(".import-", ""));
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error),
+            }
+        }
     }
 }
 
@@ -337,7 +349,12 @@ fn stage_track_deletion(filename: &str) -> io::Result<Option<(cap_std::fs::Dir, 
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     }
-    let staged_name = format!(".delete-{}.m4a", Uuid::new_v4());
-    file_storage::rename(&directory, filename, &staged_name)?;
-    Ok(Some((directory, filename.to_owned(), staged_name)))
+    loop {
+        let staged_name = temporary_name(".delete-", ".m4a");
+        match file_storage::rename(&directory, filename, &staged_name) {
+            Ok(()) => return Ok(Some((directory, filename.to_owned(), staged_name))),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
 }

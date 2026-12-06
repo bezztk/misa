@@ -498,7 +498,8 @@ void prepareImages(ChapterDocument &document) {
 }
 
 EpubImport importEpub(const QString &source, const QString &file, const QString &coverFile) {
-    if (!QDir().mkpath(QFileInfo(file).absolutePath()) || !QFile::copy(source, file)) {
+    if (!QFile::copy(source, file)) {
+        QDir().rmdir(QFileInfo(file).absolutePath());
         return {.error = "Die EPUB-Datei konnte nicht gespeichert werden."};
     }
 
@@ -528,6 +529,7 @@ void removeEpub(const QString &file, const QString &coverFile) {
     QFile::remove(indexPath(file));
     QFile::remove(file);
     QFile::remove(coverFile);
+    QDir().rmdir(QFileInfo(file).absolutePath());
 }
 
 QList<EpubChapter> loadEpubIndex(const QString &file) {

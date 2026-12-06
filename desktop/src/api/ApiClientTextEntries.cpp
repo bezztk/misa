@@ -35,7 +35,7 @@ TextEntry textEntryFromJson(const QJsonObject &data) {
         .createdAt = QDateTime::fromString(data["created_at"].toString(), Qt::ISODateWithMs).toLocalTime(),
         .updatedAt = QDateTime::fromString(data["updated_at"].toString(), Qt::ISODateWithMs).toLocalTime(),
         .categoryId = optionalInt(data["category_id"]),
-        .bookId = data["book_id"].toString(),
+        .bookId = optionalInt(data["book_id"]),
         .bookTitle = data["book_title"].toString(),
         .chapterIndex = optionalInt(data["chapter_index"]),
         .position = start && end ? std::optional{TextPosition{*start, *end}} : std::nullopt
@@ -69,10 +69,10 @@ void ApiClient::getTextEntries() {
 }
 
 void ApiClient::getChapterTextEntries(
-    const QString &bookId, const int chapterIndex, QObject &context,
+    const int bookId, const int chapterIndex, QObject &context,
     std::function<void(QList<TextEntry>)> received
 ) {
-    const QString path = QString("%1/%2/chapters/%3/text-entries").arg(PATH_BOOKS, bookId).arg(chapterIndex);
+    const QString path = QString("%1/%2/chapters/%3/text-entries").arg(PATH_BOOKS).arg(bookId).arg(chapterIndex);
     auto *reply = manager.get(QNetworkRequest(buildUrl(path)));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
@@ -113,8 +113,8 @@ void ApiClient::saveTextEntry(const TextEntry &entry) {
         body.insert("author", entry.author);
     }
     if (entry.id == 0) {
-        if (!entry.bookId.isEmpty()) {
-            body.insert("book_id", entry.bookId);
+        if (entry.bookId) {
+            body.insert("book_id", *entry.bookId);
         }
         if (entry.chapterIndex) {
             body.insert("chapter_index", *entry.chapterIndex);

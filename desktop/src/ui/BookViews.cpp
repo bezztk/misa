@@ -2,6 +2,7 @@
 #include "WorkspaceManager.h"
 #include "resources/Icons.h"
 
+#include "../ImportDirectory.h"
 #include "../api/ApiClient.h"
 #include "../books/Epub.h"
 #include "CoverCard.h"
@@ -44,7 +45,6 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
-#include <QUuid>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QtConcurrentRun>
@@ -500,7 +500,7 @@ BooksView::BooksView(ApiClient &apiClient, QWidget *parent)
     layout->addWidget(list, 1);
 
     const auto openBook = [this](const QListWidgetItem *item) {
-        emit bookRequested(item->data(Qt::UserRole).toString(), item->text());
+        emit bookRequested(item->data(Qt::UserRole).toInt(), item->text());
     };
     connect(list, &QListWidget::itemClicked, this, openBook);
     connect(list, &QListWidget::itemActivated, this, openBook);
@@ -540,14 +540,20 @@ void BooksView::importBook(QAction &action) {
         return;
     }
     const QDir directory = booksDirectory();
-    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString epubPath = directory.filePath(id + ".epub");
-    const QString coverPath = directory.filePath(id + ".png");
+    const auto directoryId = createImportDirectory(directory);
+    if (!directoryId) {
+        QMessageBox::warning(this, "EPUB importieren", "Der EPUB-Ordner konnte nicht angelegt werden.");
+        return;
+    }
+    const QDir importDirectory(directory.filePath(QString::number(*directoryId)));
+    const QString epubPath = importDirectory.filePath("book.epub");
+    const QString coverPath = importDirectory.filePath("cover.png");
     action.setEnabled(false);
     action.setText("EPUB wird importiert …");
     auto *watcher = new QFutureWatcher<EpubImport>(&apiClient);
     connect(watcher, &QFutureWatcher<EpubImport>::finished, &apiClient,
-        [watcher, client = &apiClient, action = QPointer(&action), view = QPointer(this), id, epubPath, coverPath] {
+        [watcher, client = &apiClient, action = QPointer(&action), view = QPointer(this),
+         directoryId = *directoryId, epubPath, coverPath] {
             const EpubImport result = watcher->result();
             watcher->deleteLater();
             if (action) {
@@ -562,14 +568,14 @@ void BooksView::importBook(QAction &action) {
                 }
                 return;
             }
-            client->createBook(id, result.title, result.author, result.hasCover, [epubPath, coverPath] {
+            client->createBook(directoryId, result.title, result.author, result.hasCover, [epubPath, coverPath] {
                 (void)QtConcurrent::run(removeEpub, epubPath, coverPath);
             });
         });
     watcher->setFuture(QtConcurrent::run(importEpub, source, epubPath, coverPath));
 }
 
-BookReader::BookReader(ApiClient &apiClient, const QString &id, QWidget *parent)
+BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
     : QWidget(parent), apiClient(apiClient), bookId(id) {
     setStyleSheet(Theme::style(Theme::bookReader));
     auto *layout = new QVBoxLayout(this);

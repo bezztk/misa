@@ -1,10 +1,9 @@
 use crate::models::text_entry::{CreateTextEntry, SaveTextEntry, TextCategory, TextEntry};
 use sqlx::PgPool;
-use uuid::Uuid;
 
 pub async fn get_entries(
     pool: &PgPool,
-    book_id: Option<Uuid>,
+    book_id: Option<i32>,
     chapter_index: Option<i32>,
 ) -> Result<Vec<TextEntry>, sqlx::Error> {
     sqlx::query_as(
@@ -13,7 +12,7 @@ pub async fn get_entries(
                 entry.chapter_index, entry.start_offset, entry.end_offset, entry.created_at, entry.updated_at
          FROM text_entries entry
          LEFT JOIN books book ON book.id = entry.book_id
-         WHERE $1::uuid IS NULL OR (entry.book_id = $1 AND entry.chapter_index = $2)
+         WHERE $1::int IS NULL OR (entry.book_id = $1 AND entry.chapter_index = $2)
          ORDER BY entry.created_at DESC, entry.id DESC",
     )
     .bind(book_id)
