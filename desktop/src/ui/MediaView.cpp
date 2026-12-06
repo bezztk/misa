@@ -3,11 +3,13 @@
 #include "ListUi.h"
 
 #include "../api/ApiClient.h"
+#include "ContextMenuStyle.h"
 #include "CoverCard.h"
 #include "MediaDetailView.h"
 #include "MediaImages.h"
 #include "MediaImportDialog.h"
 #include "MediaUi.h"
+#include "UiLocale.h"
 #include "resources/Icons.h"
 
 #include <QActionGroup>
@@ -23,6 +25,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QSet>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -31,6 +35,8 @@
 #include <algorithm>
 
 namespace {
+constexpr QSize largeMediaPosterSize{220, 330};
+
 enum MediaRole {
     EntityIdRole = Qt::UserRole,
     OriginalTitleRole,
@@ -38,7 +44,8 @@ enum MediaRole {
     YearRole,
     PosterFileRole,
     WatchStatusRole,
-    RatingRole
+    RatingRole,
+    GenresRole
 };
 
 class MediaCardDelegate final : public QStyledItemDelegate {
@@ -50,8 +57,15 @@ public:
 
     void clearPosters() { posters.clear(); }
 
+    void setImageSize(const QSize &size) {
+        cardLayout.imageSize = size;
+        clearPosters();
+    }
+
+    QSize gridSize() const { return cardLayout.gridSize(); }
+
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
-        return coverCardSize;
+        return cardLayout.size();
     }
 
     void paint(
@@ -62,11 +76,14 @@ public:
         const QPixmap poster = loadPoster(
             index.data(PosterFileRole).toString(), painter->device()->devicePixelRatioF()
         );
+        const QString year = index.data(YearRole).toString();
+        const QString mediaType = index.data(MediaTypeRole).toString() == "tv" ? "Serie" : "Film";
+        const QString caption = year.isEmpty() ? mediaType : QString("%1 · %2").arg(year, mediaType);
         paintCoverCard(*painter, option, poster, placeholder,
-            index.data(Qt::DisplayRole).toString(), index.data(YearRole).toString()
-        );
+            index.data(Qt::DisplayRole).toString(), caption, cardLayout);
 
-        const QRect textArea = coverCardTextArea(option.rect.topLeft());
+        const QRect textArea = coverCardTextArea(option.rect.topLeft(), cardLayout)
+            .translated(0, cardLayout.extraTitleHeight());
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         QFont metaFont = option.font;
@@ -108,8 +125,8 @@ private:
 
         QImageReader reader(file);
         const QSize target(
-            qRound(coverCardImageSize.width() * devicePixelRatio),
-            qRound(coverCardImageSize.height() * devicePixelRatio)
+            qRound(cardLayout.imageSize.width() * devicePixelRatio),
+            qRound(cardLayout.imageSize.height() * devicePixelRatio)
         );
         if (const QSize source = reader.size(); source.isValid()) {
             reader.setScaledSize(source.scaled(target, Qt::KeepAspectRatioByExpanding));
@@ -123,6 +140,7 @@ private:
     QIcon placeholder;
     const std::vector<MetadataItem> &ratingOptions;
     mutable QCache<QString, QPixmap> posters{32 * 1024};
+    CoverCardLayout cardLayout{.twoLineTitle = true, .hoverOutline = true};
 };
 }
 
@@ -143,11 +161,15 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     layout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceLg"), Theme::metric("spaceXs"), 0);
     layout->setSpacing(Theme::metric("spaceLg"));
     const QMargins margins = layout->contentsMargins();
-    setMinimumWidth(coverCardGridSize.width() + margins.left() + margins.right()
+    setMinimumWidth(CoverCardLayout{.imageSize = largeMediaPosterSize}.gridSize().width()
+                    + margins.left() + margins.right()
                     + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
 
+    auto *libraryControls = new QVBoxLayout();
+    libraryControls->setSpacing(Theme::metric("spaceSm"));
+    layout->addLayout(libraryControls);
     auto *toolbar = new QHBoxLayout;
-    layout->addLayout(toolbar);
+    libraryControls->addLayout(toolbar);
     toolbar->setContentsMargins(0, 0, Theme::metric("spaceLg"), 0);
     toolbar->setSpacing(Theme::metric("spaceSm"));
     search = addSearchField(*toolbar, "Medienbestand durchsuchen");
@@ -163,6 +185,25 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     watchStatusFilter->setObjectName("mediaWatchStatusFilter");
     watchStatusFilter->addItem("Alle Status", 0);
     addMediaWatchStatuses(*watchStatusFilter);
+
+    genreFilter = addFilterComboBox(*toolbar, "Genres");
+    genreFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    genreFilter->setMinimumContentsLength(12);
+    genreFilter->addItem("Alle Genres", QString());
+
+    auto *summary = new QHBoxLayout();
+    summary->setContentsMargins(0, 0, Theme::metric("spaceLg"), 0);
+    libraryControls->addLayout(summary);
+    visibleCount = new QLabel(overview);
+    visibleCount->setObjectName("mediaVisibleCount");
+    visibleCount->hide();
+    summary->addWidget(visibleCount);
+    summary->addStretch(1);
+    auto *cardSize = addFilterComboBox(*summary, "Kartengröße");
+    cardSize->setProperty(compactComboBoxProperty, true);
+    cardSize->setFixedHeight(Theme::metric("compactFieldHeight"));
+    cardSize->addItem("Kompakt", coverCardImageSize);
+    cardSize->addItem("Groß", largeMediaPosterSize);
     setMinimumWidth(qMax(minimumWidth(), layout->minimumSize().width()));
 
     content = new QStackedWidget(overview);
@@ -180,14 +221,15 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     grid->setWrapping(true);
     grid->setResizeMode(QListView::Adjust);
     grid->setMovement(QListView::Static);
-    grid->setGridSize(coverCardGridSize);
     grid->setUniformItemSizes(true);
     grid->setSelectionMode(QAbstractItemView::NoSelection);
     grid->setContextMenuPolicy(Qt::CustomContextMenu);
     grid->setEditTriggers(QAbstractItemView::NoEditTriggers);
     grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    grid->setItemDelegate(new MediaCardDelegate(grid, apiClient.metadata().mediaRatings));
+    auto *cardDelegate = new MediaCardDelegate(grid, apiClient.metadata().mediaRatings);
+    grid->setItemDelegate(cardDelegate);
+    grid->setGridSize(cardDelegate->gridSize());
     grid->viewport()->setMouseTracking(true);
     grid->viewport()->installEventFilter(this);
     content->addWidget(grid);
@@ -202,6 +244,12 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     connect(search, &QLineEdit::textChanged, this, &MediaView::applyFilters);
     connect(typeFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
     connect(watchStatusFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
+    connect(genreFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
+    connect(cardSize, &QComboBox::currentIndexChanged, this, [this, cardSize, cardDelegate] {
+        cardDelegate->setImageSize(cardSize->currentData().toSize());
+        grid->setGridSize(cardDelegate->gridSize());
+        grid->doItemsLayout();
+    });
     connect(&apiClient, &ApiClient::metadataReceived, grid, [this] {
         grid->viewport()->update();
     });
@@ -216,6 +264,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     connect(&apiClient, &ApiClient::mediaLoadFailed, this, [this](const int id) {
         if (id == requestId) {
             notice->setText("Der Medienbestand konnte nicht geladen werden.");
+                    visibleCount->hide();
             content->setCurrentWidget(notice);
         }
     });
@@ -273,6 +322,7 @@ void MediaView::showMedia(const std::vector<Media> &entries) {
     media = entries;
     static_cast<MediaCardDelegate *>(grid->itemDelegate())->clearPosters();
     grid->clear();
+    QSet<QString> availableGenres;
     for (const Media &entry : media) {
         const QString title = entry.displayTitle();
         auto *item = new QListWidgetItem(title);
@@ -285,10 +335,28 @@ void MediaView::showMedia(const std::vector<Media> &entries) {
         }
         item->setData(PosterFileRole, mediaImageFile(mediaImagePath(entry, "poster", entry.posterPath)));
         item->setData(WatchStatusRole, entry.watchStatusId);
+        item->setData(GenresRole, entry.genres);
+        for (const QString &genre : entry.genres) {
+            availableGenres.insert(genre);
+        }
         if (entry.personalRating) {
             item->setData(RatingRole, static_cast<int>(*entry.personalRating));
         }
         grid->addItem(item);
+    }
+    const QString selectedGenre = genreFilter->currentData().toString();
+    QStringList genres = availableGenres.values();
+    std::sort(genres.begin(), genres.end(), [](const QString &left, const QString &right) {
+        return QString::localeAwareCompare(left, right) < 0;
+    });
+    {
+        const QSignalBlocker blocker(genreFilter);
+        genreFilter->clear();
+        genreFilter->addItem("Alle Genres", QString());
+        for (const QString &genre : genres) {
+            genreFilter->addItem(genre, genre);
+        }
+        genreFilter->setCurrentIndex(qMax(0, genreFilter->findData(selectedGenre)));
     }
     applyFilters();
     grid->doItemsLayout();
@@ -354,7 +422,8 @@ void MediaView::applyFilters() {
     const QString term = search->text().trimmed();
     const QString mediaType = typeFilter->currentData().toString();
     const int watchStatusId = watchStatusFilter->currentData().toInt();
-    bool hasMatches = false;
+    const QString genre = genreFilter->currentData().toString();
+    int matches = 0;
     for (int row = 0; row < grid->count(); ++row) {
         QListWidgetItem *item = grid->item(row);
         const bool matchesType = mediaType.isEmpty()
@@ -364,11 +433,15 @@ void MediaView::applyFilters() {
         const bool matchesTerm = term.isEmpty()
             || item->text().contains(term, Qt::CaseInsensitive)
             || item->data(OriginalTitleRole).toString().contains(term, Qt::CaseInsensitive);
-        const bool visible = matchesType && matchesStatus && matchesTerm;
+        const bool matchesGenre = genre.isEmpty() || item->data(GenresRole).toStringList().contains(genre);
+        const bool visible = matchesType && matchesStatus && matchesTerm && matchesGenre;
         item->setHidden(!visible);
-        hasMatches = hasMatches || visible;
+        matches += visible;
     }
-    if (hasMatches) {
+    visibleCount->setText(matches == 1 ? QStringLiteral("1 Medium")
+        : QString("%1 Medien").arg(germanUiLocale().toString(matches)));
+    visibleCount->show();
+    if (matches > 0) {
         content->setCurrentWidget(grid);
     } else {
         notice->setText(grid->count() == 0

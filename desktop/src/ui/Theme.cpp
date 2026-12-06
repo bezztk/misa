@@ -1012,7 +1012,7 @@ const char mediaLibrary[] = R"(
         background: ${surfaceBase};
         border: none;
     }
-    QLabel#mediaNotice {
+    QLabel#mediaNotice, QLabel#mediaVisibleCount {
         color: ${textSecondary};
     }
 )";
