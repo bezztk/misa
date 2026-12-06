@@ -25,6 +25,7 @@ void ApiClient::getRssFeeds(LoadFinished finished) {
                 .id = object["id"].toInt(),
                 .url = object["url"].toString(),
                 .title = object["title"].toString(),
+                .titleIsCustom = object["title_is_custom"].toBool(),
                 .enabled = object["enabled"].toBool(),
                 .isHidden = object["is_hidden"].toBool()
             };
@@ -56,11 +57,7 @@ void ApiClient::createRssFeed(const QString &url) {
     });
 }
 
-void ApiClient::updateRssFeed(
-    const int id,
-    const QString &url,
-    const bool enabled
-) {
+void ApiClient::updateRssFeed(const int id, const QString &title) {
     QNetworkRequest request(buildUrl(
         PATH_RSS_FEEDS + QString("/") + QString::number(id)
     ));
@@ -68,7 +65,7 @@ void ApiClient::updateRssFeed(
     QNetworkReply *reply = manager.sendCustomRequest(
         request,
         "PATCH",
-        QJsonDocument(QJsonObject{{"url", url}, {"enabled", enabled}}).toJson()
+        QJsonDocument(QJsonObject{{"title", title}}).toJson()
     );
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         if (requestSucceeded(reply)) {
@@ -155,6 +152,7 @@ void ApiClient::getRssEntries(LoadFinished finished) {
                 .id = object["id"].toInt(),
                 .feedId = object["feed_id"].toInt(),
                 .feedTitle = object["feed_title"].toString(),
+                .feedTitleIsCustom = object["feed_title_is_custom"].toBool(),
                 .externalId = object["external_id"].toString(),
                 .title = object["title"].toString(),
                 .url = object["url"].toString(),

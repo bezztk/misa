@@ -723,6 +723,7 @@ CREATE TABLE rss_feeds
     id              integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     url             text        NOT NULL UNIQUE,
     title           text        NOT NULL,
+    title_is_custom boolean     NOT NULL DEFAULT FALSE,
     last_fetched_at timestamptz,
     enabled         boolean     NOT NULL DEFAULT TRUE,
     is_hidden       boolean     NOT NULL DEFAULT FALSE,

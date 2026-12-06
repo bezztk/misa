@@ -40,10 +40,11 @@ pub async fn update_feed(
     Path(id): Path<i32>,
     Json(payload): Json<UpdateRssFeedRequest>,
 ) -> ApiResult<StatusCode> {
-    let url = payload.url.trim();
-    parse_http_url(url).ok_or(ApiError::BadRequest)?;
-
-    if !rss_repository::update_feed(&pool, id, url, payload.enabled).await? {
+    let title = payload.title.trim();
+    if title.is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+    if !rss_repository::update_feed(&pool, id, title).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

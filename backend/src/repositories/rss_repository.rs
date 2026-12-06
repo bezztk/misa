@@ -5,7 +5,7 @@ use crate::models::rss::{RssEntry, RssFeed};
 
 pub async fn get_feeds(pool: &PgPool) -> Result<Vec<RssFeed>, sqlx::Error> {
     sqlx::query_as::<_, RssFeed>(
-        "SELECT id, url, title, last_fetched_at, enabled, is_hidden
+        "SELECT id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden
          FROM rss_feeds
          WHERE is_hidden = FALSE
          ORDER BY id",
@@ -16,7 +16,7 @@ pub async fn get_feeds(pool: &PgPool) -> Result<Vec<RssFeed>, sqlx::Error> {
 
 pub async fn get_active_feeds(pool: &PgPool) -> Result<Vec<RssFeed>, sqlx::Error> {
     sqlx::query_as::<_, RssFeed>(
-        "SELECT id, url, title, last_fetched_at, enabled, is_hidden
+        "SELECT id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden
          FROM rss_feeds
          WHERE enabled = TRUE AND is_hidden = FALSE
          ORDER BY id",
@@ -27,7 +27,7 @@ pub async fn get_active_feeds(pool: &PgPool) -> Result<Vec<RssFeed>, sqlx::Error
 
 pub async fn get_active_feed(pool: &PgPool, id: i32) -> Result<Option<RssFeed>, sqlx::Error> {
     sqlx::query_as::<_, RssFeed>(
-        "SELECT id, url, title, last_fetched_at, enabled, is_hidden
+        "SELECT id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden
          FROM rss_feeds
          WHERE id = $1 AND enabled = TRUE AND is_hidden = FALSE",
     )
@@ -41,27 +41,21 @@ pub async fn create_or_reactivate_feed(pool: &PgPool, url: &str) -> Result<RssFe
         "INSERT INTO rss_feeds (url, title)
          VALUES ($1, $1)
          ON CONFLICT (url) DO UPDATE SET is_hidden = FALSE
-         RETURNING id, url, title, last_fetched_at, enabled, is_hidden",
+         RETURNING id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden",
     )
     .bind(url)
     .fetch_one(pool)
     .await
 }
 
-pub async fn update_feed(
-    pool: &PgPool,
-    id: i32,
-    url: &str,
-    enabled: bool,
-) -> Result<bool, sqlx::Error> {
+pub async fn update_feed(pool: &PgPool, id: i32, title: &str) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "UPDATE rss_feeds
-         SET url = $2, enabled = $3
+         SET title = $2, title_is_custom = TRUE
          WHERE id = $1 AND is_hidden = FALSE",
     )
     .bind(id)
-    .bind(url)
-    .bind(enabled)
+    .bind(title)
     .execute(pool)
     .await?;
     Ok(result.rows_affected() > 0)
@@ -82,6 +76,7 @@ pub async fn get_entries(
 ) -> Result<Vec<RssEntry>, sqlx::Error> {
     sqlx::query_as::<_, RssEntry>(
         "SELECT entry.id, entry.feed_id, feed.title AS feed_title,
+                feed.title_is_custom AS feed_title_is_custom,
                 entry.external_id, entry.title, entry.url, entry.summary,
                 entry.published_at, entry.is_read
          FROM rss_entries entry
@@ -149,7 +144,8 @@ pub async fn save_fetched_feed(
     }
     sqlx::query(
         "UPDATE rss_feeds
-         SET title = $2, last_fetched_at = NOW()
+         SET title = CASE WHEN title_is_custom THEN title ELSE $2 END,
+             last_fetched_at = NOW()
          WHERE id = $1",
     )
     .bind(feed_id)

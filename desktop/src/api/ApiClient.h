@@ -213,7 +213,7 @@ public:
     void updateMediaRating(int entityId, std::optional<MediaRating> rating);
     void getRssFeeds(LoadFinished finished = {});
     void createRssFeed(const QString& url);
-    void updateRssFeed(int id, const QString& url, bool enabled);
+    void updateRssFeed(int id, const QString& title);
     void refreshRssFeed(int id);
     void refreshAllRssFeeds(LoadFinished finished = {});
     void markRssFeedRead(int id);

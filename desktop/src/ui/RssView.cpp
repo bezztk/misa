@@ -9,7 +9,6 @@
 #include "NavigationListDelegate.h"
 #include "RoutineDialog.h"
 
-#include <QCheckBox>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -426,7 +425,7 @@ void RssView::renderNavigation() {
     };
     QListWidgetItem *selected = addFeed("Alle Feeds", allFeedsId);
     for (const RssFeed &feed : feeds) {
-        const QString title = displayedTitle(feed.title);
+        const QString title = feed.titleIsCustom ? feed.title : displayedTitle(feed.title);
         auto *item = addFeed(feed.enabled ? title : title + " – deaktiviert", feed.id);
         if (feed.id == selectedId) {
             selected = item;
@@ -501,7 +500,7 @@ void RssView::renderArticles() {
         auto *item = new QListWidgetItem(displayedTitle(entry.title).simplified(), articleList);
         item->setData(EntryIdRole, entry.id);
         item->setData(GroupRole, group);
-        item->setData(SourceRole, displayedTitle(entry.feedTitle));
+        item->setData(SourceRole, entry.feedTitleIsCustom ? entry.feedTitle : displayedTitle(entry.feedTitle));
         item->setData(TimeRole, published.toString("HH:mm"));
         item->setData(UrlRole, entry.url);
         item->setData(ReadRole, entry.isRead);
@@ -561,22 +560,28 @@ void RssView::openFeedDialog(const RssFeed &feed) {
     dialog.setWindowTitle("Feed bearbeiten");
     auto *form = new QFormLayout(&dialog);
     auto *urlEdit = new QLineEdit(feed.url, &dialog);
+    urlEdit->setReadOnly(true);
     form->addRow("URL", urlEdit);
-    auto *enabledEdit = new QCheckBox("Aktiv", &dialog);
-    enabledEdit->setChecked(feed.enabled);
-    form->addRow("Status", enabledEdit);
+    auto *titleEdit = new QLineEdit(feed.title, &dialog);
+    form->addRow("Titel", titleEdit);
     auto *buttons = new QDialogButtonBox(
         QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog
     );
-    buttons->button(QDialogButtonBox::Save)->setText("Speichern");
+    auto *saveButton = buttons->button(QDialogButtonBox::Save);
+    saveButton->setText("Speichern");
+    saveButton->setEnabled(false);
+    connect(titleEdit, &QLineEdit::textChanged, &dialog, [saveButton, originalTitle = feed.title](const QString &text) {
+        const QString title = text.trimmed();
+        saveButton->setEnabled(!title.isEmpty() && title != originalTitle);
+    });
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     prepareFormDialog(dialog, *buttons);
-    if (execDialog(dialog) != QDialog::Accepted || urlEdit->text().trimmed().isEmpty()) {
-        return;
+    titleEdit->setFocus();
+    if (execDialog(dialog) == QDialog::Accepted) {
+        apiClient.updateRssFeed(feed.id, titleEdit->text().trimmed());
     }
-    apiClient.updateRssFeed(feed.id, urlEdit->text().trimmed(), enabledEdit->isChecked());
 }
 
 void RssView::showNavigationContextMenu(const QPoint &position) {
