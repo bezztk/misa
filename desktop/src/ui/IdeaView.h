@@ -20,9 +20,6 @@ public:
     void openCreateDialog();
     void showIdea(int id);
 
-signals:
-    void openContextRequested(int id);
-
 private:
     void renderIdeas();
     QWidget *createRow(const Idea &idea, QWidget *parent);

@@ -533,8 +533,6 @@ IdeaView *MainWindow::openIdeas() {
         "ideas", "Gedanken", Icons::get(Icons::Thoughts), [this, &created] {
             created = true;
             auto *view = new IdeaView(apiClient);
-            connect(view, &IdeaView::openContextRequested, this,
-                    [this](const int id) { openContexts()->showContext(id); });
             connect(&apiClient, &ApiClient::metadataReceived,
                     view, &IdeaView::refreshMetadata);
             view->refreshMetadata();

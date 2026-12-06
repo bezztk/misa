@@ -776,11 +776,11 @@ const char ideaPhases[] = R"(
         background: ${stateHover};
     }
     QAbstractButton#ideaRow[linkedIdea="true"] { background: ${stateSelected}; }
-    QLabel#ideaDate, QLabel#ideaCommentCount, QLabel#ideaContext, QLabel#ideaMetadataSeparator,
+    QLabel#ideaDate, QLabel#ideaCommentCount, QLabel#ideaMetadataSeparator,
     QLabel#ideaPhaseEmpty {
         color: ${textSecondary};
     }
-    QLabel#ideaDate, QLabel#ideaContext { font-size: ${fontCaption}px; }
+    QLabel#ideaDate { font-size: ${fontCaption}px; }
 )";
 
 const char learningAnswer[] = "font-size: ${fontStudyAnswer}px;";

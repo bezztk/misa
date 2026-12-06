@@ -4,6 +4,7 @@
 #include "UiLocale.h"
 
 #include "CommentUi.h"
+#include "ContextLink.h"
 #include "DialogUtils.h"
 #include "IdeaEditDialog.h"
 
@@ -228,16 +229,27 @@ QWidget *IdeaView::createRow(const Idea &idea, QWidget *parent) {
     row->setVerticalSpacing(Theme::metric("spaceXs"));
     row->setColumnStretch(0, 1);
 
+    int titleRow = 0;
+    const auto context = std::ranges::find(contexts, idea.contextId.value_or(0), &Context::id);
+    if (context != contexts.end() && !context->title.trimmed().isEmpty()) {
+        auto *link = new ContextLink(apiClient, *context, ideaRow);
+        auto linkFont = link->font();
+        linkFont.setPixelSize(Theme::metric("fontCaption"));
+        link->setFont(linkFont);
+        row->addWidget(link, 0, 0, 1, 2, Qt::AlignLeft);
+        titleRow = 1;
+    }
+
     auto *title = new ElidedLabel(idea.title, ideaRow);
     auto titleFont = title->font();
     titleFont.setPixelSize(Theme::metric("fontTitle"));
     titleFont.setWeight(Theme::fontWeight("fontWeightNormal"));
     title->setFont(titleFont);
-    row->addWidget(title, 0, 0);
+    row->addWidget(title, titleRow, 0);
 
     auto *metadata = new QHBoxLayout;
     metadata->setSpacing(Theme::metric("spaceSm"));
-    row->addLayout(metadata, 0, 1, Qt::AlignRight);
+    row->addLayout(metadata, titleRow, 1, Qt::AlignRight);
     if (!idea.comments.empty()) {
         auto *comments = new QHBoxLayout;
         comments->setSpacing(Theme::metric("spaceTight"));
@@ -261,23 +273,6 @@ QWidget *IdeaView::createRow(const Idea &idea, QWidget *parent) {
         auto *date = new QLabel(createdAt, ideaRow);
         date->setObjectName("ideaDate");
         metadata->addWidget(date);
-    }
-
-    const auto context = std::ranges::find(contexts, idea.contextId.value_or(0), &Context::id);
-    if (context != contexts.end() && !context->title.trimmed().isEmpty()) {
-        auto *assignment = new QLabel(ideaRow);
-        assignment->setObjectName("ideaContext");
-        assignment->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        assignment->setTextFormat(Qt::RichText);
-        assignment->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
-        assignment->setContextMenuPolicy(Qt::NoContextMenu);
-        assignment->setText(QStringLiteral(
-            "Dem Kontext <a href=\"context\" style=\"color: %1;\">%2</a> zugewiesen"
-        ).arg(Theme::value("accent"), context->title.toHtmlEscaped()));
-        connect(assignment, &QLabel::linkActivated, this, [this, id = context->id] {
-            emit openContextRequested(id);
-        });
-        row->addWidget(assignment, 1, 0, 1, 2);
     }
 
     auto *menu = new QMenu(ideaRow);

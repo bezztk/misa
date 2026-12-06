@@ -96,6 +96,8 @@ add_executable(desktop
         src/ui/TaskLink.h
         src/ui/EntryLink.cpp
         src/ui/EntryLink.h
+        src/ui/ContextLink.cpp
+        src/ui/ContextLink.h
         src/ui/IdeaLink.cpp
         src/ui/IdeaLink.h
         src/ui/IdeaEditDialog.cpp

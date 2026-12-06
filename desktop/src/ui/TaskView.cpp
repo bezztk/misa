@@ -6,6 +6,7 @@
 #include "CalendarEntryDialog.h"
 #include "CalendarEntryLink.h"
 #include "CommentUi.h"
+#include "ContextLink.h"
 #include "ContextMenuStyle.h"
 #include "DomainNodeLink.h"
 #include "EntryLink.h"
@@ -71,19 +72,6 @@ constexpr int personCardHeight = 18;
 constexpr int reminderDueSeconds = 15 * 60;
 constexpr qint64 millisecondsPerMinute = 60'000;
 constexpr qint64 millisecondsPerHour = 60 * millisecondsPerMinute;
-
-class ContextLink final : public EntryLink {
-public:
-    ContextLink(ApiClient &apiClient, const Context &context, QWidget *parent)
-        : EntryLink(contextIcon(context.icon), context.title, Presentation::Compact, parent) {
-        if (icon().isNull()) {
-            setIconSize(QSize(0, 0));
-        }
-        connect(this, &QPushButton::clicked, this, [&apiClient, id = context.id] {
-            emit apiClient.contextOpenRequested(id);
-        });
-    }
-};
 
 struct DueDisplay {
     QString text;
@@ -704,13 +692,7 @@ void TaskView::renderTasks() {
             }
             const bool firstContext = !breadcrumbLayout;
             ensureBreadcrumb();
-            if (firstContext) {
-                auto *icon = new QLabel(links->breadcrumb);
-                icon->setPixmap(Icons::get(Icons::Category).pixmap(Theme::iconSize("iconTiny"),
-                    icon->devicePixelRatioF()));
-                breadcrumbLayout->addWidget(icon);
-            }
-            auto *link = new ContextLink(apiClient, *context, links->breadcrumb);
+            auto *link = new ContextLink(apiClient, *context, links->breadcrumb, firstContext);
             link->setFont(linkFont);
             breadcrumbLayout->addWidget(link);
             details.append("Kontext: " + context->title);
