@@ -2,7 +2,6 @@
 #define DESKTOP_RSSVIEW_H
 
 #include "../models/Rss.h"
-#include "../models/Routine.h"
 
 #include <QWidget>
 #include <QSet>
@@ -31,7 +30,6 @@ private:
     ApiClient &apiClient;
     std::vector<RssFeed> feeds;
     std::vector<RssEntry> entries;
-    std::optional<SystemRoutineType> rssRoutineType;
     QListWidget *navigation;
     QListWidget *articleList;
     QSet<QString> collapsedArticleGroups;

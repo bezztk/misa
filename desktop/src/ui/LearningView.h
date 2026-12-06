@@ -43,6 +43,7 @@ private:
     QWidget* startScreen;
     QWidget* sessionScreen;
     QLabel* dueCountLabel;
+    QLabel* dueCaptionLabel;
     QWidget* sessionHistoryPanel;
     QListWidget* sessionHistory;
     QLabel* remainingLabel;

@@ -156,10 +156,10 @@ QWidget *LearningView::createStartScreen() {
     summaryLayout->setSpacing(Theme::metric("spaceMd"));
     dueCountLabel = new QLabel(summary);
     dueCountLabel->setObjectName("learningDueCount");
-    auto *dueCaption = new QLabel("Fällige Karten", summary);
-    dueCaption->setObjectName("learningDueCaption");
+    dueCaptionLabel = new QLabel(summary);
+    dueCaptionLabel->setObjectName("learningDueCaption");
     summaryLayout->addWidget(dueCountLabel, 0, Qt::AlignVCenter);
-    summaryLayout->addWidget(dueCaption, 0, Qt::AlignVCenter);
+    summaryLayout->addWidget(dueCaptionLabel, 0, Qt::AlignVCenter);
 
     startButton = new QPushButton("Lernen starten", screen);
     startButton->setObjectName("learningStart");
@@ -455,6 +455,8 @@ void LearningView::showStartScreen() {
     const auto dueCount = hasDueCards ? flashcards.size() - currentIndex : 0;
 
     dueCountLabel->setText(QString::number(dueCount));
+    dueCountLabel->setVisible(hasDueCards);
+    dueCaptionLabel->setText(hasDueCards ? "Fällige Karten" : "Keine fälligen Karten");
     startButton->setVisible(hasDueCards);
 
     metadataMenu->hide();

@@ -102,7 +102,7 @@ void NavigationCard::setActive(const bool active) {
 
 void NavigationCard::setSubtext(const QString &text) {
     subtextLabel->setText(text);
-    subtextLabel->show();
+    subtextLabel->setVisible(!text.isEmpty());
 }
 
 void NavigationCard::mousePressEvent(QMouseEvent *event) {
@@ -149,7 +149,6 @@ TasksNavigationSection::TasksNavigationSection(
     QWidget *parent
 )
     : NavigationCard("Aufgaben", Icons::get(Icons::Checklist), parent) {
-    setSubtext("Aufgaben werden geladen …");
     connect(&apiClient, &ApiClient::taskReceived, this,
             [this](const std::vector<Task> &tasks) {
                 const auto now = QDateTime::currentDateTimeUtc();
@@ -159,7 +158,7 @@ TasksNavigationSection::TasksNavigationSection(
                     }
                 ));
                 if (count == 0) {
-                    setSubtext("Keine offenen Aufgaben");
+                    setSubtext({});
                 } else if (count == 1) {
                     setSubtext("1 offene Aufgabe");
                 } else {
@@ -167,7 +166,7 @@ TasksNavigationSection::TasksNavigationSection(
                 }
             });
     connect(&apiClient, &ApiClient::tasksLoadFailed, this,
-            [this] { setSubtext("Aufgaben konnten nicht geladen werden"); });
+            [this] { setSubtext({}); });
     connect(this, &NavigationCard::activated,
             this, &TasksNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this,
@@ -210,14 +209,13 @@ IdeasNavigationSection::IdeasNavigationSection(
 ) : NavigationCard(
         "Gedanken", Icons::get(Icons::Thoughts), parent
     ) {
-    setSubtext("Gedanken werden geladen …");
     connect(&apiClient, &ApiClient::ideasReceived, this,
             [this](const std::vector<Idea> &ideas) {
                 const int count = static_cast<int>(std::count_if(
                     ideas.begin(), ideas.end(),
                     [](const Idea &idea) { return idea.stateId == 1; }
                 ));
-                setSubtext(QString::number(count) + " aktive Gedanken");
+                setSubtext(count > 0 ? QString::number(count) + " aktive Gedanken" : QString{});
             });
     connect(this, &NavigationCard::activated,
             this, &IdeasNavigationSection::openRequested);
@@ -241,11 +239,10 @@ LearningNavigationSection::LearningNavigationSection(
     : NavigationCard(
         "Lernkarten", Icons::get(Icons::Layers), parent
     ) {
-    setSubtext("Lernkarten werden geladen …");
     connect(&apiClient, &ApiClient::dueFlashcardCountReceived, this,
             [this](const int count) {
-                if (count == 0) {
-                    setSubtext("Keine fälligen Lernkarten");
+                if (count <= 0) {
+                    setSubtext({});
                 } else if (count == 1) {
                     setSubtext("1 fällige Lernkarte");
                 } else {
@@ -253,7 +250,7 @@ LearningNavigationSection::LearningNavigationSection(
                 }
             });
     connect(&apiClient, &ApiClient::dueFlashcardsLoadFailed, this,
-            [this] { setSubtext("Lernkarten konnten nicht geladen werden"); });
+            [this] { setSubtext({}); });
     connect(this, &NavigationCard::activated,
             this, &LearningNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this,
@@ -272,18 +269,19 @@ LearningNavigationSection::LearningNavigationSection(
 
 RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent)
     : NavigationCard("RSS", Icons::get(Icons::Rss), parent) {
-    setSubtext("Beiträge werden geladen …");
     connect(&apiClient, &ApiClient::rssEntriesReceived, this,
             [this](const std::vector<RssEntry> &entries) {
                 const int unread = static_cast<int>(std::count_if(
                     entries.begin(), entries.end(),
                     [](const RssEntry &entry) { return !entry.isRead; }
                 ));
-                setSubtext(
-                    unread == 1
-                        ? "1 ungelesener Beitrag"
-                        : QString::number(unread) + " ungelesene Beiträge"
-                );
+                if (unread == 0) {
+                    setSubtext({});
+                } else if (unread == 1) {
+                    setSubtext("1 ungelesener Beitrag");
+                } else {
+                    setSubtext(QString::number(unread) + " ungelesene Beiträge");
+                }
             });
     connect(this, &NavigationCard::activated,
             this, &RssNavigationSection::openRequested);
