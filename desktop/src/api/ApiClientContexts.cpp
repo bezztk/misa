@@ -6,11 +6,10 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 
-static QJsonObject contextJson(const QString &title, const QByteArray &icon, const QColor &color) {
+static QJsonObject contextJson(const QString &title, const QByteArray &icon) {
     return {
         {"title", title},
-        {"icon", icon.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(ApiJson::fromBytes(icon))},
-        {"color", color.isValid() ? QJsonValue(color.name()) : QJsonValue(QJsonValue::Null)}
+        {"icon", icon.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(ApiJson::fromBytes(icon))}
     };
 }
 
@@ -61,7 +60,6 @@ void ApiClient::getContexts(LoadFinished finished) {
                     .id = context["id"].toInt(),
                     .title = context["title"].toString(),
                     .icon = ApiJson::toBytes(context["icon"]),
-                    .color = QColor(context["color"].toString()),
                     .entityCount = context["entity_count"].toInteger(),
                     .goals = parseGoals(context["goals"].toArray())
                 });
@@ -74,18 +72,13 @@ void ApiClient::getContexts(LoadFinished finished) {
     });
 }
 
-void ApiClient::createContext(const QString &title, const QByteArray &icon, const QColor &color) {
-    sendChange(PATH_CONTEXTS, "POST", contextJson(title, icon, color), &ApiClient::contextsChanged);
+void ApiClient::createContext(const QString &title, const QByteArray &icon) {
+    sendChange(PATH_CONTEXTS, "POST", contextJson(title, icon), &ApiClient::contextsChanged);
 }
 
-void ApiClient::updateContext(
-    const int id,
-    const QString &title,
-    const QByteArray &icon,
-    const QColor &color
-) {
+void ApiClient::updateContext(const int id, const QString &title, const QByteArray &icon) {
     sendChange(
-        QString("%1/%2").arg(PATH_CONTEXTS).arg(id), "PUT", contextJson(title, icon, color),
+        QString("%1/%2").arg(PATH_CONTEXTS).arg(id), "PUT", contextJson(title, icon),
         &ApiClient::contextsChanged
     );
 }

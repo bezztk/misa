@@ -28,8 +28,6 @@ const QHash<QString, QString> &tokens() {
         {"iconDefault", "#FFFFFF"},
         {"dialogBackdrop", "#B4000000"},
         {"dialogBackdropDark", "#DC000000"},
-        {"contextTextOnLight", "#000000"},
-        {"contextTextOnDark", "#FFFFFF"},
         {"textCollectionDivider", "#35363C"},
         {"knowledgeLevelLow", "#A5A6AC"},
         {"knowledgeLevelHigh", "#F05252"},
@@ -639,9 +637,6 @@ const char domainSidebarViewport[] = "QWidget#qt_scrollarea_viewport { backgroun
 const char domainView[] = R"(
     QWidget#domainView {
         background: palette(base);
-    }
-    QWidget#domainView[navigationMode="true"] {
-        background: ${surfaceRaised};
     }
     QTreeView#domainTree {
         background: palette(base);

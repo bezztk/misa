@@ -100,12 +100,6 @@ public:
         QString date = germanUiLocale().toString(entry.startAt.toLocalTime(), dateFormat);
         if (entry.endAt) {
             date += " – " + germanUiLocale().toString(entry.endAt->toLocalTime(), dateFormat);
-            const auto coloredContext = std::ranges::find_if(contexts, [](const Context *context) {
-                return context->color.isValid();
-            });
-            if (coloredContext != contexts.end()) {
-                accent = (*coloredContext)->color;
-            }
         }
         QStringList details{(reminder ? QStringLiteral("Erinnerung · ") : QString()) + date};
         if (!appointmentTitle.isEmpty()) {

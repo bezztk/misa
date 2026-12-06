@@ -89,8 +89,7 @@ CREATE TABLE contexts
 (
     id    integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     title varchar(150) NOT NULL,
-    icon  bytea,
-    color varchar(7)
+    icon  bytea
 );
 
 CREATE TABLE goals

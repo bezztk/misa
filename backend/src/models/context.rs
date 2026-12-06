@@ -7,7 +7,6 @@ pub struct Context {
     pub id: i32,
     pub title: String,
     pub icon: Option<Vec<u8>>,
-    pub color: Option<String>,
     pub entity_count: i64,
     pub goals: Json<Vec<Goal>>,
 }
@@ -16,5 +15,4 @@ pub struct Context {
 pub struct SaveContextRequest {
     pub title: String,
     pub icon: Option<Vec<u8>>,
-    pub color: Option<String>,
 }

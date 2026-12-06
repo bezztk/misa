@@ -7,12 +7,12 @@
 #include "DomainNodeLink.h"
 #include "ExpansionButton.h"
 #include "IdeaLink.h"
+#include "ListUi.h"
 #include "TaskLink.h"
 #include "UiLocale.h"
 #include "../api/ApiClient.h"
 
 #include <QBuffer>
-#include <QColorDialog>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFontMetrics>
@@ -34,7 +34,6 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <cmath>
 #include <iterator>
 #include <utility>
 
@@ -46,27 +45,14 @@ constexpr int CONTEXT_HEADER_HEIGHT = 64;
 constexpr int GOAL_HEADER_HEIGHT = 48;
 constexpr int MENU_SIZE = 28;
 
-QColor contrastingTextColor(const QColor &background) {
-    const auto linear = [](const qreal channel) {
-        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
-    };
-    const qreal luminance = 0.2126 * linear(background.redF())
-                          + 0.7152 * linear(background.greenF())
-                          + 0.0722 * linear(background.blueF());
-    return Theme::color(luminance > 0.179 ? "contextTextOnLight" : "contextTextOnDark");
-}
-
 class ContextNavigationDelegate final : public QStyledItemDelegate {
 public:
     explicit ContextNavigationDelegate(QListWidget &list) : QStyledItemDelegate(&list), list(list) {}
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        paintListItemState(*painter, option.rect, option);
         auto item = option;
         initStyleOption(&item, index);
-        if (item.backgroundBrush.style() != Qt::NoBrush) {
-            painter->fillRect(item.rect, item.backgroundBrush);
-        }
-        item.backgroundBrush = Qt::NoBrush;
         item.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus | QStyle::State_MouseOver);
         const int inset = Theme::metric("spaceSm");
         item.rect.adjust(inset, 0, -inset, 0);
@@ -181,6 +167,8 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     navigationFont.setPixelSize(Theme::metric("fontTitle"));
     navigation->setFont(navigationFont);
     navigation->setIconSize(Theme::iconSize("iconStandard"));
+    navigation->setMouseTracking(true);
+    navigation->viewport()->setAttribute(Qt::WA_Hover);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     navigation->setStyleSheet(Theme::style(R"(
@@ -372,20 +360,16 @@ void ContextView::renderNavigation() {
     const QSignalBlocker blocker(navigation);
     navigation->clear();
 
-    const auto addItem = [this](const QString &title, const int id, const QIcon &icon, const QColor &background) {
+    const auto addItem = [this](const QString &title, const int id, const QIcon &icon) {
         auto *item = new QListWidgetItem(icon, title, navigation);
         item->setData(Qt::UserRole, id);
         item->setSizeHint(QSize(0, Theme::metric("navigationCardHeight")));
         item->setToolTip(title);
-        if (background.isValid()) {
-            item->setBackground(QBrush(background));
-            item->setForeground(QBrush(contrastingTextColor(background)));
-        }
         return item;
     };
-    auto *selected = addItem(WITHOUT_CONTEXT_TITLE, WITHOUT_CONTEXT, {}, {});
+    auto *selected = addItem(WITHOUT_CONTEXT_TITLE, WITHOUT_CONTEXT, {});
     for (const Context &context : apiClient.contexts()) {
-        auto *item = addItem(context.title, context.id, contextIcon(context.icon), context.color);
+        auto *item = addItem(context.title, context.id, contextIcon(context.icon));
         if (context.id == selectedId) {
             selected = item;
         }
@@ -467,10 +451,6 @@ void ContextView::addContextHeader(const Context *context) {
     header->setObjectName("contextHeader");
     header->setAccessibleName(title);
     header->setMinimumHeight(CONTEXT_HEADER_HEIGHT);
-    if (context && context->color.isValid()) {
-        header->setStyleSheet(QStringLiteral("QFrame#contextHeader { background: %1; } QLabel { color: %2; }")
-            .arg(context->color.name(), contrastingTextColor(context->color).name()));
-    }
     auto *headerLayout = new QHBoxLayout(header);
     const int inset = Theme::metric("spaceLg");
     const int verticalInset = Theme::metric("spaceSm");
@@ -763,38 +743,6 @@ void ContextView::openContextDialog(std::optional<Context> context) {
     });
     updateIcon();
 
-    QColor color = context ? context->color : QColor();
-    auto *colorRow = new QHBoxLayout;
-    auto *selectColor = new QPushButton(&dialog);
-    auto *removeColor = createRemoveButton(&dialog, "Hintergrundfarbe entfernen");
-    colorRow->addWidget(selectColor, 1);
-    colorRow->addWidget(removeColor);
-    form->addRow("Hintergrund", colorRow);
-
-    const auto updateColor = [&] {
-        selectColor->setText(color.isValid() ? color.name().toUpper() : "Farbe auswählen");
-        QPixmap swatch;
-        if (color.isValid()) {
-            swatch = QPixmap(16, 16);
-            swatch.fill(color);
-        }
-        selectColor->setIcon(QIcon(swatch));
-        removeColor->setEnabled(color.isValid());
-    };
-    connect(selectColor, &QPushButton::clicked, &dialog, [&] {
-        const QColor initial = color.isValid() ? color : Theme::color("accent");
-        const QColor selected = QColorDialog::getColor(initial, &dialog, "Hintergrundfarbe");
-        if (selected.isValid()) {
-            color = selected;
-            updateColor();
-        }
-    });
-    connect(removeColor, &QToolButton::clicked, &dialog, [&] {
-        color = QColor();
-        updateColor();
-    });
-    updateColor();
-
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Save)->setText(context ? "Speichern" : "Erstellen");
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
@@ -806,8 +754,8 @@ void ContextView::openContextDialog(std::optional<Context> context) {
         return;
     }
     if (context) {
-        apiClient.updateContext(context->id, title->text().trimmed(), icon, color);
+        apiClient.updateContext(context->id, title->text().trimmed(), icon);
     } else {
-        apiClient.createContext(title->text().trimmed(), icon, color);
+        apiClient.createContext(title->text().trimmed(), icon);
     }
 }

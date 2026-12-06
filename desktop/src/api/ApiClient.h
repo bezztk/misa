@@ -170,8 +170,8 @@ public:
     void updateTaskContexts(int id, const std::vector<int> &contextIds, const std::vector<int> &goalIds);
     void deleteTask(int id);
     void getContexts(LoadFinished finished = {});
-    void createContext(const QString &title, const QByteArray &icon, const QColor &color);
-    void updateContext(int id, const QString &title, const QByteArray &icon, const QColor &color);
+    void createContext(const QString &title, const QByteArray &icon);
+    void updateContext(int id, const QString &title, const QByteArray &icon);
     void deleteContext(int id);
     void createGoal(int contextId, const QString &name, const QString &description, const QDate &deadline);
     void updateGoal(int id, const QString &name, const QString &description, const QDate &deadline);

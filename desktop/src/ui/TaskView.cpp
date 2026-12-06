@@ -535,15 +535,11 @@ void TaskView::renderContextFilter() {
         const int row = contextFilter->count();
         contextFilter->addItem(icon, title, id);
         contextFilter->setItemData(row, title, Qt::ToolTipRole);
-        return row;
     };
     addEntry("Alle Aufgaben", ALL_TASKS);
     addEntry("Ohne Kontext", WITHOUT_CONTEXT);
     for (const Context &context : contexts) {
-        const int row = addEntry(context.title, context.id, contextIcon(context.icon));
-        if (context.color.isValid()) {
-            contextFilter->setItemData(row, QBrush(contextTint(context.color)), Qt::BackgroundRole);
-        }
+        addEntry(context.title, context.id, contextIcon(context.icon));
     }
 
     updateContextCounts();
