@@ -1,11 +1,9 @@
 #include "MediaImages.h"
+#include "ImageLightbox.h"
 #include "Theme.h"
 
 #include "../models/Media.h"
-#include "DialogUtils.h"
 
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QFutureWatcher>
@@ -18,7 +16,6 @@
 #include <QScreen>
 #include <QStandardPaths>
 #include <QStyle>
-#include <QVBoxLayout>
 #include <QtConcurrentRun>
 
 #include <utility>
@@ -119,21 +116,21 @@ void MediaImage::paintEvent(QPaintEvent *) {
 }
 
 void showMediaImage(QWidget *parent, const QString &file) {
-    QDialog dialog(parent);
-    dialog.setWindowTitle("Bildansicht");
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *picture = new MediaImage(&dialog, Qt::KeepAspectRatio);
-    picture->setFocusPolicy(Qt::NoFocus);
-    picture->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    layout->addWidget(picture, 1);
-    auto *buttons = new QDialogButtonBox(&dialog);
-    buttons->addButton("Schließen", QDialogButtonBox::AcceptRole);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    prepareFormDialog(dialog, *buttons);
-    const QSize available = dialog.screen()->availableGeometry().size();
-    dialog.resize(qMin(1040, available.width() * 9 / 10), qMin(740, available.height() * 9 / 10));
-    picture->setFile(file, QSize(1800, 1400));
-    dialog.exec();
+    if (file.isEmpty()) {
+        return;
+    }
+
+    ImageLightbox lightbox(*parent);
+    const QScreen *screen = parent->screen();
+    const QSize maximumSize = screen->size() * screen->devicePixelRatio();
+    loadMediaPixmap(lightbox, file, maximumSize, [&lightbox](const QPixmap &pixmap) {
+        if (pixmap.isNull()) {
+            lightbox.reject();
+        } else {
+            lightbox.setPixmap(pixmap);
+        }
+    });
+    lightbox.exec();
 }
 
 MediaGallery::MediaGallery(QWidget *parent) : QWidget(parent) {

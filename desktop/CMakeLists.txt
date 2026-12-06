@@ -150,6 +150,8 @@ add_executable(desktop
         src/ui/MediaDetailView.h
         src/ui/MediaImages.cpp
         src/ui/MediaImages.h
+        src/ui/ImageLightbox.cpp
+        src/ui/ImageLightbox.h
         src/ui/MediaSeriesView.cpp
         src/ui/MediaSeriesView.h
         src/ui/MediaUi.h
