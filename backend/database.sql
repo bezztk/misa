@@ -272,34 +272,6 @@ CREATE TABLE ideas
 );
 --endregion
 
---region Globale Metadaten
-CREATE TABLE personal_relevance_levels
-(
-    id           integer PRIMARY KEY,
-    name         varchar(50) NOT NULL UNIQUE,
-    display_name varchar(50) NOT NULL UNIQUE
-);
-INSERT INTO personal_relevance_levels (id, name, display_name)
-VALUES (1, 'insignificant', 'Unbedeutend'),
-       (2, 'secondary', 'Nachrangig'),
-       (3, 'significant', 'Bedeutsam'),
-       (4, 'essential', 'Wesentlich'),
-       (5, 'identity_defining', 'Identitätsprägend');
-
-CREATE TABLE lasting_impacts
-(
-    id           integer PRIMARY KEY,
-    name         varchar(50) NOT NULL UNIQUE,
-    display_name varchar(50) NOT NULL UNIQUE
-);
-INSERT INTO lasting_impacts (id, name, display_name)
-VALUES (1, 'negligible', 'Vernachlässigbar'),
-       (2, 'minor', 'Geringfügig'),
-       (3, 'noticeable', 'Spürbar'),
-       (4, 'profound', 'Tiefgreifend'),
-       (5, 'transformative', 'Lebensverändernd');
---endregion
-
 --region Verwirklichung
 
 --region Knowledge Level
@@ -591,33 +563,6 @@ VALUES (1, 'open', 'Offen'),
 
 --endregion
 
-CREATE TABLE systemtasks
-(
-    entity_id                integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    domain_node_id           integer REFERENCES knowledge_nodes (entity_id),
-    routine_execution_id     integer UNIQUE REFERENCES routine_executions (id),
-    name                     varchar(150) NOT NULL,
-    description              text,
-    motivation               text,
-    desired_outcome          text,
-
-    state_id                 integer      NOT NULL REFERENCES systemtask_states (id),
-
-    personal_relevance_id    integer REFERENCES personal_relevance_levels (id),
-    lasting_impact_id        integer REFERENCES lasting_impacts (id),
-    estimated_effort_minutes integer,
-
-    due_at                   timestamptz,
-
-    CHECK (estimated_effort_minutes > 0)
-);
-CREATE INDEX idx_systemtasks_domain_node
-    ON systemtasks (domain_node_id);
-
-DELETE
-FROM context_entities assignment USING systemtasks task
-WHERE assignment.entity_id = task.entity_id AND task.domain_node_id IS NOT NULL;
-
 CREATE TABLE system_routine_types
 (
     key  text PRIMARY KEY,
@@ -669,6 +614,31 @@ CREATE TABLE routine_executions
     CHECK (slot >= 0 AND (slot > 0 OR scheduled_at IS NOT NULL)),
     CHECK (scheduled_at IS NULL OR (scheduled_at >= window_start AND scheduled_at < window_end))
 );
+
+CREATE TABLE systemtasks
+(
+    entity_id                integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    domain_node_id           integer REFERENCES knowledge_nodes (entity_id),
+    routine_execution_id     integer UNIQUE REFERENCES routine_executions (id),
+    name                     varchar(150) NOT NULL,
+    description              text,
+    motivation               text,
+    desired_outcome          text,
+
+    state_id                 integer      NOT NULL REFERENCES systemtask_states (id),
+
+    estimated_effort_minutes integer,
+
+    due_at                   timestamptz,
+
+    CHECK (estimated_effort_minutes > 0)
+);
+CREATE INDEX idx_systemtasks_domain_node
+    ON systemtasks (domain_node_id);
+
+DELETE
+FROM context_entities assignment USING systemtasks task
+WHERE assignment.entity_id = task.entity_id AND task.domain_node_id IS NOT NULL;
 
 --region Kalender
 CREATE TABLE calendar_entries

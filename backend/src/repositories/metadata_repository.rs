@@ -21,12 +21,6 @@ async fn load_metadata(pool: &PgPool) -> Result<Metadata, sqlx::Error> {
              'urgency_levels',
                  (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
                   FROM urgency_levels value),
-             'personal_relevance_levels',
-                 (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
-                  FROM (SELECT id, name, display_name FROM personal_relevance_levels) value),
-             'lasting_impacts',
-                 (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
-                  FROM (SELECT id, name, display_name FROM lasting_impacts) value),
              'knowledge_levels',
                  (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
                   FROM (SELECT id, name, display_name, description FROM knowledge_levels) value),

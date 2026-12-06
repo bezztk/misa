@@ -32,8 +32,6 @@ struct FlashcardRetentionClass {
 struct Metadata {
     std::vector<MetadataItem> importanceLevels;
     std::vector<MetadataItem> urgencyLevels;
-    std::vector<MetadataItem> personalRelevanceLevels;
-    std::vector<MetadataItem> lastingImpacts;
     std::vector<KnowledgeLevel> knowledgeLevels;
     std::vector<MetadataItem> documentCompletenessLevels;
     std::vector<MetadataItem> documentFlashcardStatuses;

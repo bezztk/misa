@@ -17,8 +17,6 @@ macro_rules! lookup_model {
     };
 }
 
-lookup_model!(PersonalRelevanceLevel);
-lookup_model!(LastingImpact);
 lookup_model!(DocumentCompletenessLevel);
 lookup_model!(DocumentFlashcardStatus);
 lookup_model!(DocumentVerificationStatus);
@@ -37,8 +35,6 @@ pub struct KnowledgeLevel {
 pub struct Metadata {
     pub importance_levels: Vec<RatingLevel>,
     pub urgency_levels: Vec<RatingLevel>,
-    pub personal_relevance_levels: Vec<PersonalRelevanceLevel>,
-    pub lasting_impacts: Vec<LastingImpact>,
     pub knowledge_levels: Vec<KnowledgeLevel>,
     pub document_completeness_levels: Vec<DocumentCompletenessLevel>,
     pub document_flashcard_statuses: Vec<DocumentFlashcardStatus>,

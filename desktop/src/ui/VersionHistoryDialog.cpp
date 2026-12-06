@@ -72,8 +72,6 @@ static QString fieldName(const QString &name, const bool idea) {
     if (name == "expiration_policy") return "Verfallsregel";
     if (name == "front") return "Vorderseite";
     if (name == "back") return "Rückseite";
-    if (name == "personal_relevance_id") return "Persönliche Relevanz";
-    if (name == "lasting_impact_id") return "Langfristige Auswirkung";
     if (name == "first_name") return "Vorname";
     if (name == "last_name") return "Nachname";
     if (name == "display_name") return "Anzeigename";
@@ -125,12 +123,6 @@ static QString fieldValue(
     }
     if (field == "phase_id") {
         return metadataName(metadata.ideaPhases, value);
-    }
-    if (field == "personal_relevance_id") {
-        return metadataName(metadata.personalRelevanceLevels, value);
-    }
-    if (field == "lasting_impact_id") {
-        return metadataName(metadata.lastingImpacts, value);
     }
     if (field == "category_id") {
         return metadataName(metadata.personCategories, value);

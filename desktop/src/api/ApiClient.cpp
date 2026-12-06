@@ -403,8 +403,6 @@ void ApiClient::getMetadata(LoadFinished finished) {
         const QJsonObject object = response.object();
         Metadata metadata{};
 
-        metadata.personalRelevanceLevels = parseMetadataItems(object["personal_relevance_levels"].toArray());
-        metadata.lastingImpacts = parseMetadataItems(object["lasting_impacts"].toArray());
         const QJsonArray knowledgeLevels = object["knowledge_levels"].toArray();
         for (const QJsonValue &value : knowledgeLevels) {
             const QJsonObject level = value.toObject();

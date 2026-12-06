@@ -30,8 +30,6 @@ pub struct SystemTask {
     pub motivation: Option<String>,
     pub desired_outcome: Option<String>,
     pub state_id: i32,
-    pub personal_relevance_id: Option<i32>,
-    pub lasting_impact_id: Option<i32>,
     pub estimated_effort_minutes: Option<i32>,
     pub due_at: Option<DateTime<Utc>>,
     pub routine_execution_id: Option<i32>,
