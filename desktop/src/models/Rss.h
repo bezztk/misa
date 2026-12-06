@@ -1,6 +1,7 @@
 #ifndef DESKTOP_RSS_H
 #define DESKTOP_RSS_H
 
+#include <QByteArray>
 #include <QDateTime>
 #include <QString>
 
@@ -14,6 +15,7 @@ struct RssFeed {
     std::optional<QDateTime> lastFetchedAt;
     bool enabled;
     bool isHidden;
+    QByteArray favicon;
 };
 
 struct RssEntry {
@@ -27,6 +29,7 @@ struct RssEntry {
     QString summary;
     std::optional<QDateTime> publishedAt;
     bool isRead;
+    bool isBookmarked;
 };
 
 #endif // DESKTOP_RSS_H

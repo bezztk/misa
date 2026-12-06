@@ -10,6 +10,7 @@ pub struct RssFeed {
     pub last_fetched_at: Option<DateTime<Utc>>,
     pub enabled: bool,
     pub is_hidden: bool,
+    pub favicon: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow, Serialize)]
@@ -24,6 +25,7 @@ pub struct RssEntry {
     pub summary: Option<String>,
     pub published_at: Option<DateTime<Utc>>,
     pub is_read: bool,
+    pub is_bookmarked: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -38,7 +40,8 @@ pub struct UpdateRssFeedRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateRssEntryRequest {
-    pub is_read: bool,
+    pub is_read: Option<bool>,
+    pub is_bookmarked: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -9,6 +9,8 @@
 #include <vector>
 
 class ApiClient;
+class QComboBox;
+class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QPoint;
@@ -32,6 +34,8 @@ private:
     std::vector<RssEntry> entries;
     QListWidget *navigation;
     QListWidget *articleList;
+    QLineEdit *search;
+    QComboBox *articleFilter;
     QSet<QString> collapsedArticleGroups;
     QSet<int> expandedArticles;
 };

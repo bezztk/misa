@@ -49,7 +49,7 @@ fn icon_links(page_url: &Url, html: &str) -> Vec<Url> {
         .collect()
 }
 
-async fn download_icon(client: &Client, url: Url) -> Option<Favicon> {
+pub(super) async fn download_icon(client: &Client, url: Url) -> Option<Favicon> {
     let response = client.get(url).send().await.ok()?.error_for_status().ok()?;
     let mime_type = content_type(&response).to_ascii_lowercase();
     if !mime_type.starts_with("image/")

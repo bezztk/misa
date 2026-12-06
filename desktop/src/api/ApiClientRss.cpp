@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -27,7 +28,8 @@ void ApiClient::getRssFeeds(LoadFinished finished) {
                 .title = object["title"].toString(),
                 .titleIsCustom = object["title_is_custom"].toBool(),
                 .enabled = object["enabled"].toBool(),
-                .isHidden = object["is_hidden"].toBool()
+                .isHidden = object["is_hidden"].toBool(),
+                .favicon = ApiJson::toBytes(object["favicon"])
             };
             if (!object["last_fetched_at"].isNull()) {
                 feed.lastFetchedAt = QDateTime::fromString(
@@ -157,7 +159,8 @@ void ApiClient::getRssEntries(LoadFinished finished) {
                 .title = object["title"].toString(),
                 .url = object["url"].toString(),
                 .summary = object["summary"].toString(),
-                .isRead = object["is_read"].toBool()
+                .isRead = object["is_read"].toBool(),
+                .isBookmarked = object["is_bookmarked"].toBool()
             };
             if (!object["published_at"].isNull()) {
                 entry.publishedAt = QDateTime::fromString(
@@ -173,19 +176,11 @@ void ApiClient::getRssEntries(LoadFinished finished) {
 }
 
 void ApiClient::updateRssEntryRead(const int id, const bool isRead) {
-    QNetworkRequest request(buildUrl(
-        PATH_RSS_ENTRIES + QString("/") + QString::number(id)
-    ));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QNetworkReply *reply = manager.sendCustomRequest(
-        request,
-        "PATCH",
-        QJsonDocument(QJsonObject{{"is_read", isRead}}).toJson()
-    );
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        if (requestSucceeded(reply)) {
-            emit rssEntryUpdated();
-        }
-        reply->deleteLater();
-    });
+    sendChange(PATH_RSS_ENTRIES + QString("/") + QString::number(id),
+               "PATCH", {{"is_read", isRead}}, &ApiClient::rssEntryUpdated);
+}
+
+void ApiClient::updateRssEntryBookmark(const int id, const bool isBookmarked) {
+    sendChange(PATH_RSS_ENTRIES + QString("/") + QString::number(id),
+               "PATCH", {{"is_bookmarked", isBookmarked}}, &ApiClient::rssEntryUpdated);
 }

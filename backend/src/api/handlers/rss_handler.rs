@@ -102,7 +102,10 @@ pub async fn update_entry(
     Path(id): Path<i32>,
     Json(payload): Json<UpdateRssEntryRequest>,
 ) -> ApiResult<StatusCode> {
-    if !rss_repository::update_entry_read(&pool, id, payload.is_read).await? {
+    if payload.is_read.is_none() && payload.is_bookmarked.is_none() {
+        return Err(ApiError::BadRequest);
+    }
+    if !rss_repository::update_entry(&pool, id, payload.is_read, payload.is_bookmarked).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

@@ -8,12 +8,14 @@
 #include "ListUi.h"
 #include "NavigationListDelegate.h"
 
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHash>
+#include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -21,6 +23,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainterPath>
+#include <QPixmap>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollBar>
@@ -28,16 +31,23 @@
 #include <QTextDocumentFragment>
 #include <QTextLayout>
 #include <QToolButton>
+#include <QToolTip>
 #include <QUrl>
+#include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <functional>
+#include <optional>
 
 namespace {
 
 constexpr int allFeedsId = 0;
 constexpr int feedIdRole = Qt::UserRole;
-enum ArticleRole { EntryIdRole = Qt::UserRole, GroupRole, SourceRole, TimeRole, UrlRole, ReadRole, SummaryRole };
+enum ArticleRole { EntryIdRole = Qt::UserRole, GroupRole, SourceRole, TimeRole, UrlRole, ReadRole, SummaryRole, BookmarkRole };
+enum class ArticleFilter { All, Unread, Bookmarked };
+enum class ArticleAction { Open, Read, Bookmark };
+constexpr std::array articleActions{ArticleAction::Open, ArticleAction::Read, ArticleAction::Bookmark};
 
 constexpr int articleInset = 22;
 constexpr int articlePadding = 10;
@@ -53,6 +63,94 @@ QString articleSummary(const QString &html) {
     static const QRegularExpression url(R"(\bhttps?://[^\s<>]+)", QRegularExpression::CaseInsensitiveOption);
     return QTextDocumentFragment::fromHtml(html).toPlainText().remove(url).simplified();
 }
+
+QRect articleActionRect(const QRect &bounds, const ArticleAction action) {
+    const int offset = (static_cast<int>(action) + 1) * actionSize;
+    return {bounds.right() + 1 - articleInset - offset, bounds.top() + 6, actionSize, actionSize};
+}
+
+std::optional<ArticleAction> articleActionAt(const QRect &bounds, const QPoint &point) {
+    for (const ArticleAction action : articleActions) {
+        if (articleActionRect(bounds, action).contains(point)) {
+            return action;
+        }
+    }
+    return std::nullopt;
+}
+
+void openArticle(const QString &url) {
+    if (!url.isEmpty()) {
+        QDesktopServices::openUrl(QUrl(url));
+    }
+}
+
+class ArticleList final : public QListWidget {
+public:
+    ArticleList(ApiClient &apiClient, QWidget *parent) : QListWidget(parent), apiClient(apiClient) {}
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override {
+        if (!captureActionPress(*event)) {
+            QListWidget::mousePressEvent(event);
+        }
+    }
+
+    void mouseDoubleClickEvent(QMouseEvent *event) override {
+        if (captureActionPress(*event)) {
+            pressedItem = QModelIndex{};
+        } else {
+            QListWidget::mouseDoubleClickEvent(event);
+        }
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override {
+        if (event->button() != Qt::LeftButton || !pressedAction) {
+            QListWidget::mouseReleaseEvent(event);
+            return;
+        }
+
+        const auto action = *pressedAction;
+        const auto point = event->position().toPoint();
+        const QModelIndex index = indexAt(point);
+        const bool activatesAction = index.isValid() && index == pressedItem
+            && articleActionRect(visualRect(index), action).contains(point);
+        pressedAction.reset();
+        pressedItem = QModelIndex{};
+        event->accept();
+        if (!activatesAction) {
+            return;
+        }
+
+        const int id = index.data(EntryIdRole).toInt();
+        switch (action) {
+            case ArticleAction::Open: openArticle(index.data(UrlRole).toString()); break;
+            case ArticleAction::Read: apiClient.updateRssEntryRead(id, !index.data(ReadRole).toBool()); break;
+            case ArticleAction::Bookmark:
+                apiClient.updateRssEntryBookmark(id, !index.data(BookmarkRole).toBool());
+                break;
+        }
+    }
+
+private:
+    bool captureActionPress(QMouseEvent &event) {
+        if (event.button() != Qt::LeftButton) {
+            return false;
+        }
+        const auto point = event.position().toPoint();
+        const QModelIndex index = indexAt(point);
+        pressedAction = index.data(EntryIdRole).isValid()
+            ? articleActionAt(visualRect(index), point) : std::nullopt;
+        pressedItem = pressedAction ? index : QModelIndex{};
+        if (pressedAction) {
+            event.accept();
+        }
+        return pressedAction.has_value();
+    }
+
+    ApiClient &apiClient;
+    QPersistentModelIndex pressedItem;
+    std::optional<ArticleAction> pressedAction;
+};
 
 QStringList wrappedLines(const QString &text, const QFont &font, const int width, const int maxLines) {
     QStringList lines;
@@ -87,12 +185,12 @@ struct ArticleText {
     ArticleText(const QFont &font, const QModelIndex &index, const int width)
         : titleFont(font), metadataFont(font), summaryFont(font) {
         titleFont.setPixelSize(Theme::metric("fontTitle"));
-        titleFont.setWeight(Theme::fontWeight(index.data(ReadRole).toBool()
-            ? "fontWeightNormal" : "fontWeightEmphasis"));
+        titleFont.setWeight(index.data(ReadRole).toBool() ? Theme::fontWeight("fontWeightNormal") : QFont::Bold);
         metadataFont.setPixelSize(Theme::metric("fontCaption"));
         summaryFont.setPixelSize(Theme::metric("fontBody"));
 
-        title = wrappedLines(index.data().toString(), titleFont, width - 2 * articleInset - 2 * actionSize - 8, 2);
+        const int actionWidth = static_cast<int>(articleActions.size()) * actionSize;
+        title = wrappedLines(index.data().toString(), titleFont, width - 2 * articleInset - actionWidth - 8, 2);
         summary = wrappedLines(index.data(SummaryRole).toString(), summaryFont, width - 2 * articleInset, 4);
         titleHeight = QFontMetrics(titleFont).lineSpacing() * std::max(1, static_cast<int>(title.size()));
         metadataHeight = QFontMetrics(metadataFont).height();
@@ -100,7 +198,7 @@ struct ArticleText {
     }
 
     int height() const {
-        return 2 * articlePadding + titleHeight + 4 + metadataHeight + (summaryHeight ? 8 + summaryHeight : 0);
+        return 2 * articlePadding + titleHeight + 4 + metadataHeight + (summaryHeight ? summaryGap + summaryHeight : 0);
     }
 
     QFont titleFont;
@@ -111,12 +209,12 @@ struct ArticleText {
     int titleHeight;
     int metadataHeight;
     int summaryHeight;
+    const int summaryGap = Theme::metric("spaceMd");
 };
 
 class ArticleDelegate final : public QStyledItemDelegate {
 public:
-    ArticleDelegate(QListWidget &list, ApiClient &apiClient)
-        : QStyledItemDelegate(&list), list(list), apiClient(apiClient) {}
+    explicit ArticleDelegate(QListWidget &list) : QStyledItemDelegate(&list), list(list) {}
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         if (!index.data(EntryIdRole).isValid()) {
@@ -134,28 +232,21 @@ public:
         const QRect bounds = option.rect;
         const ArticleText text(option.font, index, bounds.width());
         const bool read = index.data(ReadRole).toBool();
+        const bool bookmarked = index.data(BookmarkRole).toBool();
         const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
         const QColor foreground = option.palette.text().color();
 
         painter->save();
         painter->setClipRect(bounds);
-        if (text.summaryHeight) {
+        if (!read || text.summaryHeight) {
             painter->fillRect(bounds, Theme::color("surfaceRaised"));
         }
-        if (!read) {
-            QColor unreadBackground = Theme::color("accent");
-            unreadBackground.setAlpha(16);
-            painter->fillRect(bounds, unreadBackground);
-        }
         paintListItemState(*painter, bounds, option);
-        if (!read) {
-            painter->fillRect(bounds.left(), bounds.top(), 2, bounds.height(), Theme::color("accent"));
-        }
 
         const int left = bounds.left() + articleInset;
         const int width = bounds.width() - 2 * articleInset;
         const int top = bounds.top() + articlePadding;
-        painter->setPen(foreground);
+        painter->setPen(read ? Theme::color("textSecondary") : foreground);
         if (width > 0) {
             drawLines(*painter, text.titleFont, text.title, left, top, width);
 
@@ -175,76 +266,52 @@ public:
             if (text.summaryHeight) {
                 painter->setPen(foreground);
                 drawLines(*painter, text.summaryFont, text.summary,
-                          left, metadataTop + text.metadataHeight + 8, width);
+                          left, metadataTop + text.metadataHeight + text.summaryGap, width);
             }
         }
 
+        if (hovered || bookmarked) {
+            const auto &icon = bookmarked ? bookmarkSelectedIcon : bookmarkIcon;
+            icon.paint(painter, articleActionRect(bounds, ArticleAction::Bookmark).adjusted(4, 4, -4, -4));
+        }
         if (hovered) {
-            drawEye(*painter, actionRect(bounds, Action::Read), read);
-            openIcon.paint(painter, actionRect(bounds, Action::Open).adjusted(5, 5, -5, -5),
+            drawEye(*painter, articleActionRect(bounds, ArticleAction::Read), read);
+            openIcon.paint(painter, articleActionRect(bounds, ArticleAction::Open).adjusted(5, 5, -5, -5),
                            Qt::AlignCenter, index.data(UrlRole).toString().isEmpty() ? QIcon::Disabled : QIcon::Normal);
         }
 
-        painter->setPen(Theme::color("borderSubtle"));
+        painter->setPen(Theme::color("textCollectionDivider"));
         painter->drawLine(bounds.bottomLeft(), bounds.bottomRight());
+        if (!read) {
+            painter->fillRect(bounds.left(), bounds.top(), 2, bounds.height(), Theme::color("accent"));
+        }
         painter->restore();
     }
 
-    bool editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option,
-                     const QModelIndex &index) override {
-        const auto type = event->type();
-        if (!index.data(EntryIdRole).isValid()
-            || (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonRelease
-                && type != QEvent::MouseButtonDblClick)) {
-            return QStyledItemDelegate::editorEvent(event, model, option, index);
+    bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option,
+                   const QModelIndex &index) override {
+        if (event->type() != QEvent::ToolTip || !index.data(EntryIdRole).isValid()) {
+            return QStyledItemDelegate::helpEvent(event, view, option, index);
         }
-        const auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->button() != Qt::LeftButton) {
-            return false;
+        const auto action = articleActionAt(option.rect, event->pos());
+        if (!action) {
+            return QStyledItemDelegate::helpEvent(event, view, option, index);
         }
-
-        const QPoint point = mouse->position().toPoint();
-        const bool hitsRead = actionRect(option.rect, Action::Read).contains(point);
-        const bool hitsOpen = actionRect(option.rect, Action::Open).contains(point);
-        const bool hit = hitsRead || hitsOpen;
-        const Action action = hitsRead ? Action::Read : Action::Open;
-        if (type == QEvent::MouseButtonDblClick && !hit) {
-            openArticle(index);
-            return true;
+        QString label;
+        switch (*action) {
+            case ArticleAction::Open: label = "Beitrag im Browser öffnen"; break;
+            case ArticleAction::Read:
+                label = index.data(ReadRole).toBool() ? "Als ungelesen markieren" : "Als gelesen markieren";
+                break;
+            case ArticleAction::Bookmark:
+                label = index.data(BookmarkRole).toBool() ? "Lesezeichen entfernen" : "Für später speichern";
+                break;
         }
-        if (type != QEvent::MouseButtonRelease) {
-            pressedItem = hit ? index : QModelIndex{};
-            pressedAction = action;
-            return hit;
-        }
-
-        const bool pressedHere = pressedItem == index;
-        pressedItem = QModelIndex{};
-        if (pressedHere && hit && pressedAction == action) {
-            if (action == Action::Read) {
-                apiClient.updateRssEntryRead(index.data(EntryIdRole).toInt(), !index.data(ReadRole).toBool());
-            } else {
-                openArticle(index);
-            }
-        }
-        return pressedHere || hit;
+        QToolTip::showText(event->globalPos(), label, view->viewport(), articleActionRect(option.rect, *action));
+        return true;
     }
 
 private:
-    enum class Action { Read, Open };
-
-    static void openArticle(const QModelIndex &index) {
-        const QString url = index.data(UrlRole).toString();
-        if (!url.isEmpty()) {
-            QDesktopServices::openUrl(QUrl(url));
-        }
-    }
-
-    static QRect actionRect(const QRect &bounds, const Action action) {
-        const int offset = action == Action::Open ? actionSize : 2 * actionSize;
-        return {bounds.right() + 1 - articleInset - offset, bounds.top() + 6, actionSize, actionSize};
-    }
-
     static void drawLines(QPainter &painter, const QFont &font, const QStringList &lines,
                           const int x, int y, const int width) {
         painter.setFont(font);
@@ -275,10 +342,9 @@ private:
     }
 
     QListWidget &list;
-    ApiClient &apiClient;
-    QPersistentModelIndex pressedItem;
-    Action pressedAction = Action::Read;
     const QIcon openIcon = Icons::get(Icons::Open);
+    const QIcon bookmarkIcon = Icons::get(Icons::Bookmark);
+    const QIcon bookmarkSelectedIcon = Icons::get(Icons::BookmarkSelected, Theme::color("accent"));
 };
 
 class DateHeader final : public QWidget {
@@ -327,16 +393,47 @@ private:
 } // namespace
 
 RssView::RssView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client), navigation(new QListWidget(this)), articleList(new QListWidget(this)) {
-    auto *layout = new QHBoxLayout(this);
+    : QWidget(parent), apiClient(client), navigation(new QListWidget(this)), articleList(new ArticleList(client, this)) {
+    auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
+    auto *toolbar = new QHBoxLayout;
+    const int horizontal = Theme::metric("spaceLg");
+    const int vertical = Theme::metric("spaceXs");
+    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
+    toolbar->setSpacing(Theme::metric("spaceSm"));
+    layout->addLayout(toolbar);
+
+    auto *sidebarToggle = new QToolButton(this);
+    sidebarToggle->setIcon(Icons::get(Icons::Sidebar));
+    sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
+    sidebarToggle->setFixedSize(Theme::iconSize("formFieldHeight"));
+    sidebarToggle->setAutoRaise(true);
+    sidebarToggle->setCheckable(true);
+    sidebarToggle->setToolTip("Feed-Seitenleiste einklappen");
+    sidebarToggle->setAccessibleName(sidebarToggle->toolTip());
+    sidebarToggle->setStyleSheet(Theme::style(R"(
+        QToolButton { background: transparent; border: ${borderWidth}px solid transparent; }
+        QToolButton:hover { background: ${stateHover}; }
+        QToolButton:checked { background: ${stateSelected}; }
+        QToolButton:focus { border-color: ${borderFocus}; }
+    )"));
+    toolbar->addWidget(sidebarToggle);
+    search = addSearchField(*toolbar, "Beiträge suchen");
+    articleFilter = addFilterComboBox(*toolbar, "Beiträge filtern");
+    articleFilter->addItem("Alle Beiträge", static_cast<int>(ArticleFilter::All));
+    articleFilter->addItem("Ungelesen", static_cast<int>(ArticleFilter::Unread));
+    articleFilter->addItem("Gespeichert", static_cast<int>(ArticleFilter::Bookmarked));
+
+    auto *body = new QHBoxLayout;
+    body->setSpacing(0);
+    layout->addLayout(body, 1);
     prepareNavigationList(*navigation);
     navigation->setAccessibleName("Feeds");
     navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     navigation->setContextMenuPolicy(Qt::CustomContextMenu);
-    layout->addWidget(navigation);
+    body->addWidget(navigation);
 
     articleList->setAccessibleName("Beiträge");
     articleList->setFrameShape(QFrame::NoFrame);
@@ -346,16 +443,28 @@ RssView::RssView(ApiClient &client, QWidget *parent)
     articleList->setSpacing(0);
     articleList->setMouseTracking(true);
     articleList->viewport()->setAttribute(Qt::WA_Hover);
-    articleList->setItemDelegate(new ArticleDelegate(*articleList, apiClient));
+    articleList->setItemDelegate(new ArticleDelegate(*articleList));
     articleList->setStyleSheet(Theme::style(Theme::flatList));
-    layout->addWidget(articleList, 1);
+    body->addWidget(articleList, 1);
 
-    connect(navigation, &QListWidget::currentItemChanged, this, [this] {
+    connect(sidebarToggle, &QToolButton::toggled, this, [this, sidebarToggle](const bool collapsed) {
+        navigation->setVisible(!collapsed);
+        const QString label = collapsed ? "Feed-Seitenleiste ausklappen" : "Feed-Seitenleiste einklappen";
+        sidebarToggle->setToolTip(label);
+        sidebarToggle->setAccessibleName(label);
+    });
+    const auto applyFilters = [this] {
         renderArticles();
         articleList->scrollToTop();
-    });
+    };
+    connect(search, &QLineEdit::textChanged, this, applyFilters);
+    connect(articleFilter, &QComboBox::currentIndexChanged, this, applyFilters);
+    connect(navigation, &QListWidget::currentItemChanged, this, applyFilters);
     connect(navigation, &QListWidget::customContextMenuRequested, this, &RssView::showNavigationContextMenu);
     connect(articleList, &QListWidget::itemClicked, this, &RssView::toggleArticle);
+    connect(articleList, &QListWidget::itemDoubleClicked, this, [](const QListWidgetItem *item) {
+        openArticle(item->data(UrlRole).toString());
+    });
     connect(&apiClient, &ApiClient::rssFeedsReceived, this, [this](const std::vector<RssFeed> &received) {
         feeds = received;
         renderNavigation();
@@ -381,16 +490,19 @@ void RssView::renderNavigation() {
     const QSignalBlocker blocker(navigation);
     navigation->clear();
 
-    const auto addFeed = [this](const QString &title, const int id) {
-        auto *item = new QListWidgetItem(title, navigation);
+    const auto addFeed = [this](const QIcon &icon, const QString &title, const int id) {
+        auto *item = new QListWidgetItem(icon, title, navigation);
         item->setData(feedIdRole, id);
         item->setSizeHint(QSize(0, 44));
         return item;
     };
-    QListWidgetItem *selected = addFeed("Alle Feeds", allFeedsId);
+    const QIcon rssIcon = Icons::get(Icons::Rss);
+    QListWidgetItem *selected = addFeed(rssIcon, "Alle Feeds", allFeedsId);
     for (const RssFeed &feed : feeds) {
         const QString title = feed.titleIsCustom ? feed.title : displayedTitle(feed.title);
-        auto *item = addFeed(feed.enabled ? title : title + " – deaktiviert", feed.id);
+        QPixmap favicon;
+        const QIcon icon = !feed.favicon.isEmpty() && favicon.loadFromData(feed.favicon) ? QIcon(favicon) : rssIcon;
+        auto *item = addFeed(icon, feed.enabled ? title : title + " – deaktiviert", feed.id);
         if (feed.id == selectedId) {
             selected = item;
         }
@@ -422,6 +534,8 @@ void RssView::updateUnreadCounts() {
 
 void RssView::renderArticles() {
     const int feedId = navigation->currentItem()->data(feedIdRole).toInt();
+    const auto filter = static_cast<ArticleFilter>(articleFilter->currentData().toInt());
+    const QString query = search->text().simplified();
     const int scrollPosition = articleList->verticalScrollBar()->value();
     const QSignalBlocker blocker(articleList);
     articleList->clear();
@@ -429,7 +543,19 @@ void RssView::renderArticles() {
     QString currentGroup;
     for (const RssEntry &entry : entries) {
         if ((feedId != allFeedsId && entry.feedId != feedId)
+            || (filter == ArticleFilter::Unread && entry.isRead)
+            || (filter == ArticleFilter::Bookmarked && !entry.isBookmarked)
             || std::ranges::find(feeds, entry.feedId, &RssFeed::id) == feeds.end()) {
+            continue;
+        }
+
+        const QString title = displayedTitle(entry.title).simplified();
+        const QString source = entry.feedTitleIsCustom ? entry.feedTitle : displayedTitle(entry.feedTitle);
+        const bool expanded = expandedArticles.contains(entry.id);
+        const bool matchesTitleOrSource = title.contains(query, Qt::CaseInsensitive)
+            || source.contains(query, Qt::CaseInsensitive);
+        const QString summary = expanded || !matchesTitleOrSource ? articleSummary(entry.summary) : QString();
+        if (!matchesTitleOrSource && !summary.contains(query, Qt::CaseInsensitive)) {
             continue;
         }
 
@@ -461,16 +587,21 @@ void RssView::renderArticles() {
             ));
         }
 
-        auto *item = new QListWidgetItem(displayedTitle(entry.title).simplified(), articleList);
+        auto *item = new QListWidgetItem(title, articleList);
         item->setData(EntryIdRole, entry.id);
         item->setData(GroupRole, group);
-        item->setData(SourceRole, entry.feedTitleIsCustom ? entry.feedTitle : displayedTitle(entry.feedTitle));
+        item->setData(SourceRole, source);
         item->setData(TimeRole, published.toString("HH:mm"));
         item->setData(UrlRole, entry.url);
         item->setData(ReadRole, entry.isRead);
-        item->setData(Qt::AccessibleDescriptionRole, entry.isRead ? "Gelesen" : "Ungelesen");
-        if (expandedArticles.contains(entry.id)) {
-            item->setData(SummaryRole, articleSummary(entry.summary));
+        item->setData(BookmarkRole, entry.isBookmarked);
+        QString status = entry.isRead ? "Gelesen" : "Ungelesen";
+        if (entry.isBookmarked) {
+            status += ", gespeichert";
+        }
+        item->setData(Qt::AccessibleDescriptionRole, status);
+        if (expanded) {
+            item->setData(SummaryRole, summary);
         }
         item->setHidden(collapsedArticleGroups.contains(group));
     }

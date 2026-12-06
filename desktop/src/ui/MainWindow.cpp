@@ -305,7 +305,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(&apiClient, &ApiClient::rssFeedDeleted, this, refreshRss);
     connect(&apiClient, &ApiClient::rssFeedsRefreshed, this, refreshRss);
     connect(&apiClient, &ApiClient::rssFeedEntriesRead, this, refreshRss);
-    connect(&apiClient, &ApiClient::rssEntryUpdated, this, refreshRss);
+    connect(&apiClient, &ApiClient::rssEntryUpdated, this, [this] { apiClient.getRssEntries(); });
     connect(&apiClient, &ApiClient::nodeFlashcardsChanged, this,
             [this](const int) { apiClient.getDueFlashcards(); });
     connect(&apiClient, &ApiClient::flashcardRated, this,

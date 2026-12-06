@@ -3,12 +3,14 @@ use std::fmt::{Display, Formatter};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use feed_rs::model::Entry;
-use reqwest::Client;
+use feed_rs::model::{Entry, Feed};
+use reqwest::{Client, Url};
 use sqlx::PgPool;
 
 use crate::models::rss::RssFeed;
+use crate::models::source::Favicon;
 use crate::repositories::rss_repository::{self, FetchedEntry};
+use crate::services::favicon_service;
 
 const MAX_FEED_SIZE: usize = 5 * 1024 * 1024;
 static ACTIVE_FETCHES: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
@@ -81,10 +83,43 @@ pub async fn fetch_feed(
         .filter(|title| !title.is_empty())
         .unwrap_or(&feed.url);
     let entries = parsed.entries.iter().map(map_entry).collect::<Vec<_>>();
+    let favicon = if feed.favicon.is_none() {
+        fetch_feed_favicon(client, response.url(), &parsed).await
+    } else {
+        None
+    };
 
-    rss_repository::save_fetched_feed(pool, feed.id, title, &entries)
-        .await
-        .map_err(RssFetchError::Database)
+    rss_repository::save_fetched_feed(
+        pool,
+        feed.id,
+        title,
+        favicon.as_ref().map(|icon| icon.data.as_slice()),
+        &entries,
+    )
+    .await
+    .map_err(RssFetchError::Database)
+}
+
+async fn fetch_feed_favicon(client: &Client, feed_url: &Url, feed: &Feed) -> Option<Favicon> {
+    let resolve_url = |href: &str| {
+        feed_url
+            .join(href)
+            .ok()
+            .filter(|url| matches!(url.scheme(), "https" | "http"))
+    };
+    if let Some(icon_url) = feed.icon.as_ref().and_then(|icon| resolve_url(&icon.uri))
+        && let Some(icon) = favicon_service::download_icon(client, icon_url).await
+    {
+        return Some(icon);
+    }
+
+    let site_url = feed
+        .links
+        .iter()
+        .filter(|link| link.rel.as_deref().is_none_or(|rel| rel == "alternate"))
+        .find_map(|link| resolve_url(&link.href))
+        .unwrap_or_else(|| feed_url.clone());
+    favicon_service::fetch_favicon(site_url).await
 }
 
 struct FetchGuard {

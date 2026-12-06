@@ -223,6 +223,7 @@ public:
     void deleteRssFeed(int id);
     void getRssEntries(LoadFinished finished = {});
     void updateRssEntryRead(int id, bool isRead);
+    void updateRssEntryBookmark(int id, bool isBookmarked);
     void getSources();
     void createSource(const QString &url);
     bool createDocumentSource(const QString &file, const QString &title);

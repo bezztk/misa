@@ -5,7 +5,7 @@ use crate::models::rss::{RssEntry, RssFeed};
 
 pub async fn get_feeds(pool: &PgPool) -> Result<Vec<RssFeed>, sqlx::Error> {
     sqlx::query_as::<_, RssFeed>(
-        "SELECT id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden
+        "SELECT id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden, favicon
          FROM rss_feeds
          WHERE is_hidden = FALSE
          ORDER BY id",
@@ -16,7 +16,7 @@ pub async fn get_feeds(pool: &PgPool) -> Result<Vec<RssFeed>, sqlx::Error> {
 
 pub async fn get_active_feeds(pool: &PgPool) -> Result<Vec<RssFeed>, sqlx::Error> {
     sqlx::query_as::<_, RssFeed>(
-        "SELECT id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden
+        "SELECT id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden, favicon
          FROM rss_feeds
          WHERE enabled = TRUE AND is_hidden = FALSE
          ORDER BY id",
@@ -27,7 +27,7 @@ pub async fn get_active_feeds(pool: &PgPool) -> Result<Vec<RssFeed>, sqlx::Error
 
 pub async fn get_active_feed(pool: &PgPool, id: i32) -> Result<Option<RssFeed>, sqlx::Error> {
     sqlx::query_as::<_, RssFeed>(
-        "SELECT id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden
+        "SELECT id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden, favicon
          FROM rss_feeds
          WHERE id = $1 AND enabled = TRUE AND is_hidden = FALSE",
     )
@@ -41,7 +41,7 @@ pub async fn create_or_reactivate_feed(pool: &PgPool, url: &str) -> Result<RssFe
         "INSERT INTO rss_feeds (url, title)
          VALUES ($1, $1)
          ON CONFLICT (url) DO UPDATE SET is_hidden = FALSE
-         RETURNING id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden",
+         RETURNING id, url, title, title_is_custom, last_fetched_at, enabled, is_hidden, favicon",
     )
     .bind(url)
     .fetch_one(pool)
@@ -78,7 +78,7 @@ pub async fn get_entries(
         "SELECT entry.id, entry.feed_id, feed.title AS feed_title,
                 feed.title_is_custom AS feed_title_is_custom,
                 entry.external_id, entry.title, entry.url, entry.summary,
-                entry.published_at, entry.is_read
+                entry.published_at, entry.is_read, entry.is_bookmarked
          FROM rss_entries entry
          JOIN rss_feeds feed ON feed.id = entry.feed_id
          WHERE feed.is_hidden = FALSE AND ($1::integer IS NULL OR entry.feed_id = $1)
@@ -89,12 +89,22 @@ pub async fn get_entries(
     .await
 }
 
-pub async fn update_entry_read(pool: &PgPool, id: i32, is_read: bool) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE rss_entries SET is_read = $2 WHERE id = $1")
-        .bind(id)
-        .bind(is_read)
-        .execute(pool)
-        .await?;
+pub async fn update_entry(
+    pool: &PgPool,
+    id: i32,
+    is_read: Option<bool>,
+    is_bookmarked: Option<bool>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE rss_entries
+         SET is_read = COALESCE($2, is_read), is_bookmarked = COALESCE($3, is_bookmarked)
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(is_read)
+    .bind(is_bookmarked)
+    .execute(pool)
+    .await?;
     Ok(result.rows_affected() > 0)
 }
 
@@ -122,6 +132,7 @@ pub async fn save_fetched_feed(
     pool: &PgPool,
     feed_id: i32,
     title: &str,
+    favicon: Option<&[u8]>,
     entries: &[FetchedEntry],
 ) -> Result<(), sqlx::Error> {
     let mut transaction = pool.begin().await?;
@@ -145,11 +156,13 @@ pub async fn save_fetched_feed(
     sqlx::query(
         "UPDATE rss_feeds
          SET title = CASE WHEN title_is_custom THEN title ELSE $2 END,
+             favicon = COALESCE($3, favicon),
              last_fetched_at = NOW()
          WHERE id = $1",
     )
     .bind(feed_id)
     .bind(title)
+    .bind(favicon)
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await
