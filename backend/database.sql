@@ -376,27 +376,6 @@ CREATE TABLE knowledge_domains
     color varchar(7),
     icon  bytea
 );
-INSERT INTO knowledge_domains (name)
-VALUES ('Mathematik'),
-       ('Informatik und Informationswissenschaft'),
-       ('Physik'),
-       ('Chemie'),
-       ('Biologie'),
-       ('Astronomie und Astrophysik'),
-       ('Geowissenschaften'),
-       ('Umweltwissenschaften'),
-       ('Medizin und Gesundheitswissenschaften'),
-       ('Technologie und Ingenieurwesen'),
-       ('Psychologie'),
-       ('Sozialwissenschaften'),
-       ('Wirtschaftswissenschaften'),
-       ('Philosophie'),
-       ('Religion'),
-       ('Geografie'),
-       ('Kunst'),
-       ('Sport und Bewegung'),
-       ('Geschichte'),
-       ('Sprache und Kommunikation');
 
 CREATE TABLE knowledge_nodes
 (
@@ -1236,3 +1215,204 @@ CREATE TABLE journal_entries
 );
 
 CREATE INDEX journal_entries_date_idx ON journal_entries (date);
+
+-- Wissensbereiche und ihre Systemknoten
+WITH domain_seed (position, name, node_names) AS (
+    VALUES
+    (1, 'Mathematik', ARRAY[
+        'Mengenlehre und Grundlagen der Mathematik',
+        'Mathematische Logik und Beweistheorie',
+        'Zahlentheorie',
+        'Algebra und lineare Algebra',
+        'Analysis und Differentialgleichungen',
+        'Geometrie',
+        'Topologie',
+        'Diskrete Mathematik',
+        'Wahrscheinlichkeitstheorie und stochastische Prozesse',
+        'Statistik',
+        'Numerische Mathematik',
+        'Optimierung und Operations Research',
+        'Mathematische Modellierung und angewandte Mathematik'
+    ]),
+    (2, 'Informatik und Informationswissenschaft', ARRAY[
+        'Theoretische Informatik',
+        'Informationswissenschaft',
+        'Computational Science',
+        'Data Science',
+        'Programmierung und Programmiersprachen',
+        'Softwaretechnik',
+        'Betriebssysteme',
+        'Rechnerarchitektur und Computersysteme',
+        'Computernetzwerke',
+        'Datenbanken und Informationssysteme',
+        'IT-Sicherheit und Kryptografie',
+        'Künstliche Intelligenz',
+        'Computergrafik und Visualisierung',
+        'Mensch-Computer-Interaktion',
+        'Verteilte Systeme'
+    ]),
+    (3, 'Physik', ARRAY[
+        'Mechanik',
+        'Thermodynamik und statistische Physik ',
+        'Elektromagnetismus',
+        'Optik',
+        'Akustik und Schwingungslehre',
+        'Quantenphysik',
+        'Relativitätstheorie und Gravitation',
+        'Atom- und Molekülphysik',
+        'Kern- und Teilchenphysik'
+    ]),
+    (4, 'Chemie', ARRAY[
+        'Allgemeine Chemie',
+        'Organische Chemie',
+        'Anorganische Chemie',
+        'Physikalische Chemie',
+        'Analytische Chemie'
+    ]),
+    (5, 'Biologie', ARRAY[
+        'Allgemeine Biologie',
+        'Anatomie und Physiologie',
+        'Zellbiologie',
+        'Biochemie',
+        'Molekularbiologie',
+        'Genetik',
+        'Biophysik',
+        'Mikrobiologie',
+        'Mykologie',
+        'Virologie',
+        'Botanik',
+        'Zoologie',
+        'Ökologie',
+        'Evolutionsbiologie',
+        'Entwicklungsbiologie',
+        'Neurowissenschaften',
+        'Immunologie'
+    ]),
+    (6, 'Astronomie und Astrophysik', ARRAY[
+        'Kosmologie',
+        'Stellarastronomie und Sternphysik',
+        'Planetologie',
+        'Galaktische und extragalaktische Astronomie'
+    ]),
+    (7, 'Geowissenschaften', ARRAY[
+        'Geologie',
+        'Geophysik',
+        'Geochemie',
+        'Mineralogie und Petrologie',
+        'Geomorphologie und Bodenkunde',
+        'Meteorologie und Klimatologie',
+        'Ozeanografie und Hydrologie',
+        'Glaziologie und Kryosphärenforschung'
+    ]),
+    (8, 'Umweltwissenschaften', ARRAY[
+        'Umweltbelastungen und Umweltveränderungen',
+        'Natur- und Biodiversitätsschutz',
+        'Nachhaltigkeit und Ressourcenmanagement'
+    ]),
+    (9, 'Medizin und Gesundheitswissenschaften', ARRAY[
+        'Pathologie und Pathophysiologie',
+        'Innere Medizin',
+        'Ernährungswissenschaften',
+        'Neurologie',
+        'Frauenheilkunde und Geburtshilfe',
+        'Dermatologie',
+        'Augenheilkunde',
+        'Hals-Nasen-Ohren-Heilkunde',
+        'Pharmakologie und Toxikologie',
+        'Zahnmedizin',
+        'Psychiatrie'
+    ]),
+    (10, 'Technologie und Ingenieurwesen', ARRAY[
+        'Maschinenbau',
+        'Elektrotechnik und Elektronik',
+        'Energietechnik',
+        'Mechatronik und Robotik',
+        'Werkstoffwissenschaft und Materialtechnik',
+        'Verfahrenstechnik',
+        'Systemtechnik und Systems Engineering',
+        'Architektur und Gebäudetechnik',
+        'Bauingenieurwesen',
+        'Fahrzeug- und Verkehrstechnik',
+        'Kommunikations- und Nachrichtentechnik',
+        'Produktionstechnik und Fertigung',
+        'Landwirtschaft und Agrartechnik',
+        'Medizintechnik',
+        'Biotechnologie',
+        'Umwelttechnik'
+    ]),
+    (11, 'Psychologie', ARRAY[
+        'Allgemeine Psychologie',
+        'Entwicklungspsychologie',
+        'Differentielle und Persönlichkeitspsychologie',
+        'Sozialpsychologie',
+        'Biologische und Neuropsychologie'
+    ]),
+    (12, 'Sozialwissenschaften', ARRAY[
+        'Soziologie',
+        'Politikwissenschaft',
+        'Rechtswissenschaft',
+        'Kommunikations- und Medienwissenschaft',
+        'Kriminologie',
+        'Sozialpolitik und Sozialwesen'
+    ]),
+    (13, 'Wirtschaftswissenschaften', ARRAY[
+        'Volkswirtschaftslehre Wirtschaftssysteme, Wirtschaftsgeschichte)',
+        'Betriebswirtschaftslehre',
+        'Finanzwirtschaft',
+        'Produktions- und Logistikmanagement',
+        'Wirtschaftspolitik und öffentliche Finanzen',
+        'Internationale Wirtschaft'
+    ]),
+    (14, 'Philosophie', ARRAY[
+        'Metaphysik',
+        'Erkenntnistheorie',
+        'Logik',
+        'Ethik',
+        'Ästhetik',
+        'Philosophie des Geistes',
+        'Philosophische Anthropologie'
+    ]),
+    (15, 'Kunst', ARRAY[
+        'Kunst- und Farbtheorie',
+        'Zeichnung und Malerei',
+        'Musik',
+        'Tanz'
+    ]),
+    (16, 'Sport', ARRAY[
+        'Krafttraining',
+        'Bodybuilding',
+        'Calisthenics',
+        'Funktionelles Fitnesstraining',
+        'Beweglichkeit und Körperbeherrschung',
+        'Ausdauer',
+        'Schnellkraft- und Sprungkrafttraining'
+    ])
+),
+new_domains AS (
+    INSERT INTO knowledge_domains (name)
+    SELECT name
+    FROM domain_seed
+    ORDER BY position
+    RETURNING id, name
+),
+node_seed AS (
+    SELECT new_domains.id AS domain_id,
+           node.name,
+           nextval(pg_get_serial_sequence('entities', 'id'))::integer AS entity_id
+    FROM domain_seed
+    JOIN new_domains ON new_domains.name = domain_seed.name
+    CROSS JOIN LATERAL unnest(domain_seed.node_names) WITH ORDINALITY AS node(name, position)
+    ORDER BY domain_seed.position, node.position
+),
+new_entities AS (
+    INSERT INTO entities (id, type_id) OVERRIDING SYSTEM VALUE
+    SELECT node_seed.entity_id, entity_types.id
+    FROM node_seed
+    CROSS JOIN entity_types
+    WHERE entity_types.name = 'domain_node'
+    RETURNING id
+)
+INSERT INTO knowledge_nodes (entity_id, domain_id, name, is_system_value)
+SELECT node_seed.entity_id, node_seed.domain_id, node_seed.name, TRUE
+FROM node_seed
+JOIN new_entities ON new_entities.id = node_seed.entity_id;
