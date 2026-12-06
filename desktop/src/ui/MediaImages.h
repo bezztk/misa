@@ -14,7 +14,7 @@ struct Media;
 QString mediaImagePath(const Media &media, const QString &name, const QString &tmdbPath);
 QString mediaImageFile(const QString &relativePath);
 void loadMediaPixmap(QObject &owner, const QString &file, const QSize &maximumSize,
-                     std::function<void(const QPixmap &)> ready, bool soften = false);
+                     std::function<void(const QPixmap &)> ready);
 void showMediaImage(QWidget *parent, const QString &file);
 
 class MediaImage final : public QAbstractButton {

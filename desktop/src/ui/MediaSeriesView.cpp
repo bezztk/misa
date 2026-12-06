@@ -4,43 +4,43 @@
 #include "../api/ApiClient.h"
 #include "MediaImages.h"
 #include "MediaUi.h"
+#include "resources/Icons.h"
 
+#include <QEvent>
 #include <QFrame>
+#include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
 #include <QProgressBar>
-#include <QPushButton>
+#include <QStyle>
 
 #include <algorithm>
 
 namespace {
-void setProgressBar(QProgressBar &bar, const double percentage) {
-    bar.setValue(qRound(percentage));
-}
-
 QProgressBar *progressBar(QWidget *parent) {
     auto *bar = new QProgressBar(parent);
     bar->setRange(0, 100);
-    bar->setFormat("%p %");
+    bar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     return bar;
 }
 
 class MediaEpisodeRow final : public QFrame {
 public:
     MediaEpisodeRow(ApiClient &apiClient, const Media &media, const MediaSeason &season,
-                    const MediaEpisode &episode, const bool separated, QWidget *parent)
+                    const MediaEpisode &episode, QWidget *parent)
         : QFrame(parent), episodeId(episode.id) {
         setObjectName("mediaEpisode");
-        setProperty("separated", separated);
+        setAttribute(Qt::WA_Hover);
         auto *layout = new QHBoxLayout(this);
-        layout->setContentsMargins(0, Theme::metric("spaceSm"), 0, Theme::metric("spaceSm"));
+        const int padding = Theme::metric("spaceSm");
+        layout->setContentsMargins(padding, padding, padding, padding);
         layout->setSpacing(Theme::metric("spaceMd"));
         picture = new MediaImage(this);
-        picture->setFixedSize(180, 101);
+        picture->setFixedSize(96, 54);
         picture->setFocusPolicy(Qt::NoFocus);
         picture->setAttribute(Qt::WA_TransparentForMouseEvents);
         const QString imageName = QString("seasons/%1/episodes/%2/still").arg(season.number).arg(episode.number);
         picture->setFile(mediaImageFile(mediaImagePath(media, imageName, episode.stillPath)),
-                         QSize(360, 202));
+                         QSize(400, 225));
         layout->addWidget(picture, 0, Qt::AlignTop);
 
         auto *details = new QWidget(this);
@@ -50,17 +50,22 @@ public:
         layout->addWidget(details, 1);
         auto *heading = new QHBoxLayout();
         heading->setSpacing(Theme::metric("spaceSm"));
-        QString title = QString("E%1").arg(episode.number, 2, 10, QChar('0'));
-        if (!episode.title.isEmpty()) {
-            title += " · " + episode.title;
-        }
-        auto *titleLabel = mediaText(title, this);
+        auto *number = new QLabel(QString("E%1").arg(episode.number, 2, 10, QChar('0')), details);
+        number->setObjectName("mediaEpisodeNumber");
+        heading->addWidget(number, 0, Qt::AlignTop);
+        auto *titleLabel = mediaText(episode.title, details);
         titleLabel->setObjectName("mediaEpisodeTitle");
         heading->addWidget(titleLabel, 1);
-        markWatched = new QPushButton(this);
+        markWatched = new QToolButton(details);
         markWatched->setObjectName("mediaEpisodeWatchedButton");
         markWatched->setCheckable(true);
+        markWatched->setFocusPolicy(Qt::StrongFocus);
+        markWatched->setFixedSize(30, 30);
+        markWatched->setIconSize(QSize(16, 16));
         markWatched->setCursor(Qt::PointingHandCursor);
+        watchButtonOpacity = new QGraphicsOpacityEffect(markWatched);
+        markWatched->setGraphicsEffect(watchButtonOpacity);
+        markWatched->installEventFilter(this);
         heading->addWidget(markWatched, 0, Qt::AlignTop);
         text->addLayout(heading);
         QStringList facts;
@@ -71,24 +76,26 @@ public:
             facts.append(episode.releaseDate.toString("dd.MM.yyyy"));
         }
         if (!facts.isEmpty()) {
-            auto *factsLabel = mediaText(facts.join(" · "), this);
-            factsLabel->setObjectName("mediaMutedText");
+            auto *factsLabel = mediaText(facts.join(" · "), details);
+            factsLabel->setObjectName("mediaEpisodeFacts");
             text->addWidget(factsLabel);
         }
-        auto *description = new MediaDescription(260, this);
+        auto *description = new MediaDescription(260, details);
+        description->setObjectName("mediaEpisodeDescription");
         description->setText(episode.description);
         text->addWidget(description);
-        watchedAt = mediaText({}, this);
+        watchedAt = mediaText({}, details);
         watchedAt->setObjectName("mediaWatchedAt");
         text->addWidget(watchedAt);
         text->addStretch(1);
         setWatchState(episode);
 
-        connect(markWatched, &QPushButton::clicked, this,
+        connect(markWatched, &QToolButton::clicked, this,
                 [this, &apiClient, mediaId = media.entityId, seasonId = season.id](const bool watched) {
                     markWatched->setChecked(isWatched);
-                    markWatched->setEnabled(false);
-                    requestId = apiClient.updateMediaEpisodeWatched(mediaId, seasonId, episodeId, watched);
+                    if (requestId == 0) {
+                        requestId = apiClient.updateMediaEpisodeWatched(mediaId, seasonId, episodeId, watched);
+                    }
                 });
         connect(&apiClient, &ApiClient::mediaEpisodeWatchedUpdateFinished, this,
                 [this](const int id, int, int, const bool successful) {
@@ -100,8 +107,9 @@ public:
                         isWatched = !isWatched;
                         updateWatchButton();
                         watchedAt->hide();
+                    } else {
+                        updateWatchButtonVisibility(underMouse(), markWatched->hasFocus());
                     }
-                    markWatched->setEnabled(true);
                 });
     }
 
@@ -121,24 +129,54 @@ public:
 protected:
     void resizeEvent(QResizeEvent *event) override {
         QFrame::resizeEvent(event);
-        const int imageWidth = width() < 430 ? 92 : width() < 520 ? 112 : 180;
+        const int imageWidth = width() < 420 ? 96 : width() < 570 ? 128 : width() < 740 ? 176 : 200;
         picture->setFixedSize(imageWidth, imageWidth * 9 / 16);
+    }
+
+    void enterEvent(QEnterEvent *event) override {
+        QFrame::enterEvent(event);
+        updateWatchButtonVisibility(true, markWatched->hasFocus());
+    }
+
+    void leaveEvent(QEvent *event) override {
+        QFrame::leaveEvent(event);
+        updateWatchButtonVisibility(false, markWatched->hasFocus());
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (watched == markWatched && (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)) {
+            updateWatchButtonVisibility(underMouse(), event->type() == QEvent::FocusIn);
+        }
+        return QFrame::eventFilter(watched, event);
     }
 
 private:
     void updateWatchButton() {
-        const QString label = isWatched ? QStringLiteral("✓ Gesehen") : QStringLiteral("Als gesehen markieren");
+        const QString label = isWatched ? QStringLiteral("Markierung als gesehen aufheben")
+                                        : QStringLiteral("Als gesehen markieren");
+        if (property("watched").toBool() != isWatched) {
+            setProperty("watched", isWatched);
+            style()->unpolish(this);
+            style()->polish(this);
+            update();
+        }
         markWatched->setChecked(isWatched);
-        markWatched->setText(label);
-        markWatched->setAccessibleName(isWatched ? "Markierung als gesehen aufheben" : label);
-        markWatched->setToolTip(markWatched->accessibleName());
+        markWatched->setIcon(Icons::get(Icons::Check, Theme::color(isWatched ? "mediaCompleted" : "textSecondary")));
+        markWatched->setAccessibleName(label);
+        markWatched->setToolTip(label);
+        updateWatchButtonVisibility(underMouse(), markWatched->hasFocus());
+    }
+
+    void updateWatchButtonVisibility(const bool hovered, const bool focused) {
+        watchButtonOpacity->setOpacity(isWatched || hovered || focused || requestId != 0 ? 1 : 0);
     }
 
     int episodeId;
     bool isWatched = false;
     int requestId = 0;
     MediaImage *picture;
-    QPushButton *markWatched;
+    QToolButton *markWatched;
+    QGraphicsOpacityEffect *watchButtonOpacity;
     QLabel *watchedAt;
 };
 }
@@ -172,20 +210,22 @@ public:
                                                 : QString("Staffel %1").arg(season.number);
         auto *heading = new QHBoxLayout();
         heading->setSpacing(Theme::metric("spaceSm"));
-        auto *nameLabel = new QLabel(name, details);
+        auto *seasonFacts = new QVBoxLayout();
+        seasonFacts->setSpacing(Theme::metric("spaceTight"));
+        auto *nameLabel = mediaText(name, details);
         nameLabel->setObjectName("mediaSeasonTitle");
-        heading->addWidget(nameLabel);
+        seasonFacts->addWidget(nameLabel);
         if (season.releaseDate.isValid()) {
-            auto *date = new QLabel(QString("· %1").arg(season.releaseDate.toString("dd.MM.yyyy")), details);
-            date->setObjectName("mediaMutedText");
-            heading->addWidget(date);
+            auto *date = mediaText(season.releaseDate.toString("dd.MM.yyyy"), details);
+            date->setObjectName("mediaFieldLabel");
+            seasonFacts->addWidget(date);
         }
-        heading->addStretch(1);
-        count = mediaText({}, details);
-        count->setObjectName("mediaMutedText");
-        count->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-        count->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        heading->addWidget(count);
+        heading->addLayout(seasonFacts, 1);
+        progress = progressBar(details);
+        progress->setObjectName("mediaSeasonProgress");
+        progress->setFixedWidth(84);
+        progress->setAccessibleName("Fortschritt · " + name);
+        heading->addWidget(progress);
         toggle = new QToolButton(details);
         toggle->setObjectName("mediaSeasonToggle");
         toggle->setAccessibleName(name + " ein- oder ausklappen");
@@ -203,7 +243,7 @@ public:
         auto *episodes = new QWidget(this);
         episodeLayout = new QVBoxLayout(episodes);
         episodeLayout->setContentsMargins(Theme::metric("spaceXl"), 0, 0, 0);
-        episodeLayout->setSpacing(0);
+        episodeLayout->setSpacing(Theme::metric("spaceXs"));
         episodeNotice = mediaText({}, episodes);
         episodeNotice->setObjectName("mediaMutedText");
         episodeLayout->addWidget(episodeNotice);
@@ -219,14 +259,12 @@ public:
     void setCounts(const MediaSeason &updated) {
         season.episodeCount = updated.episodeCount;
         season.watchedEpisodeCount = updated.watchedEpisodeCount;
-        if (season.episodeCount == 0 || season.watchedEpisodeCount == 0) {
-            count->setText("Ausstehend");
-        } else if (season.watchedEpisodeCount == season.episodeCount) {
-            count->setText("Vollständig gesehen");
-        } else {
-            count->setText(QString("%1 von %2 Episoden gesehen")
-                .arg(season.watchedEpisodeCount).arg(season.episodeCount));
-        }
+        progress->setVisible(season.episodeCount > 0);
+        progress->setRange(0, season.episodeCount);
+        progress->setValue(season.watchedEpisodeCount);
+        progress->setFormat("%v / %m");
+        progress->setToolTip(QString("%1 von %2 Episoden gesehen")
+            .arg(season.watchedEpisodeCount).arg(season.episodeCount));
     }
 
     void showEpisodes(ApiClient &apiClient, const Media &media, const std::vector<MediaEpisode> &episodes) {
@@ -246,7 +284,7 @@ public:
             }
             rows.clear();
             for (const MediaEpisode &episode : episodes) {
-                auto *row = new MediaEpisodeRow(apiClient, media, season, episode, !rows.empty(), this);
+                auto *row = new MediaEpisodeRow(apiClient, media, season, episode, episodeLayout->parentWidget());
                 episodeLayout->addWidget(row);
                 rows.push_back(row);
             }
@@ -262,7 +300,7 @@ public:
     bool episodesLoaded = false;
 
 private:
-    QLabel *count;
+    QProgressBar *progress;
     QVBoxLayout *episodeLayout;
     std::vector<MediaEpisodeRow *> rows;
 };
@@ -272,27 +310,24 @@ MediaSeriesView::MediaSeriesView(ApiClient &apiClient, QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(Theme::metric("spaceSm"));
-    auto *title = mediaText("Serienfortschritt", this);
-    title->setObjectName("mediaSectionTitle");
-    layout->addWidget(title);
-    progressNotice = mediaText({}, this);
+    progressPanel = new QWidget(this);
+    auto *progressLayout = new QVBoxLayout(progressPanel);
+    progressLayout->setContentsMargins(0, 0, 0, 0);
+    progressLayout->setSpacing(Theme::metric("spaceXs"));
+    progressPanel->setMaximumWidth(440);
+    auto *title = mediaText("Serienfortschritt", progressPanel);
+    title->setObjectName("mediaFieldLabel");
+    progressLayout->addWidget(title);
+    progressNotice = mediaText({}, progressPanel);
     progressNotice->setObjectName("mediaMutedText");
-    layout->addWidget(progressNotice);
-    regularLabel = mediaText({}, this);
-    regularProgress = progressBar(this);
-    regularProgress->setMaximumWidth(360);
-    specialsLabel = mediaText({}, this);
-    specialsLabel->setObjectName("mediaMutedText");
-    layout->addWidget(regularLabel);
-    auto *progressRow = new QHBoxLayout();
-    progressRow->addWidget(regularProgress, 1);
-    progressRow->addStretch(1);
-    layout->addLayout(progressRow);
-    layout->addWidget(specialsLabel);
+    progressLayout->addWidget(progressNotice);
+    regularProgress = progressBar(progressPanel);
+    regularProgress->setObjectName("mediaRegularProgress");
+    regularProgress->setAccessibleName("Fortschritt der regulären Episoden");
+    progressLayout->addWidget(regularProgress);
 
     auto *seasonsTitle = mediaText("Staffeln und Episoden", this);
     seasonsTitle->setObjectName("mediaSectionTitle");
-    layout->addSpacing(Theme::metric("spaceSm"));
     layout->addWidget(seasonsTitle);
     seasonNotice = mediaText({}, this);
     seasonNotice->setObjectName("mediaMutedText");
@@ -359,6 +394,7 @@ MediaSeriesView::MediaSeriesView(ApiClient &apiClient, QWidget *parent)
         }
     });
     hide();
+    progressPanel->hide();
 }
 
 void MediaSeriesView::setMedia(const Media &media) {
@@ -370,6 +406,7 @@ void MediaSeriesView::setMedia(const Media &media) {
     }
     cards.clear();
     setVisible(series.mediaType == "tv");
+    progressPanel->setVisible(series.mediaType == "tv");
     if (series.mediaType != "tv") {
         return;
     }
@@ -430,14 +467,16 @@ void MediaSeriesView::showSeasons(const std::vector<MediaSeason> &seasons) {
 }
 
 void MediaSeriesView::showProgress(const MediaSeriesProgress &progress) {
-    regularLabel->setVisible(progress.regular.episodeCount > 0);
-    regularProgress->setVisible(progress.regular.episodeCount > 0);
-    regularLabel->setText(QString("%1 von %2 regulären Episoden gesehen")
-        .arg(progress.regular.watchedEpisodeCount).arg(progress.regular.episodeCount));
-    setProgressBar(*regularProgress, progress.regular.percentage);
-    specialsLabel->setVisible(progress.specials.episodeCount > 0);
-    specialsLabel->setText(QString("Sonderfolgen · %1 von %2 gesehen")
-        .arg(progress.specials.watchedEpisodeCount).arg(progress.specials.episodeCount));
-    progressNotice->setText("Keine Episoden für die Fortschrittsanzeige vorhanden.");
-    progressNotice->setVisible(progress.regular.episodeCount == 0 && progress.specials.episodeCount == 0);
+    const auto &regular = progress.regular;
+    const auto &specials = progress.specials;
+    regularProgress->setVisible(regular.episodeCount > 0);
+    regularProgress->setValue(qRound(regular.percentage));
+    regularProgress->setFormat(QString("%1 / %2 Episoden · %p %")
+        .arg(regular.watchedEpisodeCount).arg(regular.episodeCount));
+    const QString tooltip = specials.episodeCount > 0
+        ? QString("Sonderfolgen · %1 von %2 gesehen").arg(specials.watchedEpisodeCount).arg(specials.episodeCount)
+        : QString();
+    progressPanel->setToolTip(tooltip);
+    progressNotice->setText("Keine regulären Episoden vorhanden.");
+    progressNotice->setVisible(regular.episodeCount == 0);
 }

@@ -21,6 +21,10 @@ struct Media {
     QString mediaType;
     QString title;
     QString originalTitle;
+    QString originalLanguage;
+    QStringList productionCountries;
+    QStringList productionCompanies;
+    QStringList networks;
     QDate releaseDate;
     QString posterPath;
     int watchStatusId;

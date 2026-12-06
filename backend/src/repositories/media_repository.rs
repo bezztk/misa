@@ -21,7 +21,8 @@ const SELECT_MEDIA: &str = "SELECT media.*, media_types.name AS media_type,
             WHERE assignment.media_id = media.entity_id
             ORDER BY keyword.name, keyword.id
         ) AS keywords,
-        (SELECT COUNT(*) FROM media_seasons season WHERE season.media_id = media.entity_id)
+        (SELECT COUNT(*) FROM media_seasons season
+         WHERE season.media_id = media.entity_id AND season.season_number <> 0)
             AS season_count,
         (SELECT COUNT(*) FROM media_seasons season
          JOIN media_episodes episode ON episode.season_id = season.id
@@ -107,6 +108,8 @@ pub async fn save_media(
              backdrop_path = $6, release_date = $7, runtime_minutes = $8,
              production_status = $9, trailer_url = $10, additional_backdrop_paths = $11,
              tmdb_vote_average = $12, tmdb_vote_count = $13,
+             original_language = $14, production_countries = $15,
+             production_companies = $16, networks = $17,
              last_synced_at = NOW()
          WHERE entity_id = $1",
     )
@@ -123,6 +126,10 @@ pub async fn save_media(
     .bind(&metadata.additional_backdrop_paths)
     .bind(metadata.tmdb_vote_average)
     .bind(metadata.tmdb_vote_count)
+    .bind(metadata.original_language.as_deref())
+    .bind(&metadata.production_countries)
+    .bind(&metadata.production_companies)
+    .bind(&metadata.networks)
     .execute(&mut **transaction)
     .await?;
     if updated.rows_affected() == 0 {

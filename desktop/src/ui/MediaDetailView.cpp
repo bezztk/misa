@@ -7,14 +7,15 @@
 #include "MediaImages.h"
 #include "MediaSeriesView.h"
 #include "MediaUi.h"
+#include "resources/Icons.h"
 
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QGraphicsDropShadowEffect>
 #include <QHBoxLayout>
-#include <QImage>
 #include <QJsonObject>
 #include <QLinearGradient>
 #include <QLocale>
@@ -28,7 +29,6 @@
 #include <utility>
 
 namespace {
-constexpr int FADE_HEIGHT = 90;
 constexpr int KEYWORD_PREVIEW = 12;
 
 QLabel *sectionTitle(const QString &text, QWidget *parent) {
@@ -67,6 +67,21 @@ QString tmdbRatingText(const Media &media) {
 bool isTrailerUrl(const QUrl &url) {
     return url.scheme() == "https" && url.host() == "www.youtube.com" && url.path() == "/watch";
 }
+
+void setTags(QLayout &layout, const QStringList &tags, const char *styleName, const qsizetype count) {
+    while (auto *item = layout.takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    for (qsizetype index = 0; index < count; ++index) {
+        auto *tag = new QLabel(tags[index], layout.parentWidget());
+        tag->setObjectName(styleName);
+        tag->setTextFormat(Qt::PlainText);
+        tag->setWordWrap(true);
+        layout.addWidget(tag);
+    }
+    layout.parentWidget()->setVisible(count > 0);
+}
 }
 
 class MediaDetailHero final : public QWidget {
@@ -77,14 +92,10 @@ public:
         setSizePolicy(policy);
     }
 
-    void setBackdrop(const QPixmap &image, const QPixmap &softImage = {}) {
+    void setBackdrop(const QPixmap &image) {
         backdrop = image;
-        softenedBackdrop = softImage;
-        overlay = {};
         update();
     }
-
-    void setTextPanel(QWidget *panel) { textPanel = panel; }
 
     int heightForWidth(const int width) const override {
         return qMax(minimumHeight(), QWidget::heightForWidth(width));
@@ -94,10 +105,11 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         const QRect bounds = rect();
+        const QColor surface = Theme::color("surfaceBase");
         if (backdrop.isNull()) {
             QLinearGradient background(0, 0, 0, height());
             background.setColorAt(0, Theme::color("surfaceRaised"));
-            background.setColorAt(1, Theme::color("surfaceBase"));
+            background.setColorAt(1, surface);
             painter.fillRect(bounds, background);
             return;
         }
@@ -106,63 +118,32 @@ protected:
         source.moveCenter(backdrop.rect().center());
         painter.drawPixmap(bounds, backdrop, source);
 
-        const QRect panel(textPanel->mapTo(this, QPoint()), textPanel->size());
-        const QRect shadeBounds = panel.adjusted(-30, -24, 30, 24).intersected(bounds);
-        if (!shadeBounds.isEmpty()) {
-            if (overlay.isNull() || overlayBounds != shadeBounds || overlayHeroSize != size()) {
-                updateOverlay(shadeBounds);
-            }
-            painter.drawImage(shadeBounds.topLeft(), overlay);
-        }
+        const QColor scrim = Theme::color("mediaScrim");
+        QColor clear = scrim;
+        clear.setAlpha(0);
+        QColor strong = scrim;
+        strong.setAlpha(220);
+        QColor soft = scrim;
+        soft.setAlpha(90);
 
-        const int fadeStart = height() - FADE_HEIGHT;
-        QLinearGradient fade(0, fadeStart, 0, height() - 1);
-        const QColor background = Theme::color("surfaceBase");
-        QColor transparentBackground = background;
-        transparentBackground.setAlpha(0);
-        fade.setColorAt(0, transparentBackground);
-        fade.setColorAt(1, background);
-        painter.fillRect(QRect(0, fadeStart, width(), FADE_HEIGHT), fade);
+        QLinearGradient side(0, 0, width(), 0);
+        side.setColorAt(0, scrim);
+        side.setColorAt(0.35, scrim);
+        side.setColorAt(0.68, soft);
+        side.setColorAt(1, clear);
+        painter.fillRect(bounds, side);
+
+        QLinearGradient vertical(0, 0, 0, height());
+        vertical.setColorAt(0, scrim);
+        vertical.setColorAt(0.22, clear);
+        vertical.setColorAt(0.64, strong);
+        vertical.setColorAt(0.91, surface);
+        vertical.setColorAt(1, surface);
+        painter.fillRect(bounds, vertical);
     }
 
 private:
-    void updateOverlay(const QRect &bounds) {
-        overlayBounds = bounds;
-        overlayHeroSize = size();
-        overlay = QImage(bounds.size(), QImage::Format_ARGB32_Premultiplied);
-        overlay.fill(Qt::transparent);
-        QPainter painter(&overlay);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        if (!softenedBackdrop.isNull()) {
-            QRect softSource(QPoint(), size().scaled(softenedBackdrop.size(), Qt::KeepAspectRatio));
-            softSource.moveCenter(softenedBackdrop.rect().center());
-            painter.drawPixmap(rect().translated(-bounds.topLeft()), softenedBackdrop, softSource);
-        }
-        painter.fillRect(overlay.rect(), Theme::color("mediaScrim"));
-        painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-        QLinearGradient horizontal(0, 0, bounds.width(), 0);
-        const qreal side = qMin(0.5, 30.0 / bounds.width());
-        horizontal.setColorAt(0, Qt::transparent);
-        horizontal.setColorAt(side, Qt::white);
-        horizontal.setColorAt(1 - side, Qt::white);
-        horizontal.setColorAt(1, Qt::transparent);
-        painter.fillRect(overlay.rect(), horizontal);
-
-        QLinearGradient vertical(0, 0, 0, bounds.height());
-        const qreal edge = qMin(0.5, 24.0 / bounds.height());
-        vertical.setColorAt(0, Qt::transparent);
-        vertical.setColorAt(edge, Qt::white);
-        vertical.setColorAt(1 - edge, Qt::white);
-        vertical.setColorAt(1, Qt::transparent);
-        painter.fillRect(overlay.rect(), vertical);
-    }
-
-    QWidget *textPanel = nullptr;
     QPixmap backdrop;
-    QPixmap softenedBackdrop;
-    QImage overlay;
-    QRect overlayBounds;
-    QSize overlayHeroSize;
 };
 
 MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrollArea(parent) {
@@ -180,15 +161,22 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
 
     hero = new MediaDetailHero(content);
     auto *heroLayout = new QVBoxLayout(hero);
-    heroLayout->setContentsMargins(36, 18, 36, FADE_HEIGHT + 6);
+    heroLayout->setContentsMargins(32, 16, 32, 24);
     heroLayout->setSpacing(Theme::metric("spaceMd"));
+    auto *heroControls = new QHBoxLayout();
     auto *back = new QToolButton(hero);
     back->setObjectName("mediaDetailBack");
-    back->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
+    back->setIcon(Icons::get(Icons::ChevronLeft));
     back->setAccessibleName("Zurück zur Liste");
     back->setToolTip("Zurück zur Liste");
     back->setCursor(Qt::PointingHandCursor);
-    heroLayout->addWidget(back, 0, Qt::AlignLeft);
+    heroControls->addWidget(back);
+    heroControls->addStretch(1);
+    trailer = new QPushButton(Icons::get(Icons::Play), "Trailer ansehen", hero);
+    trailer->setObjectName("mediaTrailer");
+    trailer->setCursor(Qt::PointingHandCursor);
+    heroControls->addWidget(trailer);
+    heroLayout->addLayout(heroControls);
     heroLayout->addStretch(1);
     connect(back, &QToolButton::clicked, this, &MediaDetailView::backRequested);
 
@@ -197,70 +185,142 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     cover = new MediaImage(hero, Qt::KeepAspectRatio);
     cover->setAccessibleName("Poster vergrößern");
     cover->setCursor(Qt::PointingHandCursor);
+    auto *posterShadow = new QGraphicsDropShadowEffect(cover);
+    posterShadow->setBlurRadius(34);
+    posterShadow->setOffset(0, 7);
+    posterShadow->setColor(Theme::color("mediaScrim"));
+    cover->setGraphicsEffect(posterShadow);
     heading->addWidget(cover, 0, Qt::AlignLeft | Qt::AlignBottom);
     connect(cover, &MediaImage::clicked, this, [this] {
         showMediaImage(this, mediaImageFile(mediaImagePath(media, "poster", media.posterPath)));
     });
 
-    auto *introPanel = new QWidget(hero);
-    introPanel->setMaximumWidth(790);
-    hero->setTextPanel(introPanel);
+    auto *introColumn = new QWidget(hero);
+    auto *introPlacement = new QHBoxLayout(introColumn);
+    introPlacement->setContentsMargins(0, 0, 0, 0);
+    auto *introPanel = new QWidget(introColumn);
+    introPanel->setMaximumWidth(720);
+    introPlacement->addWidget(introPanel, 1);
+    introPlacement->addStretch();
     auto *intro = new QVBoxLayout(introPanel);
     intro->setContentsMargins(0, 0, 0, 0);
     intro->setSpacing(Theme::metric("spaceSm"));
-    title = mediaText({}, hero);
+    title = mediaText({}, introPanel);
     title->setObjectName("mediaDetailTitle");
     intro->addWidget(title);
-    originalTitle = mediaText({}, hero);
+    originalTitle = mediaText({}, introPanel);
     originalTitle->setObjectName("mediaMutedText");
     intro->addWidget(originalTitle);
-    facts = mediaText({}, hero);
+    facts = mediaText({}, introPanel);
     facts->setObjectName("mediaMutedText");
     intro->addWidget(facts);
-    genres = mediaText({}, hero);
-    genres->setObjectName("mediaMutedText");
-    intro->addWidget(genres);
-    description = new MediaDescription(420, hero);
+    auto *genreTags = new QWidget(introPanel);
+    genres = new FlowLayout(genreTags);
+    genres->setSpacing(Theme::metric("spaceXs"));
+    intro->addWidget(genreTags);
+    description = new MediaDescription(420, introPanel);
+    description->setObjectName("mediaHeroDescription");
     intro->addWidget(description);
-    tmdbRating = mediaText({}, hero);
+    tmdbRating = mediaText({}, introPanel);
     tmdbRating->setObjectName("mediaTmdbRating");
     intro->addWidget(tmdbRating);
 
-    actions = new QHBoxLayout();
-    actions->setSpacing(Theme::metric("spaceSm"));
-    auto *statusField = new QVBoxLayout();
-    statusField->setSpacing(Theme::metric("spaceXs"));
-    auto *statusLabel = new QLabel("&Sichtungsstatus", hero);
-    watchStatus = new QComboBox(hero);
-    addMediaWatchStatuses(*watchStatus);
-    statusLabel->setBuddy(watchStatus);
-    statusField->addWidget(statusLabel);
-    statusField->addWidget(watchStatus, 0, Qt::AlignLeft);
-    actions->addLayout(statusField);
-    auto *ratingField = new QVBoxLayout();
-    ratingField->setSpacing(Theme::metric("spaceXs"));
-    auto *ratingLabel = new QLabel("&Persönliche Bewertung", hero);
-    rating = new QComboBox(hero);
-    ratingLabel->setBuddy(rating);
-    ratingField->addWidget(ratingLabel);
-    ratingField->addWidget(rating, 0, Qt::AlignLeft);
-    actions->addLayout(ratingField);
-    trailer = new QPushButton("Trailer ansehen", hero);
-    trailer->setCursor(Qt::PointingHandCursor);
-    actions->addWidget(trailer, 0, Qt::AlignBottom | Qt::AlignLeft);
-    noteButton = new QPushButton("Notiz hinzufügen", hero);
-    noteButton->setCursor(Qt::PointingHandCursor);
-    actions->addWidget(noteButton, 0, Qt::AlignBottom | Qt::AlignLeft);
-    actions->addStretch(1);
-    intro->addLayout(actions);
-    heading->addWidget(introPanel, 1, Qt::AlignBottom);
+    heading->addWidget(introColumn, 1, Qt::AlignBottom);
     heroLayout->addLayout(heading);
     layout->addWidget(hero);
 
-    auto *body = new QVBoxLayout();
-    body->setContentsMargins(36, 0, 36, 28);
-    body->setSpacing(Theme::metric("spaceLg"));
-    noteSection = new QWidget(content);
+    auto *actionBar = new QWidget(content);
+    actionBar->setObjectName("mediaActionBar");
+    actionBar->setAttribute(Qt::WA_StyledBackground);
+    actions = new QHBoxLayout(actionBar);
+    actions->setContentsMargins(32, 8, 32, 16);
+    actions->setSpacing(Theme::metric("spaceXl"));
+    actionControls = new QHBoxLayout();
+    actionControls->setSpacing(Theme::metric("spaceMd"));
+    auto *statusField = new QVBoxLayout();
+    statusField->setSpacing(Theme::metric("spaceXs"));
+    auto *statusLabel = new QLabel("&Sichtungsstatus", actionBar);
+    statusLabel->setObjectName("mediaFieldLabel");
+    watchStatus = new QComboBox(actionBar);
+    addMediaWatchStatuses(*watchStatus);
+    statusLabel->setBuddy(watchStatus);
+    statusField->addWidget(statusLabel);
+    statusField->addWidget(watchStatus);
+    actionControls->addLayout(statusField);
+    auto *ratingField = new QVBoxLayout();
+    ratingField->setSpacing(Theme::metric("spaceXs"));
+    auto *ratingLabel = new QLabel("&Persönliche Bewertung", actionBar);
+    ratingLabel->setObjectName("mediaFieldLabel");
+    rating = new QComboBox(actionBar);
+    ratingLabel->setBuddy(rating);
+    ratingField->addWidget(ratingLabel);
+    ratingField->addWidget(rating);
+    actionControls->addLayout(ratingField);
+    noteButton = new QToolButton(actionBar);
+    noteButton->setObjectName("mediaNoteButton");
+    noteButton->setIconSize(QSize(16, 16));
+    noteButton->setFixedSize(38, 38);
+    noteButton->setCursor(Qt::PointingHandCursor);
+    actionControls->addWidget(noteButton, 0, Qt::AlignBottom | Qt::AlignLeft);
+    actionControls->addStretch();
+    actions->addLayout(actionControls);
+    layout->addWidget(actionBar);
+
+    columns = new QHBoxLayout();
+    columns->setContentsMargins(32, 16, 32, 24);
+    columns->setSpacing(Theme::metric("spaceXl"));
+    primaryColumn = new QWidget(content);
+    auto *main = new QVBoxLayout(primaryColumn);
+    main->setContentsMargins(0, 0, 0, 0);
+    main->setSpacing(Theme::metric("spaceLg"));
+    series = new MediaSeriesView(apiClient, primaryColumn);
+    main->addWidget(series);
+    actions->addWidget(series->progressWidget(), 1);
+    actions->addStretch(1);
+
+    gallerySection = new QWidget(primaryColumn);
+    auto *galleryLayout = new QVBoxLayout(gallerySection);
+    galleryLayout->setContentsMargins(0, 0, 0, 0);
+    galleryLayout->addWidget(sectionTitle("Weitere Bilder", gallerySection));
+    gallery = new MediaGallery(gallerySection);
+    galleryLayout->addWidget(gallery);
+    main->addWidget(gallerySection);
+    main->addStretch(1);
+    columns->addWidget(primaryColumn, 3);
+
+    detailsColumn = new QWidget(content);
+    auto *details = new QVBoxLayout(detailsColumn);
+    details->setContentsMargins(0, 0, 0, 0);
+    details->setSpacing(Theme::metric("spaceLg"));
+    metadataSection = new QWidget(detailsColumn);
+    auto *metadataLayout = new QVBoxLayout(metadataSection);
+    metadataLayout->setContentsMargins(0, 0, 0, 0);
+    metadataLayout->addWidget(sectionTitle("Details", metadataSection));
+    metadata = new QFormLayout();
+    metadata->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    metadata->setLabelAlignment(Qt::AlignLeft);
+    metadata->setHorizontalSpacing(Theme::metric("spaceMd"));
+    metadata->setVerticalSpacing(Theme::metric("spaceSm"));
+    metadata->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    metadataLayout->addLayout(metadata);
+    details->addWidget(metadataSection);
+
+    keywordSection = new QWidget(detailsColumn);
+    auto *keywordLayout = new QVBoxLayout(keywordSection);
+    keywordLayout->setContentsMargins(0, 0, 0, 0);
+    keywordLayout->addWidget(sectionTitle("Keywords", keywordSection));
+    auto *keywordTags = new QWidget(keywordSection);
+    keywords = new FlowLayout(keywordTags);
+    keywords->setSpacing(Theme::metric("spaceXs"));
+    keywordLayout->addWidget(keywordTags);
+    moreKeywords = new QToolButton(keywordSection);
+    moreKeywords->setAutoRaise(true);
+    moreKeywords->setCheckable(true);
+    moreKeywords->setCursor(Qt::PointingHandCursor);
+    keywordLayout->addWidget(moreKeywords, 0, Qt::AlignLeft);
+    details->addWidget(keywordSection);
+
+    noteSection = new QWidget(detailsColumn);
     auto *noteLayout = new QVBoxLayout(noteSection);
     noteLayout->setContentsMargins(0, 0, 0, 0);
     noteLayout->setSpacing(Theme::metric("spaceSm"));
@@ -269,55 +329,9 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     noteText->setTextInteractionFlags(Qt::TextSelectableByMouse);
     noteLayout->addWidget(noteText);
     noteSection->hide();
-    body->addWidget(noteSection);
-
-    series = new MediaSeriesView(apiClient, content);
-    body->addWidget(series);
-
-    gallerySection = new QWidget(content);
-    auto *galleryLayout = new QVBoxLayout(gallerySection);
-    galleryLayout->setContentsMargins(0, 0, 0, 0);
-    galleryLayout->addWidget(sectionTitle("Weitere Bilder", gallerySection));
-    gallery = new MediaGallery(gallerySection);
-    galleryLayout->addWidget(gallery);
-    body->addWidget(gallerySection);
-
-    releaseDate = mediaText({}, content);
-    releaseDate->setObjectName("mediaMutedText");
-    body->addWidget(releaseDate);
-    keywordSection = new QWidget(content);
-    auto *keywordLayout = new QVBoxLayout(keywordSection);
-    keywordLayout->setContentsMargins(0, 0, 0, 0);
-    keywordLayout->addWidget(sectionTitle("Keywords", keywordSection));
-    auto *keywordTags = new QWidget(keywordSection);
-    keywords = new FlowLayout(keywordTags);
-    keywordLayout->addWidget(keywordTags);
-    moreKeywords = new QToolButton(keywordSection);
-    moreKeywords->setAutoRaise(true);
-    moreKeywords->setCheckable(true);
-    moreKeywords->setCursor(Qt::PointingHandCursor);
-    keywordLayout->addWidget(moreKeywords, 0, Qt::AlignLeft);
-    body->addWidget(keywordSection);
-
-    technicalToggle = new QToolButton(content);
-    technicalToggle->setObjectName("mediaTechnicalToggle");
-    technicalToggle->setText("Technische Informationen");
-    technicalToggle->setCheckable(true);
-    technicalToggle->setArrowType(Qt::RightArrow);
-    technicalToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    technicalToggle->setCursor(Qt::PointingHandCursor);
-    body->addWidget(technicalToggle, 0, Qt::AlignLeft);
-    auto *technical = new QWidget(content);
-    technicalDetails = new QFormLayout(technical);
-    technicalDetails->setContentsMargins(0, 0, 0, 0);
-    technicalDetails->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    technicalDetails->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    body->addWidget(technical);
-    technical->hide();
-    connect(technicalToggle, &QToolButton::toggled, this, [this, technical](const bool open) {
-        technicalToggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
-        technical->setVisible(open);
-    });
+    details->addWidget(noteSection);
+    details->addStretch(1);
+    columns->addWidget(detailsColumn, 1);
     connect(moreKeywords, &QToolButton::toggled, this, &MediaDetailView::updateKeywords);
     connect(trailer, &QPushButton::clicked, this, [this] {
         const QUrl url(media.trailerUrl);
@@ -368,7 +382,7 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
             watchStatus->setEnabled(false);
         }
     });
-    connect(noteButton, &QPushButton::clicked, this, [this, &apiClient] {
+    connect(noteButton, &QToolButton::clicked, this, [this, &apiClient] {
         openNoteDialog(apiClient);
     });
     connect(&apiClient, &ApiClient::mediaPersonalDataUpdateFinished, this,
@@ -392,10 +406,10 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
                 }
             });
 
-    layout->addLayout(body);
+    layout->addLayout(columns);
     layout->addStretch(1);
     setWidget(content);
-    updateHeaderLayout();
+    updateLayout();
 }
 
 void MediaDetailView::setMedia(const Media &entry) {
@@ -410,12 +424,10 @@ void MediaDetailView::setMedia(const Media &entry) {
     if (media.releaseDate.isValid()) {
         info.append(QString::number(media.releaseDate.year()));
     }
-    if (isSeries) {
+    if (isSeries && media.seasonCount > 0) {
         info.append(media.seasonCount == 1 ? QStringLiteral("1 Staffel")
                                                 : QString("%1 Staffeln").arg(media.seasonCount));
-        info.append(media.episodeCount == 1 ? QStringLiteral("1 Episode")
-                                                 : QString("%1 Episoden inkl. Sonderfolgen").arg(media.episodeCount));
-    } else if (media.runtimeMinutes) {
+    } else if (!isSeries && media.runtimeMinutes) {
         info.append(QString("%1 Min.").arg(*media.runtimeMinutes));
     }
     if (!media.productionStatus.isEmpty()) {
@@ -423,37 +435,30 @@ void MediaDetailView::setMedia(const Media &entry) {
     }
     facts->setText(info.join(" · "));
     facts->setVisible(!info.isEmpty());
-    genres->setText(media.genres.join(" · "));
-    genres->setVisible(!media.genres.isEmpty());
+    setTags(*genres, media.genres, "mediaGenre", media.genres.size());
     description->setText(media.description);
+    description->setVisible(!media.description.isEmpty());
     tmdbRating->setText(tmdbRatingText(media));
     tmdbRating->setVisible(!tmdbRating->text().isEmpty());
     trailer->setVisible(isTrailerUrl(QUrl(media.trailerUrl)));
 
     const QString posterFile = mediaImageFile(mediaImagePath(media, "poster", media.posterPath));
-    cover->setEnabled(QFileInfo(posterFile).isFile());
-    cover->setFile(posterFile, QSize(480, 720));
+    cover->setVisible(QFileInfo(posterFile).isFile());
+    cover->setFile(posterFile, QSize(520, 780));
     const QString backdropFile = mediaImageFile(mediaImagePath(media, "backdrop", media.backdropPath));
     const int imageRequest = ++backdropRequestId;
     hero->setBackdrop({});
     const QSize backdropSize(1920, 1440);
-    loadMediaPixmap(*this, backdropFile, backdropSize, [this, imageRequest, backdropFile, backdropSize](const QPixmap &image) {
-        if (imageRequest != backdropRequestId || image.isNull()) {
-            return;
+    loadMediaPixmap(*this, backdropFile, backdropSize, [this, imageRequest](const QPixmap &image) {
+        if (imageRequest == backdropRequestId) {
+            hero->setBackdrop(image);
         }
-        hero->setBackdrop(image);
-        loadMediaPixmap(*this, backdropFile, backdropSize, [this, imageRequest, image](const QPixmap &softImage) {
-            if (imageRequest == backdropRequestId) {
-                hero->setBackdrop(image, softImage);
-            }
-        }, true);
     });
 
     const bool statusPending = statusRequestId != 0 && media.entityId == statusEntityId;
     watchStatus->setEnabled(statusRequestId == 0);
     watchStatus->setCurrentIndex(watchStatus->findData(statusPending ? pendingWatchStatus : media.watchStatusId));
     noteButton->setEnabled(personalRequestId == 0);
-    updateNote();
 
     QStringList galleryFiles;
     for (int index = 0; index < qMin<qsizetype>(media.additionalBackdropPaths.size(), 4); ++index) {
@@ -468,37 +473,52 @@ void MediaDetailView::setMedia(const Media &entry) {
     }
     gallery->setFiles(galleryFiles);
     gallerySection->setVisible(!galleryFiles.isEmpty());
-    releaseDate->setText(media.releaseDate.isValid()
-        ? QString("%1 · %2").arg(isSeries ? QStringLiteral("Serienstart") : QStringLiteral("Veröffentlichung"),
-                                 media.releaseDate.toString("dd.MM.yyyy"))
-        : QString());
-    releaseDate->setVisible(media.releaseDate.isValid());
+    primaryColumn->setVisible(isSeries || !galleryFiles.isEmpty());
+    updateMetadata();
     keywordSection->setVisible(!media.keywords.isEmpty());
     moreKeywords->setChecked(false);
     updateKeywords();
-    technicalToggle->setChecked(false);
-    setTechnicalDetails();
+    updateNote();
     series->setMedia(media);
     verticalScrollBar()->setValue(0);
 }
 
 void MediaDetailView::resizeEvent(QResizeEvent *event) {
     QScrollArea::resizeEvent(event);
-    updateHeaderLayout();
+    updateLayout();
 }
 
-void MediaDetailView::updateHeaderLayout() {
+void MediaDetailView::updateLayout() {
     if (!heading) {
         return;
     }
     const int width = viewport()->width();
-    const bool narrow = width < 620;
-    hero->setMinimumHeight(narrow ? 460 : 550);
+    const bool narrow = width < 570;
+    const int gutter = narrow ? 16 : 32;
+    hero->layout()->setContentsMargins(gutter, 16, gutter, 24);
+    hero->setMinimumHeight(qBound(450, viewport()->height() * 3 / 5, 550));
     heading->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-    heading->setSpacing(narrow ? 18 : 32);
-    const int posterWidth = width >= 950 ? 200 : narrow ? 112 : 156;
+    heading->setStretch(1, narrow ? 0 : 1);
+    heading->setSpacing(narrow ? Theme::metric("spaceMd") : Theme::metric("spaceXl"));
+    const int posterWidth = narrow ? 136 : qBound(180, width / 4, 244);
     cover->setFixedSize(posterWidth, posterWidth * 3 / 2);
-    actions->setDirection(width < 820 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    const bool compactTitle = width < 840;
+    if (title->property("compact").toBool() != compactTitle) {
+        title->setProperty("compact", compactTitle);
+        title->style()->unpolish(title);
+        title->style()->polish(title);
+        title->updateGeometry();
+    }
+    actions->setContentsMargins(gutter, 8, gutter, 16);
+    actions->setDirection(width < 760 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    actions->setSpacing(Theme::metric(width < 760 ? "spaceMd" : "spaceXl"));
+    actionControls->setDirection(width < 400 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    const bool stacked = width < 900;
+    columns->setDirection(stacked ? QBoxLayout::BottomToTop : QBoxLayout::LeftToRight);
+    columns->setStretch(0, stacked ? 0 : 3);
+    columns->setStretch(1, stacked ? 0 : 1);
+    columns->setContentsMargins(gutter, 16, gutter, 24);
+    detailsColumn->setMinimumWidth(stacked ? 0 : 224);
 }
 
 void MediaDetailView::setRating(const std::optional<MediaRating> value) {
@@ -510,7 +530,12 @@ void MediaDetailView::updateNote() {
     const bool hasNote = !media.personalNotes.isEmpty();
     noteText->setText(media.personalNotes);
     noteSection->setVisible(hasNote);
-    noteButton->setText(hasNote ? "Notiz bearbeiten" : "Notiz hinzufügen");
+    detailsColumn->setVisible(!metadataSection->isHidden() || !keywordSection->isHidden() || hasNote);
+    const QString label = hasNote ? QStringLiteral("Notiz bearbeiten") : QStringLiteral("Notiz hinzufügen");
+    noteButton->setText(label);
+    noteButton->setToolTip(label);
+    noteButton->setAccessibleName(label);
+    noteButton->setIcon(Icons::get(hasNote ? Icons::Edit : Icons::QuillPen));
 }
 
 void MediaDetailView::openNoteDialog(ApiClient &apiClient) {
@@ -549,49 +574,38 @@ void MediaDetailView::updateKeywords() {
     const bool showAll = moreKeywords->isChecked();
     const qsizetype count = showAll ? media.keywords.size()
         : qMin<qsizetype>(media.keywords.size(), KEYWORD_PREVIEW);
-    while (auto *item = keywords->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    for (qsizetype index = 0; index < count; ++index) {
-        auto *tag = new QLabel(media.keywords[index], keywords->parentWidget());
-        tag->setObjectName("mediaKeyword");
-        tag->setTextFormat(Qt::PlainText);
-        tag->setWordWrap(true);
-        keywords->addWidget(tag);
-    }
+    setTags(*keywords, media.keywords, "mediaKeyword", count);
     moreKeywords->setVisible(media.keywords.size() > KEYWORD_PREVIEW);
     moreKeywords->setText(showAll ? "Weniger Keywords anzeigen"
         : QString("Alle %1 Keywords anzeigen").arg(media.keywords.size()));
 }
 
-void MediaDetailView::setTechnicalDetails() {
-    while (technicalDetails->rowCount() > 0) {
-        technicalDetails->removeRow(0);
+void MediaDetailView::updateMetadata() {
+    while (metadata->rowCount() > 0) {
+        metadata->removeRow(0);
     }
-    const auto add = [this](const QString &caption, const QString &value, const bool link = false) {
+    const auto add = [this](const QString &caption, const QString &value) {
         if (value.isEmpty()) {
             return;
         }
-        auto *label = mediaText(value, technicalDetails->parentWidget());
-        label->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::LinksAccessibleByMouse);
-        if (link && QUrl(value).scheme() == "https") {
-            label->setTextFormat(Qt::RichText);
-            label->setText(QString("<a href=\"%1\">%1</a>").arg(value.toHtmlEscaped()));
-            label->setOpenExternalLinks(true);
-        }
-        technicalDetails->addRow(caption, label);
+        auto *key = new QLabel(caption, metadataSection);
+        key->setObjectName("mediaFieldLabel");
+        auto *label = mediaText(value, metadataSection);
+        label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        metadata->addRow(key, label);
     };
-    add("Entity-ID", QString::number(media.entityId));
-    add("TMDB-ID", QString::number(media.tmdbId));
-    add("Zuletzt synchronisiert", media.lastSyncedAt.toLocalTime().toString("dd.MM.yyyy · HH:mm"));
-    add("Lokaler Posterpfad", mediaImagePath(media, "poster", media.posterPath));
-    add("Lokaler Backdrop-Pfad", mediaImagePath(media, "backdrop", media.backdropPath));
-    for (int index = 0; index < media.additionalBackdropPaths.size(); ++index) {
-        add(QString("Galeriebild %1").arg(index + 1),
-            mediaImagePath(media, QString("backdrops/%1").arg(index + 1), media.additionalBackdropPaths[index]));
+    if (media.originalTitle != media.displayTitle()) {
+        add("Originaltitel", media.originalTitle);
     }
-    add("TMDB-Poster", media.posterUrl, true);
-    add("TMDB-Backdrop", media.backdropUrl, true);
-    add("Trailer-URL", media.trailerUrl, true);
+    add(media.mediaType == "tv" ? "Serienstart" : "Erscheinungsdatum", media.releaseDate.toString("dd.MM.yyyy"));
+    add("Veröffentlichungsstatus", productionLabel(media.productionStatus));
+    const auto language = QLocale::codeToLanguage(media.originalLanguage);
+    add("Originalsprache", language == QLocale::AnyLanguage
+        ? media.originalLanguage : QLocale::languageToString(language));
+    add("Produktionsländer", media.productionCountries.join(", "));
+    add("Produktionsstudios", media.productionCompanies.join(", "));
+    add("Sender", media.networks.join(", "));
+    add("Genres", media.genres.join(", "));
+    metadataSection->setVisible(metadata->rowCount() > 0);
 }

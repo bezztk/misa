@@ -94,6 +94,10 @@ impl TmdbClient {
             media_type,
             title: nonempty(title),
             original_title: nonempty(original_title),
+            original_language: nonempty(response.original_language),
+            production_countries: response.production_countries.map(names).unwrap_or_default(),
+            production_companies: response.production_companies.map(names).unwrap_or_default(),
+            networks: response.networks.map(names).unwrap_or_default(),
             description: nonempty(response.overview),
             poster_path: nonempty(response.poster_path),
             backdrop_path,
@@ -106,12 +110,7 @@ impl TmdbClient {
             production_status: nonempty(response.status),
             tmdb_vote_average: response.vote_average,
             tmdb_vote_count: response.vote_count,
-            genres: response.genres.map(|genres| {
-                genres
-                    .into_iter()
-                    .filter_map(|genre| nonempty(genre.name))
-                    .collect()
-            }),
+            genres: response.genres.map(names),
             keywords: response.keywords.and_then(|keywords| {
                 keywords.entries.map(|entries| {
                     entries
@@ -266,6 +265,10 @@ struct MediaResponse {
     original_title: Option<String>,
     name: Option<String>,
     original_name: Option<String>,
+    original_language: Option<String>,
+    production_countries: Option<Vec<NamedResponse>>,
+    production_companies: Option<Vec<NamedResponse>>,
+    networks: Option<Vec<NamedResponse>>,
     overview: Option<String>,
     poster_path: Option<String>,
     backdrop_path: Option<String>,
@@ -275,7 +278,7 @@ struct MediaResponse {
     status: Option<String>,
     vote_average: Option<f64>,
     vote_count: Option<i32>,
-    genres: Option<Vec<GenreResponse>>,
+    genres: Option<Vec<NamedResponse>>,
     seasons: Option<Vec<SeasonSummary>>,
     videos: Option<VideosResponse>,
     keywords: Option<KeywordsResponse>,
@@ -319,8 +322,15 @@ struct ImageResponse {
 }
 
 #[derive(Deserialize)]
-struct GenreResponse {
+struct NamedResponse {
     name: Option<String>,
+}
+
+fn names(entries: Vec<NamedResponse>) -> Vec<String> {
+    entries
+        .into_iter()
+        .filter_map(|entry| nonempty(entry.name))
+        .collect()
 }
 
 #[derive(Deserialize)]

@@ -92,8 +92,8 @@ const QHash<QString, QString> &tokens() {
         {"mediaWarning", "#E1BC84"},
         {"mediaCancelled", "#E0A29D"},
         {"watchedSurface", "#293831"},
-        {"watchedText", "#B8D9C1"},
-        {"watchedBorder", "#3F5949"},
+        {"watchedHover", "#314139"},
+        {"mediaProgressFill", "#3D5672"},
         {"ideaInitial", "rgba(170, 184, 204, 100)"},
         {"ideaExploration", "rgba(195, 174, 216, 100)"},
         {"ideaDevelopment", "rgba(216, 190, 145, 100)"},
@@ -135,6 +135,7 @@ const QHash<QString, QString> &tokens() {
         {"scrollbarWidth", "10"},
         {"scrollbarHandleMinHeight", "28"},
         {"mediaProgressHeight", "15"},
+        {"mediaTitleSize", "44"},
         {"learningCardWidth", "760"},
         {"learningProgressHeight", "4"},
         {"learningProgressMinWidth", "48"},
@@ -922,49 +923,66 @@ const char mainNavigation[] = R"(
 
 const char mediaDetail[] = R"(
     QWidget#mediaDetailContent { background: ${surfaceBase}; }
-    QLabel#mediaDetailTitle { color: ${textPrimary}; font-size: ${fontDisplay}px; font-weight: ${fontWeightEmphasis}; }
+    QLabel#mediaDetailTitle { color: ${textPrimary}; font-size: ${mediaTitleSize}px; font-weight: ${fontWeightEmphasis}; }
+    QLabel#mediaDetailTitle[compact="true"] { font-size: ${fontDisplay}px; }
     QLabel#mediaSectionTitle { color: ${textPrimary}; font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#mediaSeasonTitle { color: ${textPrimary}; font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis}; }
-    QLabel#mediaEpisodeTitle { color: ${textPrimary}; font-weight: ${fontWeightEmphasis}; }
+    QLabel#mediaEpisodeTitle { color: ${textPrimary}; font-size: ${fontBody}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#mediaMutedText { color: ${textSecondary}; }
-    QLabel#mediaTmdbRating { color: ${mediaWarning}; font-weight: ${fontWeightEmphasis}; }
-    QLabel#mediaWatchedAt { color: ${mediaCompleted}; }
-    QLabel#mediaKeyword {
+    QLabel#mediaFieldLabel, QLabel#mediaEpisodeFacts, QLabel#mediaWatchedAt {
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+    }
+    QLabel#mediaEpisodeNumber {
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+        font-weight: ${fontWeightEmphasis};
+        padding-top: ${spaceTight}px;
+    }
+    QWidget#mediaHeroDescription QLabel { font-size: ${fontBody}px; }
+    QWidget#mediaEpisodeDescription QLabel { color: ${textSecondary}; }
+    QLabel#mediaTmdbRating {
+        color: ${mediaWarning};
+        font-size: ${fontTitle}px;
+        font-weight: ${fontWeightEmphasis};
+    }
+    QLabel#mediaKeyword, QLabel#mediaGenre {
         background: ${surfaceRaised};
-        color: ${textPrimary};
+        color: ${textSecondary};
         border-radius: ${radiusMd}px;
+        font-size: ${fontCaption}px;
         padding: ${spaceXs}px ${spaceSm}px;
     }
+    QLabel#mediaGenre { background: ${mediaScrim}; color: ${textPrimary}; }
+    QWidget#mediaActionBar { border-bottom: ${borderWidth}px solid ${borderSubtle}; }
     QFrame#mediaSeason, QFrame#mediaEpisode { background: transparent; border: none; }
     QFrame#mediaSeason[separated="true"] { border-top: ${accentBorderWidth}px solid ${borderSubtle}; }
-    QFrame#mediaEpisode[separated="true"] { border-top: ${borderWidth}px solid ${borderSubtle}; }
-    QWidget#mediaDetailContent QPushButton,
-    QToolButton#mediaTechnicalToggle {
+    QFrame#mediaEpisode { border-radius: ${radiusMd}px; }
+    QFrame#mediaEpisode:hover { background: ${stateHover}; }
+    QFrame#mediaEpisode[watched="true"] { background: ${watchedSurface}; }
+    QFrame#mediaEpisode[watched="true"]:hover { background: ${watchedHover}; }
+    QPushButton#mediaTrailer, QToolButton#mediaNoteButton {
         background: ${surfaceRaised};
         color: ${textPrimary};
         border: ${borderWidth}px solid ${borderControl};
         border-radius: ${radiusMd}px;
-        padding: ${spaceXs}px ${spaceSm}px;
+        padding: ${spaceSm}px ${spaceMd}px;
     }
-    QWidget#mediaDetailContent QPushButton:hover,
-    QToolButton#mediaTechnicalToggle:hover { background: ${stateHover}; }
-    QWidget#mediaDetailContent QPushButton:focus,
-    QToolButton#mediaTechnicalToggle:focus { border-color: ${borderFocus}; }
-    QWidget#mediaDetailContent QPushButton:disabled { color: ${textDisabled}; }
-    QWidget#mediaDetailContent QPushButton#mediaEpisodeWatchedButton:checked {
-        background: ${watchedSurface};
-        color: ${watchedText};
-        border-color: ${watchedBorder};
-    }
-    QToolButton#mediaDetailBack, QToolButton#mediaSeasonToggle {
+    QToolButton#mediaNoteButton { padding: 0; }
+    QToolButton#mediaDetailBack, QToolButton#mediaSeasonToggle, QToolButton#mediaEpisodeWatchedButton {
         background: transparent;
         border: ${borderWidth}px solid transparent;
         border-radius: ${radiusMd}px;
         padding: ${spaceSm}px;
     }
-    QToolButton#mediaDetailBack:hover, QToolButton#mediaSeasonToggle:hover { background: ${stateHover}; }
-    QToolButton#mediaDetailBack:focus, QToolButton#mediaSeasonToggle:focus { border-color: ${borderFocus}; }
-    QProgressBar {
+    QToolButton#mediaDetailBack { background: ${mediaScrim}; }
+    QPushButton#mediaTrailer:hover, QToolButton#mediaNoteButton:hover,
+    QToolButton#mediaDetailBack:hover, QToolButton#mediaSeasonToggle:hover,
+    QToolButton#mediaEpisodeWatchedButton:hover { background: ${stateSelected}; }
+    QPushButton#mediaTrailer:focus, QToolButton#mediaNoteButton:focus,
+    QToolButton#mediaDetailBack:focus, QToolButton#mediaSeasonToggle:focus,
+    QToolButton#mediaEpisodeWatchedButton:focus { border-color: ${borderFocus}; }
+    QProgressBar#mediaRegularProgress, QProgressBar#mediaSeasonProgress {
         background: ${surfaceBase};
         color: ${textPrimary};
         border: ${borderWidth}px solid ${borderSubtle};
@@ -972,7 +990,12 @@ const char mediaDetail[] = R"(
         min-height: ${mediaProgressHeight}px;
         text-align: center;
     }
-    QProgressBar::chunk { background: ${accent}; border-radius: ${radiusSm}px; }
+    QProgressBar#mediaRegularProgress { min-height: ${spaceXl}px; }
+    QProgressBar#mediaSeasonProgress { font-size: ${fontCaption}px; }
+    QProgressBar#mediaRegularProgress::chunk, QProgressBar#mediaSeasonProgress::chunk {
+        background: ${mediaProgressFill};
+        border-radius: ${radiusSm}px;
+    }
 )";
 
 const char mediaLibrary[] = R"(

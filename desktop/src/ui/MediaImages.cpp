@@ -41,15 +41,15 @@ QString mediaImageFile(const QString &relativePath) {
 
 void loadMediaPixmap(
     QObject &owner, const QString &file, const QSize &maximumSize,
-    std::function<void(const QPixmap &)> ready, const bool soften
+    std::function<void(const QPixmap &)> ready
 ) {
     if (file.isEmpty()) {
         ready({});
         return;
     }
-    const QString cacheKey = QString("media|%1|%2|%3x%4|%5")
+    const QString cacheKey = QString("media|%1|%2|%3x%4")
         .arg(file).arg(QFileInfo(file).lastModified().toMSecsSinceEpoch())
-        .arg(maximumSize.width()).arg(maximumSize.height()).arg(soften);
+        .arg(maximumSize.width()).arg(maximumSize.height());
     QPixmap cached;
     if (QPixmapCache::find(cacheKey, &cached)) {
         ready(cached);
@@ -66,17 +66,13 @@ void loadMediaPixmap(
             }
             ready(pixmap);
         });
-    watcher->setFuture(QtConcurrent::run([file, maximumSize, soften] {
+    watcher->setFuture(QtConcurrent::run([file, maximumSize] {
         QImageReader reader(file);
         const QSize size = reader.size();
         if (size.width() > maximumSize.width() || size.height() > maximumSize.height()) {
             reader.setScaledSize(size.scaled(maximumSize, Qt::KeepAspectRatio));
         }
-        const QImage image = reader.read();
-        if (soften && image.width() >= 4 && image.height() >= 4) {
-            return image.scaled(image.size() / 4, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        }
-        return image;
+        return reader.read();
     }));
 }
 
@@ -178,7 +174,7 @@ void MediaGallery::arrangeImages() {
         return;
     }
     const int spacing = layout->spacing();
-    const int newColumns = width() >= 610 && images.size() > 1 ? 2 : 1;
+    const int newColumns = width() >= 520 && images.size() > 1 ? 2 : 1;
     const int imageWidth = qMax(1, (width() - spacing * (newColumns - 1)) / newColumns);
     if (columns != newColumns) {
         columns = newColumns;

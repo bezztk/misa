@@ -33,9 +33,9 @@ signals:
 private:
     void resizeEvent(QResizeEvent *event) override;
     void setRating(std::optional<MediaRating> value);
-    void updateHeaderLayout();
+    void updateLayout();
     void updateKeywords();
-    void setTechnicalDetails();
+    void updateMetadata();
     void updateNote();
     void openNoteDialog(ApiClient &apiClient);
 
@@ -43,28 +43,31 @@ private:
     MediaDetailHero *hero;
     QBoxLayout *heading = nullptr;
     QBoxLayout *actions;
+    QBoxLayout *actionControls;
+    QBoxLayout *columns;
+    QWidget *primaryColumn;
+    QWidget *detailsColumn;
     MediaImage *cover;
     QLabel *title;
     QLabel *originalTitle;
     QLabel *facts;
-    QLabel *genres;
+    QLayout *genres;
     MediaDescription *description;
     QLabel *tmdbRating;
     QComboBox *watchStatus;
     QComboBox *rating;
     QPushButton *trailer;
-    QPushButton *noteButton;
+    QToolButton *noteButton;
     MediaSeriesView *series;
     QWidget *noteSection;
     QLabel *noteText;
     QWidget *gallerySection;
     MediaGallery *gallery;
-    QLabel *releaseDate;
+    QWidget *metadataSection;
+    QFormLayout *metadata;
     QWidget *keywordSection;
     QLayout *keywords;
     QToolButton *moreKeywords;
-    QToolButton *technicalToggle;
-    QFormLayout *technicalDetails;
     int backdropRequestId = 0;
     int statusRequestId = 0;
     int statusEntityId = 0;
