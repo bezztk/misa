@@ -81,7 +81,7 @@ CREATE TABLE entity_relations
     CONSTRAINT entity_relations_distinct_entities CHECK (source_entity_id <> target_entity_id),
     CONSTRAINT entity_relations_relates_to_order CHECK (
         relation_type_id <> 4 OR source_entity_id < target_entity_id
-    )
+        )
 );
 CREATE INDEX idx_entity_relations_target_entity_id ON entity_relations (target_entity_id);
 
@@ -96,7 +96,7 @@ CREATE TABLE contexts
 CREATE TABLE goals
 (
     entity_id    integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    context_id   integer NOT NULL REFERENCES contexts (id),
+    context_id   integer      NOT NULL REFERENCES contexts (id),
     name         varchar(150) NOT NULL,
     description  text,
     deadline     date,
@@ -215,7 +215,7 @@ CREATE TABLE persons
     death_date   date,
     gender       text,
     birthplace   text,
-    nationality text,
+    nationality  text,
     description  text,
     email        text,
     phone_number text,
@@ -229,7 +229,7 @@ CREATE TABLE person_social_accounts
 (
     id        integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     person_id integer NOT NULL REFERENCES persons (entity_id) ON DELETE CASCADE,
-    platform  text NOT NULL,
+    platform  text    NOT NULL,
     username  text,
     url       text
 );
@@ -257,7 +257,8 @@ CREATE TABLE idea_states
 );
 INSERT INTO idea_states (id, name, display_name, description)
 VALUES (1, 'active', 'Aktiv', 'Die Idee ist weiterhin relevant und kann jederzeit weiterentwickelt werden.'),
-       (2, 'done', 'Abgeschlossen', 'Die Idee wurde ausreichend ausgearbeitet, umgesetzt oder anderweitig abgeschlossen.'),
+       (2, 'done', 'Abgeschlossen',
+        'Die Idee wurde ausreichend ausgearbeitet, umgesetzt oder anderweitig abgeschlossen.'),
        (3, 'canceled', 'Verworfen', 'Die Idee wird nicht weiterverfolgt, bleibt aber zur Dokumentation erhalten.');
 
 CREATE TABLE ideas
@@ -317,8 +318,10 @@ VALUES (0, 'none', 'Keine Kenntnisse', 'Kein relevantes Wissen vorhanden.'),
        (4, 'advanced', 'Fortgeschritten', 'Breites theoretisches und praktisches Wissen.'),
        (5, 'comprehensive', 'Umfassend', 'Umfassendes, spezialisiertes Fachwissen und Bewusstsein für dessen Grenzen.'),
        (6, 'in_depth', 'Vertieft', 'Fortgeschrittenes Wissen und kritisches Verständnis von Theorien und Prinzipien.'),
-       (7, 'highly_specialized', 'Hoch spezialisiert', 'Hoch spezialisiertes Wissen und kritisches Bewusstsein für Wissensgrenzen und fachübergreifende Zusammenhänge.'),
-       (8, 'research_frontier', 'Wissenschaftlich führend', 'Wissen an den äußersten Grenzen eines Fachgebietes und an Schnittstellen zwischen Fachgebieten.');
+       (7, 'highly_specialized', 'Hoch spezialisiert',
+        'Hoch spezialisiertes Wissen und kritisches Bewusstsein für Wissensgrenzen und fachübergreifende Zusammenhänge.'),
+       (8, 'research_frontier', 'Wissenschaftlich führend',
+        'Wissen an den äußersten Grenzen eines Fachgebietes und an Schnittstellen zwischen Fachgebieten.');
 --endregion
 
 --region Metadaten des Dokumentes
@@ -379,20 +382,20 @@ CREATE TABLE knowledge_domains
 
 CREATE TABLE knowledge_nodes
 (
-    entity_id          integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    domain_id          integer REFERENCES knowledge_domains (id),
-    parent_id          integer REFERENCES knowledge_nodes (entity_id) DEFERRABLE,
-    knowledge_level_id integer REFERENCES knowledge_levels (id),
+    entity_id                      integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    domain_id                      integer REFERENCES knowledge_domains (id),
+    parent_id                      integer REFERENCES knowledge_nodes (entity_id) DEFERRABLE,
+    knowledge_level_id             integer REFERENCES knowledge_levels (id),
 
-    name               varchar(150) NOT NULL,
-    is_system_value    boolean      NOT NULL,
-    last_reviewed_at   timestamptz  NOT NULL DEFAULT NOW(),
+    name                           varchar(150) NOT NULL,
+    is_system_value                boolean      NOT NULL,
+    last_reviewed_at               timestamptz  NOT NULL DEFAULT NOW(),
 
-    pursuit_knowledge_level_id integer REFERENCES knowledge_levels (id),
-    pursuit_completeness_level_id integer REFERENCES document_completeness_levels (id),
-    pursuit_flashcard_status_id integer REFERENCES document_flashcard_statuses (id),
+    pursuit_knowledge_level_id     integer REFERENCES knowledge_levels (id),
+    pursuit_completeness_level_id  integer REFERENCES document_completeness_levels (id),
+    pursuit_flashcard_status_id    integer REFERENCES document_flashcard_statuses (id),
     pursuit_verification_status_id integer REFERENCES document_verification_statuses (id),
-    pursuit_verification_level_id integer REFERENCES document_verification_levels (id),
+    pursuit_verification_level_id  integer REFERENCES document_verification_levels (id),
 
     CHECK (entity_id <> parent_id),
     UNIQUE NULLS NOT DISTINCT (domain_id, parent_id, name)
@@ -487,7 +490,7 @@ CREATE TABLE flashcard_reviews
 (
     id                     integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     flashcard_id           integer     NOT NULL REFERENCES flashcards (entity_id) ON DELETE CASCADE,
-    session_id             integer              REFERENCES flashcard_sessions (id) ON DELETE SET NULL,
+    session_id             integer     REFERENCES flashcard_sessions (id) ON DELETE SET NULL,
 
     rating                 smallint    NOT NULL,
     stability              real        NOT NULL,
@@ -611,8 +614,8 @@ CREATE TABLE systemtasks
 CREATE INDEX idx_systemtasks_domain_node
     ON systemtasks (domain_node_id);
 
-DELETE FROM context_entities assignment
-USING systemtasks task
+DELETE
+FROM context_entities assignment USING systemtasks task
 WHERE assignment.entity_id = task.entity_id AND task.domain_node_id IS NOT NULL;
 
 CREATE TABLE system_routine_types
@@ -630,19 +633,20 @@ VALUES ('rss', 'RSS-Feeds lesen'),
 CREATE TABLE routines
 (
     id                         integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    name                       varchar(150) NOT NULL,
+    name                       varchar(150)   NOT NULL,
     recurrence_rule            text,
     flexible_period            text,
     occurrences_per_period     INT,
-    expiration_policy          text NOT NULL DEFAULT 'Never',
-    start_at                   timestamp NOT NULL,
+    expiration_policy          text           NOT NULL DEFAULT 'Never',
+    start_at                   timestamp      NOT NULL,
     end_on                     date,
     max_occurrences            integer CHECK (max_occurrences > 0),
     estimated_duration_minutes integer CHECK (estimated_duration_minutes > 0),
-    is_active                  boolean NOT NULL DEFAULT true,
+    is_active                  boolean        NOT NULL DEFAULT true,
     system_routine_type_key    text UNIQUE REFERENCES system_routine_types (key),
     entity_id                  integer UNIQUE NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
-    CHECK (end_on IS NULL OR end_on >= start_at::date),
+    CHECK (end_on IS NULL OR end_on >= start_at:: date
+) ,
     CHECK (expiration_policy IN ('OnNextOccurrence', 'OnWindowEnd', 'Never')),
     CHECK ((recurrence_rule IS NOT NULL AND flexible_period IS NULL AND occurrences_per_period IS NULL)
         OR (recurrence_rule IS NULL AND flexible_period IS NOT NULL
@@ -653,13 +657,13 @@ CREATE TABLE routines
 
 CREATE TABLE routine_executions
 (
-    id           integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    routine_id   integer NOT NULL REFERENCES routines (id) ON DELETE CASCADE,
-    scheduled_at timestamptz,
-    window_start timestamptz NOT NULL,
-    window_end timestamptz NOT NULL,
-    slot INT NOT NULL,
-    has_next_occurrence boolean NOT NULL,
+    id                  integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    routine_id          integer     NOT NULL REFERENCES routines (id) ON DELETE CASCADE,
+    scheduled_at        timestamptz,
+    window_start        timestamptz NOT NULL,
+    window_end          timestamptz NOT NULL,
+    slot                INT         NOT NULL,
+    has_next_occurrence boolean     NOT NULL,
     UNIQUE (routine_id, window_start, slot),
     CHECK (window_start < window_end),
     CHECK (slot >= 0 AND (slot > 0 OR scheduled_at IS NOT NULL)),
@@ -669,15 +673,15 @@ CREATE TABLE routine_executions
 --region Kalender
 CREATE TABLE calendar_entries
 (
-    entity_id            integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    systemtask_id        integer REFERENCES systemtasks (entity_id),
+    entity_id     integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    systemtask_id integer REFERENCES systemtasks (entity_id),
 
-    name                 varchar(150) NOT NULL,
-    note                 text,
+    name          varchar(150) NOT NULL,
+    note          text,
 
-    start_at             timestamptz  NOT NULL,
-    end_at               timestamptz,
-    is_locked            boolean      NOT NULL,
+    start_at      timestamptz  NOT NULL,
+    end_at        timestamptz,
+    is_locked     boolean      NOT NULL,
     CHECK (end_at IS NULL OR end_at > start_at)
 );
 --endregion
@@ -809,28 +813,28 @@ VALUES (1, 'disappointing', 'Enttäuschend'),
 
 CREATE TABLE media
 (
-    entity_id         integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    tmdb_id           integer NOT NULL CHECK (tmdb_id > 0),
-    media_type_id     integer NOT NULL REFERENCES media_types (id),
-    title             text,
-    original_title    text,
-    description       text,
-    poster_path       text,
-    backdrop_path     text,
-    trailer_url       text,
+    entity_id                 integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    tmdb_id                   integer     NOT NULL CHECK (tmdb_id > 0),
+    media_type_id             integer     NOT NULL REFERENCES media_types (id),
+    title                     text,
+    original_title            text,
+    description               text,
+    poster_path               text,
+    backdrop_path             text,
+    trailer_url               text,
     additional_backdrop_paths text[] NOT NULL DEFAULT '{}'
         CHECK (cardinality(additional_backdrop_paths) <= 4),
-    release_date      date,
-    runtime_minutes   integer CHECK (runtime_minutes > 0),
-    production_status text,
-    tmdb_vote_average double precision CHECK (tmdb_vote_average BETWEEN 0 AND 10),
-    tmdb_vote_count   integer CHECK (tmdb_vote_count >= 0),
-    personal_rating   integer REFERENCES media_ratings (id),
-    personal_notes    text,
-    watch_status_id   integer NOT NULL DEFAULT 1 REFERENCES media_watch_statuses (id),
-    watch_count       integer NOT NULL DEFAULT 0 CHECK (watch_count >= 0),
-    completed_at      timestamptz,
-    last_synced_at    timestamptz NOT NULL DEFAULT NOW(),
+    release_date              date,
+    runtime_minutes           integer CHECK (runtime_minutes > 0),
+    production_status         text,
+    tmdb_vote_average         double precision CHECK (tmdb_vote_average BETWEEN 0 AND 10),
+    tmdb_vote_count           integer CHECK (tmdb_vote_count >= 0),
+    personal_rating           integer REFERENCES media_ratings (id),
+    personal_notes            text,
+    watch_status_id           integer     NOT NULL DEFAULT 1 REFERENCES media_watch_statuses (id),
+    watch_count               integer     NOT NULL DEFAULT 0 CHECK (watch_count >= 0),
+    completed_at              timestamptz,
+    last_synced_at            timestamptz NOT NULL DEFAULT NOW(),
 
     UNIQUE (tmdb_id, media_type_id),
     CHECK (runtime_minutes IS NULL OR media_type_id = 1),
@@ -913,7 +917,7 @@ VALUES (1, 'Durchschnittlich'),
 CREATE TABLE music_genres
 (
     id        integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name      text NOT NULL,
+    name      text    NOT NULL,
     parent_id integer REFERENCES music_genres (id),
     is_parent boolean NOT NULL DEFAULT FALSE,
 
@@ -995,24 +999,24 @@ VALUES (0, 'Nicht klassifiziert'),
 
 CREATE TABLE tracks
 (
-    entity_id    integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    title        text NOT NULL,
-    rating_id    integer REFERENCES music_ratings (id),
-    language_id  integer REFERENCES music_languages (id),
-    youtube_id   text NOT NULL UNIQUE,
-    file_path    text NOT NULL,
-    duration     integer NOT NULL CHECK (duration > 0), -- Whole seconds.
-    metadata     jsonb NOT NULL DEFAULT '{}'::jsonb,
-    channel_id   integer REFERENCES music_channels (id),
-    view_count   bigint CHECK (view_count >= 0),
-    like_count   bigint CHECK (like_count >= 0),
-    thumbnail    bytea,
-    variant_id   integer REFERENCES track_variants (id),
-    parent_track_id integer REFERENCES tracks (entity_id) ON DELETE SET NULL,
-    genre_classification_rating_id INT NOT NULL DEFAULT 0 REFERENCES genre_classification_ratings (id),
-    find_similar_tracks      BOOLEAN NOT NULL DEFAULT FALSE,
-    find_original_version   BOOLEAN NOT NULL DEFAULT FALSE,
-    explore_youtube_channel  BOOLEAN NOT NULL DEFAULT FALSE,
+    entity_id                      integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    title                          text    NOT NULL,
+    rating_id                      integer REFERENCES music_ratings (id),
+    language_id                    integer REFERENCES music_languages (id),
+    youtube_id                     text    NOT NULL UNIQUE,
+    file_path                      text    NOT NULL,
+    duration                       integer NOT NULL CHECK (duration > 0), -- Whole seconds.
+    metadata                       jsonb   NOT NULL DEFAULT '{}'::jsonb,
+    channel_id                     integer REFERENCES music_channels (id),
+    view_count                     bigint CHECK (view_count >= 0),
+    like_count                     bigint CHECK (like_count >= 0),
+    thumbnail                      bytea,
+    variant_id                     integer REFERENCES track_variants (id),
+    parent_track_id                integer REFERENCES tracks (entity_id) ON DELETE SET NULL,
+    genre_classification_rating_id INT     NOT NULL DEFAULT 0 REFERENCES genre_classification_ratings (id),
+    find_similar_tracks            BOOLEAN NOT NULL DEFAULT FALSE,
+    find_original_version          BOOLEAN NOT NULL DEFAULT FALSE,
+    explore_youtube_channel        BOOLEAN NOT NULL DEFAULT FALSE,
 
     CHECK (parent_track_id IS NULL OR variant_id IS NOT NULL),
     CHECK (entity_id <> parent_track_id)
@@ -1031,10 +1035,10 @@ CREATE INDEX idx_track_genre_assignments_genre_id ON track_genre_assignments (ge
 CREATE TABLE playback_sessions
 (
     id           integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    track_id     integer NOT NULL REFERENCES tracks (entity_id) ON DELETE CASCADE,
+    track_id     integer     NOT NULL REFERENCES tracks (entity_id) ON DELETE CASCADE,
     started_at   timestamptz NOT NULL,
     ended_at     timestamptz,
-    is_completed boolean NOT NULL DEFAULT false,
+    is_completed boolean     NOT NULL DEFAULT false,
 
     CHECK (NOT is_completed OR ended_at IS NOT NULL),
     CHECK (ended_at >= started_at)
@@ -1044,12 +1048,12 @@ CREATE INDEX idx_playback_sessions_track_id ON playback_sessions (track_id);
 CREATE TABLE playback_segments
 (
     id                integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    session_id        integer NOT NULL REFERENCES playback_sessions (id) ON DELETE CASCADE,
+    session_id        integer     NOT NULL REFERENCES playback_sessions (id) ON DELETE CASCADE,
     started_at        timestamptz NOT NULL,
     ended_at          timestamptz,
     last_synced_at    timestamptz NOT NULL,
-    start_position_ms bigint NOT NULL CHECK (start_position_ms >= 0),
-    end_position_ms   bigint NOT NULL CHECK (end_position_ms >= start_position_ms),
+    start_position_ms bigint      NOT NULL CHECK (start_position_ms >= 0),
+    end_position_ms   bigint      NOT NULL CHECK (end_position_ms >= start_position_ms),
 
     CHECK (last_synced_at >= started_at),
     CHECK (ended_at = last_synced_at)
@@ -1111,17 +1115,17 @@ VALUES (1, 'annotation', 'Anmerkung'),
 
 CREATE TABLE sources
 (
-    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    resource_type_id smallint NOT NULL REFERENCES resource_types (id),
-    title            text,
-    url              text,
-    file_path        text,
-    description      text,
-    thumbnail_url    text,
-    metadata         jsonb NOT NULL,
-    created_at       timestamptz NOT NULL DEFAULT now(),
-    updated_at       timestamptz NOT NULL DEFAULT now(),
-    favicon          bytea,
+    id                uuid PRIMARY KEY     DEFAULT gen_random_uuid(),
+    resource_type_id  smallint    NOT NULL REFERENCES resource_types (id),
+    title             text,
+    url               text,
+    file_path         text,
+    description       text,
+    thumbnail_url     text,
+    metadata          jsonb       NOT NULL,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    updated_at        timestamptz NOT NULL DEFAULT now(),
+    favicon           bytea,
     favicon_mime_type text,
     CONSTRAINT sources_location_check CHECK ((url IS NULL) <> (file_path IS NULL))
 );
@@ -1142,12 +1146,12 @@ CREATE TABLE text_categories
 
 CREATE TABLE books
 (
-    id             uuid PRIMARY KEY,
-    title          text NOT NULL,
-    author         text NOT NULL,
-    epub_file_path text NOT NULL,
+    id              uuid PRIMARY KEY,
+    title           text    NOT NULL,
+    author          text    NOT NULL,
+    epub_file_path  text    NOT NULL,
     cover_file_path text,
-    chapter_index  integer NOT NULL DEFAULT 0 CHECK (chapter_index >= 0)
+    chapter_index   integer NOT NULL DEFAULT 0 CHECK (chapter_index >= 0)
 );
 
 CREATE TABLE text_entry_kinds
@@ -1164,12 +1168,12 @@ VALUES ('highlight', 'Markierung'),
 CREATE TABLE text_entries
 (
     id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    kind          text NOT NULL REFERENCES text_entry_kinds (name),
-    category_id   integer REFERENCES text_categories (id) ON DELETE SET NULL,
+    kind          text        NOT NULL REFERENCES text_entry_kinds (name),
+    category_id   integer     REFERENCES text_categories (id) ON DELETE SET NULL,
     title         text,
-    content       text NOT NULL,
+    content       text        NOT NULL,
     author        text,
-    book_id       uuid REFERENCES books (id) ON DELETE SET NULL,
+    book_id       uuid        REFERENCES books (id) ON DELETE SET NULL,
     chapter_index integer CHECK (chapter_index >= 0),
     start_offset  integer CHECK (start_offset >= 0),
     end_offset    integer CHECK (end_offset > start_offset),
@@ -1185,7 +1189,7 @@ CREATE TABLE journal_prompts
 (
     id          int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     period_type integer NOT NULL CHECK (period_type BETWEEN 0 AND 3),
-    title       text NOT NULL,
+    title       text    NOT NULL,
     icon        bytea
 );
 
@@ -1207,8 +1211,8 @@ CREATE TABLE journal_entries
 (
     id         INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     prompt_id  int REFERENCES journal_prompts (id),
-    content    text NOT NULL,
-    date       date NOT NULL,
+    content    text        NOT NULL,
+    date       date        NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (prompt_id, date)
@@ -1217,202 +1221,201 @@ CREATE TABLE journal_entries
 CREATE INDEX journal_entries_date_idx ON journal_entries (date);
 
 -- Wissensbereiche und ihre Systemknoten
-WITH domain_seed (position, name, node_names) AS (
-    VALUES
-    (1, 'Mathematik', ARRAY[
-        'Mengenlehre und Grundlagen der Mathematik',
-        'Mathematische Logik und Beweistheorie',
-        'Zahlentheorie',
-        'Algebra und lineare Algebra',
-        'Analysis und Differentialgleichungen',
-        'Geometrie',
-        'Topologie',
-        'Diskrete Mathematik',
-        'Wahrscheinlichkeitstheorie und stochastische Prozesse',
-        'Statistik',
-        'Numerische Mathematik',
-        'Optimierung und Operations Research',
-        'Mathematische Modellierung und angewandte Mathematik'
-    ]),
-    (2, 'Informatik und Informationswissenschaft', ARRAY[
-        'Theoretische Informatik',
-        'Informationswissenschaft',
-        'Computational Science',
-        'Data Science',
-        'Programmierung und Programmiersprachen',
-        'Softwaretechnik',
-        'Betriebssysteme',
-        'Rechnerarchitektur und Computersysteme',
-        'Computernetzwerke',
-        'Datenbanken und Informationssysteme',
-        'IT-Sicherheit und Kryptografie',
-        'Künstliche Intelligenz',
-        'Computergrafik und Visualisierung',
-        'Mensch-Computer-Interaktion',
-        'Verteilte Systeme'
-    ]),
-    (3, 'Physik', ARRAY[
-        'Mechanik',
-        'Thermodynamik und statistische Physik ',
-        'Elektromagnetismus',
-        'Optik',
-        'Akustik und Schwingungslehre',
-        'Quantenphysik',
-        'Relativitätstheorie und Gravitation',
-        'Atom- und Molekülphysik',
-        'Kern- und Teilchenphysik'
-    ]),
-    (4, 'Chemie', ARRAY[
-        'Allgemeine Chemie',
-        'Organische Chemie',
-        'Anorganische Chemie',
-        'Physikalische Chemie',
-        'Analytische Chemie'
-    ]),
-    (5, 'Biologie', ARRAY[
-        'Allgemeine Biologie',
-        'Anatomie und Physiologie',
-        'Zellbiologie',
-        'Biochemie',
-        'Molekularbiologie',
-        'Genetik',
-        'Biophysik',
-        'Mikrobiologie',
-        'Mykologie',
-        'Virologie',
-        'Botanik',
-        'Zoologie',
-        'Ökologie',
-        'Evolutionsbiologie',
-        'Entwicklungsbiologie',
-        'Neurowissenschaften',
-        'Immunologie'
-    ]),
-    (6, 'Astronomie und Astrophysik', ARRAY[
-        'Kosmologie',
-        'Stellarastronomie und Sternphysik',
-        'Planetologie',
-        'Galaktische und extragalaktische Astronomie'
-    ]),
-    (7, 'Geowissenschaften', ARRAY[
-        'Geologie',
-        'Geophysik',
-        'Geochemie',
-        'Mineralogie und Petrologie',
-        'Geomorphologie und Bodenkunde',
-        'Meteorologie und Klimatologie',
-        'Ozeanografie und Hydrologie',
-        'Glaziologie und Kryosphärenforschung'
-    ]),
-    (8, 'Umweltwissenschaften', ARRAY[
-        'Umweltbelastungen und Umweltveränderungen',
-        'Natur- und Biodiversitätsschutz',
-        'Nachhaltigkeit und Ressourcenmanagement'
-    ]),
-    (9, 'Medizin und Gesundheitswissenschaften', ARRAY[
-        'Pathologie und Pathophysiologie',
-        'Innere Medizin',
-        'Ernährungswissenschaften',
-        'Neurologie',
-        'Frauenheilkunde und Geburtshilfe',
-        'Dermatologie',
-        'Augenheilkunde',
-        'Hals-Nasen-Ohren-Heilkunde',
-        'Pharmakologie und Toxikologie',
-        'Zahnmedizin',
-        'Psychiatrie'
-    ]),
-    (10, 'Technologie und Ingenieurwesen', ARRAY[
-        'Maschinenbau',
-        'Elektrotechnik und Elektronik',
-        'Energietechnik',
-        'Mechatronik und Robotik',
-        'Werkstoffwissenschaft und Materialtechnik',
-        'Verfahrenstechnik',
-        'Systemtechnik und Systems Engineering',
-        'Architektur und Gebäudetechnik',
-        'Bauingenieurwesen',
-        'Fahrzeug- und Verkehrstechnik',
-        'Kommunikations- und Nachrichtentechnik',
-        'Produktionstechnik und Fertigung',
-        'Landwirtschaft und Agrartechnik',
-        'Medizintechnik',
-        'Biotechnologie',
-        'Umwelttechnik'
-    ]),
-    (11, 'Psychologie', ARRAY[
-        'Allgemeine Psychologie',
-        'Entwicklungspsychologie',
-        'Differentielle und Persönlichkeitspsychologie',
-        'Sozialpsychologie',
-        'Biologische und Neuropsychologie'
-    ]),
-    (12, 'Sozialwissenschaften', ARRAY[
-        'Soziologie',
-        'Politikwissenschaft',
-        'Rechtswissenschaft',
-        'Kommunikations- und Medienwissenschaft',
-        'Kriminologie',
-        'Sozialpolitik und Sozialwesen'
-    ]),
-    (13, 'Wirtschaftswissenschaften', ARRAY[
-        'Volkswirtschaftslehre Wirtschaftssysteme, Wirtschaftsgeschichte)',
-        'Betriebswirtschaftslehre',
-        'Finanzwirtschaft',
-        'Produktions- und Logistikmanagement',
-        'Wirtschaftspolitik und öffentliche Finanzen',
-        'Internationale Wirtschaft'
-    ]),
-    (14, 'Philosophie', ARRAY[
-        'Metaphysik',
-        'Erkenntnistheorie',
-        'Logik',
-        'Ethik',
-        'Ästhetik',
-        'Philosophie des Geistes',
-        'Philosophische Anthropologie'
-    ]),
-    (15, 'Kunst', ARRAY[
-        'Kunst- und Farbtheorie',
-        'Zeichnung und Malerei',
-        'Musik',
-        'Tanz'
-    ]),
-    (16, 'Sport', ARRAY[
-        'Krafttraining',
-        'Bodybuilding',
-        'Calisthenics',
-        'Funktionelles Fitnesstraining',
-        'Beweglichkeit und Körperbeherrschung',
-        'Ausdauer',
-        'Schnellkraft- und Sprungkrafttraining'
-    ])
-),
-new_domains AS (
-    INSERT INTO knowledge_domains (name)
-    SELECT name
-    FROM domain_seed
-    ORDER BY position
-    RETURNING id, name
+WITH domain_seed (position, name, node_names) AS (VALUES (1, 'Mathematik', ARRAY[
+    'Mengenlehre und Grundlagen der Mathematik',
+                                                          'Mathematische Logik und Beweistheorie',
+                                                          'Zahlentheorie',
+                                                          'Algebra und lineare Algebra',
+                                                          'Analysis und Differentialgleichungen',
+                                                          'Geometrie',
+                                                          'Topologie',
+                                                          'Diskrete Mathematik',
+                                                          'Wahrscheinlichkeitstheorie und stochastische Prozesse',
+                                                          'Statistik',
+                                                          'Numerische Mathematik',
+                                                          'Optimierung und Operations Research',
+                                                          'Mathematische Modellierung und angewandte Mathematik'
+                                                              ]),
+                                                         (2, 'Informatik und Informationswissenschaft', ARRAY[
+                                                             'Theoretische Informatik',
+                                                          'Informationswissenschaft',
+                                                          'Computational Science',
+                                                          'Data Science',
+                                                          'Programmierung und Programmiersprachen',
+                                                          'Softwaretechnik',
+                                                          'Betriebssysteme',
+                                                          'Rechnerarchitektur und Computersysteme',
+                                                          'Computernetzwerke',
+                                                          'Datenbanken und Informationssysteme',
+                                                          'IT-Sicherheit und Kryptografie',
+                                                          'Künstliche Intelligenz',
+                                                          'Computergrafik und Visualisierung',
+                                                          'Mensch-Computer-Interaktion',
+                                                          'Verteilte Systeme'
+                                                              ]),
+                                                         (3, 'Physik', ARRAY[
+                                                             'Mechanik',
+                                                          'Thermodynamik und statistische Physik ',
+                                                          'Elektromagnetismus',
+                                                          'Optik',
+                                                          'Akustik und Schwingungslehre',
+                                                          'Quantenphysik',
+                                                          'Relativitätstheorie und Gravitation',
+                                                          'Atom- und Molekülphysik',
+                                                          'Kern- und Teilchenphysik'
+                                                              ]),
+                                                         (4, 'Chemie', ARRAY[
+                                                             'Allgemeine Chemie',
+                                                          'Organische Chemie',
+                                                          'Anorganische Chemie',
+                                                          'Physikalische Chemie',
+                                                          'Analytische Chemie'
+                                                              ]),
+                                                         (5, 'Biologie', ARRAY[
+                                                             'Allgemeine Biologie',
+                                                          'Anatomie und Physiologie',
+                                                          'Zellbiologie',
+                                                          'Biochemie',
+                                                          'Molekularbiologie',
+                                                          'Genetik',
+                                                          'Biophysik',
+                                                          'Mikrobiologie',
+                                                          'Mykologie',
+                                                          'Virologie',
+                                                          'Botanik',
+                                                          'Zoologie',
+                                                          'Ökologie',
+                                                          'Evolutionsbiologie',
+                                                          'Entwicklungsbiologie',
+                                                          'Neurowissenschaften',
+                                                          'Immunologie'
+                                                              ]),
+                                                         (6, 'Astronomie und Astrophysik', ARRAY[
+                                                             'Kosmologie',
+                                                          'Stellarastronomie und Sternphysik',
+                                                          'Planetologie',
+                                                          'Galaktische und extragalaktische Astronomie'
+                                                              ]),
+                                                         (7, 'Geowissenschaften', ARRAY[
+                                                             'Geologie',
+                                                          'Geophysik',
+                                                          'Geochemie',
+                                                          'Mineralogie und Petrologie',
+                                                          'Geomorphologie und Bodenkunde',
+                                                          'Meteorologie und Klimatologie',
+                                                          'Ozeanografie und Hydrologie',
+                                                          'Glaziologie und Kryosphärenforschung'
+                                                              ]),
+                                                         (8, 'Umweltwissenschaften', ARRAY[
+                                                             'Umweltbelastungen und Umweltveränderungen',
+                                                          'Natur- und Biodiversitätsschutz',
+                                                          'Nachhaltigkeit und Ressourcenmanagement'
+                                                              ]),
+                                                         (9, 'Medizin und Gesundheitswissenschaften', ARRAY[
+                                                             'Pathologie und Pathophysiologie',
+                                                          'Innere Medizin',
+                                                          'Ernährungswissenschaften',
+                                                          'Neurologie',
+                                                          'Frauenheilkunde und Geburtshilfe',
+                                                          'Dermatologie',
+                                                          'Augenheilkunde',
+                                                          'Hals-Nasen-Ohren-Heilkunde',
+                                                          'Pharmakologie und Toxikologie',
+                                                          'Zahnmedizin',
+                                                          'Psychiatrie'
+                                                              ]),
+                                                         (10, 'Technologie und Ingenieurwesen', ARRAY[
+                                                             'Maschinenbau',
+                                                          'Elektrotechnik und Elektronik',
+                                                          'Energietechnik',
+                                                          'Mechatronik und Robotik',
+                                                          'Werkstoffwissenschaft und Materialtechnik',
+                                                          'Verfahrenstechnik',
+                                                          'Systemtechnik und Systems Engineering',
+                                                          'Architektur und Gebäudetechnik',
+                                                          'Bauingenieurwesen',
+                                                          'Fahrzeug- und Verkehrstechnik',
+                                                          'Kommunikations- und Nachrichtentechnik',
+                                                          'Produktionstechnik und Fertigung',
+                                                          'Landwirtschaft und Agrartechnik',
+                                                          'Medizintechnik',
+                                                          'Biotechnologie',
+                                                          'Umwelttechnik'
+                                                              ]),
+                                                         (11, 'Psychologie', ARRAY[
+                                                             'Allgemeine Psychologie',
+                                                          'Entwicklungspsychologie',
+                                                          'Differentielle und Persönlichkeitspsychologie',
+                                                          'Sozialpsychologie',
+                                                          'Biologische und Neuropsychologie'
+                                                              ]),
+                                                         (12, 'Sozialwissenschaften', ARRAY[
+                                                             'Soziologie',
+                                                          'Politikwissenschaft',
+                                                          'Rechtswissenschaft',
+                                                          'Kommunikations- und Medienwissenschaft',
+                                                          'Kriminologie',
+                                                          'Sozialpolitik und Sozialwesen'
+                                                              ]),
+                                                         (13, 'Wirtschaftswissenschaften', ARRAY[
+                                                             'Volkswirtschaftslehre Wirtschaftssysteme, Wirtschaftsgeschichte)',
+                                                          'Betriebswirtschaftslehre',
+                                                          'Finanzwirtschaft',
+                                                          'Produktions- und Logistikmanagement',
+                                                          'Wirtschaftspolitik und öffentliche Finanzen',
+                                                          'Internationale Wirtschaft'
+                                                              ]),
+                                                         (14, 'Philosophie', ARRAY[
+                                                             'Metaphysik',
+                                                          'Erkenntnistheorie',
+                                                          'Logik',
+                                                          'Ethik',
+                                                          'Ästhetik',
+                                                          'Philosophie des Geistes',
+                                                          'Philosophische Anthropologie'
+                                                              ]),
+                                                         (15, 'Kunst', ARRAY[
+                                                             'Kunst- und Farbtheorie',
+                                                          'Zeichnung und Malerei',
+                                                          'Musik',
+                                                          'Tanz'
+                                                              ]),
+                                                         (16, 'Sport', ARRAY[
+                                                             'Krafttraining',
+                                                          'Bodybuilding',
+                                                          'Calisthenics',
+                                                          'Funktionelles Fitnesstraining',
+                                                          'Beweglichkeit und Körperbeherrschung',
+                                                          'Ausdauer',
+                                                          'Schnellkraft- und Sprungkrafttraining'
+                                                              ])),
+     new_domains AS (
+INSERT
+INTO knowledge_domains (name)
+SELECT name
+FROM domain_seed
+ORDER BY position RETURNING id, name
 ),
 node_seed AS (
-    SELECT new_domains.id AS domain_id,
-           node.name,
-           nextval(pg_get_serial_sequence('entities', 'id'))::integer AS entity_id
-    FROM domain_seed
-    JOIN new_domains ON new_domains.name = domain_seed.name
-    CROSS JOIN LATERAL unnest(domain_seed.node_names) WITH ORDINALITY AS node(name, position)
-    ORDER BY domain_seed.position, node.position
-),
-new_entities AS (
-    INSERT INTO entities (id, type_id) OVERRIDING SYSTEM VALUE
-    SELECT node_seed.entity_id, entity_types.id
-    FROM node_seed
+SELECT new_domains.id AS domain_id, node.name, nextval(pg_get_serial_sequence('entities', 'id')):: integer AS entity_id
+FROM domain_seed
+    JOIN new_domains
+ON new_domains.name = domain_seed.name
+    CROSS JOIN LATERAL unnest(domain_seed.node_names)
+WITH ORDINALITY AS node(name, position)
+ORDER BY domain_seed.position, node.position
+    ),
+    new_entities AS (
+INSERT
+INTO entities (id, type_id) OVERRIDING SYSTEM VALUE
+SELECT node_seed.entity_id, entity_types.id
+FROM node_seed
     CROSS JOIN entity_types
-    WHERE entity_types.name = 'domain_node'
+WHERE entity_types.name = 'domain_node'
     RETURNING id
-)
-INSERT INTO knowledge_nodes (entity_id, domain_id, name, is_system_value)
+    )
+INSERT
+INTO knowledge_nodes (entity_id, domain_id, name, is_system_value)
 SELECT node_seed.entity_id, node_seed.domain_id, node_seed.name, TRUE
 FROM node_seed
-JOIN new_entities ON new_entities.id = node_seed.entity_id;
+         JOIN new_entities ON new_entities.id = node_seed.entity_id;

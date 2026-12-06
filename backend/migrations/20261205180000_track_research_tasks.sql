@@ -1,4 +1,0 @@
-ALTER TABLE tracks
-    ADD COLUMN find_similar_tracks BOOLEAN NOT NULL DEFAULT FALSE,
-    ADD COLUMN find_original_version BOOLEAN NOT NULL DEFAULT FALSE,
-    ADD COLUMN explore_youtube_channel BOOLEAN NOT NULL DEFAULT FALSE;
