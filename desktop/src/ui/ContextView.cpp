@@ -53,7 +53,7 @@ QColor contrastingTextColor(const QColor &background) {
     const qreal luminance = 0.2126 * linear(background.redF())
                           + 0.7152 * linear(background.greenF())
                           + 0.0722 * linear(background.blueF());
-    return luminance > 0.179 ? Qt::black : Qt::white;
+    return Theme::color(luminance > 0.179 ? "contextTextOnLight" : "contextTextOnDark");
 }
 
 class ContextNavigationDelegate final : public QStyledItemDelegate {

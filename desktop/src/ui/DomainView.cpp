@@ -580,12 +580,12 @@ private:
 
     QColor accent(const qreal position) const {
         const qreal intensity = position / std::max(1, maximum());
-        const QColor gray(166, 166, 166);
-        const QColor red(240, 82, 82);
+        const QColor low = Theme::color("knowledgeLevelLow");
+        const QColor high = Theme::color("knowledgeLevelHigh");
         return QColor::fromRgbF(
-            std::lerp(gray.redF(), red.redF(), intensity),
-            std::lerp(gray.greenF(), red.greenF(), intensity),
-            std::lerp(gray.blueF(), red.blueF(), intensity)
+            std::lerp(low.redF(), high.redF(), intensity),
+            std::lerp(low.greenF(), high.greenF(), intensity),
+            std::lerp(low.blueF(), high.blueF(), intensity)
         );
     }
 

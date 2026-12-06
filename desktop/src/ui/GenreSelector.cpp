@@ -31,8 +31,8 @@ constexpr auto chipStyle = R"(
         font-size: ${fontCaption}px;
     }
     QFrame#selectedGenre {
-        background: #2D4056;
-        border-color: #486581;
+        background: ${genreSelectedSurface};
+        border-color: ${genreSelectedBorder};
     }
     QToolButton#genreOption[subGenre="true"] { background: ${surfaceRaised}; }
     QToolButton#genreOption[mainGenre="true"], QLabel#genreName[mainGenre="true"] {
@@ -47,7 +47,7 @@ constexpr auto chipStyle = R"(
     }
     QToolButton#genreOption[subGenre="true"], QLabel#genreEmpty { color: ${textSecondary}; }
     QLabel#genreName {
-        color: #D7E5F5;
+        color: ${genreSelectedText};
         font-size: ${fontCaption}px;
     }
     QToolButton#removeGenre {

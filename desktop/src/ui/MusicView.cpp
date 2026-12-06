@@ -97,9 +97,9 @@ QString formatTrackGenres(QStringList genres) {
 
 QColor trackRatingColor(const int ratingId) {
     switch (ratingId) {
-        case 1: return QColor("#A4C6EE");
-        case 2: return QColor("#C5D593");
-        case 3: return QColor("#DBBBFF");
+        case 1: return Theme::color("trackRatingAverage");
+        case 2: return Theme::color("trackRatingWorthListening");
+        case 3: return Theme::color("trackRatingOutstanding");
         default: return Theme::color("textSecondary");
     }
 }
@@ -223,7 +223,7 @@ public:
         painter->setPen(Theme::color("textSecondary"));
         if (!genres.isEmpty() && genreWidth > detailMetrics.horizontalAdvance(QChar(u'…'))) {
             painter->drawText(metadataRect, textFlags, channelPrefix);
-            painter->setPen(QColor("#A9C4BB"));
+            painter->setPen(Theme::color("trackGenreText"));
             const QRect genreRect(textLeft + prefixWidth, metadataRect.top(), genreWidth, lineHeight);
             painter->drawText(genreRect, textFlags, detailMetrics.elidedText(genres, Qt::ElideRight, genreWidth));
         } else {
@@ -895,8 +895,8 @@ void MusicView::renderTracks(const bool resetPlaybackOrder) {
 }
 
 void MusicView::renderPlaybackOrder() {
-    const QColor missingColor("#E4AB7C");
-    const QColor uncertainColor("#DFCA81");
+    const QColor missingColor = Theme::color("trackMissingMetadata");
+    const QColor uncertainColor = Theme::color("trackUncertainGenre");
     const QColor researchColor = Theme::color("mediaInProgress");
     const auto *selected = list->currentItem();
     const int selectedId = selected ? selected->data(trackIdRole).toInt() : currentTrackId;

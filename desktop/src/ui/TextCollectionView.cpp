@@ -142,7 +142,7 @@ void TextCollectionView::renderCards() {
         if (list->count() > 0) {
             auto *separator = new QFrame(cards);
             separator->setFixedHeight(Theme::metric("borderWidth"));
-            separator->setStyleSheet("background: #363636;");
+            separator->setStyleSheet(Theme::style("background: ${textCollectionDivider};"));
             list->addWidget(separator);
         }
 

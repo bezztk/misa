@@ -104,7 +104,7 @@ namespace Icons {
             case Appearance::Dependency: return Theme::color("destructiveIcon");
             case Appearance::PreferredOrder: return Theme::color("relationPreferredOrder");
             case Appearance::Related: return Theme::color("textSecondary");
-            default: return QColor(Qt::white);
+            default: return Theme::color("iconDefault");
         }
     }
 

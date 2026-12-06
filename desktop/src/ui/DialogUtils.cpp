@@ -70,7 +70,7 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        painter.fillRect(rect(), QColor(0, 0, 0, darkDialogCount > 0 ? 220 : 180));
+        painter.fillRect(rect(), Theme::color(darkDialogCount > 0 ? "dialogBackdropDark" : "dialogBackdrop"));
     }
 
 private:
