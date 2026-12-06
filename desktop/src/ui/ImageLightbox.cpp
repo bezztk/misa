@@ -42,8 +42,9 @@ void ImageLightbox::fitToParent() {
     const QWidget *window = parentWidget();
     const QRect bounds(window->mapToGlobal(QPoint()), window->size());
     const int margin = Theme::metric("spaceLg");
+    const int sideMargin = qMax(margin, bounds.width() * 5 / 100);
     const QSize minimumSize(1, 1);
-    const QSize available = (bounds.size() - QSize(2 * margin, 2 * margin)).expandedTo(minimumSize);
+    const QSize available = (bounds.size() - QSize(2 * sideMargin, 2 * margin)).expandedTo(minimumSize);
     const QSize imageSize = image.isNull() ? minimumSize : image.size().scaled(available, Qt::KeepAspectRatio);
     QRect target(QPoint(), imageSize.expandedTo(minimumSize));
     target.moveCenter(bounds.center());
