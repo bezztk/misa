@@ -182,7 +182,7 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     heading->setSpacing(32);
     cover = new MediaImage(hero, Qt::KeepAspectRatio);
     cover->setAccessibleName("Poster vergrößern");
-    cover->setCursor(Qt::PointingHandCursor);
+    cover->enableExpandHover();
     auto *posterShadow = new QGraphicsDropShadowEffect(cover);
     posterShadow->setBlurRadius(34);
     posterShadow->setOffset(0, 7);

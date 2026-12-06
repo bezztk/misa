@@ -7,6 +7,7 @@
 #include "resources/Icons.h"
 
 #include <QEvent>
+#include <QFileInfo>
 #include <QFrame>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
@@ -36,11 +37,17 @@ public:
         layout->setSpacing(Theme::metric("spaceMd"));
         picture = new MediaImage(this);
         picture->setFixedSize(96, 54);
-        picture->setFocusPolicy(Qt::NoFocus);
-        picture->setAttribute(Qt::WA_TransparentForMouseEvents);
         const QString imageName = QString("seasons/%1/episodes/%2/still").arg(season.number).arg(episode.number);
-        picture->setFile(mediaImageFile(mediaImagePath(media, imageName, episode.stillPath)),
-                         QSize(400, 225));
+        const QString file = mediaImageFile(mediaImagePath(media, imageName, episode.stillPath));
+        if (QFileInfo(file).isFile()) {
+            picture->setFile(file, QSize(400, 225));
+            picture->setAccessibleName(QString("Episodenbild zu %1 vergrößern").arg(episode.title));
+            picture->enableExpandHover();
+            connect(picture, &MediaImage::clicked, this, [this, file] { showMediaImage(this, file); });
+        } else {
+            picture->setFocusPolicy(Qt::NoFocus);
+            picture->setAttribute(Qt::WA_TransparentForMouseEvents);
+        }
         layout->addWidget(picture, 0, Qt::AlignTop);
 
         auto *details = new QWidget(this);

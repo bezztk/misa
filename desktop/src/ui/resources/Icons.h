@@ -22,6 +22,7 @@ namespace Icons {
     inline constexpr Resource ChevronLeft{.path = ":/assets/icons/navigation/chevron-left.png"};
     inline constexpr Resource ChevronRight{.path = ":/assets/icons/navigation/chevron-right.png"};
     inline constexpr Resource Close{.path = ":/assets/icons/navigation/close.png"};
+    inline constexpr Resource Expand{.path = ":/assets/icons/navigation/expand.png"};
     inline constexpr Resource HierarchyDown{.path = ":/assets/icons/navigation/hierarchy_arrow_down.png"};
     inline constexpr Resource HierarchyUp{.path = ":/assets/icons/navigation/hierarchy_arrow_up.png"};
     inline constexpr Resource Maximize{.path = ":/assets/icons/navigation/maximize.png"};

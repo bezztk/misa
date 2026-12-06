@@ -4,6 +4,7 @@
 #include <QAbstractButton>
 #include <QPixmap>
 #include <QStringList>
+#include <QVariantAnimation>
 
 #include <functional>
 #include <vector>
@@ -21,13 +22,18 @@ class MediaImage final : public QAbstractButton {
 public:
     explicit MediaImage(QWidget *parent, Qt::AspectRatioMode mode = Qt::KeepAspectRatioByExpanding);
     void setFile(const QString &file, const QSize &maximumSize);
+    void enableExpandHover();
 
 protected:
+    bool event(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 
 private:
     Qt::AspectRatioMode mode;
     QPixmap image;
+    QPixmap blurredImage;
+    QVariantAnimation hoverAnimation;
+    bool expandHover = false;
     int requestId = 0;
 };
 

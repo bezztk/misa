@@ -254,6 +254,7 @@ qt_add_resources(desktop "icons"
         assets/icons/navigation/chevron-left.png
         assets/icons/navigation/chevron-right.png
         assets/icons/navigation/close.png
+        assets/icons/navigation/expand.png
         assets/icons/navigation/hierarchy_arrow_down.png
         assets/icons/navigation/hierarchy_arrow_up.png
         assets/icons/navigation/maximize.png
