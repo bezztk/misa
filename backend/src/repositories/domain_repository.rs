@@ -2,6 +2,7 @@ use crate::models::domain::{
     Domain, DomainNode, DomainNodeField, DomainNodeFieldUpdate, PursuitField, PursuitGoals,
 };
 use crate::models::entity::EntityType;
+use crate::models::media_asset::IconAppearance;
 use crate::repositories::context_repository::ContextAssignmentUpdate;
 use crate::repositories::{
     comment_repository, context_repository, entity_repository, goal_repository,
@@ -10,7 +11,12 @@ use serde_json::json;
 use sqlx::PgPool;
 
 pub async fn get_domains(pool: &PgPool) -> Result<Vec<Domain>, sqlx::Error> {
-    sqlx::query_as::<_, Domain>("SELECT id, name, color, icon FROM knowledge_domains ORDER BY id")
+    sqlx::query_as::<_, Domain>(
+        "SELECT domain.id, domain.name, domain.color, domain.icon_id, domain.icon_color, icon.data AS icon
+         FROM knowledge_domains domain
+         LEFT JOIN media_assets icon ON icon.id = domain.icon_id AND icon.media_type = 'icon'
+         ORDER BY domain.id",
+    )
         .fetch_all(pool)
         .await
 }
@@ -19,17 +25,21 @@ pub async fn update_domain(
     pool: &PgPool,
     id: i32,
     color: Option<&str>,
-    icon: Option<&[u8]>,
+    appearance: &IconAppearance,
 ) -> Result<Option<Domain>, sqlx::Error> {
     sqlx::query_as::<_, Domain>(
-        "UPDATE knowledge_domains
-         SET color = $2, icon = $3
-         WHERE id = $1
-         RETURNING id, name, color, icon",
+        "WITH domain AS (
+            UPDATE knowledge_domains SET color = $2, icon_id = $3, icon_color = $4
+            WHERE id = $1
+            RETURNING id, name, color, icon_id, icon_color
+         )
+         SELECT domain.*, icon.data AS icon
+         FROM domain LEFT JOIN media_assets icon ON icon.id = domain.icon_id AND icon.media_type = 'icon'",
     )
     .bind(id)
     .bind(color)
-    .bind(icon)
+    .bind(appearance.icon_id)
+    .bind(appearance.icon_color.as_deref())
     .fetch_optional(pool)
     .await
 }

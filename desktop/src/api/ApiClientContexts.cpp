@@ -6,11 +6,10 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 
-static QJsonObject contextJson(const QString &title, const int iconId) {
-    return {
-        {"title", title},
-        {"icon_id", iconId ? QJsonValue(iconId) : QJsonValue(QJsonValue::Null)}
-    };
+static QJsonObject contextJson(const QString &title, const IconAppearance &icon) {
+    auto body = ApiJson::fromIconAppearance(icon);
+    body.insert("title", title);
+    return body;
 }
 
 static std::vector<Goal> parseGoals(const QJsonArray &items) {
@@ -59,8 +58,7 @@ void ApiClient::getContexts(LoadFinished finished) {
                 contexts.push_back({
                     .id = context["id"].toInt(),
                     .title = context["title"].toString(),
-                    .iconId = context["icon_id"].toInt(),
-                    .icon = ApiJson::toBytes(context["icon"]),
+                    .icon = ApiJson::toIconAppearance(context),
                     .entityCount = context["entity_count"].toInteger(),
                     .goals = parseGoals(context["goals"].toArray())
                 });
@@ -73,13 +71,13 @@ void ApiClient::getContexts(LoadFinished finished) {
     });
 }
 
-void ApiClient::createContext(const QString &title, const int iconId) {
-    sendChange(PATH_CONTEXTS, "POST", contextJson(title, iconId), &ApiClient::contextsChanged);
+void ApiClient::createContext(const QString &title, const IconAppearance &icon) {
+    sendChange(PATH_CONTEXTS, "POST", contextJson(title, icon), &ApiClient::contextsChanged);
 }
 
-void ApiClient::updateContext(const int id, const QString &title, const int iconId) {
+void ApiClient::updateContext(const int id, const QString &title, const IconAppearance &icon) {
     sendChange(
-        QString("%1/%2").arg(PATH_CONTEXTS).arg(id), "PUT", contextJson(title, iconId),
+        QString("%1/%2").arg(PATH_CONTEXTS).arg(id), "PUT", contextJson(title, icon),
         &ApiClient::contextsChanged
     );
 }

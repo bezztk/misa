@@ -153,9 +153,7 @@ static MetadataItem parseMetadataItem(const QJsonValue &value) {
     if (!object["color"].isNull()) {
         item.color = object["color"].toString();
     }
-    if (!object["icon"].isNull()) {
-        item.icon = ApiJson::toBytes(object["icon"]);
-    }
+    item.icon = ApiJson::toIconAppearance(object);
 
     return item;
 }
@@ -515,14 +513,13 @@ void ApiClient::getDomainTree(LoadFinished finished) {
 void ApiClient::updateDomain(
     const int id,
     const std::optional<QString> &color,
-    const std::optional<QByteArray> &icon
+    const IconAppearance &icon
 ) {
     QNetworkRequest request(buildUrl("/domains/" + QString::number(id)));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
 
-    QJsonObject json;
+    auto json = ApiJson::fromIconAppearance(icon);
     json["color"] = color ? QJsonValue(*color) : QJsonValue::Null;
-    json["icon"] = icon ? QJsonValue(ApiJson::fromBytes(*icon)) : QJsonValue::Null;
 
     QNetworkReply *reply = manager.sendCustomRequest(
         request,

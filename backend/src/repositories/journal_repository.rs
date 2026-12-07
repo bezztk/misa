@@ -3,6 +3,7 @@ use crate::models::journal::{
     CreateJournalEntry, CreateJournalRelation, JournalEntry, JournalPeriodType, JournalPrompt,
     JournalRelation, JournalRelationTarget,
 };
+use crate::models::media_asset::IconAppearance;
 use crate::repositories::{entity_relation_repository, entity_repository};
 use chrono::NaiveDate;
 use sqlx::PgPool;
@@ -10,9 +11,10 @@ use std::collections::HashMap;
 
 pub async fn get_prompts(pool: &PgPool) -> Result<Vec<JournalPrompt>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, period_type, title, icon
-         FROM journal_prompts
-         ORDER BY id",
+        "SELECT prompt.id, prompt.period_type, prompt.title, prompt.icon_id, prompt.icon_color, icon.data AS icon
+         FROM journal_prompts prompt
+         LEFT JOIN media_assets icon ON icon.id = prompt.icon_id AND icon.media_type = 'icon'
+         ORDER BY prompt.id",
     )
     .fetch_all(pool)
     .await
@@ -66,13 +68,15 @@ pub async fn get_month_entries(
 pub async fn update_prompt_icon(
     pool: &PgPool,
     id: i32,
-    icon: Option<&[u8]>,
+    appearance: &IconAppearance,
 ) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE journal_prompts SET icon = $2 WHERE id = $1")
-        .bind(id)
-        .bind(icon)
-        .execute(pool)
-        .await?;
+    let result =
+        sqlx::query("UPDATE journal_prompts SET icon_id = $2, icon_color = $3 WHERE id = $1")
+            .bind(id)
+            .bind(appearance.icon_id)
+            .bind(appearance.icon_color.as_deref())
+            .execute(pool)
+            .await?;
     Ok(result.rows_affected() != 0)
 }
 

@@ -12,7 +12,7 @@ pub enum ContextAssignmentUpdate {
 
 pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT context.id, context.title, context.icon_id, icon.data AS icon,
+        "SELECT context.id, context.title, context.icon_id, context.icon_color, icon.data AS icon,
                 (SELECT COUNT(*)
                  FROM context_entities link
                  LEFT JOIN systemtasks task ON task.entity_id = link.entity_id
@@ -47,15 +47,16 @@ pub async fn create_context(
 ) -> Result<Context, sqlx::Error> {
     sqlx::query_as(
         "WITH context AS (
-            INSERT INTO contexts (title, icon_id) VALUES ($1, $2)
-            RETURNING id, title, icon_id
+            INSERT INTO contexts (title, icon_id, icon_color) VALUES ($1, $2, $3)
+            RETURNING id, title, icon_id, icon_color
          )
-         SELECT context.id, context.title, context.icon_id, icon.data AS icon,
+         SELECT context.id, context.title, context.icon_id, context.icon_color, icon.data AS icon,
                 0::bigint AS entity_count, '[]'::jsonb AS goals
          FROM context LEFT JOIN media_assets icon ON icon.id = context.icon_id AND icon.media_type = 'icon'",
     )
     .bind(context.title.trim())
-    .bind(context.icon_id)
+    .bind(context.appearance.icon_id)
+    .bind(context.appearance.icon_color.as_deref())
     .fetch_one(pool)
     .await
 }
@@ -65,12 +66,14 @@ pub async fn update_context(
     id: i32,
     context: &SaveContextRequest,
 ) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE contexts SET title = $2, icon_id = $3 WHERE id = $1")
-        .bind(id)
-        .bind(context.title.trim())
-        .bind(context.icon_id)
-        .execute(pool)
-        .await?;
+    let result =
+        sqlx::query("UPDATE contexts SET title = $2, icon_id = $3, icon_color = $4 WHERE id = $1")
+            .bind(id)
+            .bind(context.title.trim())
+            .bind(context.appearance.icon_id)
+            .bind(context.appearance.icon_color.as_deref())
+            .execute(pool)
+            .await?;
     Ok(result.rows_affected() > 0)
 }
 

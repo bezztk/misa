@@ -99,13 +99,17 @@ namespace Icons {
     inline constexpr Resource Comments{.path = ":/assets/icons/actions/speech-bubble.png"};
     inline constexpr Resource VersionHistory{.path = ":/assets/icons/actions/version_history.png"};
 
-    inline QIcon get(const Resource &resource, const QColor &color) {
-        QPixmap pixmap(resource.path);
+    inline QIcon tinted(QPixmap pixmap, const QColor &color) {
+        if (pixmap.isNull()) return {};
         QPainter painter(&pixmap);
         painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
         painter.fillRect(pixmap.rect(), color);
         painter.end();
         return QIcon(pixmap);
+    }
+
+    inline QIcon get(const Resource &resource, const QColor &color) {
+        return tinted(QPixmap(resource.path), color);
     }
 
     inline QColor appearanceColor(const Appearance appearance) {

@@ -8,6 +8,7 @@
 #include "ContentEditor.h"
 #include "DocumentEditor.h"
 #include "EmptyState.h"
+#include "IconAppearanceEditor.h"
 #include "TaskEditDialog.h"
 #include "TaskLink.h"
 #include "TaskRatingBadges.h"
@@ -26,7 +27,6 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDesktopServices>
-#include <QFile>
 #include <QFont>
 #include <QFormLayout>
 #include <QHash>
@@ -66,6 +66,7 @@
 #include <functional>
 
 Q_DECLARE_METATYPE(PursuitGoals)
+Q_DECLARE_METATYPE(IconAppearance)
 
 static constexpr int DOMAIN_ID_ROLE = Qt::UserRole + 1;
 static constexpr int HAS_DOCUMENT_ROLE = Qt::UserRole + 2;
@@ -93,21 +94,14 @@ static bool hasPursuit(const QModelIndex &index) {
 
 static void setDomainItemAppearance(QStandardItem *item, const MetadataItem &domain) {
     item->setData(domain.color ? QVariant(*domain.color) : QVariant(), DOMAIN_COLOR_ROLE);
-    item->setData(domain.icon ? QVariant(*domain.icon) : QVariant(), DOMAIN_ICON_ROLE);
+    item->setData(QVariant::fromValue(domain.icon), DOMAIN_ICON_ROLE);
     if (domain.color) {
         item->setForeground(QBrush(QColor(*domain.color)));
     } else {
         item->setData(QVariant(), Qt::ForegroundRole);
     }
 
-    if (!domain.icon) {
-        item->setIcon({});
-        return;
-    }
-
-    QPixmap pixmap;
-    pixmap.loadFromData(*domain.icon, "PNG");
-    item->setIcon(QIcon(pixmap));
+    item->setIcon(domain.icon.rendered());
 }
 
 class DomainNodeDelegate final : public QStyledItemDelegate {
@@ -123,7 +117,7 @@ public:
     void setContexts(const std::vector<Context> &contexts) {
         contextIcons.clear();
         for (const Context &context : contexts) {
-            contextIcons.insert(context.id, contextIcon(context.icon));
+            contextIcons.insert(context.id, context.icon.rendered());
         }
     }
 
@@ -775,7 +769,7 @@ static void showDomainNodeDialog(
     auto *contextEdit = new QComboBox(&dialog);
     contextEdit->addItem("Ohne Kontext");
     for (const Context &context : apiClient.contexts()) {
-        contextEdit->addItem(contextIcon(context.icon), context.title, context.id);
+        contextEdit->addItem(context.icon.rendered(), context.title, context.id);
     }
     contextEdit->setCurrentIndex(contextId ? qMax(0, contextEdit->findData(*contextId)) : 0);
     const std::optional<int> initialContextId = selectedMetadata(contextEdit);
@@ -2029,14 +2023,10 @@ void DomainView::showDomainTreeContextMenu(const QPoint &position) {
         QAction *createAction = menu.addAction(Icons::get(Icons::Add), createLabel);
         QAction *colorAction = nullptr;
         QAction *iconAction = nullptr;
-        QAction *removeIconAction = nullptr;
         if (hasDomain) {
             colorAction = menu.addAction(property("navigationMode").toBool()
                 ? "Farbe der Knowledge Domain auswählen" : "Schriftfarbe auswählen");
-            iconAction = menu.addAction("Icon auswählen");
-            if (index.data(DOMAIN_ICON_ROLE).isValid()) {
-                removeIconAction = menu.addAction("Icon entfernen");
-            }
+            iconAction = menu.addAction("Icon bearbeiten");
         }
 
         QAction *selectedAction = menu.exec(treeView->viewport()->mapToGlobal(position));
@@ -2046,9 +2036,7 @@ void DomainView::showDomainTreeContextMenu(const QPoint &position) {
         const std::optional<QString> color = index.data(DOMAIN_COLOR_ROLE).isValid()
             ? std::optional(index.data(DOMAIN_COLOR_ROLE).toString())
             : std::nullopt;
-        const std::optional<QByteArray> icon = index.data(DOMAIN_ICON_ROLE).isValid()
-            ? std::optional(index.data(DOMAIN_ICON_ROLE).toByteArray())
-            : std::nullopt;
+        const IconAppearance icon = index.data(DOMAIN_ICON_ROLE).value<IconAppearance>();
 
         if (selectedAction == createAction) {
             const auto input = showTextInputDialog(
@@ -2073,20 +2061,20 @@ void DomainView::showDomainTreeContextMenu(const QPoint &position) {
                 apiClient.updateDomain(domainId, selectedColor.name(), icon);
             }
         } else if (selectedAction == iconAction) {
-            const QString fileName = showOpenFileDialog(
-                treeView,
-                "Icon auswählen",
-                {},
-                "PNG-Bilder (*.png)"
-            );
-            if (!fileName.isEmpty()) {
-                QFile file(fileName);
-                if (file.open(QIODevice::ReadOnly)) {
-                    apiClient.updateDomain(domainId, color, file.readAll());
-                }
+            QDialog dialog(treeView);
+            dialog.setWindowTitle("Icon der Wissensdomäne bearbeiten");
+            auto *form = new QFormLayout(&dialog);
+            auto *editor = new IconAppearanceEditor(apiClient, icon, &dialog);
+            form->addRow("Icon", editor);
+            auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+            buttons->button(QDialogButtonBox::Save)->setText("Speichern");
+            buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+            connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+            connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+            prepareFormDialog(dialog, *buttons);
+            if (execDialog(dialog) == QDialog::Accepted) {
+                apiClient.updateDomain(domainId, color, editor->appearance());
             }
-        } else if (selectedAction == removeIconAction) {
-            apiClient.updateDomain(domainId, color, std::nullopt);
         }
 
         return;

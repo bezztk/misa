@@ -6,7 +6,7 @@
 #include "DialogUtils.h"
 #include "DomainNodeLink.h"
 #include "ExpansionButton.h"
-#include "IconPicker.h"
+#include "IconAppearanceEditor.h"
 #include "IdeaLink.h"
 #include "ListUi.h"
 #include "TaskLink.h"
@@ -369,7 +369,7 @@ void ContextView::renderNavigation() {
     };
     auto *selected = addItem(WITHOUT_CONTEXT_TITLE, WITHOUT_CONTEXT, {});
     for (const Context &context : apiClient.contexts()) {
-        auto *item = addItem(context.title, context.id, contextIcon(context.icon));
+        auto *item = addItem(context.title, context.id, context.icon.rendered());
         if (context.id == selectedId) {
             selected = item;
         }
@@ -457,7 +457,7 @@ void ContextView::addContextHeader(const Context *context) {
     headerLayout->setContentsMargins(inset, verticalInset, inset, verticalInset);
     headerLayout->setSpacing(Theme::metric("spaceSm"));
     if (context) {
-        const QIcon contextImage = contextIcon(context->icon);
+        const QIcon contextImage = context->icon.rendered();
         if (!contextImage.isNull()) {
             auto *icon = new QLabel(header);
             icon->setPixmap(contextImage.pixmap(Theme::iconSize("iconNavigation"), header->devicePixelRatioF()));
@@ -708,23 +708,8 @@ void ContextView::openContextDialog(std::optional<Context> context) {
     title->setMaxLength(150);
     form->addRow("Titel", title);
 
-    int iconId = context ? context->iconId : 0;
-    QIcon icon = context ? contextIcon(context->icon) : QIcon{};
-    auto *selectIcon = new QPushButton(&dialog);
-    form->addRow("Icon", selectIcon);
-
-    const auto updateIcon = [&] {
-        selectIcon->setText(iconId ? "Icon ändern" : "Icon auswählen");
-        selectIcon->setIcon(icon);
-    };
-    connect(selectIcon, &QPushButton::clicked, &dialog, [&] {
-        if (const auto selected = pickIcon(apiClient, &dialog, iconId)) {
-            iconId = selected->id;
-            icon = selected->icon;
-            updateIcon();
-        }
-    });
-    updateIcon();
+    auto *icon = new IconAppearanceEditor(apiClient, context ? context->icon : IconAppearance{}, &dialog);
+    form->addRow("Icon", icon);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Save)->setText(context ? "Speichern" : "Erstellen");
@@ -737,8 +722,8 @@ void ContextView::openContextDialog(std::optional<Context> context) {
         return;
     }
     if (context) {
-        apiClient.updateContext(context->id, title->text().trimmed(), iconId);
+        apiClient.updateContext(context->id, title->text().trimmed(), icon->appearance());
     } else {
-        apiClient.createContext(title->text().trimmed(), iconId);
+        apiClient.createContext(title->text().trimmed(), icon->appearance());
     }
 }

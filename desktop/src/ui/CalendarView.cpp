@@ -110,7 +110,7 @@ public:
             details.append("Knowledge Node: " + task->domainNodeName);
         }
         for (const Context *context : contexts) {
-            const QIcon icon = contextIcon(context->icon);
+            const QIcon icon = context->icon.rendered();
             auto *link = new EntryLink(icon.isNull() ? Icons::get(Icons::Category) : icon,
                 context->title, EntryLink::Presentation::Compact, this);
             connect(link, &QPushButton::clicked, this, [&apiClient, id = context->id] {

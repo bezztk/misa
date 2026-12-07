@@ -1,8 +1,12 @@
 #ifndef DESKTOP_APIJSON_H
 #define DESKTOP_APIJSON_H
 
+#include "../models/IconAppearance.h"
+
 #include <QByteArray>
 #include <QJsonArray>
+#include <QJsonObject>
+#include <QPixmap>
 
 #include <vector>
 
@@ -25,12 +29,18 @@ inline QByteArray toBytes(const QJsonValue &value) {
     return bytes;
 }
 
-inline QJsonArray fromBytes(const QByteArray &bytes) {
-    QJsonArray array;
-    for (const unsigned char byte : bytes) {
-        array.append(byte);
-    }
-    return array;
+inline IconAppearance toIconAppearance(const QJsonObject &object) {
+    QPixmap png;
+    const QByteArray data = toBytes(object["icon"]);
+    if (!data.isEmpty()) png.loadFromData(data, "PNG");
+    return {object["icon_id"].toInt(), QColor(object["icon_color"].toString()), QIcon(png)};
+}
+
+inline QJsonObject fromIconAppearance(const IconAppearance &appearance) {
+    return {
+        {"icon_id", appearance.id ? QJsonValue(appearance.id) : QJsonValue(QJsonValue::Null)},
+        {"icon_color", appearance.color.isValid() ? QJsonValue(appearance.color.name()) : QJsonValue(QJsonValue::Null)}
+    };
 }
 }
 

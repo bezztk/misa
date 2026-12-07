@@ -537,7 +537,7 @@ void TaskView::renderContextFilter() {
     addEntry("Alle Aufgaben", ALL_TASKS);
     addEntry("Ohne Kontext", WITHOUT_CONTEXT);
     for (const Context &context : contexts) {
-        addEntry(context.title, context.id, contextIcon(context.icon));
+        addEntry(context.title, context.id, context.icon.rendered());
     }
 
     updateContextCounts();

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::models::comment::Comment;
+use crate::models::media_asset::IconAppearance;
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
 pub struct PursuitGoals {
@@ -23,13 +24,16 @@ pub struct Domain {
     pub id: i32,
     pub name: String,
     pub color: Option<String>,
+    pub icon_id: Option<i32>,
+    pub icon_color: Option<String>,
     pub icon: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct DomainUpdateRequest {
     pub color: Option<String>,
-    pub icon: Option<Vec<u8>>,
+    #[serde(flatten)]
+    pub appearance: IconAppearance,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize)]

@@ -15,7 +15,7 @@ JournalPrompt journalPromptFromJson(const QJsonObject &data) {
         .id = data["id"].toInt(),
         .periodType = static_cast<JournalPeriodType>(data["period_type"].toInt(-1)),
         .title = data["title"].toString(),
-        .icon = ApiJson::toBytes(data["icon"])
+        .icon = ApiJson::toIconAppearance(data)
     };
 }
 
@@ -61,11 +61,8 @@ void ApiClient::getJournalMonth(
 }
 
 void ApiClient::updateJournalPromptAppearance(const JournalPrompt &prompt) {
-    const QJsonObject body{
-        {"icon", prompt.icon.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(ApiJson::fromBytes(prompt.icon))}
-    };
     sendChange(QString("%1/prompts/%2/appearance").arg(PATH_JOURNAL).arg(prompt.id),
-               "PUT", body, &ApiClient::journalPromptAppearanceChanged);
+               "PUT", ApiJson::fromIconAppearance(prompt.icon), &ApiClient::journalPromptAppearanceChanged);
 }
 
 void ApiClient::saveJournalEntry(const JournalEntry &entry, std::function<void(bool)> finished) {

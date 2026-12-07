@@ -24,11 +24,8 @@ pub struct JournalPrompt {
     pub id: i32,
     pub period_type: JournalPeriodType,
     pub title: String,
-    pub icon: Option<Vec<u8>>,
-}
-
-#[derive(Deserialize)]
-pub struct JournalPromptAppearance {
+    pub icon_id: Option<i32>,
+    pub icon_color: Option<String>,
     pub icon: Option<Vec<u8>>,
 }
 

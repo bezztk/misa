@@ -6,6 +6,7 @@ use crate::models::domain::{
 };
 use crate::repositories::context_repository::ContextAssignmentUpdate;
 use crate::repositories::domain_repository;
+use crate::services::media_asset_service::{icon_assignment_error, validate_icon_appearance};
 use crate::validation::valid_name;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -24,14 +25,12 @@ pub async fn update_domain(
     Path(id): Path<i32>,
     Json(payload): Json<DomainUpdateRequest>,
 ) -> ApiResult<Json<Domain>> {
-    let domain = domain_repository::update_domain(
-        &pool,
-        id,
-        payload.color.as_deref(),
-        payload.icon.as_deref(),
-    )
-    .await?
-    .ok_or(ApiError::NotFound)?;
+    validate_icon_appearance(&pool, &payload.appearance).await?;
+    let domain =
+        domain_repository::update_domain(&pool, id, payload.color.as_deref(), &payload.appearance)
+            .await
+            .map_err(icon_assignment_error)?
+            .ok_or(ApiError::NotFound)?;
 
     Ok(Json(domain))
 }

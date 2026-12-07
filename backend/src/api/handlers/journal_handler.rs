@@ -1,9 +1,11 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::journal::{
-    CreateJournalEntry, CreateJournalRelation, JournalMonth, JournalMonthQuery,
-    JournalPromptAppearance, JournalRelation, JournalRelationTarget, UpdateJournalEntry,
+    CreateJournalEntry, CreateJournalRelation, JournalMonth, JournalMonthQuery, JournalRelation,
+    JournalRelationTarget, UpdateJournalEntry,
 };
+use crate::models::media_asset::IconAppearance;
 use crate::repositories::journal_repository;
+use crate::services::media_asset_service::{icon_assignment_error, validate_icon_appearance};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -21,9 +23,13 @@ pub async fn get_journal(
 pub async fn update_prompt_appearance(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
-    Json(appearance): Json<JournalPromptAppearance>,
+    Json(appearance): Json<IconAppearance>,
 ) -> ApiResult<StatusCode> {
-    if !journal_repository::update_prompt_icon(&pool, id, appearance.icon.as_deref()).await? {
+    validate_icon_appearance(&pool, &appearance).await?;
+    if !journal_repository::update_prompt_icon(&pool, id, &appearance)
+        .await
+        .map_err(icon_assignment_error)?
+    {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

@@ -173,8 +173,8 @@ public:
     void updateTaskContexts(int id, const std::vector<int> &contextIds, const std::vector<int> &goalIds);
     void deleteTask(int id);
     void getContexts(LoadFinished finished = {});
-    void createContext(const QString &title, int iconId);
-    void updateContext(int id, const QString &title, int iconId);
+    void createContext(const QString &title, const IconAppearance &icon);
+    void updateContext(int id, const QString &title, const IconAppearance &icon);
     void deleteContext(int id);
     void createGoal(int contextId, const QString &name, const QString &description, const QDate &deadline);
     void updateGoal(int id, const QString &name, const QString &description, const QDate &deadline);
@@ -309,8 +309,7 @@ public:
     void linkNodeSource(int nodeId, int sourceId);
     void unlinkNodeSource(int nodeId, int sourceId);
     void getDomainTree(LoadFinished finished = {});
-    void updateDomain(int id, const std::optional<QString>& color,
-                      const std::optional<QByteArray>& icon);
+    void updateDomain(int id, const std::optional<QString>& color, const IconAppearance &icon);
     void createDomainNode(int parentId, const QString& name);
     void createRootDomainNode(std::optional<int> domainId, const QString& name);
     void deleteDomainNode(int id);

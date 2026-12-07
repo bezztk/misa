@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use tokio::fs;
 
 use crate::api::error::{ApiError, ApiResult};
-use crate::models::media_asset::NewMediaAsset;
+use crate::models::media_asset::{IconAppearance, NewMediaAsset};
 use crate::repositories::media_asset_repository as repository;
 use crate::services::file_storage::{self, StagingDirectory};
 
@@ -16,6 +16,35 @@ pub const ORIGINAL: &str = "original";
 pub const THUMBNAIL: &str = "thumbnail.jpg";
 pub const ICON_MAX_BYTES: usize = 2 * 1024 * 1024;
 const ICON_MAX_PIXELS: i32 = 4096 * 4096;
+
+pub async fn validate_icon_appearance(pool: &PgPool, appearance: &IconAppearance) -> ApiResult<()> {
+    if let Some(color) = appearance.icon_color.as_deref()
+        && (appearance.icon_id.is_none()
+            || !color.strip_prefix('#').is_some_and(|hex| {
+                hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }))
+    {
+        return Err(ApiError::BadRequest);
+    }
+
+    if let Some(id) = appearance.icon_id
+        && !repository::is_icon(pool, id).await?
+    {
+        return Err(ApiError::BadRequest);
+    }
+    Ok(())
+}
+
+pub fn icon_assignment_error(error: sqlx::Error) -> ApiError {
+    if error
+        .as_database_error()
+        .is_some_and(|db| db.is_foreign_key_violation())
+    {
+        ApiError::BadRequest
+    } else {
+        error.into()
+    }
+}
 
 pub struct MediaFormat {
     mime_type: &'static str,

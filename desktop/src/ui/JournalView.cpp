@@ -4,6 +4,7 @@
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
 #include "EntryLink.h"
+#include "IconAppearanceEditor.h"
 #include "RelationLink.h"
 #include "TaskRelationsDialog.h"
 #include "Theme.h"
@@ -11,7 +12,6 @@
 #include "resources/Icons.h"
 
 #include <QApplication>
-#include <QBuffer>
 #include <QClipboard>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -683,10 +683,10 @@ void JournalView::renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt,
     heading->setSpacing(Theme::metric("spaceSm"));
     content->addLayout(heading);
 
-    QPixmap icon;
-    if (!prompt.icon.isEmpty() && icon.loadFromData(prompt.icon, "PNG")) {
+    const QPixmap icon = prompt.icon.rendered().pixmap(Theme::iconSize("iconSmall"), row->devicePixelRatioF());
+    if (!icon.isNull()) {
         auto *iconLabel = new QLabel(row);
-        iconLabel->setPixmap(icon.scaled(Theme::iconSize("iconSmall"), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        iconLabel->setPixmap(icon);
         heading->addWidget(iconLabel, 0, Qt::AlignVCenter);
     }
     auto *question = journalLabel(prompt.title, Theme::metric("fontSection"), QFont::DemiBold, row);
@@ -799,42 +799,8 @@ void JournalView::editPromptAppearance(JournalPrompt prompt) {
     auto *form = new QFormLayout(&dialog);
     form->addRow(journalLabel(prompt.title, Theme::metric("fontTitle"), QFont::DemiBold, &dialog));
 
-    auto *iconRow = new QHBoxLayout;
-    auto *selectIcon = new QPushButton(&dialog);
-    auto *removeIcon = createRemoveButton(&dialog, "Icon entfernen");
-    iconRow->addWidget(selectIcon, 1);
-    iconRow->addWidget(removeIcon);
-    form->addRow("Icon", iconRow);
-    const auto updateIcon = [&prompt, selectIcon, removeIcon] {
-        QPixmap pixmap;
-        if (!prompt.icon.isEmpty()) {
-            pixmap.loadFromData(prompt.icon, "PNG");
-        }
-        selectIcon->setText(prompt.icon.isEmpty() ? "Icon auswählen" : "Icon ersetzen");
-        selectIcon->setIcon(QIcon(pixmap));
-        removeIcon->setEnabled(!prompt.icon.isEmpty());
-    };
-    connect(selectIcon, &QPushButton::clicked, &dialog, [&dialog, &prompt, updateIcon] {
-        const QString file = showOpenFileDialog(&dialog, "Icon auswählen", {}, "Icons (*.png *.ico)");
-        if (file.isEmpty()) {
-            return;
-        }
-        const QPixmap selected(file);
-        QByteArray icon;
-        QBuffer png(&icon);
-        if (selected.isNull() || !png.open(QIODevice::WriteOnly) ||
-            !selected.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(&png, "PNG")) {
-            QMessageBox::warning(&dialog, "Icon auswählen", "Die ausgewählte Datei konnte nicht als Icon geladen werden.");
-            return;
-        }
-        prompt.icon = std::move(icon);
-        updateIcon();
-    });
-    connect(removeIcon, &QToolButton::clicked, &dialog, [&prompt, updateIcon] {
-        prompt.icon.clear();
-        updateIcon();
-    });
-    updateIcon();
+    auto *iconEditor = new IconAppearanceEditor(apiClient, prompt.icon, &dialog);
+    form->addRow("Icon", iconEditor);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Save)->setText("Speichern");
@@ -843,7 +809,8 @@ void JournalView::editPromptAppearance(JournalPrompt prompt) {
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     prepareFormDialog(dialog, *buttons);
 
-    if (dialog.exec() == QDialog::Accepted) {
+    if (execDialog(dialog) == QDialog::Accepted) {
+        prompt.icon = iconEditor->appearance();
         apiClient.updateJournalPromptAppearance(prompt);
     }
 }

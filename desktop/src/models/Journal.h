@@ -2,8 +2,8 @@
 #define DESKTOP_JOURNAL_H
 
 #include "EntityRelation.h"
+#include "IconAppearance.h"
 
-#include <QByteArray>
 #include <QDateTime>
 #include <QString>
 
@@ -16,7 +16,7 @@ struct JournalPrompt {
     int id;
     JournalPeriodType periodType;
     QString title;
-    QByteArray icon;
+    IconAppearance icon;
 };
 
 struct JournalEntry {

@@ -1,6 +1,12 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, NaiveDateTime, Utc};
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
+
+#[derive(Debug, Deserialize)]
+pub struct IconAppearance {
+    pub icon_id: Option<i32>,
+    pub icon_color: Option<String>,
+}
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct MediaAsset {

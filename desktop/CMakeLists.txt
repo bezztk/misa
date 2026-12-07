@@ -152,6 +152,8 @@ add_executable(desktop
         src/ui/GalleryView.h
         src/ui/IconPicker.cpp
         src/ui/IconPicker.h
+        src/ui/IconAppearanceEditor.cpp
+        src/ui/IconAppearanceEditor.h
         src/ui/MediaView.cpp
         src/ui/MediaView.h
         src/ui/MediaDetailView.cpp
@@ -177,6 +179,7 @@ add_executable(desktop
         src/models/EntityRelation.h
         src/models/Person.h
         src/models/Context.h
+        src/models/IconAppearance.h
         src/models/Goal.h
         src/models/Idea.h
         src/models/Journal.h

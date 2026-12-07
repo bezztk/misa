@@ -21,7 +21,7 @@ ContextLink::ContextLink(ApiClient &apiClient, const Context &context, QWidget *
         layout->addWidget(icon, 0, Qt::AlignVCenter);
     }
 
-    auto *link = new EntryLink(contextIcon(context.icon), context.title, EntryLink::Presentation::Compact, this);
+    auto *link = new EntryLink(context.icon.rendered(), context.title, EntryLink::Presentation::Compact, this);
     if (link->icon().isNull()) {
         link->setIconSize(QSize(0, 0));
     }

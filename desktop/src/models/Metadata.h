@@ -1,8 +1,9 @@
 #ifndef DESKTOP_METADATA_H
 #define DESKTOP_METADATA_H
 
+#include "IconAppearance.h"
+
 #include <optional>
-#include <QByteArray>
 #include <QString>
 #include <vector>
 
@@ -12,7 +13,7 @@ struct MetadataItem {
     std::optional<QString> displayName{};
     std::optional<QString> description{};
     std::optional<QString> color{};
-    std::optional<QByteArray> icon{};
+    IconAppearance icon;
 };
 
 struct KnowledgeLevel {
