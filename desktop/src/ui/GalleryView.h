@@ -3,12 +3,9 @@
 #include "../models/MediaAsset.h"
 
 #include <QCache>
-#include <QList>
 #include <QPixmap>
 #include <QSet>
 #include <QWidget>
-
-#include <optional>
 
 class ApiClient;
 class GalleryTileDelegate;
@@ -39,7 +36,7 @@ private:
     void updateGridSize();
     void updateHover();
     void showMediaMenu(const QPoint &position);
-    void editMedia(const MediaAsset &asset, const QList<int> &ids, std::optional<int> currentAlbum);
+    void editMedia(const MediaAsset &asset);
     void openMedia(const QModelIndex &index);
     void openImage(const MediaAsset &asset);
     void playVideo(const MediaAsset &asset);

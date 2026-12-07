@@ -1025,13 +1025,16 @@ const char navigationList[] = R"(
 )";
 
 const char galleryNavigation[] = R"(
+    QWidget#gallerySidebar { border-right: ${borderWidth}px solid ${borderSubtle}; }
     QTreeWidget {
         background: transparent;
         border: 0;
-        border-right: ${borderWidth}px solid ${borderSubtle};
         outline: 0;
         padding: ${spaceSm}px 0;
     }
+    QToolButton#gallerySidebarToggle { background: transparent; border: ${borderWidth}px solid transparent; }
+    QToolButton#gallerySidebarToggle:hover { background: ${stateHover}; }
+    QToolButton#gallerySidebarToggle:focus { border-color: ${borderFocus}; }
 )";
 
 const char navigationSegments[] = R"(
