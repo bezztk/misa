@@ -9,27 +9,27 @@
 class ApiClient;
 class QComboBox;
 class QLineEdit;
-class QListWidget;
 class QPoint;
+class QTreeWidget;
 
 class SourceView final : public QWidget {
 public:
     explicit SourceView(ApiClient &apiClient, QWidget *parent = nullptr);
     void openCreateUrlDialog();
     void openCreateDocumentDialog();
+    void openCategoriesDialog();
 
 private:
     void showSourceDialog(const Source &source, const QString &importFile = {});
-    void openCategoriesDialog();
     void rebuildCategoryFilter();
-    void rebuildList();
+    void rebuildGroups();
     void applyFilters();
     void showContextMenu(const QPoint &position);
 
     ApiClient &apiClient;
     QLineEdit *search;
     QComboBox *categoryFilter;
-    QListWidget *list;
+    QTreeWidget *sourceTree;
     std::vector<Source> sources;
     std::vector<SourceCategory> categories;
 };

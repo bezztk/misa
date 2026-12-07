@@ -139,6 +139,7 @@ signals:
     void openFilesRequested();
     void createUrlSourceRequested();
     void createDocumentSourceRequested();
+    void manageSourceCategoriesRequested();
     void openTextEntriesRequested();
     void openBooksRequested();
     void importBookRequested(QAction &action);

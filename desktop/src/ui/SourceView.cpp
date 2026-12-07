@@ -6,7 +6,6 @@
 #include "ListUi.h"
 #include "../api/ApiClient.h"
 
-#include <algorithm>
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
@@ -16,6 +15,7 @@
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListWidget>
@@ -27,24 +27,47 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
+#include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 
 namespace {
 constexpr int allCategories = -1;
+constexpr int sourceIndexRole = Qt::UserRole;
 constexpr int subtitleRole = Qt::UserRole + 1;
 constexpr int urlRole = Qt::UserRole + 2;
+constexpr int categoryIdRole = Qt::UserRole + 3;
 
 class SourceCardDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
-    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
-        return {0, 58};
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        if (!index.parent().isValid()) {
+            const QFontMetrics metrics(categoryFont(option.font));
+            return {0, metrics.height() + 2 * Theme::metric("spaceMd")};
+        }
+        return {0, index.data(sourceIndexRole).isValid() ? 58 : Theme::metric("spaceLg")};
     }
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const QRect row = option.rect;
+        if (!index.parent().isValid()) {
+            const int inset = Theme::metric("spaceLg");
+            const QRect label = row.adjusted(inset, 0, -inset, 0);
+            const QFont font = categoryFont(option.font);
+            painter->save();
+            painter->fillRect(row, Theme::color("surfaceInput"));
+            painter->setFont(font);
+            painter->setPen(Theme::color("textPrimary"));
+            painter->drawText(label, Qt::AlignVCenter | Qt::TextSingleLine,
+                              QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, label.width()));
+            painter->restore();
+            return;
+        }
+        if (!index.data(sourceIndexRole).isValid()) {
+            return;
+        }
         const QRect action = openButtonRect(row);
         const QIcon fileIcon = index.data(Qt::DecorationRole).value<QIcon>();
         const int left = row.left() + 24 + (fileIcon.isNull() ? 0 : 44);
@@ -84,6 +107,9 @@ public:
 
     bool editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option,
                      const QModelIndex &index) override {
+        if (!index.data(sourceIndexRole).isValid()) {
+            return false;
+        }
         const auto type = event->type();
         if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonRelease
             && type != QEvent::MouseButtonDblClick) {
@@ -113,6 +139,12 @@ public:
     }
 
 private:
+    static QFont categoryFont(QFont font) {
+        font.setPixelSize(Theme::metric("fontHeading"));
+        font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        return font;
+    }
+
     static QRect openButtonRect(const QRect &row) {
         return {row.right() - 24 - 28 + 1, row.top() + 6, 28, 28};
     }
@@ -136,31 +168,33 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     toolbar->setSpacing(vertical);
     search = addSearchField(*toolbar, "Quellen suchen");
     categoryFilter = addFilterComboBox(*toolbar, "Kategorie");
-    auto *manageCategories = new QPushButton("Kategorien verwalten", this);
-    toolbar->addWidget(manageCategories);
 
-    list = new QListWidget(this);
-    list->setAccessibleName("Quellen");
-    list->setFrameShape(QFrame::NoFrame);
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    list->setContextMenuPolicy(Qt::CustomContextMenu);
-    list->setMouseTracking(true);
-    list->viewport()->setAttribute(Qt::WA_Hover);
-    list->setItemDelegate(new SourceCardDelegate(list));
-    list->setStyleSheet(Theme::style(Theme::flatList));
-    layout->addWidget(list);
+    sourceTree = new QTreeWidget(this);
+    sourceTree->setAccessibleName("Quellen");
+    sourceTree->setHeaderHidden(true);
+    sourceTree->setRootIsDecorated(false);
+    sourceTree->setIndentation(0);
+    sourceTree->setItemsExpandable(false);
+    sourceTree->setExpandsOnDoubleClick(false);
+    sourceTree->setFrameShape(QFrame::NoFrame);
+    sourceTree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sourceTree->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    sourceTree->setContextMenuPolicy(Qt::CustomContextMenu);
+    sourceTree->setMouseTracking(true);
+    sourceTree->viewport()->setAttribute(Qt::WA_Hover);
+    sourceTree->setItemDelegate(new SourceCardDelegate(sourceTree));
+    sourceTree->setStyleSheet("QTreeWidget { background: transparent; outline: 0; }");
+    layout->addWidget(sourceTree);
 
     connect(search, &QLineEdit::textChanged, this, &SourceView::applyFilters);
     connect(categoryFilter, &QComboBox::currentIndexChanged, this, &SourceView::applyFilters);
-    connect(manageCategories, &QPushButton::clicked, this, &SourceView::openCategoriesDialog);
-    connect(list, &QListWidget::customContextMenuRequested,
+    connect(sourceTree, &QTreeWidget::customContextMenuRequested,
             this, &SourceView::showContextMenu);
 
     connect(&apiClient, &ApiClient::sourcesReceived, this,
             [this](const std::vector<Source> &received) {
                 sources = received;
-                rebuildList();
+                rebuildGroups();
             });
     connect(&apiClient, &ApiClient::sourcesChanged, this, [this] {
         this->apiClient.getSources();
@@ -169,7 +203,7 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
             [this](const std::vector<SourceCategory> &received) {
                 categories = received;
                 rebuildCategoryFilter();
-                rebuildList();
+                rebuildGroups();
             });
     connect(&apiClient, &ApiClient::sourceCategoriesChanged, this, [this] {
         this->apiClient.getSourceCategories();
@@ -345,50 +379,78 @@ void SourceView::rebuildCategoryFilter() {
     categoryFilter->setCurrentIndex(qMax(0, categoryFilter->findData(selectedCategory)));
 }
 
-void SourceView::rebuildList() {
+void SourceView::rebuildGroups() {
+    sourceTree->clear();
+    const auto addGroup = [this](const int id, const QString &name) {
+        auto *group = new QTreeWidgetItem(sourceTree, {name});
+        group->setData(0, categoryIdRole, id);
+        group->setFlags(Qt::ItemIsEnabled);
+        return group;
+    };
+    QHash<int, QTreeWidgetItem *> groups;
+    for (const auto &category : categories) {
+        groups.insert(category.id, addGroup(category.id, category.name));
+    }
+
     const QFileIconProvider fileIcons;
-    list->clear();
-    for (const Source &source : sources) {
-        auto *item = new QListWidgetItem(source.title, list);
-        const QUrl target = source.targetUrl();
-        QString subtitle = source.filePath.isEmpty() ? target.host() : source.filePath;
-        const auto category = std::ranges::find(categories, source.categoryId.value_or(0), &SourceCategory::id);
-        if (category != categories.end()) {
-            subtitle += " · " + category->name;
+    QTreeWidgetItem *uncategorized = nullptr;
+    for (int i = 0; i < static_cast<int>(sources.size()); ++i) {
+        const Source &source = sources[i];
+        auto *group = groups.value(source.categoryId.value_or(0), uncategorized);
+        if (!group) {
+            uncategorized = addGroup(0, "Keine Kategorie");
+            group = uncategorized;
         }
-        item->setData(subtitleRole, subtitle);
-        item->setData(urlRole, target);
-        item->setData(Qt::AccessibleDescriptionRole, subtitle);
+
+        auto *item = new QTreeWidgetItem(group, {source.title});
+        item->setData(0, sourceIndexRole, i);
+        const QUrl target = source.targetUrl();
+        const QString subtitle = source.filePath.isEmpty() ? target.host() : source.filePath;
+        item->setData(0, subtitleRole, subtitle);
+        item->setData(0, urlRole, target);
+        item->setData(0, Qt::AccessibleDescriptionRole, subtitle);
         if (!source.filePath.isEmpty()) {
-            item->setIcon(fileIcons.icon(QFileInfo(target.toLocalFile())));
+            item->setIcon(0, fileIcons.icon(QFileInfo(target.toLocalFile())));
         } else if (!source.favicon.isEmpty()) {
             QPixmap favicon;
             if (favicon.loadFromData(source.favicon)) {
-                item->setIcon(QIcon(favicon));
+                item->setIcon(0, QIcon(favicon));
             }
         }
     }
+    for (int i = 0; i < sourceTree->topLevelItemCount(); ++i) {
+        auto *spacer = new QTreeWidgetItem(sourceTree->topLevelItem(i));
+        spacer->setFlags(Qt::NoItemFlags);
+    }
+    sourceTree->expandAll();
     applyFilters();
 }
 
 void SourceView::applyFilters() {
     const int categoryId = categoryFilter->currentData().toInt();
     const QString query = search->text().trimmed();
-    for (int row = 0; row < list->count(); ++row) {
-        auto *item = list->item(row);
-        const bool matchesCategory = categoryId == allCategories || sources[row].categoryId.value_or(0) == categoryId;
-        const bool matchesSearch = item->text().contains(query, Qt::CaseInsensitive)
-            || item->data(subtitleRole).toString().contains(query, Qt::CaseInsensitive);
-        item->setHidden(!matchesCategory || !matchesSearch);
+    for (int i = 0; i < sourceTree->topLevelItemCount(); ++i) {
+        auto *group = sourceTree->topLevelItem(i);
+        const bool matchesCategory = categoryId == allCategories || group->data(0, categoryIdRole).toInt() == categoryId;
+        const bool matchesHeading = group->text(0).contains(query, Qt::CaseInsensitive);
+        bool matchesGroup = matchesHeading;
+        for (int row = 0; row < group->childCount() - 1; ++row) {
+            auto *item = group->child(row);
+            const bool matchesSearch = matchesHeading || item->text(0).contains(query, Qt::CaseInsensitive)
+                || item->data(0, subtitleRole).toString().contains(query, Qt::CaseInsensitive);
+            item->setHidden(!matchesSearch);
+            matchesGroup |= matchesSearch;
+        }
+        group->setHidden(!matchesCategory || !matchesGroup);
     }
 }
 
 void SourceView::showContextMenu(const QPoint &position) {
-    const QModelIndex index = list->indexAt(position);
-    if (!index.isValid()) {
+    const QVariant sourceIndex = sourceTree->indexAt(position).data(sourceIndexRole);
+    if (!sourceIndex.isValid()) {
         return;
     }
-    const Source source = sources[index.row()];
+    const Source source = sources[sourceIndex.toInt()];
     QMenu menu(this);
     const bool isDocument = !source.filePath.isEmpty();
     const auto *open = menu.addAction(Icons::get(Icons::Open), isDocument ? "Dokument öffnen" : "Website öffnen");
@@ -396,7 +458,7 @@ void SourceView::showContextMenu(const QPoint &position) {
     const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
     menu.addSeparator();
     const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Quelle löschen");
-    const auto *selected = menu.exec(list->viewport()->mapToGlobal(position));
+    const auto *selected = menu.exec(sourceTree->viewport()->mapToGlobal(position));
     if (!selected) {
         return;
     }

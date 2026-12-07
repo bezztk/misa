@@ -190,6 +190,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, [this] { openSources()->openCreateUrlDialog(); });
     connect(navigation, &NavigationSidebar::createDocumentSourceRequested,
             this, [this] { openSources()->openCreateDocumentDialog(); });
+    connect(navigation, &NavigationSidebar::manageSourceCategoriesRequested,
+            this, [this] { openSources()->openCategoriesDialog(); });
     connect(navigation, &NavigationSidebar::openTextEntriesRequested,
             this, &MainWindow::openTextEntries);
     connect(navigation, &NavigationSidebar::openBooksRequested,

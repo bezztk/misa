@@ -400,6 +400,14 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             emit createMusicGenreRequested();
         }
     };
+    const auto showSourceMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        menu.addAction("URL-Quelle", this, &NavigationSidebar::createUrlSourceRequested);
+        menu.addAction("Dokumentquelle", this, &NavigationSidebar::createDocumentSourceRequested);
+        menu.addSeparator();
+        menu.addAction("Kategorien verwalten", this, &NavigationSidebar::manageSourceCategoriesRequested);
+        menu.exec(position);
+    };
     for (const auto &[key, section] : mainSections) {
         sections.insert(key, section);
         cardLayout->addWidget(section);
@@ -417,6 +425,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             connect(button, &QToolButton::customContextMenuRequested, this,
                     [button, showMusicMenu](const QPoint &position) {
                         showMusicMenu(button->mapToGlobal(position));
+                    });
+        }
+        if (section == sourcesSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showSourceMenu](const QPoint &position) {
+                        showSourceMenu(button->mapToGlobal(position));
                     });
         }
     }
@@ -455,18 +470,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openRssRequested);
     connect(sourcesSection, &NavigationCard::activated,
             this, &NavigationSidebar::openSourcesRequested);
-    connect(sourcesSection, &NavigationCard::contextMenuRequested, this,
-            [this](const QPoint &position) {
-                QMenu menu(this);
-                const auto *addUrl = menu.addAction("URL-Quelle");
-                const auto *addDocument = menu.addAction("Dokumentquelle");
-                const auto *selected = menu.exec(position);
-                if (selected == addUrl) {
-                    emit createUrlSourceRequested();
-                } else if (selected == addDocument) {
-                    emit createDocumentSourceRequested();
-                }
-            });
+    connect(sourcesSection, &NavigationCard::contextMenuRequested, this, showSourceMenu);
     connect(textCollectionSection, &NavigationCard::activated,
             this, &NavigationSidebar::openTextEntriesRequested);
     connect(booksSection, &NavigationCard::activated,
