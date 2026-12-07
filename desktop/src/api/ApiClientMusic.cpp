@@ -37,9 +37,19 @@ std::vector<MusicGenre> parseGenres(const QJsonArray &genres) {
             .name = item["name"].toString(),
             .parentId = parentId.isDouble() ? std::optional{parentId.toInt()} : std::nullopt,
             .isParent = item["is_parent"].toBool(),
+            .usageCount = item["usage_count"].toInteger(),
+            .coOccurrenceCount = item["co_occurrence_count"].toInteger(),
         });
     }
     return parsed;
+}
+
+QJsonArray encodeGenreIds(const std::vector<int> &genreIds) {
+    QJsonArray encoded;
+    for (const int id : genreIds) {
+        encoded.append(id);
+    }
+    return encoded;
 }
 }
 
@@ -287,11 +297,27 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
     });
 }
 
+void ApiClient::getGenreStatistics(const int trackId, const std::vector<int> &genreIds, QObject &context,
+                                   std::function<void(std::vector<MusicGenre>)> received) {
+    QNetworkRequest request(buildUrl(QString("%1/%2/genres/statistics").arg(PATH_MUSIC).arg(trackId)));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    const QJsonObject body{{"genre_ids", encodeGenreIds(genreIds)}};
+    auto *reply = manager.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Genre-Statistik laden", response)) {
+            return;
+        }
+        if (!response.isArray()) {
+            emit requestFailed("Genre-Statistik laden: Unerwartetes Datenformat");
+            return;
+        }
+        received(parseGenres(response.array()));
+    });
+}
+
 void ApiClient::updateTrack(const int id, const TrackEditFields &fields, LoadFinished finished) {
-    QJsonArray genreIds;
-    for (const int genreId : fields.genreIds) {
-        genreIds.append(genreId);
-    }
     sendChange(QString("%1/%2").arg(PATH_MUSIC).arg(id), "PATCH", {
         {"title", fields.title},
         {"rating_id", fields.ratingId ? QJsonValue(*fields.ratingId) : QJsonValue(QJsonValue::Null)},
@@ -302,7 +328,7 @@ void ApiClient::updateTrack(const int id, const TrackEditFields &fields, LoadFin
         {"find_similar_tracks", fields.researchTasks.findSimilarTracks},
         {"find_original_version", fields.researchTasks.findOriginalVersion},
         {"explore_youtube_channel", fields.researchTasks.exploreYouTubeChannel},
-        {"genre_ids", genreIds},
+        {"genre_ids", encodeGenreIds(fields.genreIds)},
     }, &ApiClient::musicChanged, std::move(finished));
 }
 

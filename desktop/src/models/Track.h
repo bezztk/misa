@@ -37,6 +37,8 @@ struct MusicGenre {
     QString name;
     std::optional<int> parentId;
     bool isParent;
+    qint64 usageCount;
+    qint64 coOccurrenceCount;
 };
 
 struct TrackEditFields {

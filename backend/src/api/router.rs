@@ -106,6 +106,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         )
         .route("/music/{id}/audio", get(music_handler::track_audio))
         .route(
+            "/music/{id}/genres/statistics",
+            post(music_handler::genre_statistics),
+        )
+        .route(
             "/media/{id}",
             get(media_handler::get_media)
                 .patch(media_handler::update_media)

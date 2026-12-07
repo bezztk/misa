@@ -19,6 +19,7 @@ private:
 
     QScrollArea *scroll;
     QTimer fitTimer;
+    quint64 genreStatisticsRevision = 0;
 };
 
 #endif // DESKTOP_TRACKINFORMATIONDIALOG_H

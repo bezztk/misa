@@ -284,6 +284,12 @@ qt_add_resources(desktop "icons"
         assets/icons/features/journal.png
         assets/icons/features/layers.png
         assets/icons/features/multiple-users-silhouette.png
+        assets/icons/features/music-genre-classical-clef-note.png
+        assets/icons/features/music-genre-electronic-waveform-path.png
+        assets/icons/features/music-genre-hiphop-microphone.png
+        assets/icons/features/music-genre-parentless-custom.png
+        assets/icons/features/music-genre-pop-sparkler.png
+        assets/icons/features/music-genre-rock-guitar.png
         assets/icons/features/film.png
         assets/icons/features/sound.png
         assets/icons/features/node.png

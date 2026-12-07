@@ -1,13 +1,19 @@
 use crate::models::entity::EntityType;
 use crate::models::music::{
-    Genre, NewTrack, Rating, Track, TrackDetails, TrackEditDetails, TrackListItem, TrackOption,
-    UpdateTrackRequest,
+    Genre, GenreOption, NewTrack, Rating, Track, TrackDetails, TrackEditDetails, TrackListItem,
+    TrackOption, UpdateTrackRequest,
 };
 use crate::repositories::entity_repository;
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 
 const UNCLASSIFIED_RATING_ID: i32 = 0;
+
+pub enum TrackUpdate {
+    Updated,
+    NotFound,
+    InvalidGenres,
+}
 
 pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Error> {
     sqlx::query_as(
@@ -47,6 +53,41 @@ pub async fn list_genre_parents(pool: &PgPool) -> Result<Vec<Genre>, sqlx::Error
     sqlx::query_as(
         "SELECT id, name, parent_id, is_parent FROM music_genres WHERE is_parent ORDER BY name, id",
     )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn genre_options(
+    pool: &PgPool,
+    entity_id: i32,
+    selected_genre_ids: &[i32],
+) -> Result<Vec<GenreOption>, sqlx::Error> {
+    sqlx::query_as(
+        "WITH selected_genres AS (
+             SELECT DISTINCT UNNEST($2::integer[]) AS genre_id
+         ), matching_tracks AS (
+             SELECT assignment.track_id
+             FROM selected_genres
+             JOIN track_genre_assignments AS assignment USING (genre_id)
+             WHERE assignment.track_id <> $1
+             GROUP BY assignment.track_id
+             HAVING COUNT(*) = (SELECT COUNT(*) FROM selected_genres)
+         ), genre_counts AS (
+             SELECT assignment.genre_id, COUNT(*) AS usage_count,
+                    COUNT(matching_tracks.track_id) AS co_occurrence_count
+             FROM track_genre_assignments AS assignment
+             LEFT JOIN matching_tracks ON matching_tracks.track_id = assignment.track_id
+             GROUP BY assignment.genre_id
+         )
+         SELECT genre.id, genre.name, genre.parent_id, genre.is_parent,
+                COALESCE(genre_counts.usage_count, 0) AS usage_count,
+                COALESCE(genre_counts.co_occurrence_count, 0) AS co_occurrence_count
+         FROM music_genres AS genre
+         LEFT JOIN genre_counts ON genre_counts.genre_id = genre.id AND NOT genre.is_parent
+         ORDER BY genre.name, genre.id",
+    )
+    .bind(entity_id)
+    .bind(selected_genre_ids)
     .fetch_all(pool)
     .await
 }
@@ -134,10 +175,7 @@ pub async fn track_edit_details(
     .bind(entity_id)
     .fetch_all(pool)
     .await?;
-    let genres =
-        sqlx::query_as("SELECT id, name, parent_id, is_parent FROM music_genres ORDER BY name, id")
-            .fetch_all(pool)
-            .await?;
+    let genres = genre_options(pool, entity_id, &track.genre_ids).await?;
     Ok(Some(TrackEditDetails {
         track,
         ratings,
@@ -153,8 +191,11 @@ pub async fn update_track(
     pool: &PgPool,
     entity_id: i32,
     fields: &UpdateTrackRequest,
-) -> Result<bool, sqlx::Error> {
-    let classification_rating_id = if fields.genre_ids.is_empty() {
+) -> Result<TrackUpdate, sqlx::Error> {
+    let mut genre_ids = fields.genre_ids.clone();
+    genre_ids.sort_unstable();
+    genre_ids.dedup();
+    let classification_rating_id = if genre_ids.is_empty() {
         UNCLASSIFIED_RATING_ID
     } else {
         fields.genre_classification_rating_id
@@ -179,22 +220,26 @@ pub async fn update_track(
     .execute(&mut *transaction)
     .await?;
     if result.rows_affected() == 0 {
-        return Ok(false);
+        return Ok(TrackUpdate::NotFound);
     }
     sqlx::query("DELETE FROM track_genre_assignments WHERE track_id = $1")
         .bind(entity_id)
         .execute(&mut *transaction)
         .await?;
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO track_genre_assignments (track_id, genre_id)
-         SELECT DISTINCT $1::integer, genre_id FROM UNNEST($2::integer[]) AS genres(genre_id)",
+         SELECT $1::integer, id FROM music_genres WHERE id = ANY($2::integer[]) AND NOT is_parent",
     )
     .bind(entity_id)
-    .bind(&fields.genre_ids)
+    .bind(&genre_ids)
     .execute(&mut *transaction)
     .await?;
+    if inserted.rows_affected() != genre_ids.len() as u64 {
+        transaction.rollback().await?;
+        return Ok(TrackUpdate::InvalidGenres);
+    }
     transaction.commit().await?;
-    Ok(true)
+    Ok(TrackUpdate::Updated)
 }
 
 pub async fn track_file_identity(

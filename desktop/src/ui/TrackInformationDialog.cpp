@@ -24,6 +24,8 @@
 #include <QUrlQuery>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace {
 constexpr int unclassifiedRatingId = 0;
 
@@ -193,6 +195,15 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
         classificationRating->setEnabled(hasGenres);
     };
     connect(genres, &GenreSelector::selectionChanged, this, syncClassificationRating);
+    connect(genres, &GenreSelector::selectionChanged, this, [this, &apiClient, genres, id] {
+        const quint64 revision = ++genreStatisticsRevision;
+        apiClient.getGenreStatistics(id, genres->selectedGenreIds(), *genres,
+                                     [this, genres, revision](std::vector<MusicGenre> updatedGenres) {
+            if (revision == genreStatisticsRevision) {
+                genres->setGenres(std::move(updatedGenres));
+            }
+        });
+    });
     syncClassificationRating();
 
     sections->addStretch();

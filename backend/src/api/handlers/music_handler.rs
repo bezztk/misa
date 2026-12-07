@@ -1,8 +1,10 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::music::{
-    CreateGenreRequest, Genre, ImportTrackRequest, PlaybackEvent, PlaybackIdKind, Rating, Track,
-    TrackEditDetails, TrackListItem, UpdateTrackRequest,
+    CreateGenreRequest, Genre, GenreOption, GenreStatisticsRequest, ImportTrackRequest,
+    PlaybackEvent, PlaybackIdKind, Rating, Track, TrackEditDetails, TrackListItem,
+    UpdateTrackRequest,
 };
+use crate::repositories::music_repository::TrackUpdate;
 use crate::repositories::{music_repository, playback_repository};
 use crate::services::{file_storage, music_service};
 use axum::{
@@ -77,6 +79,16 @@ pub async fn get_track(
     Ok(Json(details))
 }
 
+pub async fn genre_statistics(
+    State(pool): State<PgPool>,
+    Path(entity_id): Path<i32>,
+    Json(selection): Json<GenreStatisticsRequest>,
+) -> ApiResult<Json<Vec<GenreOption>>> {
+    Ok(Json(
+        music_repository::genre_options(&pool, entity_id, &selection.genre_ids).await?,
+    ))
+}
+
 pub async fn update_track(
     State(pool): State<PgPool>,
     Path(entity_id): Path<i32>,
@@ -86,8 +98,9 @@ pub async fn update_track(
         return Err(ApiError::BadRequest);
     }
     match music_repository::update_track(&pool, entity_id, &fields).await {
-        Ok(true) => Ok(StatusCode::NO_CONTENT),
-        Ok(false) => Err(ApiError::NotFound),
+        Ok(TrackUpdate::Updated) => Ok(StatusCode::NO_CONTENT),
+        Ok(TrackUpdate::NotFound) => Err(ApiError::NotFound),
+        Ok(TrackUpdate::InvalidGenres) => Err(ApiError::BadRequest),
         Err(sqlx::Error::Database(error))
             if error.is_foreign_key_violation() || error.is_check_violation() =>
         {

@@ -96,7 +96,7 @@ pub struct TrackEditDetails {
     pub languages: Vec<MusicLanguage>,
     pub variants: Vec<TrackVariant>,
     pub parent_tracks: Vec<TrackOption>,
-    pub genres: Vec<Genre>,
+    pub genres: Vec<GenreOption>,
 }
 
 #[derive(Deserialize)]
@@ -120,6 +120,20 @@ pub struct Genre {
     pub name: String,
     pub parent_id: Option<i32>,
     pub is_parent: bool,
+}
+
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct GenreOption {
+    #[sqlx(flatten)]
+    #[serde(flatten)]
+    pub genre: Genre,
+    pub usage_count: i64,
+    pub co_occurrence_count: i64,
+}
+
+#[derive(Deserialize)]
+pub struct GenreStatisticsRequest {
+    pub genre_ids: Vec<i32>,
 }
 
 #[derive(Deserialize)]

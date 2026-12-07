@@ -205,6 +205,8 @@ public:
     void logPlayback(const QJsonObject &event);
     void flushPlaybackEvents(std::function<void()> finished);
     void getTrackDetails(int id, QObject &context, std::function<void(const TrackEditDetails &)> received);
+    void getGenreStatistics(int trackId, const std::vector<int> &genreIds, QObject &context,
+                            std::function<void(std::vector<MusicGenre>)> received);
     void updateTrack(int id, const TrackEditFields &fields, LoadFinished finished);
     void deleteTrack(int id, LoadFinished finished);
     void importMusic(const QString &url, QObject &context, std::function<void(const QString &)> finished);
