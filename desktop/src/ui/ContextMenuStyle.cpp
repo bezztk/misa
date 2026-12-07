@@ -225,10 +225,22 @@ public:
 
         painter->save();
         const char *surface = compact ? "surfaceRaised" : "surfaceInput";
-        painter->fillRect(rect, Theme::color(open ? "stateSelected" : hovered ? "stateHover" : surface));
-        painter->setPen(Theme::color(focused ? "borderFocus" : compact ? "borderSubtle" : "borderControl"));
-        painter->setBrush(Qt::NoBrush);
-        painter->drawRect(rect.adjusted(0, 0, -1, -1));
+        const QColor background = Theme::color(open ? "stateSelected" : hovered ? "stateHover" : surface);
+        const QColor border = Theme::color(focused ? "borderFocus" : compact ? "borderSubtle" : "borderControl");
+        if (widget && widget->property(roundedComboBoxProperty).toBool()) {
+            const int stroke = Theme::metric("borderWidth");
+            const qreal inset = stroke / 2.0;
+            const int radius = Theme::metric("radiusMd");
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(QPen(border, stroke));
+            painter->setBrush(background);
+            painter->drawRoundedRect(QRectF(rect).adjusted(inset, inset, -inset, -inset), radius, radius);
+        } else {
+            painter->fillRect(rect, background);
+            painter->setPen(border);
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRect(rect.adjusted(0, 0, -1, -1));
+        }
         if (!compact) {
             painter->setPen(Theme::color("borderControl"));
             painter->drawLine(separatorX, arrow.top(), separatorX, arrow.bottom());

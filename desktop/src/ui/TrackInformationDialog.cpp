@@ -170,21 +170,35 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     flags->addStretch();
 
     auto *classification = new QVBoxLayout;
-    classification->setSpacing(Theme::metric("spaceMd"));
+    classification->setSpacing(10);
     sections->addLayout(classification);
     auto *classificationHeader = new QHBoxLayout;
     classificationHeader->setSpacing(Theme::metric("spaceMd"));
     classification->addLayout(classificationHeader);
     auto *classificationHeading = new QLabel("&Klassifikation", body);
     classificationHeading->setObjectName("trackInformationHeading");
-    classificationHeader->addWidget(classificationHeading);
+    classificationHeader->addWidget(classificationHeading, 0, Qt::AlignVCenter);
     auto *classificationRating = createOptions(body, {}, details.genreClassificationRatings,
                                                details.fields.genreClassificationRatingId);
+    classificationRating->setProperty(roundedComboBoxProperty, true);
     classificationRating->setAccessibleName("Klassifikationssicherheit");
+    classificationRating->setFixedHeight(36);
     classificationRating->setFixedWidth(176);
     classificationHeading->setBuddy(classificationRating);
-    classificationHeader->addWidget(classificationRating);
+    classificationHeader->addWidget(classificationRating, 0, Qt::AlignVCenter);
     classificationHeader->addStretch();
+
+    sections->addStretch();
+    scroll->setWidget(body);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Close, this);
+    auto *save = buttons->button(QDialogButtonBox::Save);
+    save->setText("Speichern");
+    save->setEnabled(!title->text().trimmed().isEmpty());
+    buttons->button(QDialogButtonBox::Close)->setText("Schließen");
+    prepareFormDialog(*this, *buttons);
+    title->setFixedHeight(Theme::metric("compactFieldHeight"));
+
     auto *genres = new GenreSelector(details.genres, details.fields.genreIds, body);
     classification->addWidget(genres);
     const auto syncClassificationRating = [genres, classificationRating] {
@@ -206,15 +220,6 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     });
     syncClassificationRating();
 
-    sections->addStretch();
-    scroll->setWidget(body);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Close, this);
-    auto *save = buttons->button(QDialogButtonBox::Save);
-    save->setText("Speichern");
-    save->setEnabled(!title->text().trimmed().isEmpty());
-    buttons->button(QDialogButtonBox::Close)->setText("Schließen");
-    prepareFormDialog(*this, *buttons);
     contentLayout->setContentsMargins(Theme::metric("spaceXl"), Theme::metric("spaceLg"),
                                      Theme::metric("spaceXl"), Theme::metric("spaceLg"));
     QList<QWidget *> labels;
@@ -223,9 +228,6 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
         for (int row = 0; row < form->rowCount(); ++row) {
             labels.append(form->itemAt(row, QFormLayout::LabelRole)->widget());
         }
-    }
-    for (auto *field : body->findChildren<QLineEdit *>()) {
-        field->setFixedHeight(Theme::metric("compactFieldHeight"));
     }
     setStyleSheet(styleSheet() + Theme::style(dialogStyle));
     int labelWidth = 0;

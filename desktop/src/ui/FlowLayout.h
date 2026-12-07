@@ -17,6 +17,11 @@ public:
         qDeleteAll(items);
     }
 
+    void setRowSpacing(int value) {
+        rowSpacing = value;
+        invalidate();
+    }
+
     void addItem(QLayoutItem *item) override {
         items.append(item);
         invalidate();
@@ -58,6 +63,7 @@ public:
 
 private:
     int arrange(const QRect &bounds, const bool placeItems) const {
+        const int rowGap = rowSpacing >= 0 ? rowSpacing : spacing();
         int x = 0;
         int y = 0;
         int rowHeight = 0;
@@ -67,7 +73,7 @@ private:
             const int height = qMax(hint.height(), item->heightForWidth(width));
             if (x > 0 && x + width > bounds.width()) {
                 x = 0;
-                y += rowHeight + spacing();
+                y += rowHeight + rowGap;
                 rowHeight = 0;
             }
             if (placeItems) {
@@ -80,6 +86,7 @@ private:
     }
 
     QList<QLayoutItem *> items;
+    int rowSpacing = -1;
 };
 
 #endif // DESKTOP_FLOWLAYOUT_H

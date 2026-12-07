@@ -18,7 +18,11 @@
 #include <utility>
 
 namespace {
-constexpr int chipHeight = 25;
+constexpr int chipHeight = 28;
+constexpr int filterHeight = 27;
+constexpr int columnGap = 6;
+constexpr int rowGap = 10;
+constexpr int countHeight = 16;
 
 struct GenreGroup {
     const char *name;
@@ -37,28 +41,54 @@ constexpr std::array groups{
 constexpr int standaloneGroup = static_cast<int>(groups.size()) - 1;
 
 constexpr auto chipStyle = R"(
-    QToolButton#genreGroup, QToolButton#genreOption, QFrame#selectedGenre {
-        background: ${surfaceInput};
+    QToolButton#genreGroup {
+        background: ${surfaceRaised};
+        border: ${borderWidth}px solid ${borderSubtle};
+        border-bottom-width: ${accentBorderWidth}px;
+        border-top-left-radius: ${radiusMd}px;
+        border-top-right-radius: ${radiusMd}px;
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+        font-weight: ${fontWeightMedium};
+        padding: 0 ${spaceSm}px;
+    }
+    QToolButton#genreGroup:checked { color: ${textPrimary}; }
+    QToolButton#genreGroup:enabled:hover { background: ${stateHover}; }
+    QToolButton#genreGroup:enabled:pressed { background: ${statePressed}; }
+    QToolButton#genreGroup:focus {
+        border-top-color: ${borderFocus};
+        border-right-color: ${borderFocus};
+        border-left-color: ${borderFocus};
+    }
+    QToolButton#genreOption, QFrame#selectedGenre {
         border: ${borderWidth}px solid transparent;
         border-radius: ${radiusMd}px;
-        color: ${textPrimary};
-        font-size: ${fontCaption}px;
         padding: 0;
     }
-    QToolButton#genreGroup { padding: 0 ${spaceSm}px; }
     QLabel#genreName { color: ${textPrimary}; font-size: ${fontCaption}px; }
     QLabel#genreEmpty { color: ${textSecondary}; }
-    QLabel#genreCount {
+    QLabel#genreCoOccurrence, QLabel#genreUsage {
+        border: none;
+        padding: 0;
+    }
+    QLabel#genreCoOccurrence {
         color: ${textPrimary};
+        border-radius: ${radiusSm}px;
+    }
+    QLabel#genreUsage {
+        color: ${textSecondary};
         background: ${stateSelected};
-        border: ${borderWidth}px solid transparent;
+        border-radius: ${radiusLg}px;
     }
     QToolButton#removeGenre {
         background: transparent;
         border: ${borderWidth}px solid transparent;
-        border-radius: ${radiusLg}px;
+        border-radius: ${radiusMd}px;
         padding: 0;
     }
+    QToolButton#removeGenre:enabled:hover { background: ${stateHover}; }
+    QToolButton#removeGenre:enabled:pressed { background: ${statePressed}; }
+    QToolButton#genreOption:focus, QToolButton#removeGenre:focus { border-color: ${borderFocus}; }
 )";
 
 QString selectorStyle() {
@@ -66,28 +96,27 @@ QString selectorStyle() {
     for (int index = 0; index <= standaloneGroup; ++index) {
         const QColor accent(groups[index].accent);
         const QString rgb = QString("%1, %2, %3").arg(accent.red()).arg(accent.green()).arg(accent.blue());
+        const int tint = index == standaloneGroup ? 37 : 27;
         style += QString(R"(
-            QToolButton#genreGroup[group="%1"]:checked, QFrame#selectedGenre[group="%1"] {
-                background: rgba(%2, %3);
-                border-color: rgba(%2, %4);
+            QToolButton#genreGroup[group="%1"]:checked {
+                background: rgba(%2, 55);
+                border-bottom-color: %3;
             }
-            QLabel#genreCount[group="%1"][coOccurrence="true"] { border-color: rgba(%2, 170); }
-        )").arg(index).arg(rgb).arg(index == standaloneGroup ? 52 : 35).arg(index == standaloneGroup ? 175 : 120);
+            QToolButton#genreGroup[group="%1"]:checked:hover { background: rgba(%2, 71); }
+            QToolButton#genreGroup[group="%1"]:checked:pressed { background: rgba(%2, 87); }
+            QToolButton#genreOption[group="%1"] { background: rgba(%2, %4); }
+            QToolButton#genreOption[group="%1"]:enabled:hover { background: rgba(%2, %5); }
+            QToolButton#genreOption[group="%1"]:enabled:pressed { background: rgba(%2, %6); }
+            QFrame#selectedGenre[group="%1"] {
+                background: rgba(%2, %6);
+                border-color: rgba(%2, 170);
+            }
+            QLabel#genreCoOccurrence[group="%1"] { background: rgba(%2, 95); }
+        )").arg(index).arg(rgb).arg(accent.name()).arg(tint).arg(tint + 15).arg(tint + 30);
         if (index == standaloneGroup) {
-            style += QString(R"(
-                QToolButton#genreOption[group="%1"] { background: rgba(%2, 43); }
-                QLabel#genreName[group="%1"] { color: %3; }
-            )").arg(index).arg(rgb).arg(accent.name());
+            style += QString("QLabel#genreName[group=\"%1\"] { color: %2; }").arg(index).arg(accent.name());
         }
     }
-    style += Theme::style(R"(
-        QToolButton#genreGroup:enabled:hover, QToolButton#genreOption:enabled:hover,
-        QToolButton#removeGenre:enabled:hover { background: ${stateHover}; }
-        QToolButton#genreGroup:enabled:pressed, QToolButton#genreOption:enabled:pressed,
-        QToolButton#removeGenre:enabled:pressed { background: ${statePressed}; }
-        QToolButton#genreGroup:focus, QToolButton#genreOption:focus,
-        QToolButton#removeGenre:focus { border-color: ${borderFocus}; }
-    )");
     return style;
 }
 
@@ -120,26 +149,23 @@ void addCount(QHBoxLayout &row, const qint64 count, const bool coOccurrence, con
         return;
     }
     auto *badge = new QLabel(QString::number(count), row.parentWidget());
-    badge->setObjectName("genreCount");
+    badge->setObjectName(coOccurrence ? "genreCoOccurrence" : "genreUsage");
     badge->setProperty("group", group);
-    badge->setProperty("coOccurrence", coOccurrence);
     badge->setAlignment(Qt::AlignCenter);
     badge->setAttribute(Qt::WA_TransparentForMouseEvents);
     QFont font = badge->font();
     font.setPixelSize(Theme::metric("fontCaption") - 2);
     badge->setFont(font);
-    const int side = qMax(16, badge->fontMetrics().horizontalAdvance(badge->text()) + 6);
-    badge->setFixedSize(side, side);
-    if (!coOccurrence) {
-        badge->setStyleSheet(QString("border-radius: %1px;").arg((side + 1) / 2));
-    }
-    row.addWidget(badge);
+    const int width = badge->fontMetrics().horizontalAdvance(badge->text()) + 2 * Theme::metric("spaceTight");
+    badge->setFixedSize(qMax(countHeight, width), countHeight);
+    row.addWidget(badge, 0, Qt::AlignVCenter);
 }
 
 QHBoxLayout *createChipRow(QWidget &chip, const MusicGenre &genre, const int group) {
     chip.setProperty("group", group);
     auto *row = new QHBoxLayout(&chip);
-    row->setContentsMargins(Theme::metric("spaceSm"), 2, Theme::metric("spaceSm"), 2);
+    const int inset = Theme::metric("spaceSm");
+    row->setContentsMargins(inset, 0, inset, 0);
     row->setSpacing(Theme::metric("spaceXs"));
 
     const QSize iconSize = Theme::iconSize("iconSmall");
@@ -147,7 +173,7 @@ QHBoxLayout *createChipRow(QWidget &chip, const MusicGenre &genre, const int gro
     icon->setPixmap(groupIcon(group).pixmap(iconSize, chip.devicePixelRatioF()));
     icon->setFixedSize(iconSize);
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
-    row->addWidget(icon);
+    row->addWidget(icon, 0, Qt::AlignVCenter);
 
     auto *label = new QLabel(genre.name, &chip);
     label->setObjectName("genreName");
@@ -189,18 +215,28 @@ GenreSelector::GenreSelector(std::vector<MusicGenre> genres, std::vector<int> se
       availableChips(new FlowLayout) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(Theme::metric("spaceSm"));
-    selectedChips->setSpacing(Theme::metric("spaceXs"));
-    availableChips->setSpacing(Theme::metric("spaceXs"));
+    layout->setSpacing(rowGap);
+    auto *filters = new FlowLayout;
+    for (auto *flow : {selectedChips, filters, availableChips}) {
+        flow->setSpacing(columnGap);
+        flow->setRowSpacing(rowGap);
+    }
     layout->addLayout(selectedChips);
 
     auto *controls = new QHBoxLayout;
     layout->addLayout(controls);
     search = addSearchField(*controls, "Genres suchen");
-    search->setStyleSheet({});
+    search->setFixedHeight(36);
+    search->addAction(Icons::get(Icons::Search, Theme::color("textSecondary")), QLineEdit::LeadingPosition);
+    search->setStyleSheet(search->styleSheet() + Theme::style(R"(
+        QLineEdit {
+            background: ${surfaceRaised};
+            border-color: ${borderSubtle};
+            border-radius: ${radiusMd}px;
+        }
+        QLineEdit:hover:!focus { border-color: ${borderControl}; }
+    )"));
 
-    auto *filters = new FlowLayout;
-    filters->setSpacing(Theme::metric("spaceXs"));
     for (int index = 0; index <= standaloneGroup; ++index) {
         auto *filter = new QToolButton(this);
         filter->setObjectName("genreGroup");
@@ -209,7 +245,7 @@ GenreSelector::GenreSelector(std::vector<MusicGenre> genres, std::vector<int> se
         filter->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         filter->setIcon(groupIcon(index));
         filter->setIconSize(Theme::iconSize("iconSmall"));
-        filter->setFixedHeight(chipHeight);
+        filter->setFixedHeight(filterHeight);
         filter->setCheckable(true);
         filter->setFocusPolicy(Qt::StrongFocus);
         filter->setCursor(Qt::PointingHandCursor);
@@ -269,17 +305,17 @@ void GenreSelector::refreshSelected() {
         }
         auto *chip = new QFrame(this);
         chip->setObjectName("selectedGenre");
-        chip->setMinimumHeight(chipHeight);
+        chip->setFixedHeight(chipHeight);
         auto *row = createChipRow(*chip, genre, groupIndex(genre));
-        row->setContentsMargins(Theme::metric("spaceSm"), 2, Theme::metric("spaceTight"), 2);
+        row->setContentsMargins(Theme::metric("spaceSm"), 0, Theme::metric("spaceXs"), 0);
         auto *remove = createRemoveButton(chip, QString("„%1“ entfernen").arg(genre.name));
         remove->setObjectName("removeGenre");
-        remove->setIcon(Icons::get(Icons::Close));
+        remove->setIcon(Icons::get(Icons::Close, Theme::color("textSecondary")));
         remove->setIconSize(Theme::iconSize("iconTiny"));
-        remove->setFixedSize(16, 16);
+        remove->setFixedSize(18, 18);
         remove->setFocusPolicy(Qt::StrongFocus);
         remove->setCursor(Qt::PointingHandCursor);
-        row->addWidget(remove);
+        row->addWidget(remove, 0, Qt::AlignVCenter);
         connect(remove, &QToolButton::clicked, this, [this, id = genre.id] {
             std::erase(selectedIds, id);
             updateSelection();
