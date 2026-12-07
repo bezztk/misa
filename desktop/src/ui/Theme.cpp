@@ -92,7 +92,6 @@ const QHash<QString, QString> &tokens() {
         {"trackRatingAverage", "#A4C6EE"},
         {"trackRatingWorthListening", "#C5D593"},
         {"trackRatingOutstanding", "#DBBBFF"},
-        {"trackGenreText", "#A9C4BB"},
         {"trackMissingMetadata", "#E4AB7C"},
         {"trackUncertainGenre", "#DFCA81"},
         {"ideaInitial", "rgba(170, 184, 204, 100)"},

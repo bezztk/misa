@@ -2,6 +2,7 @@
 
 #include "DialogUtils.h"
 #include "FlowLayout.h"
+#include "GenreChipStyle.h"
 #include "ListUi.h"
 #include "Theme.h"
 #include "resources/Icons.h"
@@ -14,31 +15,17 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <array>
 #include <utility>
 
 namespace {
+using GenreChipStyle::groups;
+using GenreChipStyle::standaloneGroup;
+
 constexpr int chipHeight = 28;
 constexpr int filterHeight = 27;
 constexpr int columnGap = 6;
 constexpr int rowGap = 10;
 constexpr int countHeight = 16;
-
-struct GenreGroup {
-    const char *name;
-    const char *accent;
-    Icons::Resource icon;
-};
-
-constexpr std::array groups{
-    GenreGroup{"Classical", "#C9AD78", Icons::GenreClassical},
-    GenreGroup{"Electronic", "#60A5C8", Icons::GenreElectronic},
-    GenreGroup{"Hip Hop", "#D49460", Icons::GenreHipHop},
-    GenreGroup{"Pop", "#C982AA", Icons::GenrePop},
-    GenreGroup{"Rock", "#C47070", Icons::GenreRock},
-    GenreGroup{"Eigenständige Genres", "#80B89A", Icons::GenreStandalone},
-};
-constexpr int standaloneGroup = static_cast<int>(groups.size()) - 1;
 
 constexpr auto chipStyle = R"(
     QToolButton#genreGroup {
@@ -96,7 +83,7 @@ QString selectorStyle() {
     for (int index = 0; index <= standaloneGroup; ++index) {
         const QColor accent(groups[index].accent);
         const QString rgb = QString("%1, %2, %3").arg(accent.red()).arg(accent.green()).arg(accent.blue());
-        const int tint = index == standaloneGroup ? 37 : 27;
+        const int tint = GenreChipStyle::tint(index);
         style += QString(R"(
             QToolButton#genreGroup[group="%1"]:checked {
                 background: rgba(%2, 55);
@@ -118,17 +105,6 @@ QString selectorStyle() {
         }
     }
     return style;
-}
-
-QIcon groupIcon(const int index) {
-    static const auto icons = [] {
-        std::array<QIcon, groups.size()> result;
-        for (size_t group = 0; group < groups.size(); ++group) {
-            result[group] = Icons::get(groups[group].icon, QColor(groups[group].accent));
-        }
-        return result;
-    }();
-    return icons[index];
 }
 
 class GenreOptionButton final : public QToolButton {
@@ -170,7 +146,7 @@ QHBoxLayout *createChipRow(QWidget &chip, const MusicGenre &genre, const int gro
 
     const QSize iconSize = Theme::iconSize("iconSmall");
     auto *icon = new QLabel(&chip);
-    icon->setPixmap(groupIcon(group).pixmap(iconSize, chip.devicePixelRatioF()));
+    icon->setPixmap(GenreChipStyle::icon(group).pixmap(iconSize, chip.devicePixelRatioF()));
     icon->setFixedSize(iconSize);
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
     row->addWidget(icon, 0, Qt::AlignVCenter);
@@ -243,7 +219,7 @@ GenreSelector::GenreSelector(std::vector<MusicGenre> genres, std::vector<int> se
         filter->setProperty("group", index);
         filter->setText(QString::fromUtf8(groups[index].name));
         filter->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        filter->setIcon(groupIcon(index));
+        filter->setIcon(GenreChipStyle::icon(index));
         filter->setIconSize(Theme::iconSize("iconSmall"));
         filter->setFixedHeight(filterHeight);
         filter->setCheckable(true);
@@ -271,12 +247,7 @@ void GenreSelector::setGenres(std::vector<MusicGenre> updatedGenres) {
     groupByParentId.clear();
     for (const auto &genre : genres) {
         if (genre.isParent) {
-            for (int index = 0; index < standaloneGroup; ++index) {
-                if (genre.name == QString::fromUtf8(groups[index].name)) {
-                    groupByParentId.insert(genre.id, index);
-                    break;
-                }
-            }
+            groupByParentId.insert(genre.id, GenreChipStyle::groupForParent(genre.name));
         }
     }
     refreshSelected();

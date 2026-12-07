@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::types::Json;
 
 #[derive(Debug, Deserialize)]
 pub struct ImportTrackRequest {
@@ -21,8 +22,14 @@ pub struct TrackListItem {
     pub find_original_version: bool,
     pub explore_youtube_channel: bool,
     pub channel_name: Option<String>,
-    pub genres: Vec<String>,
+    pub genres: Json<Vec<TrackListGenre>>,
     pub thumbnail: Option<Vec<u8>>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct TrackListGenre {
+    pub name: String,
+    pub parent_name: Option<String>,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]

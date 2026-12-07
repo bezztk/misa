@@ -70,9 +70,16 @@ void ApiClient::getMusicTracks(QObject &context,
         std::vector<TrackListItem> tracks;
         for (const auto &value : response.array()) {
             const QJsonObject track = value.toObject();
-            QStringList genres;
-            for (const auto &genre : track["genres"].toArray()) {
-                genres.append(genre.toString());
+            std::vector<TrackListGenre> genres;
+            for (const auto &genreValue : track["genres"].toArray()) {
+                const QJsonObject genre = genreValue.toObject();
+                const QJsonValue name = genre["name"];
+                const QJsonValue parentName = genre["parent_name"];
+                if (!name.isString() || (!parentName.isNull() && !parentName.isString())) {
+                    emit requestFailed("Musiktitel laden: Unerwartetes Genreformat. Bitte das aktuelle Backend starten.");
+                    return;
+                }
+                genres.push_back({name.toString(), parentName.toString()});
             }
             QPixmap thumbnail;
             if (const auto bytes = ApiJson::toBytes(track["thumbnail"]); !bytes.isEmpty()) {
@@ -84,7 +91,6 @@ void ApiClient::getMusicTracks(QObject &context,
                 .durationSeconds = track["duration"].toInt(),
                 .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
                 .genreClassificationRatingId = track["genre_classification_rating_id"].toInt(),
-                .hasArtist = track["has_artist"].toBool(),
                 .researchTasks = parseResearchTasks(track),
                 .channelName = track["channel_name"].toString(),
                 .genres = std::move(genres),
@@ -337,7 +343,7 @@ void ApiClient::deleteTrack(const int id, LoadFinished finished) {
 }
 
 void ApiClient::importMusic(const QString &url, QObject &context,
-                            std::function<void(const QString &)> finished) {
+                            std::function<void(int, const QString &)> finished) {
     QNetworkRequest request(buildUrl(QString(PATH_MUSIC) + "/import"));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
@@ -346,23 +352,27 @@ void ApiClient::importMusic(const QString &url, QObject &context,
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, finished = std::move(finished)] {
         if (requestSucceeded(reply)) {
-            emit musicChanged();
-            finished({});
-            return;
+            const auto track = QJsonDocument::fromJson(reply->readAll()).object();
+            const int trackId = track["entity_id"].toInt();
+            if (trackId > 0) {
+                emit musicChanged();
+                finished(trackId, {});
+                return;
+            }
         }
 
         switch (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()) {
             case 400:
-                finished("Der YouTube-Link ist ungültig.");
+                finished(0, "Der YouTube-Link ist ungültig.");
                 break;
             case 409:
-                finished("Dieser Titel wurde bereits importiert.");
+                finished(0, "Dieser Titel wurde bereits importiert.");
                 break;
             case 502:
-                finished("Der Titel konnte nicht von YouTube heruntergeladen werden.");
+                finished(0, "Der Titel konnte nicht von YouTube heruntergeladen werden.");
                 break;
             default:
-                finished("Der Titel konnte nicht importiert werden.");
+                finished(0, "Der Titel konnte nicht importiert werden.");
                 break;
         }
     });

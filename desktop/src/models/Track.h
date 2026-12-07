@@ -3,7 +3,6 @@
 
 #include <QPixmap>
 #include <QString>
-#include <QStringList>
 
 #include <optional>
 #include <vector>
@@ -14,16 +13,20 @@ struct TrackResearchTasks {
     bool exploreYouTubeChannel = false;
 };
 
+struct TrackListGenre {
+    QString name;
+    QString parentName;
+};
+
 struct TrackListItem {
     int id;
     QString title;
     int durationSeconds;
     std::optional<int> ratingId;
     int genreClassificationRatingId;
-    bool hasArtist;
     TrackResearchTasks researchTasks;
     QString channelName;
-    QStringList genres;
+    std::vector<TrackListGenre> genres;
     QPixmap thumbnail;
 };
 

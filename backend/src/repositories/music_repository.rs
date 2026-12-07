@@ -29,13 +29,16 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
                 tracks.rating_id IS NOT NULL AS has_rating,
                 tracks.find_similar_tracks, tracks.find_original_version,
                 tracks.explore_youtube_channel, music_channels.name AS channel_name, tracks.thumbnail,
-                ARRAY(
-                    SELECT music_genres.name
+                COALESCE((
+                    SELECT jsonb_agg(
+                        jsonb_build_object('name', genre.name, 'parent_name', parent.name)
+                        ORDER BY genre.name, genre.id
+                    )
                     FROM track_genre_assignments
-                    JOIN music_genres ON music_genres.id = track_genre_assignments.genre_id
+                    JOIN music_genres AS genre ON genre.id = track_genre_assignments.genre_id
+                    LEFT JOIN music_genres AS parent ON parent.id = genre.parent_id
                     WHERE track_genre_assignments.track_id = tracks.entity_id
-                    ORDER BY music_genres.name, music_genres.id
-                ) AS genres
+                ), '[]'::jsonb) AS genres
          FROM tracks LEFT JOIN music_channels ON music_channels.id = tracks.channel_id
          ORDER BY tracks.title, tracks.entity_id",
     )
