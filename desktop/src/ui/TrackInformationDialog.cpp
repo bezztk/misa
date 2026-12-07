@@ -37,6 +37,7 @@ constexpr auto dialogStyle = R"(
         font-size: ${fontTitle}px;
         font-weight: ${fontWeightEmphasis};
     }
+    QLabel#trackInformationClassificationError { color: ${error}; }
     QLabel#trackInformationFlags,
     QLabel#trackInformationLink {
         color: ${textSecondary};
@@ -186,6 +187,11 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     classificationRating->setFixedWidth(176);
     classificationHeading->setBuddy(classificationRating);
     classificationHeader->addWidget(classificationRating, 0, Qt::AlignVCenter);
+    auto *classificationError = new QLabel("Bitte wähle eine Klassifikationsstufe.", body);
+    classificationError->setObjectName("trackInformationClassificationError");
+    classificationError->setWordWrap(true);
+    classificationError->hide();
+    classificationHeader->addWidget(classificationError, 1, Qt::AlignVCenter);
     classificationHeader->addStretch();
 
     sections->addStretch();
@@ -201,13 +207,15 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
 
     auto *genres = new GenreSelector(details.genres, details.fields.genreIds, body);
     classification->addWidget(genres);
-    const auto syncClassificationRating = [genres, classificationRating] {
+    const auto syncClassificationRating = [genres, classificationRating, classificationError] {
         const bool hasGenres = !genres->selectedGenreIds().empty();
         if (!hasGenres) {
             classificationRating->setCurrentIndex(classificationRating->findData(unclassifiedRatingId));
+            classificationError->hide();
         }
         classificationRating->setEnabled(hasGenres);
     };
+    connect(classificationRating, &QComboBox::currentIndexChanged, classificationError, &QLabel::hide);
     connect(genres, &GenreSelector::selectionChanged, this, syncClassificationRating);
     connect(genres, &GenreSelector::selectionChanged, this, [this, &apiClient, genres, id] {
         const quint64 revision = ++genreStatisticsRevision;
@@ -256,8 +264,18 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
         }
     });
     connect(buttons, &QDialogButtonBox::rejected, this, &TrackInformationDialog::reject);
+    const bool wasUnclassified = details.fields.genreClassificationRatingId == unclassifiedRatingId;
     connect(buttons, &QDialogButtonBox::accepted, this, [this, &apiClient, id, title, rating, language, variant,
-                                                       parentTrack, genres, classificationRating, researchChecks] {
+                                                       parentTrack, genres, classificationRating, classificationError,
+                                                       researchChecks, wasUnclassified] {
+        const auto &genreIds = genres->selectedGenreIds();
+        const int classificationRatingId = classificationRating->currentData().toInt();
+        if (wasUnclassified && !genreIds.empty() && classificationRatingId == unclassifiedRatingId) {
+            classificationError->show();
+            scroll->ensureWidgetVisible(classificationRating);
+            return;
+        }
+
         TrackResearchTasks researchTasks;
         for (size_t index = 0; index < trackResearchTaskOptions.size(); ++index) {
             researchTasks.*trackResearchTaskOptions[index].enabled = researchChecks[index]->isChecked();
@@ -265,12 +283,12 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
         const TrackEditFields fields{
             .title = title->text().trimmed(),
             .ratingId = selectedId(*rating),
-            .genreClassificationRatingId = classificationRating->currentData().toInt(),
+            .genreClassificationRatingId = classificationRatingId,
             .languageId = selectedId(*language),
             .variantId = selectedId(*variant),
             .parentTrackId = selectedId(*parentTrack),
             .researchTasks = researchTasks,
-            .genreIds = genres->selectedGenreIds(),
+            .genreIds = genreIds,
         };
         setEnabled(false);
         apiClient.updateTrack(id, fields, [dialog = QPointer(this)](const bool saved) {
