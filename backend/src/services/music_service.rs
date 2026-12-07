@@ -2,7 +2,6 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use reqwest::Url;
 use serde::Deserialize;
@@ -12,7 +11,7 @@ use crate::api::error::{ApiError, ApiResult};
 use crate::models::entity::EntityType;
 use crate::models::music::{NewTrack, Track};
 use crate::repositories::{entity_repository, music_repository};
-use crate::services::file_storage;
+use crate::services::file_storage::{self, StagingDirectory, temporary_name};
 
 pub async fn import_track(pool: &PgPool, url: &str) -> ApiResult<Track> {
     let youtube_id = youtube_id(url).ok_or(ApiError::BadRequest)?;
@@ -69,39 +68,8 @@ fn youtube_id(input: &str) -> Option<String> {
     .then_some(id)
 }
 
-struct DownloadDirectory(PathBuf);
-
-fn temporary_name(prefix: &str, suffix: &str) -> String {
-    static NEXT_NUMBER: AtomicU64 = AtomicU64::new(1);
-    let process_id = std::process::id();
-    let number = NEXT_NUMBER.fetch_add(1, Ordering::Relaxed);
-    format!("{prefix}{process_id}-{number}{suffix}")
-}
-
-impl DownloadDirectory {
-    fn new(music_root: &Path) -> io::Result<Self> {
-        fs::create_dir_all(music_root)?;
-        loop {
-            let path = music_root.join(temporary_name(".import-", ""));
-            match fs::create_dir(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
-        }
-    }
-}
-
-impl Drop for DownloadDirectory {
-    fn drop(&mut self) {
-        if let Err(error) = fs::remove_dir_all(&self.0) {
-            eprintln!("Could not remove temporary music download: {error}");
-        }
-    }
-}
-
 struct DownloadedTrack {
-    directory: DownloadDirectory,
+    directory: StagingDirectory,
     music_root: PathBuf,
     info: DownloadInfo,
     duration: i32,
@@ -127,10 +95,10 @@ fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
     let music_root = file_storage::app_data_path()
         .map_err(ApiError::internal)?
         .join("music");
-    let directory = DownloadDirectory::new(&music_root).map_err(ApiError::internal)?;
+    let directory = StagingDirectory::new(&music_root).map_err(ApiError::internal)?;
     let url = format!("https://www.youtube.com/watch?v={youtube_id}");
     let output = Command::new("yt-dlp")
-        .current_dir(&directory.0)
+        .current_dir(directory.path())
         .stdin(Stdio::null())
         .args([
             "--ignore-config",
@@ -183,7 +151,7 @@ fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
         return Err(ApiError::BadGateway);
     }
 
-    let path = directory.0.join(&filename);
+    let path = directory.path().join(&filename);
     let file = match fs::symlink_metadata(&path) {
         Ok(file) => file,
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(ApiError::BadGateway),
@@ -263,7 +231,7 @@ async fn store_track(pool: &PgPool, download: DownloadedTrack) -> ApiResult<Trac
         Err(error) if error.kind() == ErrorKind::NotFound => (),
         Err(error) => return Err(ApiError::internal(error)),
     }
-    tokio::fs::rename(download.directory.0.join(&filename), &path)
+    tokio::fs::rename(download.directory.path().join(&filename), &path)
         .await
         .map_err(ApiError::internal)?;
     if let Err(error) = transaction.commit().await {

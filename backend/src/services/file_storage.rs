@@ -1,6 +1,7 @@
-use std::env;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::{env, fs};
 
 use cap_fs_ext::{DirExt, FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
 use cap_std::ambient_authority;
@@ -18,6 +19,53 @@ pub fn open_app_data() -> io::Result<Dir> {
     let path = app_data_path()?;
     Dir::create_ambient_dir_all(&path, ambient_authority())?;
     Dir::open_ambient_dir(path, ambient_authority())
+}
+
+pub fn temporary_name(prefix: &str, suffix: &str) -> String {
+    static NEXT_NUMBER: AtomicU64 = AtomicU64::new(1);
+    let process_id = std::process::id();
+    let number = NEXT_NUMBER.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}{process_id}-{number}{suffix}")
+}
+
+pub struct StagingDirectory(Option<PathBuf>);
+
+impl StagingDirectory {
+    pub fn new(root: &Path) -> io::Result<Self> {
+        fs::create_dir_all(root)?;
+        loop {
+            let path = root.join(temporary_name(".import-", ""));
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(Some(path))),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        self.0.as_deref().unwrap()
+    }
+
+    pub fn relocate(&mut self, destination: PathBuf) -> io::Result<()> {
+        fs::rename(self.path(), &destination)?;
+        self.0 = Some(destination);
+        Ok(())
+    }
+
+    pub fn keep(mut self) {
+        self.0.take();
+    }
+}
+
+impl Drop for StagingDirectory {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take()
+            && let Err(error) = fs::remove_dir_all(path)
+        {
+            eprintln!("Could not remove temporary storage: {error}");
+        }
+    }
 }
 
 pub fn valid_name(name: &str) -> bool {

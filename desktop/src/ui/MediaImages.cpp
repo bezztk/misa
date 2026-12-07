@@ -62,15 +62,15 @@ QString mediaImageFile(const QString &relativePath) {
 
 void loadMediaPixmap(
     QObject &owner, const QString &file, const QSize &maximumSize,
-    std::function<void(const QPixmap &)> ready
+    std::function<void(const QPixmap &)> ready, const bool orient
 ) {
     if (file.isEmpty()) {
         ready({});
         return;
     }
-    const QString cacheKey = QString("media|%1|%2|%3x%4")
+    const QString cacheKey = QString("media|%1|%2|%3x%4|%5")
         .arg(file).arg(QFileInfo(file).lastModified().toMSecsSinceEpoch())
-        .arg(maximumSize.width()).arg(maximumSize.height());
+        .arg(maximumSize.width()).arg(maximumSize.height()).arg(orient);
     QPixmap cached;
     if (QPixmapCache::find(cacheKey, &cached)) {
         ready(cached);
@@ -87,8 +87,9 @@ void loadMediaPixmap(
             }
             ready(pixmap);
         });
-    watcher->setFuture(QtConcurrent::run([file, maximumSize] {
+    watcher->setFuture(QtConcurrent::run([file, maximumSize, orient] {
         QImageReader reader(file);
+        reader.setAutoTransform(orient);
         const QSize size = reader.size();
         if (size.width() > maximumSize.width() || size.height() > maximumSize.height()) {
             reader.setScaledSize(size.scaled(maximumSize, Qt::KeepAspectRatio));
@@ -97,20 +98,44 @@ void loadMediaPixmap(
     }));
 }
 
+QRect mediaImageCrop(const QPixmap &image, const QSize &target) {
+    QRect source(QPoint(), target.scaled(image.size(), Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
+    source.moveCenter(image.rect().center());
+    return source;
+}
+
+ImageExpandHover::ImageExpandHover(QObject &owner, std::function<void()> changed) {
+    animation.setDuration(150);
+    animation.setStartValue(0.0);
+    animation.setEndValue(1.0);
+    animation.setEasingCurve(QEasingCurve::InOutQuad);
+    QObject::connect(&animation, &QVariantAnimation::valueChanged, &owner, std::move(changed));
+}
+
+void ImageExpandHover::animate(const bool active) {
+    animation.setDirection(active ? QAbstractAnimation::Forward : QAbstractAnimation::Backward);
+    animation.start();
+}
+
+void ImageExpandHover::reset() {
+    animation.stop();
+    animation.setCurrentTime(0);
+    clearPreview();
+}
+
+void ImageExpandHover::clearPreview() {
+    blurredImage = {};
+}
+
 MediaImage::MediaImage(QWidget *parent, const Qt::AspectRatioMode mode)
-    : QAbstractButton(parent), mode(mode) {
+    : QAbstractButton(parent), mode(mode), hover(*this, [this] { update(); }) {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-    hoverAnimation.setDuration(150);
-    hoverAnimation.setStartValue(0.0);
-    hoverAnimation.setEndValue(1.0);
-    hoverAnimation.setEasingCurve(QEasingCurve::InOutQuad);
-    connect(&hoverAnimation, &QVariantAnimation::valueChanged, this, [this] { update(); });
 }
 
 void MediaImage::setFile(const QString &file, const QSize &maximumSize) {
     const int currentRequest = ++requestId;
     image = {};
-    blurredImage = {};
+    hover.clearPreview();
     update();
     loadMediaPixmap(*this, file, maximumSize, [this, currentRequest](const QPixmap &pixmap) {
         if (currentRequest == requestId) {
@@ -127,9 +152,7 @@ void MediaImage::enableExpandHover() {
 
 bool MediaImage::event(QEvent *event) {
     if (expandHover && (event->type() == QEvent::Enter || event->type() == QEvent::Leave)) {
-        hoverAnimation.setDirection(event->type() == QEvent::Enter
-            ? QAbstractAnimation::Forward : QAbstractAnimation::Backward);
-        hoverAnimation.start();
+        hover.animate(event->type() == QEvent::Enter);
     }
     return QAbstractButton::event(event);
 }
@@ -151,39 +174,44 @@ void MediaImage::paintEvent(QPaintEvent *) {
     QRect source = image.rect();
     QRect target = rect();
     if (mode == Qt::KeepAspectRatioByExpanding) {
-        source.setSize(size().scaled(image.size(), Qt::KeepAspectRatio));
-        source.moveCenter(image.rect().center());
+        source = mediaImageCrop(image, size());
     } else {
         target.setSize(image.size().scaled(size(), Qt::KeepAspectRatio));
         target.moveCenter(rect().center());
     }
     painter.drawPixmap(target, image, source);
+    hover.paint(painter, image, source, target, rect(), devicePixelRatioF(), QStringLiteral("Vergrößern"));
+}
 
-    const qreal progress = hoverAnimation.currentValue().toReal();
+void ImageExpandHover::paint(QPainter &painter, const QPixmap &image, const QRect &source,
+    const QRect &target, const QRect &bounds, const qreal scale, const QString &label) {
+    const qreal progress = animation.currentValue().toReal();
     if (progress <= 0.0 || target.isEmpty()) {
         return;
     }
 
-    const qreal scale = devicePixelRatioF();
     if (blurredImage.size() != target.size() * scale || blurredImage.devicePixelRatio() != scale) {
         blurredImage = blurredPreview(image, source, target.size(), scale);
     }
+    painter.save();
     painter.setOpacity(progress);
     painter.drawPixmap(target, blurredImage);
     painter.fillRect(target, Theme::color("mediaScrim"));
 
     const QColor textColor = Theme::color("textPrimary");
-    QFont labelFont = font();
+    QFont labelFont = painter.font();
     labelFont.setPixelSize(Theme::metric("fontCaption"));
     labelFont.setWeight(QFont::DemiBold);
     painter.setFont(labelFont);
     painter.setPen(textColor);
-    painter.drawText(rect(), Qt::AlignCenter, QStringLiteral("Vergrößern"));
+    painter.drawText(bounds, Qt::AlignCenter, label);
 
     constexpr int iconSize = 14;
-    const int iconTop = (height() - painter.fontMetrics().height()) / 2 - Theme::metric("spaceTight") - iconSize;
+    const int iconTop = bounds.y() + (bounds.height() - painter.fontMetrics().height()) / 2
+        - Theme::metric("spaceTight") - iconSize;
     static const QIcon expandIcon = Icons::get(Icons::Expand, textColor);
-    expandIcon.paint(&painter, QRect((width() - iconSize) / 2, iconTop, iconSize, iconSize));
+    expandIcon.paint(&painter, QRect(bounds.x() + (bounds.width() - iconSize) / 2, iconTop, iconSize, iconSize));
+    painter.restore();
 }
 
 void showMediaImage(QWidget *parent, const QString &file) {

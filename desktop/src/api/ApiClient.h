@@ -15,6 +15,7 @@
 #include "../models/Book.h"
 #include "../models/TextEntry.h"
 #include "../models/Media.h"
+#include "../models/MediaAsset.h"
 #include "../models/Track.h"
 #include "../models/Rss.h"
 #include "../models/Routine.h"
@@ -263,6 +264,19 @@ public:
     void transferFile(const FileLocation &source, const FileLocation &destination, bool moving,
                       QObject &context, LoadFinished finished);
     void uploadFile(const FileLocation &location, const QString &localFile, QObject &context, LoadFinished finished);
+    void getMediaAssets(MediaAssetFilter filter, int albumId, int before, QObject &context,
+                        std::function<void(std::optional<MediaAssetPage>)> received);
+    void getMediaAlbums(QObject &context, std::function<void(std::vector<MediaAlbum>)> received);
+    void importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished);
+    void getMediaThumbnail(int id, QObject &context, std::function<void(const QPixmap &)> received);
+    static QUrl mediaAssetUrl(int id);
+    void downloadMediaAsset(int id, const QString &localFile);
+    void downloadMediaImage(int id, bool webp, const QString &localFile, LoadFinished finished);
+    void setMediaAssetFavorite(int id, bool favorite, QObject &context, LoadFinished finished);
+    void assignMediaAssets(const QList<int> &ids, int albumId, QObject &context, LoadFinished finished);
+    void deleteMediaAssets(const QList<int> &ids, QObject &context, LoadFinished finished);
+    void saveMediaAlbum(int id, const QString &name, QObject &context, LoadFinished finished);
+    void deleteMediaAlbum(int id, QObject &context, LoadFinished finished);
     void downloadFile(const FileLocation &location, const QString &localFile);
     void getDueFlashcards();
     void getDueFlashcardCount(LoadFinished finished = {});
@@ -359,6 +373,9 @@ private:
     void sendFileChange(const QUrl &url, const QByteArray &method, const QJsonObject &body,
                         QObject &context, LoadFinished finished);
     void finishFileChange(QNetworkReply *reply, QObject &context, LoadFinished finished);
+    void uploadLocalFile(QNetworkRequest request, const QByteArray &method, const QString &localFile,
+                         QObject &context, LoadFinished finished);
+    void downloadLocalFile(const QUrl &url, const QString &localFile, LoadFinished finished = {});
     void sendNextPlaybackEvent();
     void advancePlaybackEvent();
     void sendShortTermLearningChange(const QString &path, const QByteArray &method,

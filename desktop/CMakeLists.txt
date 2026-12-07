@@ -16,6 +16,7 @@ find_package(Qt6 COMPONENTS
         Widgets
         Network
         Multimedia
+        MultimediaWidgets
         REQUIRED)
 
 set(MISA_WINDOWS_ICON assets/icons/app/misa.ico)
@@ -35,6 +36,7 @@ add_executable(desktop
         src/api/ApiClientBooks.cpp
         src/api/ApiClientContexts.cpp
         src/api/ApiClientFiles.cpp
+        src/api/ApiClientMediaAssets.cpp
         src/api/ApiClientIdeas.cpp
         src/api/ApiClientJournal.cpp
         src/api/ApiClientTextEntries.cpp
@@ -146,6 +148,8 @@ add_executable(desktop
         src/ui/TextCollectionView.h
         src/ui/FileView.cpp
         src/ui/FileView.h
+        src/ui/GalleryView.cpp
+        src/ui/GalleryView.h
         src/ui/MediaView.cpp
         src/ui/MediaView.h
         src/ui/MediaDetailView.cpp
@@ -177,6 +181,7 @@ add_executable(desktop
         src/models/Book.h
         src/models/TextEntry.h
         src/models/Media.h
+        src/models/MediaAsset.h
         src/models/Track.h
         src/models/Rss.h
         src/models/Source.h
@@ -214,6 +219,7 @@ target_link_libraries(desktop
         Qt6::Widgets
         Qt6::Network
         Qt6::Multimedia
+        Qt6::MultimediaWidgets
 )
 
 if (WIN32)
@@ -292,6 +298,9 @@ qt_add_resources(desktop "icons"
         assets/icons/features/music-genre-pop-sparkler.png
         assets/icons/features/music-genre-rock-guitar.png
         assets/icons/features/film.png
+        assets/icons/features/gallery.png
+        assets/icons/features/like.png
+        assets/icons/features/love-favorite-heart.png
         assets/icons/features/sound.png
         assets/icons/features/node.png
         assets/icons/features/pause-button.png

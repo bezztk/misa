@@ -1024,6 +1024,18 @@ const char navigationList[] = R"(
     }
 )";
 
+const char galleryNavigation[] = R"(
+    QTreeWidget {
+        background: transparent;
+        border: 0;
+        border-right: ${borderWidth}px solid ${borderSubtle};
+        outline: 0;
+        padding: ${spaceSm}px 0;
+    }
+    QTreeWidget::item { min-height: ${formFieldHeight}px; padding-left: ${spaceMd}px; }
+    QTreeWidget::item:selected { background: ${stateSelected}; color: ${textPrimary}; }
+)";
+
 const char navigationSegments[] = R"(
     QPushButton {
         background: ${surfaceRaised};

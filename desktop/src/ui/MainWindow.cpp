@@ -18,6 +18,7 @@
 #include "TextCollectionView.h"
 #include "JournalView.h"
 #include "FileView.h"
+#include "GalleryView.h"
 #include "TaskView.h"
 #include "PersonView.h"
 #include "WorkspaceManager.h"
@@ -206,6 +207,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, &MainWindow::openMedia);
     connect(navigation, &NavigationSidebar::importMediaRequested,
             this, [this] { openMedia()->openImportDialog(); });
+    connect(navigation, &NavigationSidebar::openGalleryRequested, this, &MainWindow::openGallery);
+    connect(navigation, &NavigationSidebar::importGalleryMediaRequested, this, [this] { openGallery()->importMedia(); });
+    connect(navigation, &NavigationSidebar::createGalleryAlbumRequested, this, [this] { openGallery()->createAlbum(); });
     connect(navigation, &NavigationSidebar::openMusicRequested, this, &MainWindow::openMusic);
     connect(navigation, &NavigationSidebar::importMusicRequested,
             this, [this] { openMusic()->openImportDialog(); });
@@ -278,6 +282,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
         else if (key == "ideas") openIdeas();
         else if (key == "learning") openLearning();
         else if (key == "media") openMedia();
+        else if (key == "gallery") openGallery();
     });
     auto *routineClock = new QTimer(this);
     connect(routineClock, &QTimer::timeout, this, [this] {
@@ -633,6 +638,13 @@ MediaView *MainWindow::openMedia() {
     view->showOverview();
     view->refresh();
     return view;
+}
+
+GalleryView *MainWindow::openGallery() {
+    return static_cast<GalleryView *>(workspaceManager->openView(
+        "gallery", "Galerie", Icons::get(Icons::Gallery),
+        [this] { return new GalleryView(apiClient); }
+    ));
 }
 
 MusicView *MainWindow::openMusic() {

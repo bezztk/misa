@@ -1,0 +1,607 @@
+#include "GalleryView.h"
+
+#include "../api/ApiClient.h"
+#include "DialogUtils.h"
+#include "ImageLightbox.h"
+#include "MediaImages.h"
+#include "Theme.h"
+#include "resources/Icons.h"
+
+#include <QApplication>
+#include <QAudioOutput>
+#include <QCursor>
+#include <QDialog>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QListWidget>
+#include <QMediaPlayer>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPersistentModelIndex>
+#include <QPointer>
+#include <QPushButton>
+#include <QScreen>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QStyledItemDelegate>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+#include <QVideoWidget>
+
+#include <memory>
+
+namespace {
+constexpr int minimumTile = 164;
+constexpr int maxThumbnailRequests = 8;
+constexpr int filterRole = Qt::UserRole;
+constexpr int albumRole = Qt::UserRole + 1;
+
+QString durationText(const qint64 milliseconds) {
+    const auto seconds = milliseconds / 1000;
+    const auto minutes = seconds / 60;
+    const QString time = QString("%1:%2").arg(minutes % 60, 2, 10, QLatin1Char('0'))
+        .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+    return minutes >= 60 ? QString::number(minutes / 60) + ":" + time : time;
+}
+
+QRect tileBounds(const QRect &slot) {
+    const int gap = Theme::metric("spaceSm");
+    return slot.adjusted(0, 0, -gap, -gap);
+}
+
+QRect openArea(const QRect &tile) {
+    QRect area(QPoint(), QSize(96, 62));
+    area.moveCenter(tile.center());
+    return area;
+}
+
+QTreeWidgetItem *filterItem(QTreeWidgetItem &parent, const QString &text, const MediaAssetFilter filter,
+                            const int albumId = 0) {
+    auto *item = new QTreeWidgetItem(&parent, {text});
+    item->setData(0, filterRole, static_cast<int>(filter));
+    item->setData(0, albumRole, albumId);
+    return item;
+}
+
+QTreeWidgetItem *sectionItem(QTreeWidget &tree, const QString &text) {
+    auto *item = new QTreeWidgetItem(&tree, {text});
+    item->setFlags(Qt::ItemIsEnabled);
+    item->setForeground(0, Theme::color("textSecondary"));
+    QFont font = tree.font();
+    font.setWeight(QFont::DemiBold);
+    item->setFont(0, font);
+    return item;
+}
+
+void paintBadge(QPainter &painter, const QRect &bounds, const QIcon &icon, const int inset) {
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(Theme::color("mediaScrim"));
+    painter.drawRoundedRect(bounds, 4, 4);
+    icon.paint(&painter, bounds.adjusted(inset, inset, -inset, -inset));
+}
+}
+
+class GalleryTileDelegate final : public QStyledItemDelegate {
+public:
+    GalleryTileDelegate(GalleryView &view, QListWidget &grid)
+        : QStyledItemDelegate(&grid), view(view), hover(*this, [&grid] { grid.viewport()->update(); }) {}
+
+    void setHovered(const QModelIndex &index) {
+        if (index == hovered && index.isValid()) {
+            if (!active) hover.animate(true);
+            active = true;
+        } else if (index.isValid()) {
+            hovered = index;
+            hover.reset();
+            hover.animate(true);
+            active = true;
+        } else if (active) {
+            active = false;
+            hover.animate(false);
+        }
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        const MediaAsset &asset = view.assets[index.row()];
+        const QRect tile = tileBounds(option.rect);
+        if (tile.isEmpty()) return;
+        const QPixmap preview = view.thumbnail(asset.id);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setRenderHint(QPainter::SmoothPixmapTransform);
+        QPainterPath outline;
+        outline.addRoundedRect(tile, 4, 4);
+        painter->setClipPath(outline, Qt::IntersectClip);
+        painter->fillRect(tile, Theme::color("surfaceRaised"));
+        if (!preview.isNull()) {
+            const QRect source = mediaImageCrop(preview, tile.size());
+            painter->drawPixmap(tile, preview, source);
+            if (!asset.isVideo() && index == hovered) {
+                hover.paint(*painter, preview, source, tile, tile, painter->device()->devicePixelRatioF(),
+                            QStringLiteral("Expand"));
+            }
+        }
+        if (asset.isVideo()) {
+            static const QIcon play = Icons::get(Icons::Play);
+            QRect playRect(QPoint(), QSize(38, 38));
+            playRect.moveCenter(tile.center());
+            paintBadge(*painter, playRect, play, 10);
+            const QString duration = durationText(asset.durationMs);
+            const int gap = Theme::metric("spaceXs");
+            const int height = option.fontMetrics.height() + 2 * gap;
+            const int width = option.fontMetrics.horizontalAdvance(duration) + 2 * gap;
+            const QRect time(tile.right() - gap - width + 1, tile.bottom() - gap - height + 1, width, height);
+            painter->setBrush(Theme::color("mediaScrim"));
+            painter->setPen(Qt::NoPen);
+            painter->drawRoundedRect(time, 4, 4);
+            painter->setPen(Theme::color("textPrimary"));
+            painter->drawText(time, Qt::AlignCenter, duration);
+        }
+        if (asset.favorite) {
+            static const QIcon favorite = Icons::get(Icons::Like);
+            const int gap = Theme::metric("spaceXs");
+            paintBadge(*painter, QRect(tile.right() - gap - 23, tile.top() + gap, 24, 24), favorite, 4);
+        }
+        if (option.state.testFlag(QStyle::State_Selected) || option.state.testFlag(QStyle::State_HasFocus)) {
+            const bool selected = option.state.testFlag(QStyle::State_Selected);
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(Theme::color(selected ? "accent" : "borderFocus"), selected ? 3 : 1));
+            painter->drawRoundedRect(tile.adjusted(2, 2, -2, -2), 3, 3);
+            if (selected) {
+                static const QIcon check = Icons::get(Icons::Check);
+                paintBadge(*painter, QRect(tile.topLeft() + QPoint(6, 6), QSize(22, 22)), check, 4);
+            }
+        }
+        painter->restore();
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
+        return static_cast<const QListWidget *>(parent())->gridSize();
+    }
+
+private:
+    GalleryView &view;
+    mutable ImageExpandHover hover;
+    QPersistentModelIndex hovered;
+    bool active = false;
+};
+
+GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
+    : QWidget(parent), apiClient(apiClient) {
+    auto *layout = new QHBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    sidebar = new QTreeWidget(this);
+    sidebar->setAccessibleName("Galerie-Navigation");
+    sidebar->setHeaderHidden(true);
+    sidebar->setRootIsDecorated(false);
+    sidebar->setItemsExpandable(false);
+    sidebar->setUniformRowHeights(true);
+    sidebar->setTextElideMode(Qt::ElideRight);
+    sidebar->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sidebar->setFixedWidth(180);
+    sidebar->setStyleSheet(Theme::style(Theme::galleryNavigation));
+    sidebar->setContextMenuPolicy(Qt::CustomContextMenu);
+    auto &root = *sidebar->invisibleRootItem();
+    allMedia = filterItem(root, "Alle Medien", MediaAssetFilter::All);
+    filterItem(root, "Favoriten", MediaAssetFilter::Favorites);
+    filterItem(root, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
+    userAlbums = sectionItem(*sidebar, "Eigene Alben");
+    sectionItem(*sidebar, "Systemalben");
+    sidebar->setCurrentItem(allMedia);
+    layout->addWidget(sidebar);
+
+    auto *content = new QWidget(this);
+    auto *mediaLayout = new QVBoxLayout(content);
+    const int gap = Theme::metric("spaceSm");
+    mediaLayout->setContentsMargins(gap, gap, 0, 0);
+    notice = new QLabel(content);
+    notice->setAlignment(Qt::AlignCenter);
+    notice->setWordWrap(true);
+    mediaLayout->addWidget(notice, 1);
+
+    grid = new QListWidget(content);
+    grid->setAccessibleName("Galerie-Medien");
+    grid->setViewMode(QListView::IconMode);
+    grid->setFlow(QListView::LeftToRight);
+    grid->setWrapping(true);
+    grid->setResizeMode(QListView::Adjust);
+    grid->setLayoutMode(QListView::Batched);
+    grid->setMovement(QListView::Static);
+    grid->setUniformItemSizes(true);
+    grid->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    grid->setContextMenuPolicy(Qt::CustomContextMenu);
+    grid->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    grid->setFrameShape(QFrame::NoFrame);
+    grid->viewport()->setMouseTracking(true);
+    grid->viewport()->installEventFilter(this);
+    grid->installEventFilter(this);
+    tiles = new GalleryTileDelegate(*this, *grid);
+    grid->setItemDelegate(tiles);
+    updateGridSize();
+    mediaLayout->addWidget(grid, 1);
+    layout->addWidget(content, 1);
+
+    connect(sidebar, &QTreeWidget::currentItemChanged, this,
+            [this](const QTreeWidgetItem *item, QTreeWidgetItem *previous) {
+        if (item && item->flags().testFlag(Qt::ItemIsSelectable)) {
+            resetMedia();
+        } else {
+            const QSignalBlocker quiet(sidebar);
+            sidebar->setCurrentItem(previous ? previous : allMedia);
+        }
+    });
+    connect(sidebar, &QTreeWidget::customContextMenuRequested, this, &GalleryView::showAlbumMenu);
+    connect(grid, &QListWidget::customContextMenuRequested, this, &GalleryView::showMediaMenu);
+    connect(grid, &QListWidget::doubleClicked, this, &GalleryView::openMedia);
+    connect(grid, &QListWidget::clicked, this, [this](const QModelIndex &index) {
+        const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
+        if (QApplication::keyboardModifiers() == Qt::NoModifier
+            && openArea(tileBounds(grid->visualRect(index))).contains(point)) {
+            openMedia(index);
+        }
+    });
+    auto *scroll = grid->verticalScrollBar();
+    connect(scroll, &QScrollBar::valueChanged, this, [this] {
+        updateHover();
+        loadNearEnd();
+    });
+    connect(scroll, &QScrollBar::rangeChanged, this, [this] { loadNearEnd(); });
+
+    refreshAlbums();
+    resetMedia();
+}
+
+void GalleryView::refreshAlbums() {
+    const int revision = ++albumRevision;
+    apiClient.getMediaAlbums(*this, [this, revision](std::vector<MediaAlbum> result) {
+        if (revision != albumRevision) return;
+        const auto *selected = sidebar->currentItem();
+        const int albumId = selected ? selected->data(0, albumRole).toInt() : 0;
+        const QSignalBlocker quiet(sidebar);
+        qDeleteAll(userAlbums->takeChildren());
+        albums = std::move(result);
+        QTreeWidgetItem *currentAlbum = nullptr;
+        for (const MediaAlbum &album : albums) {
+            auto *item = filterItem(*userAlbums, album.name, MediaAssetFilter::Album, album.id);
+            item->setToolTip(0, album.name);
+            if (album.id == albumId) currentAlbum = item;
+        }
+        userAlbums->setExpanded(true);
+        if (albumId) {
+            sidebar->setCurrentItem(currentAlbum ? currentAlbum : allMedia);
+            if (!currentAlbum) resetMedia();
+        }
+    });
+}
+
+void GalleryView::resetMedia() {
+    ++mediaRevision;
+    loading = false;
+    nextPage = 0;
+    tiles->setHovered({});
+    grid->clear();
+    assets.clear();
+    grid->hide();
+    notice->setText("Medien werden geladen …");
+    notice->show();
+    loadPage();
+}
+
+void GalleryView::loadPage() {
+    const auto *item = sidebar->currentItem();
+    if (!item || loading) return;
+    loading = true;
+    const int revision = mediaRevision;
+    const auto filter = static_cast<MediaAssetFilter>(item->data(0, filterRole).toInt());
+    apiClient.getMediaAssets(filter, item->data(0, albumRole).toInt(), nextPage, *this,
+        [this, revision](std::optional<MediaAssetPage> page) {
+            if (revision != mediaRevision) return;
+            if (!page) {
+                if (assets.empty()) notice->setText("Die Galerie konnte nicht geladen werden.");
+                loading = false;
+                return;
+            }
+            nextPage = page->next;
+            for (auto &asset : page->assets) {
+                auto *row = new QListWidgetItem(asset.filename);
+                row->setToolTip(asset.filename);
+                assets.push_back(std::move(asset));
+                grid->addItem(row);
+            }
+            loading = false;
+            if (assets.empty()) {
+                notice->setText("Keine Medien vorhanden");
+            } else {
+                notice->hide();
+                grid->show();
+                QTimer::singleShot(0, this, &GalleryView::loadNearEnd);
+            }
+        });
+}
+
+void GalleryView::loadNearEnd() {
+    const auto *scroll = grid->verticalScrollBar();
+    if (nextPage && grid->isVisible() && scroll->maximum() - scroll->value() <= grid->gridSize().height() * 2) {
+        loadPage();
+    }
+}
+
+void GalleryView::updateGridSize() {
+    const int width = grid->viewport()->width();
+    const int slot = qMax(1, width / qMax(1, width / minimumTile));
+    const QSize size(slot, slot);
+    if (grid->gridSize() != size) grid->setGridSize(size);
+}
+
+void GalleryView::updateHover() {
+    const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
+    const QModelIndex index = grid->viewport()->rect().contains(point) ? grid->indexAt(point) : QModelIndex{};
+    const QRect tile = tileBounds(grid->visualRect(index));
+    const bool overTile = index.isValid() && tile.contains(point);
+    tiles->setHovered(overTile && !assets[index.row()].isVideo() ? index : QModelIndex{});
+    grid->viewport()->setCursor(overTile && openArea(tile).contains(point) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+}
+
+bool GalleryView::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == grid->viewport()) {
+        switch (event->type()) {
+            case QEvent::Resize:
+                updateGridSize();
+                QTimer::singleShot(0, this, &GalleryView::loadNearEnd);
+                break;
+            case QEvent::MouseMove:
+                updateHover();
+                break;
+            case QEvent::Leave:
+                tiles->setHovered({});
+                grid->viewport()->unsetCursor();
+                break;
+            default: break;
+        }
+    } else if (watched == grid && event->type() == QEvent::KeyPress) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+            openMedia(grid->currentIndex());
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+QPixmap GalleryView::thumbnail(const int id) {
+    if (const auto *preview = thumbnails.object(id)) return *preview;
+    if (thumbnailRequests.size() >= maxThumbnailRequests || thumbnailRequests.contains(id)) return {};
+    thumbnailRequests.insert(id);
+    apiClient.getMediaThumbnail(id, *this, [this, id](const QPixmap &preview) {
+        thumbnailRequests.remove(id);
+        thumbnails.insert(id, new QPixmap(preview));
+        grid->viewport()->update();
+    });
+    return {};
+}
+
+void GalleryView::importMedia() {
+    const QString file = showOpenFileDialog(this, "Medium hinzufügen", {},
+        "Bilder und Videos (*.jpg *.jpeg *.png *.gif *.bmp *.webp *.mp4 *.m4v *.mov *.mkv *.webm *.avi)");
+    if (file.isEmpty()) return;
+    apiClient.importMediaAsset(file, *this, [this](const bool success) {
+        if (!success) return;
+        if (sidebar->currentItem() == allMedia) resetMedia();
+        else sidebar->setCurrentItem(allMedia);
+    });
+}
+
+void GalleryView::createAlbum() {
+    editAlbum(0, {});
+}
+
+void GalleryView::editAlbum(const int id, const QString &name) {
+    const auto entered = showTextInputDialog(this, id ? "Album umbenennen" : "Album erstellen",
+        "Name", id ? "Speichern" : "Erstellen", name);
+    if (!entered || entered->trimmed().isEmpty()) return;
+    apiClient.saveMediaAlbum(id, entered->trimmed(), *this, [this](const bool success) {
+        if (success) refreshAlbums();
+    });
+}
+
+void GalleryView::showAlbumMenu(const QPoint &position) {
+    const auto *item = sidebar->itemAt(position);
+    if (!item) return;
+    const int id = item->data(0, albumRole).toInt();
+    if (!id) return;
+    const QString name = item->text(0);
+    QMenu menu(this);
+    menu.addAction(Icons::get(Icons::Edit), "Album umbenennen", this, [this, id, name] { editAlbum(id, name); });
+    menu.addAction(Icons::get(Icons::Delete), "Album löschen", this, [this, id, name] {
+        if (QMessageBox::question(this, "Album löschen",
+                QString("„%1“ löschen? Die Medien bleiben erhalten.").arg(name),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+        apiClient.deleteMediaAlbum(id, *this, [this, id](const bool success) {
+            if (!success) return;
+            if (sidebar->currentItem()->data(0, albumRole).toInt() == id) {
+                sidebar->setCurrentItem(allMedia);
+            } else {
+                resetMedia();
+            }
+            refreshAlbums();
+        });
+    });
+    menu.exec(sidebar->viewport()->mapToGlobal(position));
+}
+
+void GalleryView::showMediaMenu(const QPoint &position) {
+    const QModelIndex index = grid->indexAt(position);
+    if (!index.isValid()) return;
+    auto *selection = grid->selectionModel();
+    if (!selection->isSelected(index)) {
+        selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+    }
+    QList<int> ids;
+    bool hasAlbum = false;
+    for (const QModelIndex &selected : selection->selectedIndexes()) {
+        const auto &asset = assets[selected.row()];
+        ids.append(asset.id);
+        hasAlbum |= asset.albumId != 0;
+    }
+    const MediaAsset asset = assets[index.row()];
+    const bool single = ids.size() == 1;
+    const auto refresh = [this](const bool success) { if (success) resetMedia(); };
+    QMenu menu(this);
+    if (single) {
+        menu.addAction("Datei herunterladen", this, [this, asset] {
+            const QString path = showSaveFileDialog(this, "Datei herunterladen", asset.filename);
+            if (!path.isEmpty()) apiClient.downloadMediaAsset(asset.id, path);
+        });
+    }
+    auto *edit = menu.addMenu(Icons::get(Icons::Edit), "Bearbeiten");
+    auto *assign = edit->addMenu("Album zuordnen");
+    assign->setEnabled(!albums.empty());
+    for (const MediaAlbum &album : albums) {
+        assign->addAction(album.name, this, [this, ids, albumId = album.id, refresh] {
+            apiClient.assignMediaAssets(ids, albumId, *this, refresh);
+        });
+    }
+    auto *unassign = edit->addAction("Albumzuordnung entfernen", this, [this, ids, refresh] {
+        apiClient.assignMediaAssets(ids, 0, *this, refresh);
+    });
+    unassign->setEnabled(hasAlbum);
+    if (single) {
+        edit->addAction(Icons::get(Icons::Favorite), asset.favorite ? "Favorit entfernen" : "Als Favorit markieren",
+            this, [this, asset] {
+                const bool favorite = !asset.favorite;
+                apiClient.setMediaAssetFavorite(asset.id, favorite, *this, [this, id = asset.id, favorite](const bool success) {
+                    if (!success) return;
+                    if (sidebar->currentItem()->data(0, filterRole).toInt() == static_cast<int>(MediaAssetFilter::Favorites)) {
+                        resetMedia();
+                    } else {
+                        for (auto &item : assets) {
+                            if (item.id == id) {
+                                item.favorite = favorite;
+                                grid->viewport()->update();
+                                break;
+                            }
+                        }
+                    }
+                });
+            });
+    }
+    menu.addAction(Icons::get(Icons::Delete), single ? "Medium löschen" : "Medien löschen",
+        this, [this, ids, asset, single, refresh] {
+            const QString question = single ? QString("„%1“ löschen?").arg(asset.filename)
+                : QString("%1 Medien löschen?").arg(ids.size());
+            if (QMessageBox::question(this, "Medien löschen", question,
+                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+                apiClient.deleteMediaAssets(ids, *this, refresh);
+            }
+        });
+    menu.exec(grid->viewport()->mapToGlobal(position));
+}
+
+void GalleryView::openMedia(const QModelIndex &index) {
+    if (!index.isValid()) return;
+    const MediaAsset asset = assets[index.row()];
+    if (asset.isVideo()) playVideo(asset);
+    else openImage(asset);
+}
+
+void GalleryView::openImage(const MediaAsset &asset) {
+    const auto download = std::make_shared<QTemporaryDir>();
+    if (!download->isValid()) {
+        QMessageBox::warning(this, "Bild öffnen", download->errorString());
+        return;
+    }
+    const bool webp = asset.mimeType == "image/webp";
+    const QString path = download->filePath(webp ? QStringLiteral("preview.png") : QStringLiteral("original"));
+    ImageLightbox lightbox(*this);
+    const QSize maximum = screen()->size() * screen()->devicePixelRatio();
+    const QPointer<ImageLightbox> dialog(&lightbox);
+    apiClient.downloadMediaImage(asset.id, webp, path, [dialog, path, download, maximum](const bool success) {
+        if (!dialog) return;
+        if (!success) {
+            QTimer::singleShot(0, dialog, &QDialog::reject);
+            return;
+        }
+        loadMediaPixmap(*dialog, path, maximum, [dialog, download](const QPixmap &pixmap) {
+            if (!dialog) return;
+            if (pixmap.isNull()) {
+                dialog->reject();
+                QMessageBox::warning(dialog->parentWidget(), "Bild öffnen", "Das Bild konnte nicht angezeigt werden.");
+            } else {
+                dialog->setPixmap(pixmap);
+            }
+        }, true);
+    });
+    lightbox.exec();
+}
+
+void GalleryView::playVideo(const MediaAsset &asset) {
+    QDialog dialog(window());
+    dialog.setWindowTitle(asset.filename);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *video = new QVideoWidget(&dialog);
+    video->setAspectRatioMode(Qt::KeepAspectRatio);
+    layout->addWidget(video, 1);
+
+    auto *status = new QLabel(&dialog);
+    status->setWordWrap(true);
+    status->hide();
+    layout->addWidget(status);
+
+    auto *controls = new QHBoxLayout;
+    auto *play = new QPushButton(Icons::get(Icons::Play), "Wiedergabe", &dialog);
+    auto *seek = new QSlider(Qt::Horizontal, &dialog);
+    seek->setAccessibleName("Wiedergabeposition");
+    seek->setRange(0, 1000);
+    seek->setEnabled(false);
+    auto *time = new QLabel("00:00 / " + durationText(asset.durationMs), &dialog);
+    controls->addWidget(play);
+    controls->addWidget(seek, 1);
+    controls->addWidget(time);
+    layout->addLayout(controls);
+
+    QAudioOutput audio;
+    QMediaPlayer player;
+    player.setAudioOutput(&audio);
+    player.setVideoOutput(video);
+    connect(play, &QPushButton::clicked, &dialog, [&player] {
+        if (player.isPlaying()) player.pause();
+        else player.play();
+    });
+    connect(&player, &QMediaPlayer::playingChanged, &dialog, [play](const bool playing) {
+        play->setText(playing ? "Pause" : "Wiedergabe");
+        play->setIcon(Icons::get(playing ? Icons::Pause : Icons::Play));
+    });
+    const auto updateTime = [&player, time, seek, duration = asset.durationMs] {
+        const qint64 total = player.duration() > 0 ? player.duration() : duration;
+        time->setText(durationText(player.position()) + " / " + durationText(total));
+        if (!seek->isSliderDown() && total > 0) seek->setValue(int(player.position() * 1000 / total));
+    };
+    connect(&player, &QMediaPlayer::positionChanged, &dialog, updateTime);
+    connect(&player, &QMediaPlayer::durationChanged, &dialog, updateTime);
+    connect(&player, &QMediaPlayer::seekableChanged, seek, &QSlider::setEnabled);
+    connect(seek, &QSlider::actionTriggered, &dialog, [&player, seek] {
+        player.setPosition(player.duration() * seek->sliderPosition() / 1000);
+    });
+    connect(&player, &QMediaPlayer::errorOccurred, &dialog, [status, play](QMediaPlayer::Error, const QString &error) {
+        status->setText("Das Video konnte nicht wiedergegeben werden. " + error);
+        status->show();
+        play->setEnabled(false);
+    });
+
+    prepareDialog(dialog);
+    dialog.resize((window()->size() * 0.8).boundedTo(QSize(1100, 780)));
+    player.setSource(ApiClient::mediaAssetUrl(asset.id));
+    player.play();
+    execDialog(dialog);
+}

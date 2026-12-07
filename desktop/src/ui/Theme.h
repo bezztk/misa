@@ -64,6 +64,7 @@ extern const char mainNavigation[];
 extern const char mediaDetail[];
 extern const char mediaLibrary[];
 extern const char navigationList[];
+extern const char galleryNavigation[];
 extern const char numberPicker[];
 extern const char navigationSegments[];
 extern const char rssSeparator[];

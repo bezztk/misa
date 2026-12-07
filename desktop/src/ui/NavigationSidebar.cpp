@@ -368,6 +368,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), cardContainer);
     auto *mediaSection = new MediaNavigationSection(cardContainer);
+    auto *gallerySection = new NavigationCard("Galerie", Icons::get(Icons::Gallery), cardContainer);
     auto *musicSection = new NavigationCard("Musik", Icons::get(Icons::Music), cardContainer);
     auto *filesSection = new NavigationCard("Dateien", Icons::get(Icons::Folder), cardContainer);
     const std::pair<QString, NavigationCard *> mainSections[] = {
@@ -379,7 +380,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"learning", learningSection}, {"rss", rssSection},
         {"sources", sourcesSection}, {"text-entries", textCollectionSection},
         {"books", booksSection}, {"media", mediaSection},
-        {"music", musicSection}, {"files", filesSection}
+        {"gallery", gallerySection}, {"music", musicSection}, {"files", filesSection}
     };
 
     const auto showPersonMenu = [this](const QPoint &position) {
@@ -499,6 +500,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openFilesRequested);
     connect(mediaSection, &MediaNavigationSection::importRequested,
             this, &NavigationSidebar::importMediaRequested);
+    connect(gallerySection, &NavigationCard::activated, this, &NavigationSidebar::openGalleryRequested);
+    connect(gallerySection, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
+        QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Add), "Medium hinzufügen", this, &NavigationSidebar::importGalleryMediaRequested);
+        menu.addAction(Icons::get(Icons::Folder), "Album erstellen", this, &NavigationSidebar::createGalleryAlbumRequested);
+        menu.exec(position);
+    });
     connect(musicSection, &NavigationCard::activated, this, &NavigationSidebar::openMusicRequested);
     connect(musicSection, &NavigationCard::contextMenuRequested, this, showMusicMenu);
     connect(rssSection, &RssNavigationSection::createFeedRequested,

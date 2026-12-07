@@ -1,9 +1,9 @@
 use crate::api::handlers::{
     book_handler, calendar_entry_handler, comment_handler, context_handler, document_handler,
     domain_handler, entity_handler, file_handler, flashcard_handler, goal_handler, idea_handler,
-    journal_handler, media_handler, metadata_handler, music_handler, person_handler,
-    routine_handler, rss_handler, short_term_learning_handler, source_handler, task_handler,
-    text_entry_handler,
+    journal_handler, media_asset_handler, media_handler, metadata_handler, music_handler,
+    person_handler, routine_handler, rss_handler, short_term_learning_handler, source_handler,
+    task_handler, text_entry_handler,
 };
 use axum::{
     Router,
@@ -13,6 +13,37 @@ use sqlx::PgPool;
 
 pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
     let api_routes = Router::new()
+        .route(
+            "/media-assets",
+            get(media_asset_handler::list)
+                .post(media_asset_handler::upload)
+                .delete(media_asset_handler::delete),
+        )
+        .route("/media-assets/album", put(media_asset_handler::assign))
+        .route(
+            "/media-assets/{id}",
+            get(media_asset_handler::get).patch(media_asset_handler::set_favorite),
+        )
+        .route(
+            "/media-assets/{id}/original",
+            get(media_asset_handler::original),
+        )
+        .route(
+            "/media-assets/{id}/thumbnail",
+            get(media_asset_handler::thumbnail),
+        )
+        .route(
+            "/media-assets/{id}/image-preview",
+            get(media_asset_handler::image_preview),
+        )
+        .route(
+            "/media-albums",
+            get(media_asset_handler::albums).post(media_asset_handler::create_album),
+        )
+        .route(
+            "/media-albums/{id}",
+            patch(media_asset_handler::rename_album).delete(media_asset_handler::delete_album),
+        )
         .route("/books", get(book_handler::list).post(book_handler::create))
         .route(
             "/books/{id}",

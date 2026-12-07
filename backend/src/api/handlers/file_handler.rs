@@ -243,7 +243,7 @@ async fn download(
 async fn upload(
     State(explorer): State<Arc<Explorer>>,
     Query(location): Query<Location>,
-    mut body: Body,
+    body: Body,
 ) -> ApiResult<StatusCode> {
     location.root.require_write()?;
     let (staging, file, location) = on_disk({
@@ -258,15 +258,7 @@ async fn upload(
         }
     })
     .await?;
-    let mut file = tokio::fs::File::from_std(file);
-    while let Some(frame) = body.frame().await {
-        let frame = frame.map_err(|_| ApiError::BadRequest)?;
-        if let Ok(data) = frame.into_data() {
-            file.write_all(&data).await.map_err(file_error)?;
-        }
-    }
-    file.flush().await.map_err(file_error)?;
-    drop(file);
+    receive_file(body, tokio::fs::File::from_std(file)).await?;
     on_disk(move || {
         explorer.write(|| {
             let (parent, name) =
@@ -276,6 +268,16 @@ async fn upload(
     })
     .await?;
     Ok(StatusCode::CREATED)
+}
+
+pub(super) async fn receive_file(mut body: Body, mut file: tokio::fs::File) -> ApiResult<()> {
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|_| ApiError::BadRequest)?;
+        if let Ok(data) = frame.into_data() {
+            file.write_all(&data).await.map_err(file_error)?;
+        }
+    }
+    file.flush().await.map_err(file_error)
 }
 
 async fn create(

@@ -147,6 +147,9 @@ signals:
     void manageTextCategoriesRequested();
     void openMediaRequested();
     void importMediaRequested();
+    void openGalleryRequested();
+    void importGalleryMediaRequested();
+    void createGalleryAlbumRequested();
     void openMusicRequested();
     void importMusicRequested();
     void createMusicGenreRequested();

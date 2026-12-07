@@ -10,13 +10,30 @@
 #include <vector>
 
 class QGridLayout;
+class QPainter;
 struct Media;
 
 QString mediaImagePath(const Media &media, const QString &name, const QString &tmdbPath);
 QString mediaImageFile(const QString &relativePath);
 void loadMediaPixmap(QObject &owner, const QString &file, const QSize &maximumSize,
-                     std::function<void(const QPixmap &)> ready);
+                     std::function<void(const QPixmap &)> ready, bool orient = false);
 void showMediaImage(QWidget *parent, const QString &file);
+
+QRect mediaImageCrop(const QPixmap &image, const QSize &target);
+
+class ImageExpandHover {
+public:
+    ImageExpandHover(QObject &owner, std::function<void()> changed);
+    void animate(bool active);
+    void reset();
+    void clearPreview();
+    void paint(QPainter &painter, const QPixmap &image, const QRect &source, const QRect &target,
+               const QRect &bounds, qreal scale, const QString &label);
+
+private:
+    QVariantAnimation animation;
+    QPixmap blurredImage;
+};
 
 class MediaImage final : public QAbstractButton {
 public:
@@ -31,8 +48,7 @@ protected:
 private:
     Qt::AspectRatioMode mode;
     QPixmap image;
-    QPixmap blurredImage;
-    QVariantAnimation hoverAnimation;
+    ImageExpandHover hover;
     bool expandHover = false;
     int requestId = 0;
 };
