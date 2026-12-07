@@ -1,5 +1,6 @@
 #include "ApiClient.h"
 
+#include <QDateTime>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -60,7 +61,8 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
             const auto asset = item.toObject();
             page.assets.push_back({asset["id"].toInt(), asset["album_id"].toInt(),
                 asset["filename"].toString(), asset["mime_type"].toString(),
-                asset["duration_ms"].toInteger(), asset["is_favorite"].toBool()});
+                asset["duration_ms"].toInteger(), asset["is_favorite"].toBool(),
+                QDateTime::fromString(asset["added_at"].toString(), Qt::ISODate).toLocalTime().date()});
         }
         received(std::move(page));
     });

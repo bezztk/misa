@@ -54,6 +54,7 @@ namespace Icons {
     inline constexpr Resource Flag{.path = ":/assets/icons/features/flag.png"};
     inline constexpr Resource Folder{.path = ":/assets/icons/features/folder.png"};
     inline constexpr Resource Gallery{.path = ":/assets/icons/features/gallery.png"};
+    inline constexpr Resource Images{.path = ":/assets/icons/features/images.png"};
     inline constexpr Resource Favorite{.path = ":/assets/icons/features/love-favorite-heart.png"};
     inline constexpr Resource Like{.path = ":/assets/icons/features/like.png", .appearance = Appearance::Original};
     inline constexpr Resource Goal{.path = ":/assets/icons/features/goal.png"};
@@ -90,6 +91,7 @@ namespace Icons {
     inline constexpr Resource Blocked{.path = ":/assets/icons/actions/blocked.png"};
     inline constexpr Resource Copy{.path = ":/assets/icons/actions/copy.png"};
     inline constexpr Resource Delete{.path = ":/assets/icons/actions/delete.png", .appearance = Appearance::Destructive};
+    inline constexpr Resource Download{.path = ":/assets/icons/actions/download.png"};
     inline constexpr Resource Edit{.path = ":/assets/icons/actions/edit.png"};
     inline constexpr Resource Link{.path = ":/assets/icons/actions/link.png"};
     inline constexpr Resource Open{.path = ":/assets/icons/actions/open.png"};

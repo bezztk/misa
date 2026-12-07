@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDate>
 #include <QString>
 
 #include <vector>
@@ -13,6 +14,7 @@ struct MediaAsset {
     QString mimeType;
     qint64 durationMs;
     bool favorite;
+    QDate addedDate;
 
     bool isVideo() const { return mimeType.startsWith("video/"); }
 };

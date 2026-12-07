@@ -1032,8 +1032,6 @@ const char galleryNavigation[] = R"(
         outline: 0;
         padding: ${spaceSm}px 0;
     }
-    QTreeWidget::item { min-height: ${formFieldHeight}px; padding-left: ${spaceMd}px; }
-    QTreeWidget::item:selected { background: ${stateSelected}; color: ${textPrimary}; }
 )";
 
 const char navigationSegments[] = R"(

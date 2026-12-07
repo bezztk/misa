@@ -1,18 +1,24 @@
 #include "GalleryView.h"
 
 #include "../api/ApiClient.h"
+#include "CoverCard.h"
 #include "DialogUtils.h"
 #include "ImageLightbox.h"
+#include "ListUi.h"
 #include "MediaImages.h"
 #include "Theme.h"
+#include "UiLocale.h"
 #include "resources/Icons.h"
 
 #include <QApplication>
 #include <QAudioOutput>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QCursor>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
@@ -38,7 +44,7 @@
 #include <memory>
 
 namespace {
-constexpr int minimumTile = 164;
+constexpr int minimumTile = 205;
 constexpr int maxThumbnailRequests = 8;
 constexpr int filterRole = Qt::UserRole;
 constexpr int albumRole = Qt::UserRole + 1;
@@ -51,15 +57,24 @@ QString durationText(const qint64 milliseconds) {
     return minutes >= 60 ? QString::number(minutes / 60) + ":" + time : time;
 }
 
-QRect tileBounds(const QRect &slot) {
+int cardInfoHeight() {
+    return Theme::metric("fontBody") + Theme::metric("fontCaption") + Theme::metric("spaceXl");
+}
+
+QRect cardBounds(const QRect &slot) {
     const int gap = Theme::metric("spaceSm");
     return slot.adjusted(0, 0, -gap, -gap);
 }
 
-QRect openArea(const QRect &tile) {
+QRect thumbnailBounds(const QRect &slot) {
+    const QRect card = cardBounds(slot);
+    return QRect(card.topLeft(), QSize(card.width(), card.width()));
+}
+
+QRect openArea(const QRect &thumbnail) {
     QRect area(QPoint(), QSize(96, 62));
-    area.moveCenter(tile.center());
-    return area;
+    area.moveCenter(thumbnail.center());
+    return area.intersected(thumbnail);
 }
 
 QTreeWidgetItem *filterItem(QTreeWidgetItem &parent, const QString &text, const MediaAssetFilter filter,
@@ -73,10 +88,6 @@ QTreeWidgetItem *filterItem(QTreeWidgetItem &parent, const QString &text, const 
 QTreeWidgetItem *sectionItem(QTreeWidget &tree, const QString &text) {
     auto *item = new QTreeWidgetItem(&tree, {text});
     item->setFlags(Qt::ItemIsEnabled);
-    item->setForeground(0, Theme::color("textSecondary"));
-    QFont font = tree.font();
-    font.setWeight(QFont::DemiBold);
-    item->setFont(0, font);
     return item;
 }
 
@@ -86,6 +97,50 @@ void paintBadge(QPainter &painter, const QRect &bounds, const QIcon &icon, const
     painter.drawRoundedRect(bounds, 4, 4);
     icon.paint(&painter, bounds.adjusted(inset, inset, -inset, -inset));
 }
+
+class GalleryNavigationDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        const QSize base = QStyledItemDelegate::sizeHint(option, index);
+        const int rowHeight = Theme::metric("formFieldHeight");
+        return {base.width(), isEntry(index) ? rowHeight : rowHeight + Theme::metric("spaceXs")};
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        const int margin = Theme::metric("spaceSm");
+        const int inset = Theme::metric("spaceLg");
+        const QRect row(margin, option.rect.top(), painter->viewport().width() - 2 * margin, option.rect.height());
+        const bool entry = isEntry(index);
+        QFont font = option.font;
+        const int fontSize = Theme::metric(entry ? "fontTitle" : "fontCaption");
+        font.setPixelSize(fontSize);
+        font.setWeight(Theme::fontWeight(entry ? "fontWeightMedium" : "fontWeightEmphasis"));
+
+        painter->save();
+        if (entry) {
+            paintListItemState(*painter, row, option);
+        }
+        painter->setFont(font);
+        painter->setPen(Theme::color(entry ? "textPrimary" : "textSecondary"));
+        QRect text = row.adjusted(inset, entry ? 0 : Theme::metric("spaceMd"), -inset, 0);
+        if (entry) {
+            const int iconSize = Theme::metric("iconNavigation");
+            const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
+            icon.paint(painter, QRect(text.left(), row.center().y() - iconSize / 2, iconSize, iconSize));
+            text.setLeft(text.left() + iconSize + (index.parent().isValid() ? Theme::metric("spaceLg") : margin));
+        }
+        painter->drawText(text, coverCardTextFlags,
+                          QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, text.width()));
+        painter->restore();
+    }
+
+private:
+    static bool isEntry(const QModelIndex &index) {
+        return index.flags().testFlag(Qt::ItemIsSelectable);
+    }
+};
 }
 
 class GalleryTileDelegate final : public QStyledItemDelegate {
@@ -110,56 +165,64 @@ public:
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const MediaAsset &asset = view.assets[index.row()];
-        const QRect tile = tileBounds(option.rect);
-        if (tile.isEmpty()) return;
+        const QRect card = cardBounds(option.rect);
+        const QRect thumbnail = thumbnailBounds(option.rect);
+        if (thumbnail.isEmpty()) return;
         const QPixmap preview = view.thumbnail(asset.id);
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        const bool focused = option.state.testFlag(QStyle::State_HasFocus);
+        const bool hoveredCard = option.state.testFlag(QStyle::State_MouseOver);
+        const int radius = Theme::metric("radiusMd");
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setRenderHint(QPainter::SmoothPixmapTransform);
         QPainterPath outline;
-        outline.addRoundedRect(tile, 4, 4);
+        outline.addRoundedRect(card, radius, radius);
         painter->setClipPath(outline, Qt::IntersectClip);
-        painter->fillRect(tile, Theme::color("surfaceRaised"));
+        painter->fillRect(card, Theme::color(selected ? "stateSelected" : hoveredCard ? "stateHover" : "surfaceRaised"));
+        painter->fillRect(thumbnail, Theme::color("surfaceInput"));
         if (!preview.isNull()) {
-            const QRect source = mediaImageCrop(preview, tile.size());
-            painter->drawPixmap(tile, preview, source);
+            const QRect source = mediaImageCrop(preview, thumbnail.size());
+            painter->drawPixmap(thumbnail, preview, source);
             if (!asset.isVideo() && index == hovered) {
-                hover.paint(*painter, preview, source, tile, tile, painter->device()->devicePixelRatioF(),
-                            QStringLiteral("Expand"));
+                hover.paint(*painter, preview, source, thumbnail, thumbnail,
+                            painter->device()->devicePixelRatioF(), QStringLiteral("Expand"));
             }
         }
         if (asset.isVideo()) {
             static const QIcon play = Icons::get(Icons::Play);
             QRect playRect(QPoint(), QSize(38, 38));
-            playRect.moveCenter(tile.center());
+            playRect.moveCenter(thumbnail.center());
             paintBadge(*painter, playRect, play, 10);
             const QString duration = durationText(asset.durationMs);
             const int gap = Theme::metric("spaceXs");
             const int height = option.fontMetrics.height() + 2 * gap;
             const int width = option.fontMetrics.horizontalAdvance(duration) + 2 * gap;
-            const QRect time(tile.right() - gap - width + 1, tile.bottom() - gap - height + 1, width, height);
+            const QRect time(thumbnail.right() - gap - width + 1, thumbnail.bottom() - gap - height + 1,
+                             width, height);
             painter->setBrush(Theme::color("mediaScrim"));
             painter->setPen(Qt::NoPen);
             painter->drawRoundedRect(time, 4, 4);
             painter->setPen(Theme::color("textPrimary"));
             painter->drawText(time, Qt::AlignCenter, duration);
         }
-        if (asset.favorite) {
-            static const QIcon favorite = Icons::get(Icons::Like);
-            const int gap = Theme::metric("spaceXs");
-            paintBadge(*painter, QRect(tile.right() - gap - 23, tile.top() + gap, 24, 24), favorite, 4);
-        }
-        if (option.state.testFlag(QStyle::State_Selected) || option.state.testFlag(QStyle::State_HasFocus)) {
-            const bool selected = option.state.testFlag(QStyle::State_Selected);
-            painter->setBrush(Qt::NoBrush);
-            painter->setPen(QPen(Theme::color(selected ? "accent" : "borderFocus"), selected ? 3 : 1));
-            painter->drawRoundedRect(tile.adjusted(2, 2, -2, -2), 3, 3);
-            if (selected) {
-                static const QIcon check = Icons::get(Icons::Check);
-                paintBadge(*painter, QRect(tile.topLeft() + QPoint(6, 6), QSize(22, 22)), check, 4);
-            }
+        paintDetails(*painter, option.font, asset, QRect(card.left(), thumbnail.bottom() + 1,
+                                                        card.width(), cardInfoHeight()));
+        if (selected) {
+            static const QIcon check = Icons::get(Icons::Check);
+            paintBadge(*painter, QRect(thumbnail.topLeft() + QPoint(6, 6), QSize(22, 22)), check, 4);
         }
         painter->restore();
+
+        if (selected || focused) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(Theme::color(focused ? "borderFocus" : "borderControl"),
+                                 Theme::metric("borderWidth")));
+            painter->drawRoundedRect(QRectF(card).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+            painter->restore();
+        }
     }
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
@@ -167,6 +230,35 @@ public:
     }
 
 private:
+    static void paintDetails(QPainter &painter, QFont font, const MediaAsset &asset, const QRect &footer) {
+        const int inset = Theme::metric("spaceMd");
+        const int lineHeight = Theme::metric("fontBody") + Theme::metric("spaceXs");
+        constexpr int favoriteSize = 20;
+        QRect title(footer.left() + inset, footer.top() + (footer.height() - 2 * lineHeight) / 2,
+                    footer.width() - 2 * inset, lineHeight);
+        if (asset.favorite) {
+            static const QIcon favorite = Icons::get(Icons::Like);
+            const QRect icon(footer.right() + 1 - inset - favoriteSize, footer.center().y() - favoriteSize / 2,
+                             favoriteSize, favoriteSize);
+            favorite.paint(&painter, icon);
+            title.setRight(icon.left() - inset);
+        }
+
+        font.setPixelSize(Theme::metric("fontBody"));
+        font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        painter.setFont(font);
+        painter.setPen(Theme::color("textPrimary"));
+        painter.drawText(title, coverCardTextFlags,
+                         QFontMetrics(font).elidedText(asset.filename, Qt::ElideRight, title.width()));
+
+        font.setPixelSize(Theme::metric("fontCaption"));
+        font.setWeight(QFont::Normal);
+        painter.setFont(font);
+        painter.setPen(Theme::color("textSecondary"));
+        painter.drawText(title.translated(0, lineHeight), coverCardTextFlags,
+                         germanUiLocale().toString(asset.addedDate, "dd.MM.yyyy"));
+    }
+
     GalleryView &view;
     mutable ImageExpandHover hover;
     QPersistentModelIndex hovered;
@@ -184,15 +276,18 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     sidebar->setHeaderHidden(true);
     sidebar->setRootIsDecorated(false);
     sidebar->setItemsExpandable(false);
-    sidebar->setUniformRowHeights(true);
     sidebar->setTextElideMode(Qt::ElideRight);
     sidebar->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    sidebar->setFixedWidth(180);
+    sidebar->setFixedWidth(208);
+    sidebar->setItemDelegate(new GalleryNavigationDelegate(sidebar));
+    sidebar->setMouseTracking(true);
+    sidebar->viewport()->setAttribute(Qt::WA_Hover);
     sidebar->setStyleSheet(Theme::style(Theme::galleryNavigation));
     sidebar->setContextMenuPolicy(Qt::CustomContextMenu);
     auto &root = *sidebar->invisibleRootItem();
     allMedia = filterItem(root, "Alle Medien", MediaAssetFilter::All);
-    filterItem(root, "Favoriten", MediaAssetFilter::Favorites);
+    allMedia->setIcon(0, Icons::get(Icons::Images));
+    filterItem(root, "Favoriten", MediaAssetFilter::Favorites)->setIcon(0, Icons::get(Icons::Favorite));
     filterItem(root, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
     userAlbums = sectionItem(*sidebar, "Eigene Alben");
     sectionItem(*sidebar, "Systemalben");
@@ -247,7 +342,7 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     connect(grid, &QListWidget::clicked, this, [this](const QModelIndex &index) {
         const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
         if (QApplication::keyboardModifiers() == Qt::NoModifier
-            && openArea(tileBounds(grid->visualRect(index))).contains(point)) {
+            && openArea(thumbnailBounds(grid->visualRect(index))).contains(point)) {
             openMedia(index);
         }
     });
@@ -340,17 +435,18 @@ void GalleryView::loadNearEnd() {
 void GalleryView::updateGridSize() {
     const int width = grid->viewport()->width();
     const int slot = qMax(1, width / qMax(1, width / minimumTile));
-    const QSize size(slot, slot);
+    const QSize size(slot, slot + cardInfoHeight());
     if (grid->gridSize() != size) grid->setGridSize(size);
 }
 
 void GalleryView::updateHover() {
     const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
     const QModelIndex index = grid->viewport()->rect().contains(point) ? grid->indexAt(point) : QModelIndex{};
-    const QRect tile = tileBounds(grid->visualRect(index));
-    const bool overTile = index.isValid() && tile.contains(point);
-    tiles->setHovered(overTile && !assets[index.row()].isVideo() ? index : QModelIndex{});
-    grid->viewport()->setCursor(overTile && openArea(tile).contains(point) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    const QRect thumbnail = thumbnailBounds(grid->visualRect(index));
+    const bool overThumbnail = index.isValid() && thumbnail.contains(point);
+    tiles->setHovered(overThumbnail && !assets[index.row()].isVideo() ? index : QModelIndex{});
+    grid->viewport()->setCursor(overThumbnail && openArea(thumbnail).contains(point)
+        ? Qt::PointingHandCursor : Qt::ArrowCursor);
 }
 
 bool GalleryView::eventFilter(QObject *watched, QEvent *event) {
@@ -447,65 +543,101 @@ void GalleryView::showMediaMenu(const QPoint &position) {
     if (!selection->isSelected(index)) {
         selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
     }
-    QList<int> ids;
-    bool hasAlbum = false;
-    for (const QModelIndex &selected : selection->selectedIndexes()) {
-        const auto &asset = assets[selected.row()];
-        ids.append(asset.id);
-        hasAlbum |= asset.albumId != 0;
-    }
     const MediaAsset asset = assets[index.row()];
+    QList<int> ids;
+    std::optional<int> currentAlbum = asset.albumId;
+    for (const QModelIndex &selected : selection->selectedIndexes()) {
+        const auto &item = assets[selected.row()];
+        ids.append(item.id);
+        if (currentAlbum && *currentAlbum != item.albumId) {
+            currentAlbum.reset();
+        }
+    }
     const bool single = ids.size() == 1;
-    const auto refresh = [this](const bool success) { if (success) resetMedia(); };
+
     QMenu menu(this);
-    if (single) {
-        menu.addAction("Datei herunterladen", this, [this, asset] {
-            const QString path = showSaveFileDialog(this, "Datei herunterladen", asset.filename);
-            if (!path.isEmpty()) apiClient.downloadMediaAsset(asset.id, path);
-        });
-    }
-    auto *edit = menu.addMenu(Icons::get(Icons::Edit), "Bearbeiten");
-    auto *assign = edit->addMenu("Album zuordnen");
-    assign->setEnabled(!albums.empty());
-    for (const MediaAlbum &album : albums) {
-        assign->addAction(album.name, this, [this, ids, albumId = album.id, refresh] {
-            apiClient.assignMediaAssets(ids, albumId, *this, refresh);
-        });
-    }
-    auto *unassign = edit->addAction("Albumzuordnung entfernen", this, [this, ids, refresh] {
-        apiClient.assignMediaAssets(ids, 0, *this, refresh);
+    auto *download = menu.addAction(Icons::get(Icons::Download), "Herunterladen", this, [this, asset] {
+        const QString path = showSaveFileDialog(this, "Datei herunterladen", asset.filename);
+        if (!path.isEmpty()) apiClient.downloadMediaAsset(asset.id, path);
     });
-    unassign->setEnabled(hasAlbum);
-    if (single) {
-        edit->addAction(Icons::get(Icons::Favorite), asset.favorite ? "Favorit entfernen" : "Als Favorit markieren",
-            this, [this, asset] {
-                const bool favorite = !asset.favorite;
-                apiClient.setMediaAssetFavorite(asset.id, favorite, *this, [this, id = asset.id, favorite](const bool success) {
-                    if (!success) return;
-                    if (sidebar->currentItem()->data(0, filterRole).toInt() == static_cast<int>(MediaAssetFilter::Favorites)) {
-                        resetMedia();
-                    } else {
-                        for (auto &item : assets) {
-                            if (item.id == id) {
-                                item.favorite = favorite;
-                                grid->viewport()->update();
-                                break;
-                            }
-                        }
-                    }
-                });
+    download->setEnabled(single);
+    menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, asset, ids, currentAlbum] {
+        editMedia(asset, ids, currentAlbum);
+    });
+    menu.addAction(Icons::get(Icons::Delete), "Löschen", this, [this, ids, asset, single] {
+        const QString question = single ? QString("„%1“ löschen?").arg(asset.filename)
+            : QString("%1 Medien löschen?").arg(ids.size());
+        if (QMessageBox::question(this, "Medien löschen", question,
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+            apiClient.deleteMediaAssets(ids, *this, [this](const bool success) {
+                if (success) resetMedia();
             });
+        }
+    });
+    menu.exec(grid->viewport()->mapToGlobal(position));
+}
+
+void GalleryView::editMedia(const MediaAsset &asset, const QList<int> &ids, const std::optional<int> currentAlbum) {
+    const bool single = ids.size() == 1;
+    QDialog dialog(window());
+    dialog.setWindowTitle(single ? "Medium bearbeiten" : "Medien bearbeiten");
+    auto *layout = new QFormLayout(&dialog);
+    auto *albumField = new QComboBox(&dialog);
+    albumField->setMinimumHeight(Theme::metric("formFieldHeight"));
+    albumField->setPlaceholderText("Album auswählen");
+    albumField->addItem("Kein Album", 0);
+    for (const MediaAlbum &album : albums) {
+        albumField->addItem(album.name, album.id);
     }
-    menu.addAction(Icons::get(Icons::Delete), single ? "Medium löschen" : "Medien löschen",
-        this, [this, ids, asset, single, refresh] {
-            const QString question = single ? QString("„%1“ löschen?").arg(asset.filename)
-                : QString("%1 Medien löschen?").arg(ids.size());
-            if (QMessageBox::question(this, "Medien löschen", question,
-                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
-                apiClient.deleteMediaAssets(ids, *this, refresh);
+    albumField->setCurrentIndex(currentAlbum ? albumField->findData(*currentAlbum) : -1);
+    layout->addRow("&Album", albumField);
+
+    QCheckBox *favoriteField = nullptr;
+    if (single) {
+        favoriteField = new QCheckBox("Favorit", &dialog);
+        favoriteField->setChecked(asset.favorite);
+        layout->addRow(favoriteField);
+    }
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Save)->setText("Speichern");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    prepareFormDialog(dialog, *buttons);
+    if (execDialog(dialog) != QDialog::Accepted) return;
+
+    const int albumId = albumField->currentData().toInt();
+    const bool albumChanged = albumField->currentIndex() >= 0 && currentAlbum != albumId;
+    const bool favorite = favoriteField && favoriteField->isChecked();
+    const bool favoriteChanged = single && asset.favorite != favorite;
+
+    const auto saveFavorite = [this, id = asset.id, albumChanged, favoriteChanged, favorite](const bool assigned) {
+        if (!assigned) return;
+        if (!favoriteChanged) {
+            if (albumChanged) resetMedia();
+            return;
+        }
+        apiClient.setMediaAssetFavorite(id, favorite, *this, [this, id, favorite, albumChanged](const bool success) {
+            const auto filter = static_cast<MediaAssetFilter>(sidebar->currentItem()->data(0, filterRole).toInt());
+            if (albumChanged || (success && filter == MediaAssetFilter::Favorites)) {
+                resetMedia();
+            } else if (success) {
+                for (auto &item : assets) {
+                    if (item.id == id) {
+                        item.favorite = favorite;
+                        grid->viewport()->update();
+                        break;
+                    }
+                }
             }
         });
-    menu.exec(grid->viewport()->mapToGlobal(position));
+    };
+    if (albumChanged) {
+        apiClient.assignMediaAssets(ids, albumId, *this, saveFavorite);
+    } else {
+        saveFavorite(true);
+    }
 }
 
 void GalleryView::openMedia(const QModelIndex &index) {

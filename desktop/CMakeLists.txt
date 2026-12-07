@@ -299,6 +299,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/music-genre-rock-guitar.png
         assets/icons/features/film.png
         assets/icons/features/gallery.png
+        assets/icons/features/images.png
         assets/icons/features/like.png
         assets/icons/features/love-favorite-heart.png
         assets/icons/features/sound.png
@@ -322,6 +323,7 @@ qt_add_resources(desktop "icons"
         assets/icons/actions/blocked.png
         assets/icons/actions/copy.png
         assets/icons/actions/delete.png
+        assets/icons/actions/download.png
         assets/icons/actions/edit.png
         assets/icons/actions/link.png
         assets/icons/actions/open.png
