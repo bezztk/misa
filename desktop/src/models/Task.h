@@ -44,8 +44,12 @@ struct Task {
     std::optional<int> estimatedEffortMinutes;
     std::optional<RoutineTask> routine;
 
+    static bool isOpenState(const int state) {
+        return state == 1 || state == 2;
+    }
+
     bool isOpen() const {
-        return stateId == 1 || stateId == 2;
+        return isOpenState(stateId);
     }
 };
 

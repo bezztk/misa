@@ -407,8 +407,6 @@ private:
 
 QColor taskStatusColor(const QString &name) {
     if (name == "in_progress") return Theme::color("statusInProgress");
-    if (name == "completed") return Theme::color("statusCompleted");
-    if (name == "cancelled" || name == "expired") return Theme::color("statusCancelled");
     return {};
 }
 }
@@ -547,19 +545,16 @@ void TaskView::renderContextFilter() {
 }
 
 void TaskView::renderFilters() {
-    const auto populate = [](QComboBox *filter, const QString &allLabel, const std::vector<MetadataItem> &values) {
-        const QSignalBlocker blocker(filter);
-        const int selected = filter->currentData().toInt();
-        filter->clear();
-        filter->addItem(allLabel, ALL_FILTER_VALUES);
-        for (const MetadataItem &value : values) {
-            filter->addItem(value.displayName.value_or(value.name), value.id);
+    const QSignalBlocker blocker(statusFilter);
+    const int selected = statusFilter->currentData().toInt();
+    statusFilter->clear();
+    statusFilter->addItem("Alle Status", ALL_FILTER_VALUES);
+    for (const MetadataItem &state : apiClient.metadata().systemTaskStates) {
+        if (Task::isOpenState(state.id)) {
+            statusFilter->addItem(state.displayName.value_or(state.name), state.id);
         }
-        filter->setCurrentIndex(qMax(0, filter->findData(selected)));
-    };
-
-    const auto &metadata = apiClient.metadata();
-    populate(statusFilter, "Alle Status", metadata.systemTaskStates);
+    }
+    statusFilter->setCurrentIndex(qMax(0, statusFilter->findData(selected)));
 }
 
 void TaskView::updateContextCounts() {
@@ -601,11 +596,13 @@ void TaskView::renderTasks() {
         const bool matchesContext = contextId == ALL_TASKS
             || (contextId == WITHOUT_CONTEXT && task.contextIds.empty())
             || std::ranges::contains(task.contextIds, contextId);
-        return matchesContext && (statusId == ALL_FILTER_VALUES || task.stateId == statusId);
+        return task.isOpen() && matchesContext && (statusId == ALL_FILTER_VALUES || task.stateId == statusId);
     };
     QHash<int, const Task *> tasksById;
     for (const Task &task : tasks) {
-        tasksById.insert(task.id, &task);
+        if (task.isOpen()) {
+            tasksById.insert(task.id, &task);
+        }
     }
     const auto appendTask = [&](const Task &task) {
         auto *item = new QListWidgetItem(task.name);
@@ -802,8 +799,7 @@ void TaskView::renderTasks() {
         const bool hasMatch = std::ranges::any_of(current, [&](const Task *task) {
             return matchesTask(*task) && (titleMatches || task->name.contains(query, Qt::CaseInsensitive));
         });
-        if (!hasMatch && !(current.empty() && titleMatches && contextId == ALL_TASKS
-                           && statusId == ALL_FILTER_VALUES)) {
+        if (!hasMatch && !(titleMatches && contextId == ALL_TASKS && statusId == ALL_FILTER_VALUES)) {
             continue;
         }
 
@@ -840,7 +836,7 @@ void TaskView::renderTasks() {
         }
         std::ranges::sort(current, {}, [](const Task *task) { return task->id; });
         for (const Task *task : current) {
-            if (task->isOpen() && matchesTask(*task) && (titleMatches || task->name.contains(query, Qt::CaseInsensitive))) {
+            if (matchesTask(*task) && (titleMatches || task->name.contains(query, Qt::CaseInsensitive))) {
                 appendTask(*task);
             }
         }

@@ -211,7 +211,7 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     connect(&apiClient, &ApiClient::taskReceived, this, [this](const std::vector<Task> &received) {
         tasks.clear();
         std::ranges::copy_if(received, std::back_inserter(tasks), [](const Task &task) {
-            return !task.routine;
+            return task.isOpen() && !task.routine;
         });
         renderContent();
     });
@@ -597,7 +597,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
 
     for (const Idea &idea : ideas) {
         const bool inContext = matchesContext(idea.contextId);
-        if ((!context && idea.stateId != 1) || !showsEntry(idea.id, inContext)) {
+        if (idea.stateId != 1 || !showsEntry(idea.id, inContext)) {
             continue;
         }
         layout.addWidget(new IdeaLink(apiClient, idea, layout.parentWidget()));
@@ -615,7 +615,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
             }
         }
         const bool inContext = taskMatchesContext(task);
-        if ((!context && !task.isOpen()) || !showsEntry(task.id, inContext)) {
+        if (!showsEntry(task.id, inContext)) {
             continue;
         }
         layout.addWidget(new TaskLink(apiClient, task, layout.parentWidget(), EntryLink::Presentation::Row));
@@ -623,7 +623,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
 
     if (!context) {
         std::erase_if(nodes, [&nestedTasks](const DomainNode *node) {
-            return node->pursuit == PursuitGoals{} && !std::ranges::any_of(nestedTasks[node->id], &Task::isOpen);
+            return node->pursuit == PursuitGoals{} && nestedTasks[node->id].empty();
         });
     }
     for (const DomainNode *entry : nodes) {
@@ -632,7 +632,7 @@ void ContextView::populateEntries(QVBoxLayout &layout, const Context *context, c
         std::vector<const Task *> visibleTasks;
         for (const Task *task : nestedTasks[node.id]) {
             const bool linkedToDisplayedGoal = goal && showsEntry(task->id, inContext);
-            const bool followsNode = task->isOpen() && (!inContext || !hasActiveGoal(task->id));
+            const bool followsNode = !inContext || !hasActiveGoal(task->id);
             if (linkedToDisplayedGoal || followsNode) {
                 visibleTasks.push_back(task);
             }

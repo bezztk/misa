@@ -1,5 +1,7 @@
 use crate::models::context::{Context, SaveContextRequest};
 use crate::models::entity::EntityRelationType;
+use crate::models::idea::ACTIVE_IDEA_STATE_ID;
+use crate::models::system_task::{IN_PROGRESS_SYSTEM_TASK_STATE_ID, OPEN_SYSTEM_TASK_STATE_ID};
 use sqlx::{PgConnection, PgPool};
 
 pub enum ContextAssignmentUpdate {
@@ -11,8 +13,13 @@ pub enum ContextAssignmentUpdate {
 pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
     sqlx::query_as(
         "SELECT context.id, context.title, context.icon,
-                (SELECT COUNT(*) FROM context_entities WHERE context_id = context.id)
-                    AS entity_count,
+                (SELECT COUNT(*)
+                 FROM context_entities link
+                 LEFT JOIN systemtasks task ON task.entity_id = link.entity_id
+                 LEFT JOIN ideas idea ON idea.id = link.entity_id
+                 WHERE link.context_id = context.id
+                   AND (task.entity_id IS NULL OR (task.routine_execution_id IS NULL AND task.state_id IN ($2, $3)))
+                   AND (idea.id IS NULL OR idea.state_id = $4)) AS entity_count,
                 COALESCE((
                     SELECT jsonb_agg(to_jsonb(goal) || jsonb_build_object('entity_ids', ARRAY(
                         SELECT relation.source_entity_id
@@ -26,6 +33,9 @@ pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
          ORDER BY context.title, context.id",
     )
     .bind(EntityRelationType::ContributesTo as i32)
+    .bind(OPEN_SYSTEM_TASK_STATE_ID)
+    .bind(IN_PROGRESS_SYSTEM_TASK_STATE_ID)
+    .bind(ACTIVE_IDEA_STATE_ID)
     .fetch_all(pool)
     .await
 }
