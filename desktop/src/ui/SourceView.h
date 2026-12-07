@@ -19,15 +19,19 @@ public:
     void openCreateDocumentDialog();
 
 private:
+    void showSourceDialog(const Source &source, const QString &importFile = {});
+    void openCategoriesDialog();
+    void rebuildCategoryFilter();
     void rebuildList();
     void applyFilters();
     void showContextMenu(const QPoint &position);
 
     ApiClient &apiClient;
     QLineEdit *search;
-    QComboBox *typeFilter;
+    QComboBox *categoryFilter;
     QListWidget *list;
     std::vector<Source> sources;
+    std::vector<SourceCategory> categories;
 };
 
 #endif // DESKTOP_SOURCEVIEW_H

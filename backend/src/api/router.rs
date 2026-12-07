@@ -68,8 +68,18 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             "/sources/documents",
             post(source_handler::create_document_source),
         )
-        .route("/sources/{id}", delete(source_handler::delete_source))
-        .route("/sources/{id}/title", patch(source_handler::update_title))
+        .route(
+            "/sources/{id}",
+            patch(source_handler::update_source).delete(source_handler::delete_source),
+        )
+        .route(
+            "/source-categories",
+            get(source_handler::get_categories).post(source_handler::create_category),
+        )
+        .route(
+            "/source-categories/{id}",
+            put(source_handler::update_category).delete(source_handler::delete_category),
+        )
         .route("/media", get(media_handler::get_all))
         .route("/media/import", post(media_handler::import_media))
         .route("/music", get(music_handler::list_tracks))

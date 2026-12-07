@@ -1,14 +1,12 @@
-use serde_json::Value;
 use sqlx::PgPool;
 
-use crate::models::source::{Favicon, Source};
+use crate::models::source::{Source, SourceCategory};
 
 pub async fn get_sources(pool: &PgPool) -> Result<Vec<Source>, sqlx::Error> {
     sqlx::query_as::<_, Source>(
-        "SELECT sources.*, resource_types.display_name AS resource_type
+        "SELECT id, title, url, file_path, category_id, favicon
          FROM sources
-         JOIN resource_types ON resource_types.id = sources.resource_type_id
-         ORDER BY sources.created_at DESC, sources.id",
+         ORDER BY created_at DESC, id",
     )
     .fetch_all(pool)
     .await
@@ -16,10 +14,9 @@ pub async fn get_sources(pool: &PgPool) -> Result<Vec<Source>, sqlx::Error> {
 
 pub async fn get_node_sources(pool: &PgPool, node_id: i32) -> Result<Vec<Source>, sqlx::Error> {
     sqlx::query_as::<_, Source>(
-        "SELECT sources.*, resource_types.display_name AS resource_type
+        "SELECT sources.id, title, url, file_path, category_id, favicon
          FROM domain_node_sources
          JOIN sources ON sources.id = domain_node_sources.source_id
-         JOIN resource_types ON resource_types.id = sources.resource_type_id
          WHERE domain_node_sources.domain_node_id = $1
          ORDER BY sources.created_at DESC, sources.id",
     )
@@ -59,25 +56,20 @@ pub async fn unlink_node_source(
 
 pub async fn create_source(
     pool: &PgPool,
-    resource_type: &str,
-    title: Option<&str>,
+    title: &str,
     url: &str,
-    description: Option<&str>,
-    metadata: &Value,
-    favicon: Option<&Favicon>,
+    category_id: Option<i32>,
+    favicon: Option<&[u8]>,
 ) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO sources (resource_type_id, title, url, description, metadata, favicon, favicon_mime_type)
-         VALUES ((SELECT id FROM resource_types WHERE name = $1), $2, $3, $4, $5, $6, $7)
+        "INSERT INTO sources (title, url, category_id, favicon)
+         VALUES ($1, $2, $3, $4)
          RETURNING id",
     )
-    .bind(resource_type)
     .bind(title)
     .bind(url)
-    .bind(description)
-    .bind(metadata)
-    .bind(favicon.map(|icon| icon.data.as_slice()))
-    .bind(favicon.map(|icon| icon.mime_type.as_str()))
+    .bind(category_id)
+    .bind(favicon)
     .fetch_one(pool)
     .await
 }
@@ -86,14 +78,16 @@ pub async fn create_document_source(
     pool: &PgPool,
     title: &str,
     file_path: &str,
+    category_id: Option<i32>,
 ) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO sources (resource_type_id, title, file_path, metadata)
-         VALUES ((SELECT id FROM resource_types WHERE name = 'document'), $1, $2, '[]'::jsonb)
+        "INSERT INTO sources (title, file_path, category_id)
+         VALUES ($1, $2, $3)
          RETURNING id",
     )
     .bind(title)
     .bind(file_path)
+    .bind(category_id)
     .fetch_one(pool)
     .await
 }
@@ -106,10 +100,47 @@ pub async fn delete_source(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> 
     Ok(result.rows_affected() > 0)
 }
 
-pub async fn update_title(pool: &PgPool, id: i32, title: &str) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE sources SET title = $2, updated_at = now() WHERE id = $1")
+pub async fn update_source(
+    pool: &PgPool,
+    id: i32,
+    title: &str,
+    category_id: Option<i32>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE sources SET title = $2, category_id = $3 WHERE id = $1")
         .bind(id)
         .bind(title)
+        .bind(category_id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn get_categories(pool: &PgPool) -> Result<Vec<SourceCategory>, sqlx::Error> {
+    sqlx::query_as("SELECT id, name FROM source_categories ORDER BY name, id")
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn create_category(pool: &PgPool, name: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO source_categories (name) VALUES ($1)")
+        .bind(name)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn update_category(pool: &PgPool, id: i32, name: &str) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE source_categories SET name = $2 WHERE id = $1")
+        .bind(id)
+        .bind(name)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn delete_category(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("DELETE FROM source_categories WHERE id = $1")
+        .bind(id)
         .execute(pool)
         .await?;
     Ok(result.rows_affected() > 0)

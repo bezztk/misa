@@ -7,4 +7,3 @@ pub mod music_service;
 pub mod routine_execution_service;
 pub mod rss_service;
 pub mod tmdb_client;
-pub mod zotero_client;

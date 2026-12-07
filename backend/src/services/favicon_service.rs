@@ -3,9 +3,7 @@ use std::time::Duration;
 use reqwest::{Client, Response, Url, header::CONTENT_TYPE};
 use scraper::{Html, Selector};
 
-use crate::models::source::Favicon;
-
-pub async fn fetch_favicon(url: Url) -> Option<Favicon> {
+pub async fn fetch_favicon(url: Url) -> Option<Vec<u8>> {
     let client = Client::builder()
         .timeout(Duration::from_secs(5))
         .build()
@@ -49,7 +47,7 @@ fn icon_links(page_url: &Url, html: &str) -> Vec<Url> {
         .collect()
 }
 
-pub(super) async fn download_icon(client: &Client, url: Url) -> Option<Favicon> {
+pub(super) async fn download_icon(client: &Client, url: Url) -> Option<Vec<u8>> {
     let response = client.get(url).send().await.ok()?.error_for_status().ok()?;
     let mime_type = content_type(&response).to_ascii_lowercase();
     if !mime_type.starts_with("image/")
@@ -59,17 +57,10 @@ pub(super) async fn download_icon(client: &Client, url: Url) -> Option<Favicon> 
         return None;
     }
     let data = response.bytes().await.ok()?.to_vec();
-    if data.is_empty() {
+    if data.is_empty() || (!mime_type.starts_with("image/") && !data.starts_with(&[0, 0, 1, 0])) {
         return None;
     }
-    let mime_type = if mime_type.starts_with("image/") {
-        mime_type
-    } else if data.starts_with(&[0, 0, 1, 0]) {
-        "image/x-icon".to_owned()
-    } else {
-        return None;
-    };
-    Some(Favicon { data, mime_type })
+    Some(data)
 }
 
 fn content_type(response: &Response) -> &str {

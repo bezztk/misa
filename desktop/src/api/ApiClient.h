@@ -135,6 +135,8 @@ signals:
     void rssEntryUpdated();
     void sourcesReceived(const std::vector<Source> &sources);
     void sourcesChanged();
+    void sourceCategoriesReceived(const std::vector<SourceCategory> &categories);
+    void sourceCategoriesChanged();
     void textEntriesReceived(const std::vector<TextEntry> &entries,
                                  const std::vector<TextCategory> &categories);
     void textEntriesChanged();
@@ -225,10 +227,13 @@ public:
     void updateRssEntryRead(int id, bool isRead);
     void updateRssEntryBookmark(int id, bool isBookmarked);
     void getSources();
-    void createSource(const QString &url);
-    bool createDocumentSource(const QString &file, const QString &title);
-    void updateSourceTitle(int id, const QString &title);
+    void createSource(const QString &url, const QString &title, std::optional<int> categoryId);
+    bool createDocumentSource(const QString &file, const QString &title, std::optional<int> categoryId);
+    void updateSource(int id, const QString &title, std::optional<int> categoryId);
     void deleteSource(const Source &source);
+    void getSourceCategories();
+    void saveSourceCategory(int id, const QString &name);
+    void deleteSourceCategory(int id);
     void getTextEntries();
     void getChapterTextEntries(int bookId, int chapterIndex, QObject &context,
                                std::function<void(QList<TextEntry>)> received);
@@ -324,6 +329,7 @@ private:
     static constexpr auto PATH_RSS_FEEDS = "/rss/feeds";
     static constexpr auto PATH_RSS_ENTRIES = "/rss/entries";
     static constexpr auto PATH_SOURCES = "/sources";
+    static constexpr auto PATH_SOURCE_CATEGORIES = "/source-categories";
     static constexpr auto PATH_TEXT_ENTRIES = "/text-entries";
     static constexpr auto PATH_TEXT_CATEGORIES = "/text-categories";
     static constexpr auto PATH_JOURNAL = "/journal";

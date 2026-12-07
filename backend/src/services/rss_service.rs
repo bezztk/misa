@@ -8,7 +8,6 @@ use reqwest::{Client, Url};
 use sqlx::PgPool;
 
 use crate::models::rss::RssFeed;
-use crate::models::source::Favicon;
 use crate::repositories::rss_repository::{self, FetchedEntry};
 use crate::services::favicon_service;
 
@@ -89,18 +88,12 @@ pub async fn fetch_feed(
         None
     };
 
-    rss_repository::save_fetched_feed(
-        pool,
-        feed.id,
-        title,
-        favicon.as_ref().map(|icon| icon.data.as_slice()),
-        &entries,
-    )
-    .await
-    .map_err(RssFetchError::Database)
+    rss_repository::save_fetched_feed(pool, feed.id, title, favicon.as_deref(), &entries)
+        .await
+        .map_err(RssFetchError::Database)
 }
 
-async fn fetch_feed_favicon(client: &Client, feed_url: &Url, feed: &Feed) -> Option<Favicon> {
+async fn fetch_feed_favicon(client: &Client, feed_url: &Url, feed: &Feed) -> Option<Vec<u8>> {
     let resolve_url = |href: &str| {
         feed_url
             .join(href)

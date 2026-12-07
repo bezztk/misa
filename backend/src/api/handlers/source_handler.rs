@@ -5,11 +5,11 @@ use sqlx::PgPool;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::source::{
-    CreateDocumentSourceRequest, CreateSourceRequest, CreateSourceResponse, Source,
-    UpdateSourceTitleRequest,
+    CreateDocumentSourceRequest, CreateSourceRequest, CreateSourceResponse, SaveSourceCategory,
+    Source, SourceCategory, UpdateSourceRequest,
 };
 use crate::repositories::source_repository;
-use crate::services::{favicon_service, zotero_client};
+use crate::services::favicon_service;
 use crate::validation::parse_http_url;
 
 pub async fn get_sources(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Source>>> {
@@ -46,21 +46,19 @@ pub async fn create_source(
     Json(payload): Json<CreateSourceRequest>,
 ) -> ApiResult<(StatusCode, Json<CreateSourceResponse>)> {
     let url = payload.url.trim();
+    let title = payload.title.trim();
+    if title.is_empty() {
+        return Err(ApiError::BadRequest);
+    }
     let parsed_url = parse_http_url(url).ok_or(ApiError::BadRequest)?;
 
-    let metadata = zotero_client::translate_web(url).await?;
-    // The first item describes the source. The response can also contain child items.
-    let item = &metadata[0];
-    let resource_type = item["itemType"].as_str().ok_or(ApiError::BadGateway)?;
     let favicon = favicon_service::fetch_favicon(parsed_url).await;
     let id = source_repository::create_source(
         &pool,
-        resource_type,
-        item["title"].as_str(),
+        title,
         url,
-        item["abstractNote"].as_str(),
-        &metadata,
-        favicon.as_ref(),
+        payload.category_id,
+        favicon.as_deref(),
     )
     .await?;
     Ok((StatusCode::CREATED, Json(CreateSourceResponse { id })))
@@ -88,7 +86,13 @@ pub async fn create_document_source(
         return Err(ApiError::BadRequest);
     }
 
-    let id = source_repository::create_document_source(&pool, title, &payload.file_path).await?;
+    let id = source_repository::create_document_source(
+        &pool,
+        title,
+        &payload.file_path,
+        payload.category_id,
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(CreateSourceResponse { id })))
 }
 
@@ -102,16 +106,57 @@ pub async fn delete_source(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn update_title(
+pub async fn update_source(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateSourceTitleRequest>,
+    Json(payload): Json<UpdateSourceRequest>,
 ) -> ApiResult<StatusCode> {
     let title = payload.title.trim();
     if title.is_empty() {
         return Err(ApiError::BadRequest);
     }
-    if !source_repository::update_title(&pool, id, title).await? {
+    if !source_repository::update_source(&pool, id, title, payload.category_id).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn get_categories(State(pool): State<PgPool>) -> ApiResult<Json<Vec<SourceCategory>>> {
+    Ok(Json(source_repository::get_categories(&pool).await?))
+}
+
+pub async fn create_category(
+    State(pool): State<PgPool>,
+    Json(category): Json<SaveSourceCategory>,
+) -> ApiResult<StatusCode> {
+    let name = category.name.trim();
+    if name.is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+    source_repository::create_category(&pool, name).await?;
+    Ok(StatusCode::CREATED)
+}
+
+pub async fn update_category(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(category): Json<SaveSourceCategory>,
+) -> ApiResult<StatusCode> {
+    let name = category.name.trim();
+    if name.is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+    if !source_repository::update_category(&pool, id, name).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_category(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<StatusCode> {
+    if !source_repository::delete_category(&pool, id).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
