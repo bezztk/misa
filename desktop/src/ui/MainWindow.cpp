@@ -209,6 +209,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, [this] { openMedia()->openImportDialog(); });
     connect(navigation, &NavigationSidebar::openGalleryRequested, this, &MainWindow::openGallery);
     connect(navigation, &NavigationSidebar::importGalleryMediaRequested, this, [this] { openGallery()->importMedia(); });
+    connect(navigation, &NavigationSidebar::importGalleryIconRequested, this, [this] { openGallery()->importIcon(); });
     connect(navigation, &NavigationSidebar::createGalleryAlbumRequested, this, [this] { openGallery()->createAlbum(); });
     connect(navigation, &NavigationSidebar::openMusicRequested, this, &MainWindow::openMusic);
     connect(navigation, &NavigationSidebar::importMusicRequested,

@@ -1,17 +1,24 @@
-use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
+use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
 use crate::models::media_asset::{AssetFilter, MediaAlbum, MediaAsset, NewMediaAsset};
 
 const PAGE_SIZE: usize = 96;
+const ICON_PAGE_SIZE: usize = 16;
 
 pub async fn list(
     pool: &PgPool,
     filter: AssetFilter,
     before: Option<i32>,
 ) -> Result<(Vec<MediaAsset>, Option<i32>), sqlx::Error> {
-    let mut query = QueryBuilder::<Postgres>::new("SELECT * FROM media_assets WHERE TRUE");
+    let mut query = QueryBuilder::<Postgres>::new("SELECT * FROM media_assets WHERE ");
+    let icons = matches!(filter, AssetFilter::Icons);
+    query.push(if icons {
+        "media_type = 'icon'"
+    } else {
+        "media_type <> 'icon'"
+    });
     match filter {
-        AssetFilter::All => (),
+        AssetFilter::All | AssetFilter::Icons => (),
         AssetFilter::Favorites => {
             query.push(" AND is_favorite");
         }
@@ -25,11 +32,12 @@ pub async fn list(
     if let Some(id) = before {
         query.push(" AND id < ").push_bind(id);
     }
+    let page_size = if icons { ICON_PAGE_SIZE } else { PAGE_SIZE };
     query
         .push(" ORDER BY id DESC LIMIT ")
-        .push_bind(PAGE_SIZE as i64 + 1);
+        .push_bind(page_size as i64 + 1);
     let mut assets = query.build_query_as::<MediaAsset>().fetch_all(pool).await?;
-    let next = if assets.len() > PAGE_SIZE {
+    let next = if assets.len() > page_size {
         assets.pop();
         assets.last().map(|asset| asset.id)
     } else {
@@ -45,41 +53,71 @@ pub async fn get(pool: &PgPool, id: i32) -> Result<Option<MediaAsset>, sqlx::Err
         .await
 }
 
-pub async fn insert(conn: &mut PgConnection, asset: &NewMediaAsset) -> Result<i32, sqlx::Error> {
+pub async fn insert<'e>(
+    executor: impl PgExecutor<'e>,
+    asset: &NewMediaAsset,
+    data: Option<&[u8]>,
+) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO media_assets (filename, mime_type, size_bytes, width, height, duration_ms, captured_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+        "INSERT INTO media_assets (media_type, filename, mime_type, size_bytes, width, height, duration_ms, captured_at, data)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
     )
-    .bind(&asset.filename).bind(asset.mime_type).bind(asset.size_bytes)
+    .bind(asset.media_type).bind(&asset.filename).bind(asset.mime_type).bind(asset.size_bytes)
     .bind(asset.width).bind(asset.height).bind(asset.duration_ms).bind(asset.captured_at)
-    .fetch_one(conn).await
+    .bind(data).fetch_one(executor).await
+}
+
+pub async fn is_icon(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM media_assets WHERE id = $1 AND media_type = 'icon')",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+}
+
+pub async fn rename_icon(pool: &PgPool, id: i32, filename: &str) -> Result<bool, sqlx::Error> {
+    let result =
+        sqlx::query("UPDATE media_assets SET filename = $2 WHERE id = $1 AND media_type = 'icon'")
+            .bind(id)
+            .bind(filename)
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() != 0)
 }
 
 pub async fn set_favorite(pool: &PgPool, id: i32, favorite: bool) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE media_assets SET is_favorite = $2 WHERE id = $1")
-        .bind(id)
-        .bind(favorite)
-        .execute(pool)
-        .await?;
+    let result = sqlx::query(
+        "UPDATE media_assets SET is_favorite = $2 WHERE id = $1 AND media_type <> 'icon'",
+    )
+    .bind(id)
+    .bind(favorite)
+    .execute(pool)
+    .await?;
     Ok(result.rows_affected() != 0)
 }
 
 pub async fn assign(pool: &PgPool, ids: &[i32], album_id: Option<i32>) -> Result<u64, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let count = sqlx::query("UPDATE media_assets SET album_id = $2 WHERE id = ANY($1)")
-        .bind(ids)
-        .bind(album_id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+    let count = sqlx::query(
+        "UPDATE media_assets SET album_id = $2 WHERE id = ANY($1) AND media_type <> 'icon'",
+    )
+    .bind(ids)
+    .bind(album_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
     if count == ids.len() as u64 {
         tx.commit().await?;
     }
     Ok(count)
 }
 
-pub async fn delete(conn: &mut PgConnection, ids: &[i32]) -> Result<Vec<i32>, sqlx::Error> {
-    sqlx::query_scalar("DELETE FROM media_assets WHERE id = ANY($1) RETURNING id")
+pub async fn delete(
+    conn: &mut PgConnection,
+    ids: &[i32],
+) -> Result<Vec<(i32, String)>, sqlx::Error> {
+    sqlx::query_as("DELETE FROM media_assets WHERE id = ANY($1) RETURNING id, media_type")
         .bind(ids)
         .fetch_all(conn)
         .await

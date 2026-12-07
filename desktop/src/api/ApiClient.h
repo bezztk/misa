@@ -173,8 +173,8 @@ public:
     void updateTaskContexts(int id, const std::vector<int> &contextIds, const std::vector<int> &goalIds);
     void deleteTask(int id);
     void getContexts(LoadFinished finished = {});
-    void createContext(const QString &title, const QByteArray &icon);
-    void updateContext(int id, const QString &title, const QByteArray &icon);
+    void createContext(const QString &title, int iconId);
+    void updateContext(int id, const QString &title, int iconId);
     void deleteContext(int id);
     void createGoal(int contextId, const QString &name, const QString &description, const QDate &deadline);
     void updateGoal(int id, const QString &name, const QString &description, const QDate &deadline);
@@ -267,8 +267,9 @@ public:
     void getMediaAssets(MediaAssetFilter filter, int albumId, int before, QObject &context,
                         std::function<void(std::optional<MediaAssetPage>)> received);
     void getMediaAlbums(QObject &context, std::function<void(std::vector<MediaAlbum>)> received);
-    void importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished);
+    void importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished, bool icon = false);
     void getMediaThumbnail(int id, QObject &context, std::function<void(const QPixmap &)> received);
+    void renameMediaIcon(int id, const QString &filename, QObject &context, LoadFinished finished);
     static QUrl mediaAssetUrl(int id);
     void downloadMediaAsset(int id, const QString &localFile);
     void downloadMediaImage(int id, bool webp, const QString &localFile, LoadFinished finished);

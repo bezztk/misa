@@ -3,6 +3,7 @@
 #include "../api/ApiClient.h"
 #include "CoverCard.h"
 #include "DialogUtils.h"
+#include "IconPicker.h"
 #include "ImageLightbox.h"
 #include "ListUi.h"
 #include "MediaImages.h"
@@ -181,9 +182,9 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const MediaAsset &asset = view.assets[index.row()];
         const QRect card = cardBounds(option.rect);
-        const QRect thumbnail = thumbnailBounds(option.rect);
+        const QRect thumbnail = asset.isIcon() ? card : thumbnailBounds(option.rect);
         if (thumbnail.isEmpty()) return;
-        const QPixmap preview = view.thumbnail(asset.id);
+        const QPixmap preview = view.thumbnail(asset);
         const bool selected = option.state.testFlag(QStyle::State_Selected);
         const bool focused = option.state.testFlag(QStyle::State_HasFocus);
         const bool hoveredCard = option.state.testFlag(QStyle::State_MouseOver);
@@ -195,13 +196,22 @@ public:
         outline.addRoundedRect(card, radius, radius);
         painter->setClipPath(outline, Qt::IntersectClip);
         painter->fillRect(card, Theme::color(selected ? "stateSelected" : hoveredCard ? "stateHover" : "surfaceRaised"));
-        painter->fillRect(thumbnail, Theme::color("surfaceInput"));
+        if (!asset.isIcon()) {
+            painter->fillRect(thumbnail, Theme::color("surfaceInput"));
+        }
         if (!preview.isNull()) {
-            const QRect source = mediaImageCrop(preview, thumbnail.size());
-            painter->drawPixmap(thumbnail, preview, source);
-            if (!asset.isVideo() && index == hovered) {
-                hover.paint(*painter, preview, source, thumbnail, thumbnail,
-                            painter->device()->devicePixelRatioF(), QStringLiteral("Expand"));
+            if (asset.isIcon()) {
+                QRect target(QPoint(), preview.size().scaled(
+                    thumbnail.size().boundedTo(iconLibraryPreview), Qt::KeepAspectRatio));
+                target.moveCenter(thumbnail.center());
+                painter->drawPixmap(target, preview, preview.rect());
+            } else {
+                const QRect source = mediaImageCrop(preview, thumbnail.size());
+                painter->drawPixmap(thumbnail, preview, source);
+                if (!asset.isVideo() && index == hovered) {
+                    hover.paint(*painter, preview, source, thumbnail, thumbnail,
+                                painter->device()->devicePixelRatioF(), QStringLiteral("Expand"));
+                }
             }
         }
         if (asset.isVideo()) {
@@ -221,8 +231,10 @@ public:
             painter->setPen(Theme::color("textPrimary"));
             painter->drawText(time, Qt::AlignCenter, duration);
         }
-        paintDetails(*painter, option.font, asset, QRect(card.left(), thumbnail.bottom() + 1,
-                                                        card.width(), cardInfoHeight()));
+        if (!asset.isIcon()) {
+            paintDetails(*painter, option.font, asset, QRect(card.left(), thumbnail.bottom() + 1,
+                                                            card.width(), cardInfoHeight()));
+        }
         painter->restore();
 
         if (selected || focused) {
@@ -294,15 +306,15 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     const int headerInset = Theme::metric("spaceXs");
     header->setContentsMargins(headerInset, headerInset, headerInset, 0);
     navigationLayout->addLayout(header);
-    auto *toggle = new QToolButton(navigationPanel);
-    toggle->setObjectName("gallerySidebarToggle");
-    toggle->setIcon(Icons::get(Icons::Sidebar));
-    toggle->setIconSize(Theme::iconSize("iconStandard"));
-    toggle->setFixedSize(Theme::iconSize("formFieldHeight"));
-    toggle->setAutoRaise(true);
-    toggle->setCheckable(true);
+    sidebarToggle = new QToolButton(navigationPanel);
+    sidebarToggle->setObjectName("gallerySidebarToggle");
+    sidebarToggle->setIcon(Icons::get(Icons::Sidebar));
+    sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
+    sidebarToggle->setFixedSize(Theme::iconSize("formFieldHeight"));
+    sidebarToggle->setAutoRaise(true);
+    sidebarToggle->setCheckable(true);
     header->addStretch();
-    header->addWidget(toggle);
+    header->addWidget(sidebarToggle);
 
     sidebar = new QTreeWidget(navigationPanel);
     sidebar->setAccessibleName("Galerie-Navigation");
@@ -327,11 +339,14 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     auto *unassigned = filterItem(root, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
     userAlbums = sectionItem(*sidebar, "Eigene Alben");
     auto *systemAlbums = sectionItem(*sidebar, "Systemalben");
+    iconLibrary = filterItem(*systemAlbums, "Icons", MediaAssetFilter::Icons);
+    iconLibrary->setIcon(0, Icons::get(Icons::Images));
+    systemAlbums->setExpanded(true);
     sidebar->setCurrentItem(allMedia);
     navigationLayout->addWidget(sidebar, 1);
     layout->addWidget(navigationPanel);
 
-    const auto setNavigationExpanded = [this, navigationPanel, navigationDelegate, toggle, unassigned, systemAlbums](
+    const auto setNavigationExpanded = [this, navigationPanel, navigationDelegate, unassigned, systemAlbums](
         const bool expanded
     ) {
         navigationDelegate->setExpanded(expanded);
@@ -340,11 +355,11 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
         systemAlbums->setHidden(!expanded);
         navigationPanel->setFixedWidth(Theme::metric(expanded ? "navigationListWidth" : "compactNavigationWidth"));
         const QString label = expanded ? "Galerie-Seitenleiste einklappen" : "Galerie-Seitenleiste ausklappen";
-        toggle->setToolTip(label);
-        toggle->setAccessibleName(label);
+        sidebarToggle->setToolTip(label);
+        sidebarToggle->setAccessibleName(label);
         sidebar->viewport()->update();
     };
-    connect(toggle, &QToolButton::toggled, this, setNavigationExpanded);
+    connect(sidebarToggle, &QToolButton::toggled, this, setNavigationExpanded);
     setNavigationExpanded(false);
 
     auto *content = new QWidget(this);
@@ -441,6 +456,7 @@ void GalleryView::resetMedia() {
     grid->clear();
     assets.clear();
     grid->hide();
+    updateGridSize();
     notice->setText("Medien werden geladen …");
     notice->show();
     loadPage();
@@ -488,7 +504,8 @@ void GalleryView::loadNearEnd() {
 void GalleryView::updateGridSize() {
     const int width = grid->viewport()->width();
     const int slot = qMax(1, width / qMax(1, width / minimumTile));
-    const QSize size(slot, slot + cardInfoHeight());
+    const QSize size = sidebar->currentItem() == iconLibrary
+        ? iconLibraryCell : QSize(slot, slot + cardInfoHeight());
     if (grid->gridSize() != size) grid->setGridSize(size);
 }
 
@@ -496,7 +513,7 @@ void GalleryView::updateHover() {
     const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
     const QModelIndex index = grid->viewport()->rect().contains(point) ? grid->indexAt(point) : QModelIndex{};
     const QRect thumbnail = thumbnailBounds(grid->visualRect(index));
-    const bool overThumbnail = index.isValid() && thumbnail.contains(point);
+    const bool overThumbnail = index.isValid() && !assets[index.row()].isIcon() && thumbnail.contains(point);
     tiles->setHovered(overThumbnail && !assets[index.row()].isVideo() ? index : QModelIndex{});
     grid->viewport()->setCursor(overThumbnail && openArea(thumbnail).contains(point)
         ? Qt::PointingHandCursor : Qt::ArrowCursor);
@@ -528,7 +545,9 @@ bool GalleryView::eventFilter(QObject *watched, QEvent *event) {
     return QWidget::eventFilter(watched, event);
 }
 
-QPixmap GalleryView::thumbnail(const int id) {
+QPixmap GalleryView::thumbnail(const MediaAsset &asset) {
+    if (asset.isIcon()) return asset.icon;
+    const int id = asset.id;
     if (const auto *preview = thumbnails.object(id)) return *preview;
     if (thumbnailRequests.size() >= maxThumbnailRequests || thumbnailRequests.contains(id)) return {};
     thumbnailRequests.insert(id);
@@ -538,6 +557,17 @@ QPixmap GalleryView::thumbnail(const int id) {
         grid->viewport()->update();
     });
     return {};
+}
+
+void GalleryView::importIcon() {
+    const QString file = showOpenFileDialog(this, "Icon hinzufügen", {}, "PNG-Bilder (*.png)");
+    if (file.isEmpty()) return;
+    apiClient.importMediaAsset(file, *this, [this](const bool success) {
+        if (!success) return;
+        sidebarToggle->setChecked(true);
+        if (sidebar->currentItem() == iconLibrary) resetMedia();
+        else sidebar->setCurrentItem(iconLibrary);
+    }, true);
 }
 
 void GalleryView::importMedia() {
@@ -600,9 +630,11 @@ void GalleryView::showMediaMenu(const QPoint &position) {
         const QString path = showSaveFileDialog(this, "Datei herunterladen", asset.filename);
         if (!path.isEmpty()) apiClient.downloadMediaAsset(asset.id, path);
     });
-    menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, asset] {
-        editMedia(asset);
-    });
+    if (asset.isIcon()) {
+        menu.addAction(Icons::get(Icons::Edit), "Umbenennen", this, [this, asset] { renameIcon(asset); });
+    } else {
+        menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, asset] { editMedia(asset); });
+    }
     menu.addAction(Icons::get(Icons::Delete), "Löschen", this, [this, asset] {
         const QString question = QString("„%1“ löschen?").arg(asset.filename);
         if (QMessageBox::question(this, "Medium löschen", question,
@@ -613,6 +645,18 @@ void GalleryView::showMediaMenu(const QPoint &position) {
         }
     });
     menu.exec(grid->viewport()->mapToGlobal(position));
+}
+
+void GalleryView::renameIcon(const MediaAsset &asset) {
+    const auto result = showTextInputDialog(this, "Icon umbenennen", "Dateiname", "Speichern", asset.filename);
+    if (!result) return;
+    QString filename = result->trimmed();
+    if (filename.isEmpty()) return;
+    if (!filename.endsWith(".png", Qt::CaseInsensitive)) filename.append(".png");
+    if (filename == asset.filename) return;
+    apiClient.renameMediaIcon(asset.id, filename, *this, [this](const bool success) {
+        if (success) resetMedia();
+    });
 }
 
 void GalleryView::editMedia(const MediaAsset &asset) {
@@ -677,6 +721,7 @@ void GalleryView::editMedia(const MediaAsset &asset) {
 void GalleryView::openMedia(const QModelIndex &index) {
     if (!index.isValid()) return;
     const MediaAsset asset = assets[index.row()];
+    if (asset.isIcon()) return;
     if (asset.isVideo()) playVideo(asset);
     else openImage(asset);
 }

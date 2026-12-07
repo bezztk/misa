@@ -1,5 +1,5 @@
 use axum::Json;
-use axum::body::Body;
+use axum::body::{Body, to_bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -25,6 +25,7 @@ enum Filter {
     Favorites,
     Unassigned,
     Album,
+    Icons,
 }
 
 #[derive(Deserialize)]
@@ -44,11 +45,18 @@ pub struct AssetPage {
 #[derive(Deserialize)]
 pub struct Upload {
     filename: String,
+    #[serde(default)]
+    icon: bool,
 }
 
 #[derive(Deserialize)]
 pub struct Favorite {
     is_favorite: bool,
+}
+
+#[derive(Deserialize)]
+pub struct RenameIcon {
+    filename: String,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +99,16 @@ fn changed(found: bool) -> ApiResult<StatusCode> {
         .ok_or(ApiError::NotFound)
 }
 
+fn valid_icon_filename(filename: &str) -> bool {
+    file_storage::valid_name(filename)
+        && !filename.contains(['<', '>', '"', '|', '?', '*'])
+        && !filename.chars().any(char::is_control)
+        && std::path::Path::new(filename)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
+}
+
 pub async fn list(
     State(pool): State<PgPool>,
     Query(query): Query<AssetQuery>,
@@ -100,6 +118,7 @@ pub async fn list(
         Filter::Favorites => AssetFilter::Favorites,
         Filter::Unassigned => AssetFilter::Unassigned,
         Filter::Album => AssetFilter::Album(query.album_id.ok_or(ApiError::BadRequest)?),
+        Filter::Icons => AssetFilter::Icons,
     };
     let (assets, next) = repository::list(&pool, filter, query.before).await?;
     Ok(Json(AssetPage { assets, next }))
@@ -121,6 +140,22 @@ pub async fn upload(
     if !file_storage::valid_name(&query.filename) || query.filename.chars().any(char::is_control) {
         return Err(ApiError::BadRequest);
     }
+    if query.icon {
+        if !valid_icon_filename(&query.filename) {
+            return Err(ApiError::BadRequest);
+        }
+        let data = to_bytes(body, service::ICON_MAX_BYTES)
+            .await
+            .map_err(|_| ApiError::BadRequest)?;
+        let (asset, data) = tokio::task::spawn_blocking(move || {
+            let asset = service::prepare_icon(query.filename, &data)?;
+            Ok::<_, ApiError>((asset, data))
+        })
+        .await
+        .map_err(ApiError::internal)??;
+        let id = repository::insert(&pool, &asset, Some(&data)).await?;
+        return Ok((StatusCode::CREATED, Json(IdResponse { id })));
+    }
     let format = service::MediaFormat::from_filename(&query.filename)?;
     let root = service::root()?;
     let staging = StagingDirectory::new(&root).map_err(ApiError::internal)?;
@@ -136,6 +171,18 @@ pub async fn upload(
     .map_err(ApiError::internal)??;
     let id = service::publish(pool, root, staging, asset).await?;
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
+}
+
+pub async fn rename_icon(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(change): Json<RenameIcon>,
+) -> ApiResult<StatusCode> {
+    let filename = change.filename.trim();
+    if !valid_icon_filename(filename) {
+        return Err(ApiError::BadRequest);
+    }
+    changed(repository::rename_icon(&pool, id, filename).await?)
 }
 
 pub async fn set_favorite(
@@ -202,7 +249,9 @@ pub async fn delete_album(
 }
 
 pub async fn thumbnail(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<Response> {
-    asset(&pool, id).await?;
+    if asset(&pool, id).await?.media_type == "icon" {
+        return Err(ApiError::NotFound);
+    }
     let path = service::root()?
         .join(id.to_string())
         .join(service::THUMBNAIL);
@@ -232,6 +281,10 @@ pub async fn original(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let asset = asset(&pool, id).await?;
+    if asset.media_type == "icon" {
+        let data = asset.data.ok_or(ApiError::NotFound)?;
+        return Ok(([(header::CONTENT_TYPE, asset.mime_type)], data).into_response());
+    }
     let path = service::root()?
         .join(id.to_string())
         .join(service::ORIGINAL);

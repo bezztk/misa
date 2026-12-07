@@ -89,7 +89,7 @@ CREATE TABLE contexts
 (
     id    integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     title varchar(150) NOT NULL,
-    icon  bytea
+    icon_id INT
 );
 
 CREATE TABLE goals
@@ -759,6 +759,8 @@ CREATE TABLE media_albums
 CREATE TABLE media_assets
 (
     id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    media_type  text NOT NULL CONSTRAINT media_assets_media_type_check
+        CHECK (media_type IN ('image', 'video', 'icon')),
     album_id    INT REFERENCES media_albums (id) ON DELETE SET NULL,
     filename    text NOT NULL,
     mime_type   text NOT NULL,
@@ -768,10 +770,21 @@ CREATE TABLE media_assets
     duration_ms bigint CHECK (duration_ms > 0),
     captured_at timestamp,
     added_at    timestamptz NOT NULL DEFAULT NOW(),
-    is_favorite boolean NOT NULL DEFAULT FALSE
+    is_favorite boolean NOT NULL DEFAULT FALSE,
+    data        bytea,
+    CONSTRAINT media_assets_icon_fields_check CHECK (
+        (media_type = 'icon') = (data IS NOT NULL) AND
+        (media_type <> 'icon' OR
+         (album_id IS NULL AND mime_type = 'image/png' AND duration_ms IS NULL AND NOT is_favorite))
+    )
 );
 CREATE INDEX idx_media_assets_album_id ON media_assets (album_id, id DESC);
 CREATE INDEX idx_media_assets_favorites ON media_assets (id DESC) WHERE is_favorite;
+CREATE INDEX idx_media_assets_icons ON media_assets (id DESC) WHERE media_type = 'icon';
+
+ALTER TABLE contexts ADD CONSTRAINT contexts_icon_id_fkey
+    FOREIGN KEY (icon_id) REFERENCES media_assets (id) ON DELETE RESTRICT;
+CREATE INDEX idx_contexts_icon_id ON contexts (icon_id) WHERE icon_id IS NOT NULL;
 --endregion Media assets
 
 --region Media

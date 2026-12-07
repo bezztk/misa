@@ -12,6 +12,7 @@ class GalleryTileDelegate;
 class QLabel;
 class QListWidget;
 class QModelIndex;
+class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -19,6 +20,7 @@ class GalleryView final : public QWidget {
 public:
     explicit GalleryView(ApiClient &apiClient, QWidget *parent = nullptr);
     void importMedia();
+    void importIcon();
     void createAlbum();
 
 protected:
@@ -37,15 +39,18 @@ private:
     void updateHover();
     void showMediaMenu(const QPoint &position);
     void editMedia(const MediaAsset &asset);
+    void renameIcon(const MediaAsset &asset);
     void openMedia(const QModelIndex &index);
     void openImage(const MediaAsset &asset);
     void playVideo(const MediaAsset &asset);
-    QPixmap thumbnail(int id);
+    QPixmap thumbnail(const MediaAsset &asset);
 
     ApiClient &apiClient;
     QTreeWidget *sidebar;
+    QToolButton *sidebarToggle;
     QTreeWidgetItem *allMedia;
     QTreeWidgetItem *userAlbums;
+    QTreeWidgetItem *iconLibrary;
     QListWidget *grid;
     QLabel *notice;
     GalleryTileDelegate *tiles;

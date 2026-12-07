@@ -6,13 +6,13 @@
 #include "DialogUtils.h"
 #include "DomainNodeLink.h"
 #include "ExpansionButton.h"
+#include "IconPicker.h"
 #include "IdeaLink.h"
 #include "ListUi.h"
 #include "TaskLink.h"
 #include "UiLocale.h"
 #include "../api/ApiClient.h"
 
-#include <QBuffer>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFontMetrics>
@@ -708,38 +708,21 @@ void ContextView::openContextDialog(std::optional<Context> context) {
     title->setMaxLength(150);
     form->addRow("Titel", title);
 
-    QByteArray icon = context ? context->icon : QByteArray();
-    auto *iconRow = new QHBoxLayout;
+    int iconId = context ? context->iconId : 0;
+    QIcon icon = context ? contextIcon(context->icon) : QIcon{};
     auto *selectIcon = new QPushButton(&dialog);
-    auto *removeIcon = createRemoveButton(&dialog, "Icon entfernen");
-    iconRow->addWidget(selectIcon, 1);
-    iconRow->addWidget(removeIcon);
-    form->addRow("Icon", iconRow);
+    form->addRow("Icon", selectIcon);
 
     const auto updateIcon = [&] {
-        selectIcon->setText(icon.isEmpty() ? "Icon auswählen" : "Icon ändern");
-        selectIcon->setIcon(contextIcon(icon));
-        removeIcon->setEnabled(!icon.isEmpty());
+        selectIcon->setText(iconId ? "Icon ändern" : "Icon auswählen");
+        selectIcon->setIcon(icon);
     };
     connect(selectIcon, &QPushButton::clicked, &dialog, [&] {
-        const QString file = showOpenFileDialog(
-            &dialog, "Icon auswählen", {}, "PNG-Bilder (*.png)"
-        );
-        if (file.isEmpty()) {
-            return;
-        }
-        const QPixmap selected(file, "PNG");
-        if (!selected.isNull()) {
-            icon.clear();
-            QBuffer png(&icon);
-            png.open(QIODevice::WriteOnly);
-            selected.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(&png, "PNG");
+        if (const auto selected = pickIcon(apiClient, &dialog, iconId)) {
+            iconId = selected->id;
+            icon = selected->icon;
             updateIcon();
         }
-    });
-    connect(removeIcon, &QToolButton::clicked, &dialog, [&] {
-        icon.clear();
-        updateIcon();
     });
     updateIcon();
 
@@ -754,8 +737,8 @@ void ContextView::openContextDialog(std::optional<Context> context) {
         return;
     }
     if (context) {
-        apiClient.updateContext(context->id, title->text().trimmed(), icon);
+        apiClient.updateContext(context->id, title->text().trimmed(), iconId);
     } else {
-        apiClient.createContext(title->text().trimmed(), icon);
+        apiClient.createContext(title->text().trimmed(), iconId);
     }
 }

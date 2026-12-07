@@ -150,6 +150,8 @@ add_executable(desktop
         src/ui/FileView.h
         src/ui/GalleryView.cpp
         src/ui/GalleryView.h
+        src/ui/IconPicker.cpp
+        src/ui/IconPicker.h
         src/ui/MediaView.cpp
         src/ui/MediaView.h
         src/ui/MediaDetailView.cpp

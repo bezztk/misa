@@ -11,6 +11,7 @@
 struct Context {
     int id;
     QString title;
+    int iconId;
     QByteArray icon;
     qint64 entityCount;
     std::vector<Goal> goals;

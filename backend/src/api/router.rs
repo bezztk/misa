@@ -29,6 +29,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(media_asset_handler::original),
         )
         .route(
+            "/media-assets/{id}/filename",
+            patch(media_asset_handler::rename_icon),
+        )
+        .route(
             "/media-assets/{id}/thumbnail",
             get(media_asset_handler::thumbnail),
         )

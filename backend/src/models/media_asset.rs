@@ -1,9 +1,11 @@
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, NaiveDateTime, Utc};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct MediaAsset {
     pub id: i32,
+    pub media_type: String,
     pub album_id: Option<i32>,
     pub filename: String,
     pub mime_type: String,
@@ -14,9 +16,22 @@ pub struct MediaAsset {
     pub captured_at: Option<NaiveDateTime>,
     pub added_at: DateTime<Utc>,
     pub is_favorite: bool,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_data"
+    )]
+    pub data: Option<Vec<u8>>,
+}
+
+fn serialize_data<S: Serializer>(data: &Option<Vec<u8>>, serializer: S) -> Result<S::Ok, S::Error> {
+    match data {
+        Some(bytes) => serializer.serialize_str(&STANDARD.encode(bytes)),
+        None => serializer.serialize_none(),
+    }
 }
 
 pub struct NewMediaAsset {
+    pub media_type: &'static str,
     pub filename: String,
     pub mime_type: &'static str,
     pub size_bytes: i64,
@@ -37,4 +52,5 @@ pub enum AssetFilter {
     Favorites,
     Unassigned,
     Album(i32),
+    Icons,
 }

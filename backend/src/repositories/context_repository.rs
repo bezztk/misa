@@ -12,7 +12,7 @@ pub enum ContextAssignmentUpdate {
 
 pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT context.id, context.title, context.icon,
+        "SELECT context.id, context.title, context.icon_id, icon.data AS icon,
                 (SELECT COUNT(*)
                  FROM context_entities link
                  LEFT JOIN systemtasks task ON task.entity_id = link.entity_id
@@ -30,6 +30,7 @@ pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
                     FROM goals goal WHERE goal.context_id = context.id
                 ), '[]'::jsonb) AS goals
          FROM contexts context
+         LEFT JOIN media_assets icon ON icon.id = context.icon_id AND icon.media_type = 'icon'
          ORDER BY context.title, context.id",
     )
     .bind(EntityRelationType::ContributesTo as i32)
@@ -45,11 +46,16 @@ pub async fn create_context(
     context: &SaveContextRequest,
 ) -> Result<Context, sqlx::Error> {
     sqlx::query_as(
-        "INSERT INTO contexts (title, icon) VALUES ($1, $2)
-         RETURNING id, title, icon, 0::bigint AS entity_count, '[]'::jsonb AS goals",
+        "WITH context AS (
+            INSERT INTO contexts (title, icon_id) VALUES ($1, $2)
+            RETURNING id, title, icon_id
+         )
+         SELECT context.id, context.title, context.icon_id, icon.data AS icon,
+                0::bigint AS entity_count, '[]'::jsonb AS goals
+         FROM context LEFT JOIN media_assets icon ON icon.id = context.icon_id AND icon.media_type = 'icon'",
     )
     .bind(context.title.trim())
-    .bind(context.icon.as_deref())
+    .bind(context.icon_id)
     .fetch_one(pool)
     .await
 }
@@ -59,10 +65,10 @@ pub async fn update_context(
     id: i32,
     context: &SaveContextRequest,
 ) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE contexts SET title = $2, icon = $3 WHERE id = $1")
+    let result = sqlx::query("UPDATE contexts SET title = $2, icon_id = $3 WHERE id = $1")
         .bind(id)
         .bind(context.title.trim())
-        .bind(context.icon.as_deref())
+        .bind(context.icon_id)
         .execute(pool)
         .await?;
     Ok(result.rows_affected() > 0)

@@ -25,6 +25,7 @@ QString filterValue(const MediaAssetFilter filter) {
         case MediaAssetFilter::Favorites: return "favorites";
         case MediaAssetFilter::Unassigned: return "unassigned";
         case MediaAssetFilter::Album: return "album";
+        case MediaAssetFilter::Icons: return "icons";
     }
     return {};
 }
@@ -59,10 +60,19 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
         page.next = response["next"].toInt();
         for (const auto &item : response["assets"].toArray()) {
             const auto asset = item.toObject();
+            QPixmap icon;
+            if (const auto data = asset["data"].toString(); !data.isEmpty()) {
+                icon.loadFromData(QByteArray::fromBase64(data.toLatin1()), "PNG");
+                if (icon.width() > 128 || icon.height() > 128) {
+                    icon = icon.scaled(128, 128, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                }
+            }
             page.assets.push_back({asset["id"].toInt(), asset["album_id"].toInt(),
                 asset["filename"].toString(), asset["mime_type"].toString(),
+                asset["media_type"].toString(),
                 asset["duration_ms"].toInteger(), asset["is_favorite"].toBool(),
-                QDateTime::fromString(asset["added_at"].toString(), Qt::ISODate).toLocalTime().date()});
+                QDateTime::fromString(asset["added_at"].toString(), Qt::ISODate).toLocalTime().date(),
+                std::move(icon)});
         }
         received(std::move(page));
     });
@@ -85,10 +95,11 @@ void ApiClient::getMediaAlbums(QObject &context, std::function<void(std::vector<
     });
 }
 
-void ApiClient::importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished) {
+void ApiClient::importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished, const bool icon) {
     QUrl url = buildUrl("/media-assets");
-    url.setQuery(QString::fromLatin1("filename=" + QUrl::toPercentEncoding(QFileInfo(localFile).fileName())),
-                 QUrl::StrictMode);
+    QByteArray query = "filename=" + QUrl::toPercentEncoding(QFileInfo(localFile).fileName());
+    if (icon) query.append("&icon=true");
+    url.setQuery(QString::fromLatin1(query), QUrl::StrictMode);
     uploadLocalFile(QNetworkRequest(url), "POST", localFile, context, std::move(finished));
 }
 
@@ -104,6 +115,11 @@ void ApiClient::getMediaThumbnail(const int id, QObject &context, std::function<
         }
         received(thumbnail);
     });
+}
+
+void ApiClient::renameMediaIcon(const int id, const QString &filename, QObject &context, LoadFinished finished) {
+    sendFileChange(buildUrl(assetPath(id) + "/filename"), "PATCH", {{"filename", filename}},
+                   context, std::move(finished));
 }
 
 QUrl ApiClient::mediaAssetUrl(const int id) {

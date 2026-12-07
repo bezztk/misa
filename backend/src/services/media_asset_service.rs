@@ -1,6 +1,6 @@
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use chrono::{DateTime, NaiveDateTime};
 use serde::Deserialize;
@@ -14,6 +14,8 @@ use crate::services::file_storage::{self, StagingDirectory};
 
 pub const ORIGINAL: &str = "original";
 pub const THUMBNAIL: &str = "thumbnail.jpg";
+pub const ICON_MAX_BYTES: usize = 2 * 1024 * 1024;
+const ICON_MAX_PIXELS: i32 = 4096 * 4096;
 
 pub struct MediaFormat {
     mime_type: &'static str,
@@ -200,6 +202,7 @@ pub fn prepare(
         .map_err(ApiError::internal)?
         .len();
     Ok(NewMediaAsset {
+        media_type: if format.image { "image" } else { "video" },
         filename,
         mime_type: format.mime_type,
         size_bytes: size as i64,
@@ -207,6 +210,68 @@ pub fn prepare(
         height,
         duration_ms,
         captured_at,
+    })
+}
+
+pub fn prepare_icon(filename: String, data: &[u8]) -> ApiResult<NewMediaAsset> {
+    const PNG_HEADER: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR";
+    if data.len() < 33 || !data.starts_with(PNG_HEADER) {
+        return Err(ApiError::BadRequest);
+    }
+    let width = i32::from_be_bytes(data[16..20].try_into().unwrap());
+    let height = i32::from_be_bytes(data[20..24].try_into().unwrap());
+    if width <= 0
+        || height <= 0
+        || i64::from(width) * i64::from(height) > i64::from(ICON_MAX_PIXELS)
+    {
+        return Err(ApiError::BadRequest);
+    }
+
+    let mut decoder = Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-threads",
+            "1",
+            "-err_detect",
+            "crccheck+explode",
+            "-protocol_whitelist",
+            "pipe",
+            "-f",
+            "png_pipe",
+            "-max_pixels",
+            &ICON_MAX_PIXELS.to_string(),
+            "-i",
+            "pipe:0",
+            "-frames:v",
+            "1",
+            "-f",
+            "null",
+            "-",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(ApiError::internal)?;
+    let written = decoder.stdin.take().unwrap().write_all(data);
+    let status = decoder.wait().map_err(ApiError::internal)?;
+    if !status.success() {
+        return Err(ApiError::BadRequest);
+    }
+    written.map_err(ApiError::internal)?;
+
+    Ok(NewMediaAsset {
+        media_type: "icon",
+        filename,
+        mime_type: "image/png",
+        size_bytes: data.len() as i64,
+        width,
+        height,
+        duration_ms: None,
+        captured_at: None,
     })
 }
 
@@ -234,7 +299,7 @@ pub async fn publish(
     // Complete publication even when the response is no longer needed.
     tokio::spawn(async move {
         let mut tx = pool.begin().await?;
-        let id = repository::insert(&mut tx, &asset).await?;
+        let id = repository::insert(&mut *tx, &asset, None).await?;
         staging
             .relocate(root.join(id.to_string()))
             .map_err(ApiError::internal)?;
@@ -248,15 +313,32 @@ pub async fn publish(
 
 pub async fn delete(pool: PgPool, ids: Vec<i32>) -> ApiResult<()> {
     tokio::spawn(async move {
-        let root = root()?;
         let mut tx = pool.begin().await?;
-        let deleted = repository::delete(&mut tx, &ids).await?;
+        let deleted = repository::delete(&mut tx, &ids).await.map_err(|error| {
+            if error
+                .as_database_error()
+                .is_some_and(|db| db.is_foreign_key_violation())
+            {
+                ApiError::Conflict
+            } else {
+                error.into()
+            }
+        })?;
         if deleted.len() != ids.len() {
             return Err(ApiError::NotFound);
         }
+        let file_ids: Vec<i32> = deleted
+            .into_iter()
+            .filter_map(|(id, media_type)| (media_type != "icon").then_some(id))
+            .collect();
+        if file_ids.is_empty() {
+            tx.commit().await?;
+            return Ok(());
+        }
+        let root = root()?;
         let staging = StagingDirectory::new(&root).map_err(ApiError::internal)?;
         let mut relocated = Vec::new();
-        for id in deleted {
+        for id in file_ids {
             let name = id.to_string();
             match fs::rename(root.join(&name), staging.path().join(&name)).await {
                 Ok(()) => relocated.push(name),

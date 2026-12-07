@@ -147,6 +147,7 @@ name = "backend"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "cap-fs-ext",
  "cap-std",
  "cap-tempfile",
