@@ -27,7 +27,7 @@
 #include <QWidget>
 
 namespace {
-constexpr auto darkBackdropProperty = "darkDialogBackdrop";
+constexpr auto customBackdropProperty = "customDialogBackdrop";
 
 class DialogBackdrop final : public QWidget {
     Q_OBJECT
@@ -37,7 +37,7 @@ public:
         return window.findChild<DialogBackdrop *>(Qt::FindDirectChildrenOnly);
     }
 
-    static DialogBackdrop *acquire(QWidget *parent, const bool dark = false) {
+    static DialogBackdrop *acquire(QWidget *parent) {
         if (!parent) {
             return nullptr;
         }
@@ -45,43 +45,35 @@ public:
         QWidget *window = parent->window();
         if (auto *backdrop = findIn(*window)) {
             ++backdrop->dialogCount;
-            if (dark) {
-                ++backdrop->darkDialogCount;
-                backdrop->update();
-            }
             return backdrop;
         }
 
-        auto *backdrop = new DialogBackdrop(window, dark);
+        auto *backdrop = new DialogBackdrop(window);
         backdrop->setGeometry(window->rect());
         backdrop->show();
         return backdrop;
     }
 
-    void release(const bool dark = false) {
+    void release() {
         if (--dialogCount == 0) {
             delete this;
-        } else if (dark) {
-            --darkDialogCount;
-            update();
         }
     }
 
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        painter.fillRect(rect(), Theme::color(darkDialogCount > 0 ? "dialogBackdropDark" : "dialogBackdrop"));
+        painter.fillRect(rect(), Theme::color("dialogBackdrop"));
     }
 
 private:
-    DialogBackdrop(QWidget *window, const bool dark) : QWidget(window), darkDialogCount(dark) {
+    explicit DialogBackdrop(QWidget *window) : QWidget(window) {
         // OutsideClickFilter and Qt modality handle input for the existing dialog paths.
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setFocusPolicy(Qt::NoFocus);
     }
 
     int dialogCount = 1;
-    int darkDialogCount;
 };
 
 class DialogBackdropFilter final : public QObject {
@@ -135,29 +127,23 @@ private:
     }
 
     void showBackdrop(QDialog &dialog) {
-        if (backdrops.contains(&dialog)) {
+        if (dialog.property(customBackdropProperty).toBool() || backdrops.contains(&dialog)) {
             return;
         }
-        const bool dark = dialog.property(darkBackdropProperty).toBool();
-        if (auto *backdrop = DialogBackdrop::acquire(dialog.parentWidget(), dark)) {
-            backdrops.insert(&dialog, {backdrop, dark});
+        if (auto *backdrop = DialogBackdrop::acquire(dialog.parentWidget())) {
+            backdrops.insert(&dialog, backdrop);
             connect(&dialog, &QObject::destroyed, this, &DialogBackdropFilter::removeBackdrop, Qt::UniqueConnection);
         }
     }
 
     void removeBackdrop(QObject *dialog) {
-        const auto [backdrop, dark] = backdrops.take(dialog);
+        const auto backdrop = backdrops.take(dialog);
         if (backdrop) {
-            backdrop->release(dark);
+            backdrop->release();
         }
     }
 
-    struct ActiveBackdrop {
-        QPointer<DialogBackdrop> widget;
-        bool dark = false;
-    };
-
-    QHash<QObject *, ActiveBackdrop> backdrops;
+    QHash<QObject *, QPointer<DialogBackdrop>> backdrops;
 };
 
 auto showFileDialogBackdrop(QWidget *parent) {
@@ -218,6 +204,10 @@ private:
 
 void installDialogBackdrop(QApplication &app) {
     new DialogBackdropFilter(app);
+}
+
+void useCustomDialogBackdrop(QDialog &dialog) {
+    dialog.setProperty(customBackdropProperty, true);
 }
 
 QString showOpenFileDialog(
@@ -347,14 +337,13 @@ void prepareDialog(QDialog &dialog, const int minimumWidth) {
     }
 }
 
-int execDialog(QDialog &dialog, const bool acceptOnOutsideClick, const DialogBackdropStyle backdropStyle) {
+int execDialog(QDialog &dialog, const bool acceptOnOutsideClick) {
     OutsideClickFilter outsideClickFilter(dialog, acceptOnOutsideClick);
     QApplication::instance()->installEventFilter(&outsideClickFilter);
 
     QEventLoop eventLoop;
     QObject::connect(&dialog, &QDialog::finished, &eventLoop, &QEventLoop::quit);
     dialog.setWindowModality(Qt::NonModal);
-    dialog.setProperty(darkBackdropProperty, backdropStyle == DialogBackdropStyle::Dark);
     dialog.show();
     dialog.raise();
     dialog.activateWindow();
