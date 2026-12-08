@@ -17,6 +17,7 @@ pub mod metadata_repository;
 pub mod music_repository;
 pub mod person_repository;
 pub mod playback_repository;
+pub mod product_repository;
 pub mod routine_repository;
 pub mod rss_repository;
 pub mod short_term_learning_repository;

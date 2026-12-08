@@ -5,6 +5,7 @@ pub mod maintenance_service;
 pub mod media_asset_service;
 pub mod media_service;
 pub mod music_service;
+pub mod open_food_facts_client;
 pub mod routine_execution_service;
 pub mod rss_service;
 pub mod tmdb_client;

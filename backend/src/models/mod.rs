@@ -14,6 +14,7 @@ pub mod media_asset;
 pub mod metadata;
 pub mod music;
 pub mod person;
+pub mod product;
 pub mod routine;
 pub mod rss;
 pub mod session;
