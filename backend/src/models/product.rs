@@ -36,12 +36,8 @@ pub struct ProductFields {
 }
 
 #[derive(Deserialize)]
-pub struct SaveProduct {
-    #[serde(flatten)]
-    pub fields: ProductFields,
-    #[serde(default)]
+pub struct SaveProductSources {
     pub source_changes: Vec<ProductSource>,
-    #[serde(default)]
     pub removed_source_ids: Vec<i32>,
 }
 
@@ -50,6 +46,7 @@ pub struct ProductSummary {
     #[serde(flatten)]
     pub product: Product,
     pub lowest_price: Option<String>,
+    pub sources: Vec<ProductSource>,
 }
 
 #[derive(Serialize, Deserialize)]

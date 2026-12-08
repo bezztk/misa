@@ -5,6 +5,7 @@
 #include "MediaImages.h"
 #include "ProductCategoryPaths.h"
 #include "ProductEditDialog.h"
+#include "ProductSourcesDialog.h"
 #include "UiLocale.h"
 #include "WorkspaceSplitter.h"
 #include "../api/ApiClient.h"
@@ -66,12 +67,14 @@ public:
 
     void setSeparated(const bool separated) { separator->setVisible(separated); }
 
-    void setCatalogHeight() {
+    void setCatalogMinimumHeight() {
         auto policy = separator->sizePolicy();
         policy.setRetainSizeWhenHidden(true);
         separator->setSizePolicy(policy);
-        setFixedHeight(productImageHeight + 2 * Theme::metric("spaceXs") + separator->height());
+        setMinimumHeight(productImageHeight + 2 * Theme::metric("spaceXs") + separator->height());
     }
+
+    void addSection(QLayout *section) { static_cast<QVBoxLayout *>(layout())->addLayout(section); }
 
     void setHoverActions(QWidget *actions) {
         hoverActions = actions;
@@ -141,6 +144,49 @@ QLabel *rowLabel(QWidget *parent, const QString &text, const char *style) {
     label->setWordWrap(true);
     label->setStyleSheet(Theme::style(style));
     return label;
+}
+
+void appendCatalogSources(ListRow &row, const std::vector<ProductSource> &sources) {
+    if (sources.empty()) {
+        return;
+    }
+    auto *list = new QVBoxLayout;
+    list->setContentsMargins(Theme::metric("spaceMd"), 0, Theme::metric("spaceMd"), Theme::metric("spaceXs"));
+    list->setSpacing(Theme::metric("spaceTight"));
+    row.addSection(list);
+
+    const int iconSize = Theme::iconSize("iconSmall").width();
+    for (const auto &source : sources) {
+        auto *line = new QHBoxLayout;
+        line->setSpacing(Theme::metric("spaceSm"));
+        list->addLayout(line);
+        line->addWidget(new QLabel("•", &row), 0, Qt::AlignTop);
+
+        const auto name = source.name.isEmpty() ? source.url : source.name;
+        auto *label = new QLabel(&row);
+        label->setWordWrap(true);
+        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        if (source.url.isEmpty()) {
+            label->setTextFormat(Qt::PlainText);
+            label->setText(name);
+        } else {
+            label->setTextFormat(Qt::RichText);
+            label->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+            label->setOpenExternalLinks(true);
+            label->setToolTip(source.url.toHtmlEscaped());
+            label->setText(QString("<a href=\"%1\" style=\"color: %2;\">%3&nbsp;<img src=\"%4\" width=\"%5\" height=\"%5\"></a>")
+                               .arg(source.url.toHtmlEscaped(), Theme::color("textPrimary").name(),
+                                    name.toHtmlEscaped(), QString::fromLatin1(Icons::Open.path),
+                                    QString::number(iconSize)));
+        }
+        line->addWidget(label, 1, Qt::AlignVCenter);
+        if (!source.price.isEmpty()) {
+            auto *price = new QLabel(euroPrice(source.price), &row);
+            price->setTextFormat(Qt::PlainText);
+            price->setObjectName("productPrice");
+            line->addWidget(price, 0, Qt::AlignTop);
+        }
+    }
 }
 
 bool matchesProduct(const Product &product, const QString &query) {
@@ -480,26 +526,18 @@ void ShoppingView::appendCatalogProductRow(const ProductSummary &entry) {
     auto *row = new ListRow(*productRows);
     row->setObjectName("catalogProductRow");
     row->setAttribute(Qt::WA_StyledBackground);
-    row->setCatalogHeight();
+    row->setCatalogMinimumHeight();
     row->body().addWidget(createProductImage(product.imageId, row, true));
 
     auto *details = new QVBoxLayout;
     details->setSpacing(0);
     details->setAlignment(Qt::AlignVCenter);
-    auto *topLine = new QHBoxLayout;
-    topLine->setSpacing(Theme::metric("spaceSm"));
     const auto path = categoryPaths.value(product.categoryId);
     auto *breadcrumb = new ElidedLabel(path, row);
     breadcrumb->setObjectName("productBreadcrumb");
     breadcrumb->setFixedHeight(24);
     breadcrumb->setToolTip(path.toHtmlEscaped());
-    topLine->addWidget(breadcrumb, 1);
-    if (!entry.lowestPrice.isEmpty()) {
-        auto *price = new QLabel(euroPrice(entry.lowestPrice), row);
-        price->setObjectName("productPrice");
-        topLine->addWidget(price, 0, Qt::AlignVCenter);
-    }
-    details->addLayout(topLine);
+    details->addWidget(breadcrumb);
 
     auto *name = new ElidedLabel(product.name, row);
     name->setObjectName("productName");
@@ -512,6 +550,7 @@ void ShoppingView::appendCatalogProductRow(const ProductSummary &entry) {
     brand->setFixedHeight(18);
     details->addWidget(brand);
     row->body().addLayout(details, 1);
+    appendCatalogSources(*row, entry.sources);
     attachProductMenu(*row, product);
 }
 
@@ -641,6 +680,9 @@ void ShoppingView::showProductMenu(const Product &product, const int decisionId,
         openProductEditor(id);
     });
     edit->setEnabled(!openingEditor);
+    auto *editSources = menu.addAction(Icons::get(Icons::Link), "Bezugsquellen bearbeiten", this,
+                                       [this, id = product.id] { openProductSourcesEditor(id); });
+    editSources->setEnabled(!openingEditor);
     menu.addAction(Icons::get(Icons::Delete), "Löschen", this, [this, product] { deleteProduct(product); });
     auto *add = menu.addAction(Icons::get(Icons::ShoppingList), "Zur Einkaufsliste hinzufügen", this,
                                [this, id = product.id, decisionId] {
@@ -727,19 +769,40 @@ void ShoppingView::openProductEditor(const int id) {
             QMessageBox::warning(this, "Produkt bearbeiten", "Das Produkt konnte nicht geladen werden.");
             return;
         }
-        showEditorWithCategories(std::move(*details));
+        showEditorWithCategories(std::move(details->product));
     });
 }
 
-void ShoppingView::showEditorWithCategories(ProductDetails details) {
-    apiClient.getProductCategories(*this, [this, details = std::move(details)](
+void ShoppingView::openProductSourcesEditor(const int id) {
+    if (openingEditor) {
+        return;
+    }
+    openingEditor = true;
+    apiClient.getProduct(id, *this, [this, id](std::optional<ProductDetails> details) {
+        if (!details) {
+            openingEditor = false;
+            QMessageBox::warning(this, "Bezugsquellen bearbeiten", "Die Bezugsquellen konnten nicht geladen werden.");
+            return;
+        }
+        const bool changed = showProductSourcesDialog(this, apiClient, id, std::move(details->sources));
+        openingEditor = false;
+        if (changed) {
+            productStatus->hide();
+            decisionStatus->hide();
+            loadProducts();
+        }
+    });
+}
+
+void ShoppingView::showEditorWithCategories(Product product) {
+    apiClient.getProductCategories(*this, [this, product = std::move(product)](
                                          std::optional<std::vector<ProductCategory>> received) mutable {
         if (!received) {
             openingEditor = false;
             QMessageBox::warning(this, "Produkt", "Die Produktkategorien konnten nicht geladen werden.");
             return;
         }
-        const bool changed = showProductEditDialog(this, apiClient, std::move(details), *received);
+        const bool changed = showProductEditDialog(this, apiClient, std::move(product), *received);
         openingEditor = false;
         if (changed) {
             productStatus->hide();

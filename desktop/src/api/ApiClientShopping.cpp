@@ -24,6 +24,16 @@ Product parseProduct(const QJsonObject &data) {
     };
 }
 
+std::vector<ProductSource> parseSources(const QJsonObject &product) {
+    std::vector<ProductSource> sources;
+    for (const auto &value : product.value("sources").toArray()) {
+        const auto source = value.toObject();
+        sources.push_back({source.value("id").toInt(), source.value("name").toString(),
+                           source.value("url").toString(), source.value("price").toString()});
+    }
+    return sources;
+}
+
 QJsonValue optionalText(const QString &value) {
     return value.trimmed().isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(value);
 }
@@ -75,7 +85,7 @@ void ApiClient::getProducts(QObject &context, std::function<void(std::optional<s
         std::vector<ProductSummary> products;
         for (const auto &item : data.array()) {
             const auto product = item.toObject();
-            products.push_back({parseProduct(product), product.value("lowest_price").toString()});
+            products.push_back({parseProduct(product), product.value("lowest_price").toString(), parseSources(product)});
         }
         finished(std::move(products));
     });
@@ -89,13 +99,7 @@ void ApiClient::getProduct(const int id, QObject &context, std::function<void(st
                 return;
             }
             const auto product = data.object();
-            ProductDetails details{parseProduct(product), {}};
-            for (const auto &value : product.value("sources").toArray()) {
-                const auto source = value.toObject();
-                details.sources.push_back({source.value("id").toInt(), source.value("name").toString(),
-                                           source.value("url").toString(), source.value("price").toString()});
-            }
-            finished(std::move(details));
+            finished(ProductDetails{parseProduct(product), parseSources(product)});
         });
 }
 
@@ -135,7 +139,20 @@ void ApiClient::deleteProductCategory(const int id, QObject &context, std::funct
         [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
 }
 
-void ApiClient::saveProduct(const Product &product, const std::vector<ProductSource> &sourceChanges,
+void ApiClient::saveProduct(const Product &product, QObject &context, std::function<void(int)> finished) {
+    const QJsonObject body{
+        {"category_id", optionalId(product.categoryId)},
+        {"name", product.name},
+        {"brand", optionalText(product.brand)},
+        {"rating", optionalId(product.rating)},
+        {"rating_reason", optionalText(product.ratingReason)}
+    };
+    sendShoppingChange(product.id ? QString("/products/%1").arg(product.id) : "/products",
+        product.id ? "PUT" : "POST", body, context,
+        [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
+}
+
+void ApiClient::saveProductSources(const int id, const std::vector<ProductSource> &sourceChanges,
                             const std::vector<int> &removedSources, QObject &context, std::function<void(int)> finished) {
     QJsonArray sources;
     for (const auto &source : sourceChanges) {
@@ -148,17 +165,8 @@ void ApiClient::saveProduct(const Product &product, const std::vector<ProductSou
     for (const int id : removedSources) {
         removed.append(id);
     }
-    const QJsonObject body{
-        {"category_id", optionalId(product.categoryId)},
-        {"name", product.name},
-        {"brand", optionalText(product.brand)},
-        {"rating", optionalId(product.rating)},
-        {"rating_reason", optionalText(product.ratingReason)},
-        {"source_changes", sources},
-        {"removed_source_ids", removed}
-    };
-    sendShoppingChange(product.id ? QString("/products/%1").arg(product.id) : "/products",
-        product.id ? "PUT" : "POST", body, context,
+    sendShoppingChange(QString("/products/%1/sources").arg(id), "PATCH",
+        {{"source_changes", sources}, {"removed_source_ids", removed}}, context,
         [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
 }
 

@@ -145,6 +145,8 @@ add_executable(desktop
         src/ui/ProductCategoryPaths.h
         src/ui/ProductEditDialog.cpp
         src/ui/ProductEditDialog.h
+        src/ui/ProductSourcesDialog.cpp
+        src/ui/ProductSourcesDialog.h
         src/models/Product.h
         src/ui/RssView.h
         src/ui/SourceView.cpp

@@ -7,5 +7,5 @@
 class ApiClient;
 class QWidget;
 
-bool showProductEditDialog(QWidget *parent, ApiClient &apiClient, ProductDetails details,
+bool showProductEditDialog(QWidget *parent, ApiClient &apiClient, Product product,
                            const std::vector<ProductCategory> &categories);

@@ -334,8 +334,9 @@ public:
     void saveProductCategory(int id, int parentId, const QString &name, QObject &context,
                              std::function<void(bool)> finished);
     void deleteProductCategory(int id, QObject &context, std::function<void(int)> finished);
-    void saveProduct(const Product &product, const std::vector<ProductSource> &sourceChanges,
-                     const std::vector<int> &removedSources, QObject &context, std::function<void(int)> finished);
+    void saveProduct(const Product &product, QObject &context, std::function<void(int)> finished);
+    void saveProductSources(int id, const std::vector<ProductSource> &sourceChanges,
+                            const std::vector<int> &removedSources, QObject &context, std::function<void(int)> finished);
     void deleteProduct(int id, QObject &context, std::function<void(int)> finished);
     void setProductImage(int id, const QString &localFile, QObject &context, LoadFinished finished);
     void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);

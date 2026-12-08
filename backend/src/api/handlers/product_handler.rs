@@ -1,8 +1,9 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::product::{
-    AddShoppingListItem, CreateProductCategory, ProductCategory, ProductDetails, ProductSummary,
-    SaveProduct, SaveProductCategory, SetShoppingListStatus, ShoppingListItem,
+    AddShoppingListItem, CreateProductCategory, ProductCategory, ProductDetails, ProductFields,
+    ProductSummary, SaveProductCategory, SaveProductSources, SetShoppingListStatus,
+    ShoppingListItem,
 };
 use crate::repositories::product_repository;
 use crate::validation::parse_http_url;
@@ -77,9 +78,9 @@ pub async fn get_product(
 
 pub async fn create_product(
     State(pool): State<PgPool>,
-    Json(mut product): Json<SaveProduct>,
+    Json(product): Json<ProductFields>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    validate_product(&mut product)?;
+    validate_product(&product)?;
     let id = product_repository::create_product(&pool, &product)
         .await
         .map_err(product_write_error)?;
@@ -89,10 +90,22 @@ pub async fn create_product(
 pub async fn update_product(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
-    Json(mut product): Json<SaveProduct>,
+    Json(product): Json<ProductFields>,
 ) -> ApiResult<StatusCode> {
-    validate_product(&mut product)?;
+    validate_product(&product)?;
     let updated = product_repository::update_product(&pool, id, &product)
+        .await
+        .map_err(product_write_error)?;
+    no_content(updated)
+}
+
+pub async fn update_product_sources(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(mut changes): Json<SaveProductSources>,
+) -> ApiResult<StatusCode> {
+    validate_sources(&mut changes)?;
+    let updated = product_repository::update_product_sources(&pool, id, &changes)
         .await
         .map_err(product_write_error)?;
     no_content(updated)
@@ -145,21 +158,37 @@ pub async fn finish_shopping_item(
     no_content(product_repository::finish_shopping_item(&pool, id, item.status).await?)
 }
 
-fn validate_product(product: &mut SaveProduct) -> ApiResult<()> {
-    let fields = &product.fields;
-    if fields.name.trim().is_empty() || fields.rating.is_some_and(|rating| !(1..=5).contains(&rating))
+fn validate_product(fields: &ProductFields) -> ApiResult<()> {
+    if fields.name.trim().is_empty()
+        || fields
+            .rating
+            .is_some_and(|rating| !(1..=5).contains(&rating))
     {
         return Err(ApiError::BadRequest);
     }
+    Ok(())
+}
+
+fn validate_sources(changes: &mut SaveProductSources) -> ApiResult<()> {
     let trim = |value: &Option<String>| {
-        value.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned)
+        value
+            .as_deref()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
     };
-    for source in &mut product.source_changes {
+    for source in &mut changes.source_changes {
         source.name = trim(&source.name);
         source.url = trim(&source.url);
         if (source.name.is_none() && source.url.is_none())
-            || source.url.as_deref().is_some_and(|url| parse_http_url(url).is_none())
-            || source.price.as_deref().is_some_and(|price| !valid_decimal(price))
+            || source
+                .url
+                .as_deref()
+                .is_some_and(|url| parse_http_url(url).is_none())
+            || source
+                .price
+                .as_deref()
+                .is_some_and(|price| !valid_decimal(price))
         {
             return Err(ApiError::BadRequest);
         }

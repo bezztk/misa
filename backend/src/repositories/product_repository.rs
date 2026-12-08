@@ -1,6 +1,7 @@
 use crate::models::entity::EntityType;
 use crate::models::product::{
-    ProductCategory, ProductDetails, ProductSummary, SaveProduct, ShoppingListItem,
+    ProductCategory, ProductDetails, ProductFields, ProductSummary, SaveProductSources,
+    ShoppingListItem,
 };
 use crate::repositories::entity_repository;
 use serde_json::Value;
@@ -40,10 +41,17 @@ pub async fn delete_category(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error
 
 pub async fn list_products(pool: &PgPool) -> Result<Vec<ProductSummary>, sqlx::Error> {
     let rows = sqlx::query_scalar::<_, Json<ProductSummary>>(
-        "SELECT to_jsonb(product) || jsonb_build_object('lowest_price', (
-             SELECT MIN(source.price)::text FROM product_sources source WHERE source.product_id = product.id
-         ))
-         FROM products product ORDER BY product.name, product.id",
+        "SELECT to_jsonb(product) || jsonb_build_object(
+             'lowest_price', sources.lowest_price, 'sources', COALESCE(sources.entries, '[]'::jsonb)
+         )
+         FROM products product
+         CROSS JOIN LATERAL (
+             SELECT MIN(source.price)::text AS lowest_price,
+                    jsonb_agg(to_jsonb(source) || jsonb_build_object('price', source.price::text)
+                              ORDER BY source.id) AS entries
+             FROM product_sources source WHERE source.product_id = product.id
+         ) sources
+         ORDER BY product.name, product.id",
     )
     .fetch_all(pool)
     .await?;
@@ -64,7 +72,7 @@ pub async fn get_product(pool: &PgPool, id: i32) -> Result<Option<ProductDetails
     Ok(row.map(|Json(product)| product))
 }
 
-pub async fn create_product(pool: &PgPool, product: &SaveProduct) -> Result<i32, sqlx::Error> {
+pub async fn create_product(pool: &PgPool, fields: &ProductFields) -> Result<i32, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let id = entity_repository::create_entity(&mut transaction, EntityType::Product).await?;
     sqlx::query(
@@ -73,10 +81,9 @@ pub async fn create_product(pool: &PgPool, product: &SaveProduct) -> Result<i32,
          FROM jsonb_populate_record(NULL::products, $2)",
     )
     .bind(id)
-    .bind(Json(&product.fields))
+    .bind(Json(fields))
     .execute(&mut *transaction)
     .await?;
-    save_product_sources(&mut transaction, id, product).await?;
     transaction.commit().await?;
     Ok(id)
 }
@@ -84,7 +91,7 @@ pub async fn create_product(pool: &PgPool, product: &SaveProduct) -> Result<i32,
 pub async fn update_product(
     pool: &PgPool,
     id: i32,
-    product: &SaveProduct,
+    fields: &ProductFields,
 ) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let previous = sqlx::query_scalar::<_, Json<Value>>(
@@ -106,12 +113,11 @@ pub async fn update_product(
          RETURNING to_jsonb(products)",
     )
     .bind(id)
-    .bind(Json(&product.fields))
+    .bind(Json(fields))
     .fetch_one(&mut *transaction)
     .await?;
 
     record_field_changes(&mut transaction, id, previous, saved).await?;
-    save_product_sources(&mut transaction, id, product).await?;
     transaction.commit().await?;
     Ok(true)
 }
@@ -144,20 +150,29 @@ pub async fn delete_product(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error>
     Ok(deleted)
 }
 
-async fn save_product_sources(
-    transaction: &mut Transaction<'_, Postgres>,
+pub async fn update_product_sources(
+    pool: &PgPool,
     product_id: i32,
-    product: &SaveProduct,
-) -> Result<(), sqlx::Error> {
-    if !product.removed_source_ids.is_empty() {
+    changes: &SaveProductSources,
+) -> Result<bool, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let product = sqlx::query_scalar::<_, i32>("SELECT id FROM products WHERE id = $1 FOR UPDATE")
+        .bind(product_id)
+        .fetch_optional(&mut *transaction)
+        .await?;
+    if product.is_none() {
+        return Ok(false);
+    }
+
+    if !changes.removed_source_ids.is_empty() {
         sqlx::query("DELETE FROM product_sources WHERE product_id = $1 AND id = ANY($2)")
             .bind(product_id)
-            .bind(&product.removed_source_ids)
-            .execute(&mut **transaction)
+            .bind(&changes.removed_source_ids)
+            .execute(&mut *transaction)
             .await?;
     }
 
-    for source in &product.source_changes {
+    for source in &changes.source_changes {
         if let Some(id) = source.id {
             let result = sqlx::query(
                 "UPDATE product_sources SET name = $2, url = $3, price = $4::text::numeric
@@ -168,7 +183,7 @@ async fn save_product_sources(
             .bind(&source.url)
             .bind(&source.price)
             .bind(id)
-            .execute(&mut **transaction)
+            .execute(&mut *transaction)
             .await?;
             if result.rows_affected() == 0 {
                 return Err(sqlx::Error::RowNotFound);
@@ -181,11 +196,12 @@ async fn save_product_sources(
             .bind(&source.name)
             .bind(&source.url)
             .bind(&source.price)
-            .execute(&mut **transaction)
+            .execute(&mut *transaction)
             .await?;
         }
     }
-    Ok(())
+    transaction.commit().await?;
+    Ok(true)
 }
 
 pub async fn list_shopping_items(pool: &PgPool) -> Result<Vec<ShoppingListItem>, sqlx::Error> {

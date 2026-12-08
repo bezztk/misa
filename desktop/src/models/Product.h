@@ -32,6 +32,7 @@ struct ProductSource {
 struct ProductSummary {
     Product product;
     QString lowestPrice;
+    std::vector<ProductSource> sources;
 };
 
 struct ProductDetails {

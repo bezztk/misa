@@ -44,7 +44,8 @@ private:
     void changeProductImage(int productId, bool remove);
     void showDecisionMenu(const PurchaseDecision &decision, const QPoint &position);
     void openProductEditor(int id);
-    void showEditorWithCategories(ProductDetails details);
+    void openProductSourcesEditor(int id);
+    void showEditorWithCategories(Product product);
     void deleteProduct(const Product &product);
     void addProductToShoppingList(int id, QLabel &statusLabel);
     void finishShoppingItem(int id, ShoppingListStatus status);
