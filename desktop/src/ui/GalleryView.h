@@ -30,9 +30,10 @@ protected:
 private:
     friend class GalleryTileDelegate;
 
-    QPushButton *addFilterButton(QHBoxLayout &layout, const QString &name, MediaAssetFilter filter, int albumId = 0);
+    QPushButton *addFilterButton(QHBoxLayout &layout, const QString &name, MediaAssetFilter filter,
+                                 int albumId = 0, bool editableAlbum = false);
     void selectFilter(QPushButton &button, MediaAssetFilter filter, int albumId = 0);
-    void refreshAlbums();
+    void refreshAlbums(bool showIcons = false);
     void editAlbum(int id, const QString &name);
     void showAlbumMenu(int id, const QString &name, const QPoint &position);
     void resetMedia();
@@ -51,7 +52,7 @@ private:
     QScrollArea *navigation;
     QButtonGroup *filterButtons;
     QPushButton *allMedia;
-    QPushButton *iconLibrary;
+    QHBoxLayout *systemAlbums;
     QHBoxLayout *userAlbums;
     QListWidget *grid;
     QLabel *notice;

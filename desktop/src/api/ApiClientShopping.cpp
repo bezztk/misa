@@ -178,7 +178,7 @@ void ApiClient::uploadProductImage(const QImage &image, QObject &context, std::f
         return;
     }
     QUrl url = buildUrl("/media-assets");
-    url.setQuery("filename=produktbild.png");
+    url.setQuery("filename=produktbild.png&system_album=products");
     QNetworkRequest request(url);
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
     request.setTransferTimeout(45000);

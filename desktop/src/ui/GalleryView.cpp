@@ -119,8 +119,9 @@ public:
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const MediaAsset &asset = view.assets[index.row()];
+        const bool icon = view.activeFilter == MediaAssetFilter::Icons;
         const QRect card = cardBounds(option.rect);
-        const QRect thumbnail = asset.isIcon() ? card : thumbnailBounds(option.rect);
+        const QRect thumbnail = icon ? card : thumbnailBounds(option.rect);
         if (thumbnail.isEmpty()) return;
         const QPixmap preview = view.thumbnail(asset);
         const bool selected = option.state.testFlag(QStyle::State_Selected);
@@ -134,11 +135,11 @@ public:
         outline.addRoundedRect(card, radius, radius);
         painter->setClipPath(outline, Qt::IntersectClip);
         painter->fillRect(card, Theme::color(selected ? "stateSelected" : hoveredCard ? "stateHover" : "surfaceRaised"));
-        if (!asset.isIcon()) {
+        if (!icon) {
             painter->fillRect(thumbnail, Theme::color("surfaceInput"));
         }
         if (!preview.isNull()) {
-            if (asset.isIcon()) {
+            if (icon) {
                 QRect target(QPoint(), preview.size().scaled(
                     thumbnail.size().boundedTo(iconLibraryPreview), Qt::KeepAspectRatio));
                 target.moveCenter(thumbnail.center());
@@ -169,7 +170,7 @@ public:
             painter->setPen(Theme::color("textPrimary"));
             painter->drawText(time, Qt::AlignCenter, duration);
         }
-        if (!asset.isIcon()) {
+        if (!icon) {
             paintDetails(*painter, option.font, asset, QRect(card.left(), thumbnail.bottom() + 1,
                                                             card.width(), cardInfoHeight()));
         }
@@ -252,20 +253,23 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     allMedia = addFilterButton(*navigationLayout, "Alle Medien", MediaAssetFilter::All);
     addFilterButton(*navigationLayout, "Favoriten", MediaAssetFilter::Favorites);
     addFilterButton(*navigationLayout, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
-    navigationLayout->addWidget(navigationDivider(navigationContent), 0, Qt::AlignVCenter);
-    iconLibrary = addFilterButton(*navigationLayout, "Icons", MediaAssetFilter::Icons);
 
-    auto *albumGroup = new QWidget(navigationContent);
-    auto *albumGroupLayout = new QHBoxLayout(albumGroup);
-    albumGroupLayout->setContentsMargins(0, 0, 0, 0);
-    albumGroupLayout->setSpacing(navigationLayout->spacing());
-    albumGroupLayout->addWidget(navigationDivider(albumGroup), 0, Qt::AlignVCenter);
-    userAlbums = new QHBoxLayout;
-    userAlbums->setSpacing(navigationLayout->spacing());
-    albumGroupLayout->addLayout(userAlbums);
-    navigationLayout->addWidget(albumGroup);
+    const auto addAlbumGroup = [navigationContent, navigationLayout] {
+        auto *group = new QWidget(navigationContent);
+        auto *groupLayout = new QHBoxLayout(group);
+        groupLayout->setContentsMargins(0, 0, 0, 0);
+        groupLayout->setSpacing(navigationLayout->spacing());
+        groupLayout->addWidget(navigationDivider(group), 0, Qt::AlignVCenter);
+        auto *buttons = new QHBoxLayout;
+        buttons->setSpacing(navigationLayout->spacing());
+        groupLayout->addLayout(buttons);
+        navigationLayout->addWidget(group);
+        group->hide();
+        return buttons;
+    };
+    systemAlbums = addAlbumGroup();
+    userAlbums = addAlbumGroup();
     navigationLayout->addStretch();
-    albumGroup->hide();
     allMedia->setChecked(true);
     navigation->setWidget(navigationContent);
     layout->addWidget(navigation);
@@ -323,7 +327,7 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
 }
 
 QPushButton *GalleryView::addFilterButton(QHBoxLayout &layout, const QString &name,
-        const MediaAssetFilter filter, const int albumId) {
+        const MediaAssetFilter filter, const int albumId, const bool editableAlbum) {
     auto *button = new QPushButton(QString(name).replace("&", "&&"), layout.parentWidget());
     button->setAccessibleName(name);
     button->setCheckable(true);
@@ -334,7 +338,7 @@ QPushButton *GalleryView::addFilterButton(QHBoxLayout &layout, const QString &na
     connect(button, &QPushButton::clicked, this, [this, button, filter, albumId] {
         if (activeFilter != filter || activeAlbumId != albumId) selectFilter(*button, filter, albumId);
     });
-    if (filter == MediaAssetFilter::Album) {
+    if (editableAlbum) {
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(button, &QPushButton::customContextMenuRequested, this, [this, button, albumId, name](const QPoint &point) {
             showAlbumMenu(albumId, name, button->mapToGlobal(point));
@@ -351,24 +355,39 @@ void GalleryView::selectFilter(QPushButton &button, const MediaAssetFilter filte
     resetMedia();
 }
 
-void GalleryView::refreshAlbums() {
+void GalleryView::refreshAlbums(const bool showIcons) {
     const int revision = ++albumRevision;
-    apiClient.getMediaAlbums(*this, [this, revision](std::vector<MediaAlbum> result) {
+    apiClient.getMediaAlbums(*this, [this, revision, showIcons](std::vector<MediaAlbum> result) {
         if (revision != albumRevision) return;
-        while (auto *item = userAlbums->takeAt(0)) {
-            delete item->widget();
-            delete item;
+        for (auto *group : {systemAlbums, userAlbums}) {
+            while (auto *item = group->takeAt(0)) {
+                delete item->widget();
+                delete item;
+            }
         }
         albums = std::move(result);
         QPushButton *currentAlbum = nullptr;
+        QPushButton *iconsButton = nullptr;
+        int iconsAlbumId = 0;
         for (const MediaAlbum &album : albums) {
-            auto *button = addFilterButton(*userAlbums, album.name, MediaAssetFilter::Album, album.id);
+            const bool icons = album.systemKey == "icons";
+            const auto filter = icons ? MediaAssetFilter::Icons : MediaAssetFilter::Album;
+            auto *group = album.isSystem ? systemAlbums : userAlbums;
+            auto *button = addFilterButton(*group, album.name, filter, album.id, !album.isSystem);
             if (album.id == activeAlbumId) currentAlbum = button;
+            if (icons) {
+                iconsButton = button;
+                iconsAlbumId = album.id;
+            }
         }
-        userAlbums->parentWidget()->setVisible(!albums.empty());
-        if (currentAlbum) {
+        for (auto *group : {systemAlbums, userAlbums}) {
+            group->parentWidget()->setVisible(group->count() > 0);
+        }
+        if (showIcons && iconsButton) {
+            selectFilter(*iconsButton, MediaAssetFilter::Icons, iconsAlbumId);
+        } else if (currentAlbum) {
             currentAlbum->setChecked(true);
-        } else if (activeFilter == MediaAssetFilter::Album) {
+        } else if (activeAlbumId) {
             selectFilter(*allMedia, MediaAssetFilter::All);
         }
     });
@@ -430,7 +449,7 @@ void GalleryView::updateHover() {
     const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
     const QModelIndex index = grid->viewport()->rect().contains(point) ? grid->indexAt(point) : QModelIndex{};
     const QRect thumbnail = thumbnailBounds(grid->visualRect(index));
-    const bool overThumbnail = index.isValid() && !assets[index.row()].isIcon() && thumbnail.contains(point);
+    const bool overThumbnail = index.isValid() && activeFilter != MediaAssetFilter::Icons && thumbnail.contains(point);
     tiles->setHovered(overThumbnail && !assets[index.row()].isVideo() ? index : QModelIndex{});
     grid->viewport()->setCursor(overThumbnail && openArea(thumbnail).contains(point)
         ? Qt::PointingHandCursor : Qt::ArrowCursor);
@@ -462,7 +481,7 @@ bool GalleryView::eventFilter(QObject *watched, QEvent *event) {
 }
 
 QPixmap GalleryView::thumbnail(const MediaAsset &asset) {
-    if (asset.isIcon()) return asset.icon;
+    if (activeFilter == MediaAssetFilter::Icons) return asset.icon;
     const int id = asset.id;
     if (const auto *preview = thumbnails.object(id)) return *preview;
     if (thumbnailRequests.size() >= maxThumbnailRequests || thumbnailRequests.contains(id)) return {};
@@ -479,7 +498,7 @@ void GalleryView::importIcon() {
     const QString file = showOpenFileDialog(this, "Icon hinzufügen", {}, "PNG-Bilder (*.png)");
     if (file.isEmpty()) return;
     apiClient.importMediaAsset(file, *this, [this](const bool success) {
-        if (success) selectFilter(*iconLibrary, MediaAssetFilter::Icons);
+        if (success) refreshAlbums(true);
     }, true);
 }
 
@@ -536,7 +555,7 @@ void GalleryView::showMediaMenu(const QPoint &position) {
         const QString path = showSaveFileDialog(this, "Datei herunterladen", asset.filename);
         if (!path.isEmpty()) apiClient.downloadMediaAsset(asset.id, path);
     });
-    if (asset.isIcon()) {
+    if (activeFilter == MediaAssetFilter::Icons) {
         menu.addAction(Icons::get(Icons::Edit), "Umbenennen", this, [this, asset] { renameIcon(asset); });
     } else {
         menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, asset] { editMedia(asset); });
@@ -574,7 +593,10 @@ void GalleryView::editMedia(const MediaAsset &asset) {
     albumField->setPlaceholderText("Album auswählen");
     albumField->addItem("Kein Album", 0);
     for (const MediaAlbum &album : albums) {
-        albumField->addItem(album.name, album.id);
+        if (!album.isSystem || album.id == asset.albumId) {
+            albumField->addItem(album.name, album.id);
+        }
+        if (album.isSystem && album.id == asset.albumId) albumField->setEnabled(false);
     }
     albumField->setCurrentIndex(albumField->findData(asset.albumId));
     layout->addRow("&Album", albumField);
@@ -626,7 +648,7 @@ void GalleryView::editMedia(const MediaAsset &asset) {
 void GalleryView::openMedia(const QModelIndex &index) {
     if (!index.isValid()) return;
     const MediaAsset asset = assets[index.row()];
-    if (asset.isIcon()) return;
+    if (activeFilter == MediaAssetFilter::Icons) return;
     if (asset.isVideo()) playVideo(asset);
     else openImage(asset);
 }

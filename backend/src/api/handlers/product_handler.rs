@@ -1,10 +1,11 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
+use crate::models::media_asset::PRODUCTS_ALBUM;
 use crate::models::product::{
     AddShoppingListItem, CreateProductCategory, ProductCategory, ProductDetails, ProductSummary,
     SaveProduct, SaveProductCategory, SetShoppingListStatus, ShoppingListItem,
 };
-use crate::repositories::product_repository;
+use crate::repositories::{media_asset_repository, product_repository};
 use crate::validation::parse_http_url;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -145,7 +146,7 @@ async fn validate_product(pool: &PgPool, product: &mut SaveProduct) -> ApiResult
         return Err(ApiError::BadRequest);
     }
     if let Some(image_id) = fields.image_id
-        && !product_repository::image_exists(pool, image_id).await?
+        && !media_asset_repository::image_in_system_album(pool, image_id, PRODUCTS_ALBUM).await?
     {
         return Err(ApiError::BadRequest);
     }

@@ -116,15 +116,6 @@ pub async fn update_product(
     Ok(true)
 }
 
-pub async fn image_exists(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM media_assets WHERE id = $1 AND media_type = 'image')",
-    )
-    .bind(id)
-    .fetch_one(pool)
-    .await
-}
-
 pub async fn delete_product(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let product = sqlx::query_scalar::<_, i32>("SELECT id FROM products WHERE id = $1 FOR UPDATE")

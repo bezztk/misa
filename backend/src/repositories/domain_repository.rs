@@ -14,7 +14,7 @@ pub async fn get_domains(pool: &PgPool) -> Result<Vec<Domain>, sqlx::Error> {
     sqlx::query_as::<_, Domain>(
         "SELECT domain.id, domain.name, domain.color, domain.icon_id, domain.icon_color, icon.data AS icon
          FROM knowledge_domains domain
-         LEFT JOIN media_assets icon ON icon.id = domain.icon_id AND icon.media_type = 'icon'
+         LEFT JOIN media_assets icon ON icon.id = domain.icon_id
          ORDER BY domain.id",
     )
         .fetch_all(pool)
@@ -34,7 +34,7 @@ pub async fn update_domain(
             RETURNING id, name, color, icon_id, icon_color
          )
          SELECT domain.*, icon.data AS icon
-         FROM domain LEFT JOIN media_assets icon ON icon.id = domain.icon_id AND icon.media_type = 'icon'",
+         FROM domain LEFT JOIN media_assets icon ON icon.id = domain.icon_id",
     )
     .bind(id)
     .bind(color)

@@ -2,6 +2,9 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize, Serializer};
 
+pub const ICONS_ALBUM: &str = "icons";
+pub const PRODUCTS_ALBUM: &str = "products";
+
 #[derive(Debug, Deserialize)]
 pub struct IconAppearance {
     pub icon_id: Option<i32>,
@@ -51,6 +54,8 @@ pub struct NewMediaAsset {
 pub struct MediaAlbum {
     pub id: i32,
     pub name: String,
+    pub is_system: bool,
+    pub system_key: Option<String>,
 }
 
 pub enum AssetFilter {

@@ -13,7 +13,7 @@ pub async fn get_prompts(pool: &PgPool) -> Result<Vec<JournalPrompt>, sqlx::Erro
     sqlx::query_as(
         "SELECT prompt.id, prompt.period_type, prompt.title, prompt.icon_id, prompt.icon_color, icon.data AS icon
          FROM journal_prompts prompt
-         LEFT JOIN media_assets icon ON icon.id = prompt.icon_id AND icon.media_type = 'icon'
+         LEFT JOIN media_assets icon ON icon.id = prompt.icon_id
          ORDER BY prompt.id",
     )
     .fetch_all(pool)

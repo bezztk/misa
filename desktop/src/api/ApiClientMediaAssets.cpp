@@ -44,7 +44,7 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
     QUrl url = buildUrl("/media-assets");
     QUrlQuery query;
     query.addQueryItem("filter", filterValue(filter));
-    if (albumId) query.addQueryItem("album_id", QString::number(albumId));
+    if (filter == MediaAssetFilter::Album) query.addQueryItem("album_id", QString::number(albumId));
     if (before) query.addQueryItem("before", QString::number(before));
     url.setQuery(query);
     auto *reply = manager.get(QNetworkRequest(url));
@@ -89,7 +89,8 @@ void ApiClient::getMediaAlbums(QObject &context, std::function<void(std::vector<
         std::vector<MediaAlbum> albums;
         for (const auto &item : document.array()) {
             const auto album = item.toObject();
-            albums.push_back({album["id"].toInt(), album["name"].toString()});
+            albums.push_back({album["id"].toInt(), album["name"].toString(),
+                album["is_system"].toBool(), album["system_key"].toString()});
         }
         received(std::move(albums));
     });
@@ -98,7 +99,7 @@ void ApiClient::getMediaAlbums(QObject &context, std::function<void(std::vector<
 void ApiClient::importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished, const bool icon) {
     QUrl url = buildUrl("/media-assets");
     QByteArray query = "filename=" + QUrl::toPercentEncoding(QFileInfo(localFile).fileName());
-    if (icon) query.append("&icon=true");
+    if (icon) query.append("&system_album=icons");
     url.setQuery(QString::fromLatin1(query), QUrl::StrictMode);
     uploadLocalFile(QNetworkRequest(url), "POST", localFile, context, std::move(finished));
 }

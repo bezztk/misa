@@ -12,7 +12,7 @@ use tokio_util::io::ReaderStream;
 use super::file_handler::receive_file;
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::media_asset::{AssetFilter, MediaAlbum, MediaAsset};
+use crate::models::media_asset::{AssetFilter, ICONS_ALBUM, MediaAlbum, MediaAsset, PRODUCTS_ALBUM};
 use crate::repositories::media_asset_repository as repository;
 use crate::services::file_storage::{self, StagingDirectory};
 use crate::services::media_asset_service as service;
@@ -43,10 +43,16 @@ pub struct AssetPage {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum UploadAlbum {
+    Icons,
+    Products,
+}
+
+#[derive(Deserialize)]
 pub struct Upload {
     filename: String,
-    #[serde(default)]
-    icon: bool,
+    system_album: Option<UploadAlbum>,
 }
 
 #[derive(Deserialize)]
@@ -140,7 +146,7 @@ pub async fn upload(
     if !file_storage::valid_name(&query.filename) || query.filename.chars().any(char::is_control) {
         return Err(ApiError::BadRequest);
     }
-    if query.icon {
+    if matches!(query.system_album, Some(UploadAlbum::Icons)) {
         if !valid_icon_filename(&query.filename) {
             return Err(ApiError::BadRequest);
         }
@@ -153,7 +159,8 @@ pub async fn upload(
         })
         .await
         .map_err(ApiError::internal)??;
-        let id = repository::insert(&pool, &asset, Some(&data)).await?;
+        let album_id = repository::system_album_id(&pool, ICONS_ALBUM).await?;
+        let id = repository::insert(&pool, &asset, Some(album_id), Some(&data)).await?;
         return Ok((StatusCode::CREATED, Json(IdResponse { id })));
     }
     let format = service::MediaFormat::from_filename(&query.filename)?;
@@ -169,7 +176,15 @@ pub async fn upload(
     })
     .await
     .map_err(ApiError::internal)??;
-    let id = service::publish(pool, root, staging, asset).await?;
+    let album_id = if matches!(query.system_album, Some(UploadAlbum::Products)) {
+        if asset.media_type != "image" {
+            return Err(ApiError::BadRequest);
+        }
+        Some(repository::system_album_id(&pool, PRODUCTS_ALBUM).await?)
+    } else {
+        None
+    };
+    let id = service::publish(pool, root, staging, asset, album_id).await?;
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
 }
 
@@ -249,7 +264,7 @@ pub async fn delete_album(
 }
 
 pub async fn thumbnail(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<Response> {
-    if asset(&pool, id).await?.media_type == "icon" {
+    if asset(&pool, id).await?.data.is_some() {
         return Err(ApiError::NotFound);
     }
     let path = service::root()?
@@ -281,8 +296,7 @@ pub async fn original(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let asset = asset(&pool, id).await?;
-    if asset.media_type == "icon" {
-        let data = asset.data.ok_or(ApiError::NotFound)?;
+    if let Some(data) = asset.data {
         return Ok(([(header::CONTENT_TYPE, asset.mime_type)], data).into_response());
     }
     let path = service::root()?

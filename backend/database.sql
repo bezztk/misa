@@ -757,15 +757,21 @@ CREATE INDEX idx_rss_entries_feed_published
 --region Media assets
 CREATE TABLE media_albums
 (
-    id   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name varchar(200) NOT NULL
+    id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name       varchar(200) NOT NULL,
+    is_system  boolean NOT NULL DEFAULT FALSE,
+    system_key text UNIQUE,
+    CONSTRAINT media_albums_system_key_check CHECK (is_system = (system_key IS NOT NULL))
 );
+
+INSERT INTO media_albums (name, is_system, system_key)
+VALUES ('Icons', TRUE, 'icons'), ('Produktbilder', TRUE, 'products');
 
 CREATE TABLE media_assets
 (
     id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     media_type  text NOT NULL CONSTRAINT media_assets_media_type_check
-        CHECK (media_type IN ('image', 'video', 'icon')),
+        CHECK (media_type IN ('image', 'video')),
     album_id    INT REFERENCES media_albums (id) ON DELETE SET NULL,
     filename    text NOT NULL,
     mime_type   text NOT NULL,
@@ -777,15 +783,13 @@ CREATE TABLE media_assets
     added_at    timestamptz NOT NULL DEFAULT NOW(),
     is_favorite boolean NOT NULL DEFAULT FALSE,
     data        bytea,
-    CONSTRAINT media_assets_icon_fields_check CHECK (
-        (media_type = 'icon') = (data IS NOT NULL) AND
-        (media_type <> 'icon' OR
-         (album_id IS NULL AND mime_type = 'image/png' AND duration_ms IS NULL AND NOT is_favorite))
+    CONSTRAINT media_assets_inline_image_check CHECK (
+        data IS NULL OR (media_type = 'image' AND album_id IS NOT NULL AND
+                        mime_type = 'image/png' AND duration_ms IS NULL AND NOT is_favorite)
     )
 );
 CREATE INDEX idx_media_assets_album_id ON media_assets (album_id, id DESC);
 CREATE INDEX idx_media_assets_favorites ON media_assets (id DESC) WHERE is_favorite;
-CREATE INDEX idx_media_assets_icons ON media_assets (id DESC) WHERE media_type = 'icon';
 
 ALTER TABLE contexts ADD CONSTRAINT contexts_icon_id_fkey
     FOREIGN KEY (icon_id) REFERENCES media_assets (id) ON DELETE RESTRICT;

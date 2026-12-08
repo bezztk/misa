@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use tokio::fs;
 
 use crate::api::error::{ApiError, ApiResult};
-use crate::models::media_asset::{IconAppearance, NewMediaAsset};
+use crate::models::media_asset::{ICONS_ALBUM, IconAppearance, NewMediaAsset};
 use crate::repositories::media_asset_repository as repository;
 use crate::services::file_storage::{self, StagingDirectory};
 
@@ -28,7 +28,7 @@ pub async fn validate_icon_appearance(pool: &PgPool, appearance: &IconAppearance
     }
 
     if let Some(id) = appearance.icon_id
-        && !repository::is_icon(pool, id).await?
+        && !repository::image_in_system_album(pool, id, ICONS_ALBUM).await?
     {
         return Err(ApiError::BadRequest);
     }
@@ -293,7 +293,7 @@ pub fn prepare_icon(filename: String, data: &[u8]) -> ApiResult<NewMediaAsset> {
     written.map_err(ApiError::internal)?;
 
     Ok(NewMediaAsset {
-        media_type: "icon",
+        media_type: "image",
         filename,
         mime_type: "image/png",
         size_bytes: data.len() as i64,
@@ -324,11 +324,12 @@ pub async fn publish(
     root: PathBuf,
     mut staging: StagingDirectory,
     asset: NewMediaAsset,
+    album_id: Option<i32>,
 ) -> ApiResult<i32> {
     // Complete publication even when the response is no longer needed.
     tokio::spawn(async move {
         let mut tx = pool.begin().await?;
-        let id = repository::insert(&mut *tx, &asset, None).await?;
+        let id = repository::insert(&mut *tx, &asset, album_id, None).await?;
         staging
             .relocate(root.join(id.to_string()))
             .map_err(ApiError::internal)?;
@@ -358,7 +359,7 @@ pub async fn delete(pool: PgPool, ids: Vec<i32>) -> ApiResult<()> {
         }
         let file_ids: Vec<i32> = deleted
             .into_iter()
-            .filter_map(|(id, media_type)| (media_type != "icon").then_some(id))
+            .filter_map(|(id, stored_on_disk)| stored_on_disk.then_some(id))
             .collect();
         if file_ids.is_empty() {
             tx.commit().await?;

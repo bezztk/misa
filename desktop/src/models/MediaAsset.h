@@ -20,7 +20,6 @@ struct MediaAsset {
     QPixmap icon;
 
     bool isVideo() const { return mediaType == "video"; }
-    bool isIcon() const { return mediaType == "icon"; }
 };
 
 struct MediaAssetPage {
@@ -31,4 +30,6 @@ struct MediaAssetPage {
 struct MediaAlbum {
     int id;
     QString name;
+    bool isSystem;
+    QString systemKey;
 };
