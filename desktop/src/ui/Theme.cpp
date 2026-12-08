@@ -1025,16 +1025,33 @@ const char navigationList[] = R"(
 )";
 
 const char galleryNavigation[] = R"(
-    QWidget#gallerySidebar { border-right: ${borderWidth}px solid ${borderSubtle}; }
-    QTreeWidget {
+    QScrollArea#galleryNavigation { background: transparent; }
+    QWidget#galleryNavigationDivider { background: ${borderSubtle}; }
+    QScrollArea#galleryNavigation QPushButton {
         background: transparent;
-        border: 0;
-        outline: 0;
-        padding: ${spaceSm}px 0;
+        color: ${textPrimary};
+        border: ${borderWidth}px solid transparent;
+        border-radius: ${radiusMd}px;
+        padding: 0 ${spaceSm}px;
     }
-    QToolButton#gallerySidebarToggle { background: transparent; border: ${borderWidth}px solid transparent; }
-    QToolButton#gallerySidebarToggle:hover { background: ${stateHover}; }
-    QToolButton#gallerySidebarToggle:focus { border-color: ${borderFocus}; }
+    QScrollArea#galleryNavigation QPushButton:hover { background: ${stateHover}; }
+    QScrollArea#galleryNavigation QPushButton:checked { background: ${stateSelected}; }
+    QScrollArea#galleryNavigation QPushButton:focus { border-color: ${borderFocus}; }
+    QScrollArea#galleryNavigation QScrollBar:horizontal {
+        background: transparent;
+        height: 6px;
+        margin: 0 ${spaceSm}px;
+    }
+    QScrollArea#galleryNavigation QScrollBar::handle:horizontal {
+        background: ${borderSubtle};
+        border-radius: 3px;
+        min-width: ${scrollbarHandleMinHeight}px;
+    }
+    QScrollArea#galleryNavigation QScrollBar::handle:horizontal:hover { background: ${borderControl}; }
+    QScrollArea#galleryNavigation QScrollBar::add-line:horizontal,
+    QScrollArea#galleryNavigation QScrollBar::sub-line:horizontal,
+    QScrollArea#galleryNavigation QScrollBar::add-page:horizontal,
+    QScrollArea#galleryNavigation QScrollBar::sub-page:horizontal { background: transparent; width: 0; }
 )";
 
 const char navigationSegments[] = R"(

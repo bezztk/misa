@@ -5,7 +5,6 @@
 #include "DialogUtils.h"
 #include "IconPicker.h"
 #include "ImageLightbox.h"
-#include "ListUi.h"
 #include "MediaImages.h"
 #include "Theme.h"
 #include "UiLocale.h"
@@ -13,6 +12,7 @@
 
 #include <QApplication>
 #include <QAudioOutput>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCursor>
@@ -32,14 +32,12 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScreen>
+#include <QScrollArea>
 #include <QScrollBar>
-#include <QSignalBlocker>
 #include <QSlider>
 #include <QStyledItemDelegate>
 #include <QTemporaryDir>
 #include <QTimer>
-#include <QToolButton>
-#include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QVideoWidget>
 
@@ -47,10 +45,8 @@
 #include <optional>
 
 namespace {
-constexpr int minimumTile = 205;
+constexpr int mediaPreviewSize = 240;
 constexpr int maxThumbnailRequests = 8;
-constexpr int filterRole = Qt::UserRole;
-constexpr int albumRole = Qt::UserRole + 1;
 
 QString durationText(const qint64 milliseconds) {
     const auto seconds = milliseconds / 1000;
@@ -80,18 +76,12 @@ QRect openArea(const QRect &thumbnail) {
     return area.intersected(thumbnail);
 }
 
-QTreeWidgetItem *filterItem(QTreeWidgetItem &parent, const QString &text, const MediaAssetFilter filter,
-                            const int albumId = 0) {
-    auto *item = new QTreeWidgetItem(&parent, {text});
-    item->setData(0, filterRole, static_cast<int>(filter));
-    item->setData(0, albumRole, albumId);
-    return item;
-}
-
-QTreeWidgetItem *sectionItem(QTreeWidget &tree, const QString &text) {
-    auto *item = new QTreeWidgetItem(&tree, {text});
-    item->setFlags(Qt::ItemIsEnabled);
-    return item;
+QWidget *navigationDivider(QWidget *parent) {
+    auto *divider = new QWidget(parent);
+    divider->setObjectName("galleryNavigationDivider");
+    divider->setAttribute(Qt::WA_StyledBackground);
+    divider->setFixedSize(Theme::metric("borderWidth"), Theme::metric("iconAction"));
+    return divider;
 }
 
 void paintBadge(QPainter &painter, const QRect &bounds, const QIcon &icon, const int inset) {
@@ -101,60 +91,13 @@ void paintBadge(QPainter &painter, const QRect &bounds, const QIcon &icon, const
     icon.paint(&painter, bounds.adjusted(inset, inset, -inset, -inset));
 }
 
-class GalleryNavigationDelegate final : public QStyledItemDelegate {
+class GalleryMediaGrid final : public QListWidget {
 public:
-    using QStyledItemDelegate::QStyledItemDelegate;
-
-    void setExpanded(const bool expanded) { this->expanded = expanded; }
-
-    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        const QSize base = QStyledItemDelegate::sizeHint(option, index);
-        const int rowHeight = Theme::metric("formFieldHeight");
-        return {base.width(), isEntry(index) ? rowHeight : rowHeight + Theme::metric("spaceXs")};
-    }
-
-    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        const int margin = Theme::metric("spaceSm");
-        const int inset = Theme::metric("spaceLg");
-        const QRect row(margin, option.rect.top(), painter->viewport().width() - 2 * margin, option.rect.height());
-        if (!expanded) {
-            painter->save();
-            paintListItemState(*painter, row, option);
-            QRect icon(QPoint(), Theme::iconSize("iconNavigation"));
-            icon.moveCenter(row.center());
-            index.data(Qt::DecorationRole).value<QIcon>().paint(painter, icon);
-            painter->restore();
-            return;
-        }
-        const bool entry = isEntry(index);
-        QFont font = option.font;
-        const int fontSize = Theme::metric(entry ? "fontTitle" : "fontCaption");
-        font.setPixelSize(fontSize);
-        font.setWeight(Theme::fontWeight(entry ? "fontWeightMedium" : "fontWeightEmphasis"));
-
-        painter->save();
-        if (entry) {
-            paintListItemState(*painter, row, option);
-        }
-        painter->setFont(font);
-        painter->setPen(Theme::color(entry ? "textPrimary" : "textSecondary"));
-        QRect text = row.adjusted(inset, entry ? 0 : Theme::metric("spaceMd"), -inset, 0);
-        if (entry) {
-            const int iconSize = Theme::metric("iconNavigation");
-            const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
-            icon.paint(painter, QRect(text.left(), row.center().y() - iconSize / 2, iconSize, iconSize));
-            text.setLeft(text.left() + iconSize + (index.parent().isValid() ? Theme::metric("spaceLg") : margin));
-        }
-        painter->drawText(text, coverCardTextFlags,
-                          QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, text.width()));
-        painter->restore();
-    }
-
-private:
-    bool expanded = false;
-
-    static bool isEntry(const QModelIndex &index) {
-        return index.flags().testFlag(Qt::ItemIsSelectable);
+    explicit GalleryMediaGrid(QWidget *parent) : QListWidget(parent) {
+        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+        // Qt wraps on the full cell and compares against the inclusive right edge.
+        // Let only the trailing gap extend into the reserved scrollbar gutter.
+        setViewportMargins(0, 0, -Theme::metric("spaceSm") - 1, 0);
     }
 };
 }
@@ -290,88 +233,57 @@ private:
 
 GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
-    auto *layout = new QHBoxLayout(this);
+    const int gap = Theme::metric("spaceSm");
+    auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    auto *navigationPanel = new QWidget(this);
-    navigationPanel->setObjectName("gallerySidebar");
-    navigationPanel->setAttribute(Qt::WA_StyledBackground);
-    navigationPanel->setStyleSheet(Theme::style(Theme::galleryNavigation));
-    auto *navigationLayout = new QVBoxLayout(navigationPanel);
-    navigationLayout->setContentsMargins(0, 0, Theme::metric("borderWidth"), 0);
-    navigationLayout->setSpacing(0);
+    navigation = new QScrollArea(this);
+    navigation->setObjectName("galleryNavigation");
+    navigation->setAccessibleName("Galerie-Navigation");
+    navigation->setFrameShape(QFrame::NoFrame);
+    navigation->setWidgetResizable(true);
+    navigation->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    navigation->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    navigation->setFixedHeight(40);
+    navigation->setStyleSheet(Theme::style(Theme::galleryNavigation));
+    filterButtons = new QButtonGroup(navigation);
 
-    auto *header = new QHBoxLayout;
-    const int headerInset = Theme::metric("spaceXs");
-    header->setContentsMargins(headerInset, headerInset, headerInset, 0);
-    navigationLayout->addLayout(header);
-    sidebarToggle = new QToolButton(navigationPanel);
-    sidebarToggle->setObjectName("gallerySidebarToggle");
-    sidebarToggle->setIcon(Icons::get(Icons::Sidebar));
-    sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
-    sidebarToggle->setFixedSize(Theme::iconSize("formFieldHeight"));
-    sidebarToggle->setAutoRaise(true);
-    sidebarToggle->setCheckable(true);
-    header->addStretch();
-    header->addWidget(sidebarToggle);
+    auto *navigationContent = new QWidget;
+    auto *navigationLayout = new QHBoxLayout(navigationContent);
+    navigationLayout->setContentsMargins(gap, 0, gap, 0);
+    navigationLayout->setSpacing(Theme::metric("spaceXs"));
+    navigationLayout->setSizeConstraint(QLayout::SetMinimumSize);
+    allMedia = addFilterButton(*navigationLayout, "Alle Medien", MediaAssetFilter::All);
+    addFilterButton(*navigationLayout, "Favoriten", MediaAssetFilter::Favorites);
+    addFilterButton(*navigationLayout, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
+    navigationLayout->addWidget(navigationDivider(navigationContent), 0, Qt::AlignVCenter);
+    iconLibrary = addFilterButton(*navigationLayout, "Icons", MediaAssetFilter::Icons);
 
-    sidebar = new QTreeWidget(navigationPanel);
-    sidebar->setAccessibleName("Galerie-Navigation");
-    sidebar->setHeaderHidden(true);
-    sidebar->setRootIsDecorated(false);
-    sidebar->setItemsExpandable(false);
-    sidebar->setTextElideMode(Qt::ElideRight);
-    sidebar->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    sidebar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
-    auto *navigationDelegate = new GalleryNavigationDelegate(sidebar);
-    sidebar->setItemDelegate(navigationDelegate);
-    sidebar->setMouseTracking(true);
-    sidebar->viewport()->setAttribute(Qt::WA_Hover);
-    sidebar->setContextMenuPolicy(Qt::CustomContextMenu);
-    auto &root = *sidebar->invisibleRootItem();
-    allMedia = filterItem(root, "Alle Medien", MediaAssetFilter::All);
-    allMedia->setIcon(0, Icons::get(Icons::Images));
-    allMedia->setToolTip(0, allMedia->text(0));
-    auto *favorites = filterItem(root, "Favoriten", MediaAssetFilter::Favorites);
-    favorites->setIcon(0, Icons::get(Icons::Favorite));
-    favorites->setToolTip(0, favorites->text(0));
-    auto *unassigned = filterItem(root, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
-    userAlbums = sectionItem(*sidebar, "Eigene Alben");
-    auto *systemAlbums = sectionItem(*sidebar, "Systemalben");
-    iconLibrary = filterItem(*systemAlbums, "Icons", MediaAssetFilter::Icons);
-    iconLibrary->setIcon(0, Icons::get(Icons::Images));
-    systemAlbums->setExpanded(true);
-    sidebar->setCurrentItem(allMedia);
-    navigationLayout->addWidget(sidebar, 1);
-    layout->addWidget(navigationPanel);
-
-    const auto setNavigationExpanded = [this, navigationPanel, navigationDelegate, unassigned, systemAlbums](
-        const bool expanded
-    ) {
-        navigationDelegate->setExpanded(expanded);
-        unassigned->setHidden(!expanded);
-        userAlbums->setHidden(!expanded);
-        systemAlbums->setHidden(!expanded);
-        navigationPanel->setFixedWidth(Theme::metric(expanded ? "navigationListWidth" : "compactNavigationWidth"));
-        const QString label = expanded ? "Galerie-Seitenleiste einklappen" : "Galerie-Seitenleiste ausklappen";
-        sidebarToggle->setToolTip(label);
-        sidebarToggle->setAccessibleName(label);
-        sidebar->viewport()->update();
-    };
-    connect(sidebarToggle, &QToolButton::toggled, this, setNavigationExpanded);
-    setNavigationExpanded(false);
+    auto *albumGroup = new QWidget(navigationContent);
+    auto *albumGroupLayout = new QHBoxLayout(albumGroup);
+    albumGroupLayout->setContentsMargins(0, 0, 0, 0);
+    albumGroupLayout->setSpacing(navigationLayout->spacing());
+    albumGroupLayout->addWidget(navigationDivider(albumGroup), 0, Qt::AlignVCenter);
+    userAlbums = new QHBoxLayout;
+    userAlbums->setSpacing(navigationLayout->spacing());
+    albumGroupLayout->addLayout(userAlbums);
+    navigationLayout->addWidget(albumGroup);
+    navigationLayout->addStretch();
+    albumGroup->hide();
+    allMedia->setChecked(true);
+    navigation->setWidget(navigationContent);
+    layout->addWidget(navigation);
 
     auto *content = new QWidget(this);
     auto *mediaLayout = new QVBoxLayout(content);
-    const int gap = Theme::metric("spaceSm");
     mediaLayout->setContentsMargins(gap, gap, 0, 0);
     notice = new QLabel(content);
     notice->setAlignment(Qt::AlignCenter);
     notice->setWordWrap(true);
     mediaLayout->addWidget(notice, 1);
 
-    grid = new QListWidget(content);
+    grid = new GalleryMediaGrid(content);
     grid->setAccessibleName("Galerie-Medien");
     grid->setViewMode(QListView::IconMode);
     grid->setFlow(QListView::LeftToRight);
@@ -386,25 +298,15 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     grid->setFrameShape(QFrame::NoFrame);
+    setMinimumWidth(mediaPreviewSize + 2 * gap + grid->verticalScrollBar()->sizeHint().width());
     grid->viewport()->setMouseTracking(true);
     grid->viewport()->installEventFilter(this);
     grid->installEventFilter(this);
     tiles = new GalleryTileDelegate(*this, *grid);
     grid->setItemDelegate(tiles);
-    updateGridSize();
     mediaLayout->addWidget(grid, 1);
     layout->addWidget(content, 1);
 
-    connect(sidebar, &QTreeWidget::currentItemChanged, this,
-            [this](const QTreeWidgetItem *item, QTreeWidgetItem *previous) {
-        if (item && item->flags().testFlag(Qt::ItemIsSelectable)) {
-            resetMedia();
-        } else {
-            const QSignalBlocker quiet(sidebar);
-            sidebar->setCurrentItem(previous ? previous : allMedia);
-        }
-    });
-    connect(sidebar, &QTreeWidget::customContextMenuRequested, this, &GalleryView::showAlbumMenu);
     connect(grid, &QListWidget::customContextMenuRequested, this, &GalleryView::showMediaMenu);
     connect(grid, &QListWidget::doubleClicked, this, &GalleryView::openMedia);
     connect(grid, &QListWidget::clicked, this, [this](const QModelIndex &index) {
@@ -425,25 +327,54 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     resetMedia();
 }
 
+QPushButton *GalleryView::addFilterButton(QHBoxLayout &layout, const QString &name,
+        const MediaAssetFilter filter, const int albumId) {
+    auto *button = new QPushButton(QString(name).replace("&", "&&"), layout.parentWidget());
+    button->setAccessibleName(name);
+    button->setCheckable(true);
+    button->setFixedHeight(Theme::metric("compactFieldHeight"));
+    button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    filterButtons->addButton(button);
+    layout.addWidget(button, 0, Qt::AlignVCenter);
+    connect(button, &QPushButton::clicked, this, [this, button, filter, albumId] {
+        if (activeFilter != filter || activeAlbumId != albumId) selectFilter(*button, filter, albumId);
+    });
+    if (filter == MediaAssetFilter::Album) {
+        button->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(button, &QPushButton::customContextMenuRequested, this, [this, button, albumId, name](const QPoint &point) {
+            showAlbumMenu(albumId, name, button->mapToGlobal(point));
+        });
+    }
+    return button;
+}
+
+void GalleryView::selectFilter(QPushButton &button, const MediaAssetFilter filter, const int albumId) {
+    activeFilter = filter;
+    activeAlbumId = albumId;
+    button.setChecked(true);
+    navigation->ensureWidgetVisible(&button, 0, 0);
+    resetMedia();
+}
+
 void GalleryView::refreshAlbums() {
     const int revision = ++albumRevision;
     apiClient.getMediaAlbums(*this, [this, revision](std::vector<MediaAlbum> result) {
         if (revision != albumRevision) return;
-        const auto *selected = sidebar->currentItem();
-        const int albumId = selected ? selected->data(0, albumRole).toInt() : 0;
-        const QSignalBlocker quiet(sidebar);
-        qDeleteAll(userAlbums->takeChildren());
-        albums = std::move(result);
-        QTreeWidgetItem *currentAlbum = nullptr;
-        for (const MediaAlbum &album : albums) {
-            auto *item = filterItem(*userAlbums, album.name, MediaAssetFilter::Album, album.id);
-            item->setToolTip(0, album.name);
-            if (album.id == albumId) currentAlbum = item;
+        while (auto *item = userAlbums->takeAt(0)) {
+            delete item->widget();
+            delete item;
         }
-        userAlbums->setExpanded(true);
-        if (albumId) {
-            sidebar->setCurrentItem(currentAlbum ? currentAlbum : allMedia);
-            if (!currentAlbum) resetMedia();
+        albums = std::move(result);
+        QPushButton *currentAlbum = nullptr;
+        for (const MediaAlbum &album : albums) {
+            auto *button = addFilterButton(*userAlbums, album.name, MediaAssetFilter::Album, album.id);
+            if (album.id == activeAlbumId) currentAlbum = button;
+        }
+        userAlbums->parentWidget()->setVisible(!albums.empty());
+        if (currentAlbum) {
+            currentAlbum->setChecked(true);
+        } else if (activeFilter == MediaAssetFilter::Album) {
+            selectFilter(*allMedia, MediaAssetFilter::All);
         }
     });
 }
@@ -456,19 +387,18 @@ void GalleryView::resetMedia() {
     grid->clear();
     assets.clear();
     grid->hide();
-    updateGridSize();
+    const int slot = mediaPreviewSize + Theme::metric("spaceSm");
+    grid->setGridSize(activeFilter == MediaAssetFilter::Icons ? iconLibraryCell : QSize(slot, slot + cardInfoHeight()));
     notice->setText("Medien werden geladen …");
     notice->show();
     loadPage();
 }
 
 void GalleryView::loadPage() {
-    const auto *item = sidebar->currentItem();
-    if (!item || loading) return;
+    if (loading) return;
     loading = true;
     const int revision = mediaRevision;
-    const auto filter = static_cast<MediaAssetFilter>(item->data(0, filterRole).toInt());
-    apiClient.getMediaAssets(filter, item->data(0, albumRole).toInt(), nextPage, *this,
+    apiClient.getMediaAssets(activeFilter, activeAlbumId, nextPage, *this,
         [this, revision](std::optional<MediaAssetPage> page) {
             if (revision != mediaRevision) return;
             if (!page) {
@@ -501,14 +431,6 @@ void GalleryView::loadNearEnd() {
     }
 }
 
-void GalleryView::updateGridSize() {
-    const int width = grid->viewport()->width();
-    const int slot = qMax(1, width / qMax(1, width / minimumTile));
-    const QSize size = sidebar->currentItem() == iconLibrary
-        ? iconLibraryCell : QSize(slot, slot + cardInfoHeight());
-    if (grid->gridSize() != size) grid->setGridSize(size);
-}
-
 void GalleryView::updateHover() {
     const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
     const QModelIndex index = grid->viewport()->rect().contains(point) ? grid->indexAt(point) : QModelIndex{};
@@ -523,7 +445,6 @@ bool GalleryView::eventFilter(QObject *watched, QEvent *event) {
     if (watched == grid->viewport()) {
         switch (event->type()) {
             case QEvent::Resize:
-                updateGridSize();
                 QTimer::singleShot(0, this, &GalleryView::loadNearEnd);
                 break;
             case QEvent::MouseMove:
@@ -563,10 +484,7 @@ void GalleryView::importIcon() {
     const QString file = showOpenFileDialog(this, "Icon hinzufügen", {}, "PNG-Bilder (*.png)");
     if (file.isEmpty()) return;
     apiClient.importMediaAsset(file, *this, [this](const bool success) {
-        if (!success) return;
-        sidebarToggle->setChecked(true);
-        if (sidebar->currentItem() == iconLibrary) resetMedia();
-        else sidebar->setCurrentItem(iconLibrary);
+        if (success) selectFilter(*iconLibrary, MediaAssetFilter::Icons);
     }, true);
 }
 
@@ -575,9 +493,7 @@ void GalleryView::importMedia() {
         "Bilder und Videos (*.jpg *.jpeg *.png *.gif *.bmp *.webp *.mp4 *.m4v *.mov *.mkv *.webm *.avi)");
     if (file.isEmpty()) return;
     apiClient.importMediaAsset(file, *this, [this](const bool success) {
-        if (!success) return;
-        if (sidebar->currentItem() == allMedia) resetMedia();
-        else sidebar->setCurrentItem(allMedia);
+        if (success) selectFilter(*allMedia, MediaAssetFilter::All);
     });
 }
 
@@ -594,12 +510,7 @@ void GalleryView::editAlbum(const int id, const QString &name) {
     });
 }
 
-void GalleryView::showAlbumMenu(const QPoint &position) {
-    const auto *item = sidebar->itemAt(position);
-    if (!item) return;
-    const int id = item->data(0, albumRole).toInt();
-    if (!id) return;
-    const QString name = item->text(0);
+void GalleryView::showAlbumMenu(const int id, const QString &name, const QPoint &position) {
     QMenu menu(this);
     menu.addAction(Icons::get(Icons::Edit), "Album umbenennen", this, [this, id, name] { editAlbum(id, name); });
     menu.addAction(Icons::get(Icons::Delete), "Album löschen", this, [this, id, name] {
@@ -608,15 +519,15 @@ void GalleryView::showAlbumMenu(const QPoint &position) {
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
         apiClient.deleteMediaAlbum(id, *this, [this, id](const bool success) {
             if (!success) return;
-            if (sidebar->currentItem()->data(0, albumRole).toInt() == id) {
-                sidebar->setCurrentItem(allMedia);
+            if (activeAlbumId == id) {
+                selectFilter(*allMedia, MediaAssetFilter::All);
             } else {
                 resetMedia();
             }
             refreshAlbums();
         });
     });
-    menu.exec(sidebar->viewport()->mapToGlobal(position));
+    menu.exec(position);
 }
 
 void GalleryView::showMediaMenu(const QPoint &position) {
@@ -697,8 +608,7 @@ void GalleryView::editMedia(const MediaAsset &asset) {
             return;
         }
         apiClient.setMediaAssetFavorite(id, favorite, *this, [this, id, favorite, albumChanged](const bool success) {
-            const auto filter = static_cast<MediaAssetFilter>(sidebar->currentItem()->data(0, filterRole).toInt());
-            if (albumChanged || (success && filter == MediaAssetFilter::Favorites)) {
+            if (albumChanged || (success && activeFilter == MediaAssetFilter::Favorites)) {
                 resetMedia();
             } else if (success) {
                 for (auto &item : assets) {

@@ -9,12 +9,13 @@
 
 class ApiClient;
 class GalleryTileDelegate;
+class QButtonGroup;
+class QHBoxLayout;
 class QLabel;
 class QListWidget;
 class QModelIndex;
-class QToolButton;
-class QTreeWidget;
-class QTreeWidgetItem;
+class QPushButton;
+class QScrollArea;
 
 class GalleryView final : public QWidget {
 public:
@@ -29,13 +30,14 @@ protected:
 private:
     friend class GalleryTileDelegate;
 
+    QPushButton *addFilterButton(QHBoxLayout &layout, const QString &name, MediaAssetFilter filter, int albumId = 0);
+    void selectFilter(QPushButton &button, MediaAssetFilter filter, int albumId = 0);
     void refreshAlbums();
     void editAlbum(int id, const QString &name);
-    void showAlbumMenu(const QPoint &position);
+    void showAlbumMenu(int id, const QString &name, const QPoint &position);
     void resetMedia();
     void loadPage();
     void loadNearEnd();
-    void updateGridSize();
     void updateHover();
     void showMediaMenu(const QPoint &position);
     void editMedia(const MediaAsset &asset);
@@ -46,11 +48,11 @@ private:
     QPixmap thumbnail(const MediaAsset &asset);
 
     ApiClient &apiClient;
-    QTreeWidget *sidebar;
-    QToolButton *sidebarToggle;
-    QTreeWidgetItem *allMedia;
-    QTreeWidgetItem *userAlbums;
-    QTreeWidgetItem *iconLibrary;
+    QScrollArea *navigation;
+    QButtonGroup *filterButtons;
+    QPushButton *allMedia;
+    QPushButton *iconLibrary;
+    QHBoxLayout *userAlbums;
     QListWidget *grid;
     QLabel *notice;
     GalleryTileDelegate *tiles;
@@ -58,6 +60,8 @@ private:
     std::vector<MediaAsset> assets;
     QCache<int, QPixmap> thumbnails{384};
     QSet<int> thumbnailRequests;
+    MediaAssetFilter activeFilter = MediaAssetFilter::All;
+    int activeAlbumId = 0;
     int mediaRevision = 0;
     int albumRevision = 0;
     int nextPage = 0;
