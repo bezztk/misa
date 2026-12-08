@@ -32,7 +32,6 @@
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QStyledItemDelegate>
-#include <QTimer>
 #include <QToolTip>
 #include <QVBoxLayout>
 
@@ -124,7 +123,7 @@ TaskPlanning currentPlanning(const std::vector<CalendarEntry> &entries, const QD
     return planning;
 }
 
-QString upcomingPlanningText(const QDateTime &start, const QDateTime &now, QDateTime &nextChange) {
+QString upcomingPlanningText(const QDateTime &start, const QDateTime &now) {
     const QString time = start.time().toString("HH:mm 'Uhr'");
     const qint64 days = now.date().daysTo(start.date());
     if (days == 1) {
@@ -140,12 +139,10 @@ QString upcomingPlanningText(const QDateTime &start, const QDateTime &now, QDate
     const qint64 remaining = now.msecsTo(start);
     if (remaining < millisecondsPerHour) {
         const qint64 minutes = (remaining - 1) / millisecondsPerMinute + 1;
-        nextChange = qMin(nextChange, start.addMSecs(-(minutes - 1) * millisecondsPerMinute));
         return minutes == 1 ? QStringLiteral("In 1 Minute")
                             : QStringLiteral("In %1 Minuten").arg(minutes);
     }
     const qint64 hours = remaining / millisecondsPerHour;
-    nextChange = qMin(nextChange, start.addMSecs(1 - hours * millisecondsPerHour));
     return hours == 1 ? QStringLiteral("In 1 Stunde") : QStringLiteral("In %1 Stunden").arg(hours);
 }
 
@@ -450,11 +447,6 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     taskList->setItemDelegate(new TaskCardDelegate(taskList));
     layout->addWidget(taskList, 1);
 
-    cardClock = new QTimer(this);
-    cardClock->setSingleShot(true);
-    cardClock->setTimerType(Qt::PreciseTimer);
-    connect(cardClock, &QTimer::timeout, this, &TaskView::refreshCardTimes);
-
     connect(contextFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(search, &QLineEdit::textChanged, this, &TaskView::renderTasks);
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
@@ -496,14 +488,6 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::routineCreated, this, refreshRoutines);
     connect(&apiClient, &ApiClient::routinesChanged, this, refreshRoutines);
     connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, refreshRoutines);
-    auto *clock = new QTimer(this);
-    connect(clock, &QTimer::timeout, this, [this] {
-        if (isVisible()) {
-            updateContextCounts();
-            renderTasks();
-        }
-    });
-    clock->start(60'000);
     connect(&apiClient, &ApiClient::contextsReceived, this,
             [this](const std::vector<Context> &received) {
                 contexts = received;
@@ -582,6 +566,7 @@ void TaskView::updateContextCounts() {
 }
 
 void TaskView::renderTasks() {
+    const auto now = QDateTime::currentDateTime();
     const QString query = search->text().trimmed();
     const int contextId = selectedContextId();
     const int statusId = statusFilter->currentData().toInt();
@@ -636,11 +621,27 @@ void TaskView::renderTasks() {
         };
         auto linkFont = taskList->font();
         linkFont.setPixelSize(Theme::metric("fontCaption"));
-        if (taskPlannings.contains(task.id)) {
-            ensureLinks();
-            links->planning = new CalendarEntryLink(apiClient, links);
-            links->planning->setFont(linkFont);
-            links->planning->hide();
+        if (const auto entries = taskPlannings.constFind(task.id); entries != taskPlannings.cend()) {
+            const auto planning = currentPlanning(entries.value(), now);
+            if (const auto *entry = planning.active ? planning.active : planning.upcoming) {
+                QString label;
+                if (planning.active) {
+                    label = entry->endAt
+                        ? QStringLiteral("Läuft gerade · bis %1").arg(entry->endAt->toLocalTime().toString("HH:mm 'Uhr'"))
+                        : QStringLiteral("Jetzt fällig");
+                } else {
+                    label = upcomingPlanningText(entry->startAt.toLocalTime(), now);
+                    if (planning.upcomingCount > 1) {
+                        label.prepend(QStringLiteral("Nächste Planung: "));
+                    }
+                }
+                item->setData(TASK_PLANNING_TEXT_ROLE, label);
+                ensureLinks();
+                links->planning = new CalendarEntryLink(apiClient, links);
+                links->planning->setFont(linkFont);
+                links->planning->setEntry(*entry, label);
+                links->planning->hide();
+            }
         }
         if (!task.comments.empty()) {
             const QString label = task.comments.size() == 1 ? QStringLiteral("1 Kommentar")
@@ -786,7 +787,6 @@ void TaskView::renderTasks() {
         }
     }
 
-    const auto now = QDateTime::currentDateTimeUtc();
     QHash<int, std::vector<const Task *>> currentTasks;
     for (const Task &task : tasks) {
         if (task.routine && task.routine->isCurrent(now)) {
@@ -851,63 +851,6 @@ void TaskView::renderTasks() {
     taskCount->setText(count == 0 ? QStringLiteral("Keine Aufgaben in der Liste")
         : count == 1 ? QStringLiteral("1 Aufgabe in der Liste")
         : QString("%1 Aufgaben in der Liste").arg(count));
-    refreshCardTimes();
-}
-
-void TaskView::refreshCardTimes() {
-    const auto now = QDateTime::currentDateTime();
-    const auto midnight = now.date().addDays(1).startOfDay();
-    QDateTime next;
-    const auto refreshAt = [&next](const QDateTime &transition) {
-        if (!next.isValid() || transition < next) {
-            next = transition;
-        }
-    };
-    for (int row = 0; row < taskList->count(); ++row) {
-        auto *item = taskList->item(row);
-        const auto dueAt = item->data(TASK_DUE_AT_ROLE).toDateTime();
-        if (dueAt.isValid()) {
-            refreshAt(dueAt >= now ? qMin(dueAt.addMSecs(1), midnight) : midnight);
-        }
-        auto *links = static_cast<TaskCardLinks *>(taskList->itemWidget(item));
-        if (!links || !links->planning) {
-            continue;
-        }
-        const auto entries = taskPlannings.constFind(item->data(Qt::UserRole).toInt());
-        const auto planning = currentPlanning(entries.value(), now);
-        QString text;
-        if (planning.upcoming) {
-            refreshAt(planning.upcoming->startAt);
-        }
-        if (const auto *active = planning.active) {
-            refreshAt(midnight);
-            if (active->endAt) {
-                text = QStringLiteral("Läuft gerade · bis %1").arg(active->endAt->toLocalTime().toString("HH:mm 'Uhr'"));
-                refreshAt(*active->endAt);
-            } else {
-                text = QStringLiteral("Jetzt fällig");
-                refreshAt(active->startAt.addSecs(reminderDueSeconds));
-            }
-            links->planning->setEntry(*active, text);
-        } else if (const auto *upcoming = planning.upcoming) {
-            auto nextLabelChange = midnight;
-            text = upcomingPlanningText(upcoming->startAt.toLocalTime(), now, nextLabelChange);
-            refreshAt(nextLabelChange);
-            if (planning.upcomingCount > 1) {
-                text.prepend(QStringLiteral("Nächste Planung: "));
-            }
-            links->planning->setEntry(*upcoming, text);
-        }
-        item->setData(TASK_PLANNING_TEXT_ROLE, text);
-    }
-
-    taskList->doItemsLayout();
-    taskList->viewport()->update();
-    if (next.isValid()) {
-        cardClock->start(static_cast<int>(qMax<qint64>(1, QDateTime::currentDateTime().msecsTo(next))));
-    } else {
-        cardClock->stop();
-    }
 }
 
 const Task &TaskView::taskById(const int id) const {

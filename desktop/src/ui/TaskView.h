@@ -14,7 +14,6 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
-class QTimer;
 
 class TaskView : public QWidget {
 public:
@@ -27,7 +26,6 @@ private:
     void renderFilters();
     void updateContextCounts();
     void renderTasks();
-    void refreshCardTimes();
     int selectedContextId() const;
     const Task &taskById(int id) const;
     void showTaskMenu(const QPoint &position);
@@ -38,7 +36,6 @@ private:
     QComboBox *statusFilter;
     QLabel *taskCount;
     QListWidget *taskList;
-    QTimer *cardClock;
     QHash<int, std::vector<CalendarEntry>> taskPlannings;
     std::vector<Context> contexts;
     std::vector<Task> tasks;
