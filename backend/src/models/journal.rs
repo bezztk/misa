@@ -35,6 +35,8 @@ pub struct JournalEntry {
     pub id: i32,
     pub prompt_id: Option<i32>,
     pub content: String,
+    pub content_en: Option<String>,
+    pub content_tr: Option<String>,
     pub date: NaiveDate,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -98,4 +100,12 @@ pub struct CreateJournalEntry {
 #[derive(Deserialize)]
 pub struct UpdateJournalEntry {
     pub content: String,
+}
+
+#[derive(Deserialize)]
+pub enum JournalVariant {
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "tr")]
+    Turkish,
 }

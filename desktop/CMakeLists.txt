@@ -39,6 +39,7 @@ add_executable(desktop
         src/api/ApiClientMediaAssets.cpp
         src/api/ApiClientIdeas.cpp
         src/api/ApiClientJournal.cpp
+        src/api/ApiClientLanguages.cpp
         src/api/ApiClientTextEntries.cpp
         src/api/ApiClientMedia.cpp
         src/api/ApiClientMusic.cpp
@@ -138,6 +139,8 @@ add_executable(desktop
         src/ui/IdeaView.h
         src/ui/JournalView.cpp
         src/ui/JournalView.h
+        src/ui/LanguageView.cpp
+        src/ui/LanguageView.h
         src/ui/RssView.cpp
         src/ui/ShoppingView.cpp
         src/ui/ShoppingView.h
@@ -193,6 +196,7 @@ add_executable(desktop
         src/models/Goal.h
         src/models/Idea.h
         src/models/Journal.h
+        src/models/Language.h
         src/models/Book.h
         src/models/TextEntry.h
         src/models/Media.h

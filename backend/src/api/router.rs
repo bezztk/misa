@@ -1,9 +1,9 @@
 use crate::api::handlers::{
     book_handler, calendar_entry_handler, comment_handler, context_handler, document_handler,
     domain_handler, entity_handler, file_handler, flashcard_handler, goal_handler, idea_handler,
-    journal_handler, media_asset_handler, media_handler, metadata_handler, music_handler,
-    person_handler, product_handler, purchase_decision_handler, routine_handler, rss_handler,
-    short_term_learning_handler, source_handler, task_handler, text_entry_handler,
+    journal_handler, language_handler, media_asset_handler, media_handler, metadata_handler,
+    music_handler, person_handler, product_handler, purchase_decision_handler, routine_handler,
+    rss_handler, short_term_learning_handler, source_handler, task_handler, text_entry_handler,
 };
 use axum::{
     Router,
@@ -78,6 +78,24 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route(
             "/journal/entries/{id}",
             patch(journal_handler::update_entry).delete(journal_handler::delete_entry),
+        )
+        .route(
+            "/journal/entries/{id}/variants/{language}",
+            put(journal_handler::update_entry_variant)
+                .delete(journal_handler::delete_entry_variant),
+        )
+        .route(
+            "/meanings",
+            get(language_handler::get_meanings).post(language_handler::create_meaning),
+        )
+        .route(
+            "/meanings/{id}",
+            put(language_handler::update_meaning).delete(language_handler::delete_meaning),
+        )
+        .route("/meanings/{id}/words", post(language_handler::create_word))
+        .route(
+            "/words/{id}",
+            put(language_handler::update_word).delete(language_handler::delete_word),
         )
         .route(
             "/journal/relation-targets",

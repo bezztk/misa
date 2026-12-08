@@ -23,6 +23,8 @@ struct JournalEntry {
     int id = 0;
     std::optional<int> promptId;
     QString content;
+    QString contentEn;
+    QString contentTr;
     QDate date;
     QDateTime createdAt;
     QDateTime updatedAt;

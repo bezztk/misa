@@ -1,7 +1,7 @@
 use crate::models::entity::{EntityRelationType, EntityType};
 use crate::models::journal::{
     CreateJournalEntry, CreateJournalRelation, JournalEntry, JournalPeriodType, JournalPrompt,
-    JournalRelation, JournalRelationTarget,
+    JournalRelation, JournalRelationTarget, JournalVariant,
 };
 use crate::models::media_asset::IconAppearance;
 use crate::repositories::{entity_relation_repository, entity_repository};
@@ -31,7 +31,8 @@ pub async fn get_month_entries(
                     date_trunc('year', first_day::timestamp)::date AS year_start
              FROM month
          )
-         SELECT entry.id, entry.prompt_id, entry.content, entry.date, entry.created_at, entry.updated_at
+         SELECT entry.id, entry.prompt_id, entry.content, entry.content_en, entry.content_tr,
+                entry.date, entry.created_at, entry.updated_at
          FROM journal_entries entry
          JOIN journal_prompts prompt ON prompt.id = entry.prompt_id
          CROSS JOIN bounds
@@ -106,6 +107,33 @@ pub async fn update_entry(pool: &PgPool, id: i32, content: &str) -> Result<bool,
 
 pub async fn delete_entry(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
     entity_repository::delete_entity(pool, id, EntityType::JournalEntry).await
+}
+
+pub async fn set_entry_variant(
+    pool: &PgPool,
+    id: i32,
+    variant: JournalVariant,
+    content: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    let query = match variant {
+        JournalVariant::English => {
+            "UPDATE journal_entries entry SET content_en = $2, updated_at = now()
+             FROM journal_prompts prompt
+             WHERE entry.id = $1 AND prompt.id = entry.prompt_id AND prompt.period_type = $3"
+        }
+        JournalVariant::Turkish => {
+            "UPDATE journal_entries entry SET content_tr = $2, updated_at = now()
+             FROM journal_prompts prompt
+             WHERE entry.id = $1 AND prompt.id = entry.prompt_id AND prompt.period_type = $3"
+        }
+    };
+    let result = sqlx::query(query)
+        .bind(id)
+        .bind(content)
+        .bind(JournalPeriodType::Daily)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() != 0)
 }
 
 pub async fn get_entry_relations(

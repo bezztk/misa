@@ -12,6 +12,7 @@
 #include "../models/Comment.h"
 #include "../models/Idea.h"
 #include "../models/Journal.h"
+#include "../models/Language.h"
 #include "../models/Book.h"
 #include "../models/TextEntry.h"
 #include "../models/Media.h"
@@ -143,6 +144,7 @@ signals:
                                  const std::vector<TextCategory> &categories);
     void textEntriesChanged();
     void journalEntriesChanged();
+    void meaningsChanged();
     void journalPromptAppearanceChanged();
     void bookCreated();
 
@@ -250,6 +252,15 @@ public:
     void updateJournalPromptAppearance(const JournalPrompt &prompt);
     void saveJournalEntry(const JournalEntry &entry, std::function<void(bool)> finished = {});
     void deleteJournalEntry(int id);
+    void saveJournalVariant(int id, const QString &language, const QString &content,
+                            std::function<void(bool)> finished);
+    void deleteJournalVariant(int id, const QString &language);
+
+    void getMeanings(QObject &context, std::function<void(std::vector<Meaning>)> received);
+    void saveMeaning(int id, const QString &title);
+    void deleteMeaning(int id);
+    void saveWord(int meaningId, const Word &word);
+    void deleteWord(int id);
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
     void getBook(int id, QObject &context,
                  std::function<void(std::optional<Book>)> received);
@@ -378,6 +389,7 @@ private:
     static constexpr auto PATH_TEXT_CATEGORIES = "/text-categories";
     static constexpr auto PATH_JOURNAL = "/journal";
     static constexpr auto PATH_JOURNAL_ENTRIES = "/journal/entries";
+    static constexpr auto PATH_MEANINGS = "/meanings";
     static constexpr auto PATH_BOOKS = "/books";
 
     static QUrl buildUrl(const QString& path);

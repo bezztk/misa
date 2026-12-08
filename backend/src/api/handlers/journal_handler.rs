@@ -1,11 +1,13 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::journal::{
     CreateJournalEntry, CreateJournalRelation, JournalMonth, JournalMonthQuery, JournalRelation,
-    JournalRelationTarget, UpdateJournalEntry,
+    JournalRelationTarget, JournalVariant, UpdateJournalEntry,
 };
 use crate::models::media_asset::IconAppearance;
 use crate::repositories::journal_repository;
-use crate::services::media_asset_service::{icon_assignment_error, read_icon, validate_icon_appearance};
+use crate::services::media_asset_service::{
+    icon_assignment_error, read_icon, validate_icon_appearance,
+};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -70,6 +72,30 @@ pub async fn delete_entry(
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
     if !journal_repository::delete_entry(&pool, id).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn update_entry_variant(
+    State(pool): State<PgPool>,
+    Path((id, variant)): Path<(i32, JournalVariant)>,
+    Json(entry): Json<UpdateJournalEntry>,
+) -> ApiResult<StatusCode> {
+    if entry.content.trim().is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+    if !journal_repository::set_entry_variant(&pool, id, variant, Some(&entry.content)).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_entry_variant(
+    State(pool): State<PgPool>,
+    Path((id, variant)): Path<(i32, JournalVariant)>,
+) -> ApiResult<StatusCode> {
+    if !journal_repository::set_entry_variant(&pool, id, variant, None).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

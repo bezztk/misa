@@ -18,6 +18,7 @@
 #include "SourceView.h"
 #include "TextCollectionView.h"
 #include "JournalView.h"
+#include "LanguageView.h"
 #include "FileView.h"
 #include "GalleryView.h"
 #include "TaskView.h"
@@ -182,6 +183,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(navigation, &NavigationSidebar::openCalendarRequested,
             this, &MainWindow::openCalendar);
     connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
+    connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
+    connect(navigation, &NavigationSidebar::createMeaningRequested, this,
+            [this] { openLanguages()->createMeaning(); });
     connect(navigation, &NavigationSidebar::openIdeasRequested,
             this, &MainWindow::openIdeas);
     connect(navigation, &NavigationSidebar::openLearningRequested,
@@ -550,6 +554,12 @@ void MainWindow::openJournal() {
     workspaceManager->openView(
         "journal", "Tagebuch", Icons::get(Icons::Journal), [this] { return new JournalView(apiClient); }
     );
+}
+
+LanguageView *MainWindow::openLanguages() {
+    return static_cast<LanguageView *>(workspaceManager->openView(
+        "languages", "Sprachen", Icons::get(Icons::Comments), [this] { return new LanguageView(apiClient); }
+    ));
 }
 
 IdeaView *MainWindow::openIdeas() {

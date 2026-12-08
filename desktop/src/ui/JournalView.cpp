@@ -153,6 +153,25 @@ QToolButton *actionButton(const Icons::Resource &icon, const QString &label, QWi
     return button;
 }
 
+QToolButton *addAnswerButton(const QString &text, QWidget *parent) {
+    auto *add = new QToolButton(parent);
+    add->setText(text);
+    add->setCursor(Qt::PointingHandCursor);
+    add->setFocusPolicy(Qt::StrongFocus);
+    add->setStyleSheet(Theme::style(R"(
+        QToolButton {
+            color: ${textSecondary};
+            background: transparent;
+            border: ${borderWidth}px solid transparent;
+            padding: ${spaceTight}px ${spaceXs}px;
+            font-size: ${fontBody}px;
+        }
+        QToolButton:hover { color: ${textPrimary}; background: ${stateHover}; }
+        QToolButton:focus { border-color: ${borderFocus}; }
+    )"));
+    return add;
+}
+
 QLabel *journalLabel(const QString &text, const int fontSize, const QFont::Weight weight, QWidget *parent) {
     auto *label = new QLabel(text, parent);
     label->setTextFormat(Qt::PlainText);
@@ -702,43 +721,28 @@ void JournalView::renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt,
     content->addLayout(answerLayout);
     auto *menu = new QMenu(row);
     if (entry) {
-        auto *answerRow = new QWidget(row);
-        auto *answerContent = new QVBoxLayout(answerRow);
-        answerContent->setContentsMargins(0, 0, 0, 0);
-        answerContent->setSpacing(gap);
-        auto *answer = journalLabel(entry->content, Theme::metric("fontDocumentReading"), QFont::Normal, answerRow);
+        auto *answer = journalLabel(entry->content, Theme::metric("fontDocumentReading"), QFont::Normal, row);
         answer->setTextInteractionFlags(Qt::TextSelectableByMouse);
         answer->setStyleSheet(Theme::style("color: ${textSecondary};"));
-        answerContent->addWidget(answer);
-        renderEntryRelations(*answerContent, *entry);
-        answerLayout->addWidget(answerRow);
+        answerLayout->addWidget(answer);
+        if (prompt.periodType == JournalPeriodType::Daily) {
+            renderVariant(*answerLayout, *entry, "en", "Englisch", entry->contentEn);
+            renderVariant(*answerLayout, *entry, "tr", "Türkisch", entry->contentTr);
+        }
+        renderEntryRelations(*answerLayout, *entry);
         addEntryRelationsAction(*menu, entry->id, prompt.title);
         setAnswerContextMenu(*answer, entry->id, prompt.title);
 
         auto *edit = actionButton(Icons::Edit, "Antwort bearbeiten", row->actions);
         actions->addWidget(edit);
-        connect(edit, &QToolButton::clicked, this, [this, answerLayout, answerRow, edit, entry = *entry] {
-            editEntry(*answerLayout, answerRow, *edit, entry);
+        connect(edit, &QToolButton::clicked, this, [this, answerLayout, answer, edit, entry = *entry] {
+            editEntry(*answerLayout, answer, *edit, entry);
         });
         auto *remove = actionButton(Icons::Delete, "Antwort löschen", row->actions);
         actions->addWidget(remove);
         connect(remove, &QToolButton::clicked, this, [this, id = entry->id] { deleteEntry(id); });
     } else {
-        auto *add = new QToolButton(row);
-        add->setText("Antwort hinzufügen");
-        add->setCursor(Qt::PointingHandCursor);
-        add->setFocusPolicy(Qt::StrongFocus);
-        add->setStyleSheet(Theme::style(R"(
-            QToolButton {
-                color: ${textSecondary};
-                background: transparent;
-                border: ${borderWidth}px solid transparent;
-                padding: ${spaceTight}px ${spaceXs}px;
-                font-size: ${fontBody}px;
-            }
-            QToolButton:hover { color: ${textPrimary}; background: ${stateHover}; }
-            QToolButton:focus { border-color: ${borderFocus}; }
-        )"));
+        auto *add = addAnswerButton("Antwort hinzufügen", row);
         answerLayout->addWidget(add, 0, Qt::AlignLeft);
         connect(add, &QToolButton::clicked, this, [this, answerLayout, add, id = prompt.id] {
             editEntry(*answerLayout, add, *add, {.promptId = id, .date = selectedDate});
@@ -757,6 +761,43 @@ void JournalView::renderPrompt(QVBoxLayout &layout, const JournalPrompt &prompt,
     });
 
     layout.addWidget(row);
+}
+
+void JournalView::renderVariant(QVBoxLayout &layout, const JournalEntry &entry, const QString &language,
+                                const QString &name, const QString &text) {
+    auto *parent = layout.parentWidget();
+    if (text.isEmpty()) {
+        auto *add = addAnswerButton(name + " hinzufügen", parent);
+        layout.addWidget(add, 0, Qt::AlignLeft);
+        connect(add, &QToolButton::clicked, this, [this, &layout, add, entry, language] {
+            editEntry(layout, add, *add, entry, language);
+        });
+        return;
+    }
+
+    auto *row = new QWidget(parent);
+    auto *variantLayout = new QVBoxLayout(row);
+    variantLayout->setContentsMargins(0, 0, 0, 0);
+    variantLayout->setSpacing(Theme::metric("spaceTight"));
+    auto *heading = new QHBoxLayout;
+    heading->setSpacing(Theme::metric("spaceXs"));
+    heading->addWidget(journalLabel(name, Theme::metric("fontBody"), QFont::DemiBold, row), 1);
+    auto *edit = actionButton(Icons::Edit, name + " bearbeiten", row);
+    auto *remove = actionButton(Icons::Delete, name + " entfernen", row);
+    heading->addWidget(edit);
+    heading->addWidget(remove);
+    variantLayout->addLayout(heading);
+    auto *answer = journalLabel(text, Theme::metric("fontDocumentReading"), QFont::Normal, row);
+    answer->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    answer->setStyleSheet(Theme::style("color: ${textSecondary};"));
+    variantLayout->addWidget(answer);
+    layout.addWidget(row);
+    connect(edit, &QToolButton::clicked, this, [this, &layout, row, edit, entry, language] {
+        editEntry(layout, row, *edit, entry, language);
+    });
+    connect(remove, &QToolButton::clicked, this, [this, id = entry.id, language] {
+        deleteEntry(id, language);
+    });
 }
 
 void JournalView::renderEntryRelations(QVBoxLayout &layout, const JournalEntry &entry) {
@@ -815,7 +856,8 @@ void JournalView::editPromptAppearance(JournalPrompt prompt) {
     }
 }
 
-void JournalView::editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton &trigger, JournalEntry entry) {
+void JournalView::editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton &trigger, JournalEntry entry,
+                            const QString &language) {
     if (entryEditor && entryEditor->trigger == &trigger) {
         entryEditor->input->setFocus();
         scroll->ensureWidgetVisible(entryEditor->panel);
@@ -831,9 +873,17 @@ void JournalView::editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton 
     editorLayout->setContentsMargins(0, 0, 0, 0);
     editorLayout->setSpacing(Theme::metric("spaceSm"));
 
-    auto *input = new QPlainTextEdit(entry.content, panel);
-    input->setAccessibleName(creating ? "Tagebuchantwort schreiben" : "Tagebuchantwort bearbeiten");
-    input->setPlaceholderText("Antwort schreiben …");
+    const auto &text = language == "en" ? entry.contentEn : language == "tr" ? entry.contentTr : entry.content;
+    auto *input = new QPlainTextEdit(text, panel);
+    if (language.isEmpty()) {
+        input->setAccessibleName(creating ? "Tagebuchantwort schreiben" : "Tagebuchantwort bearbeiten");
+        input->setPlaceholderText("Antwort schreiben …");
+    } else {
+        const QString label = language == "en" ? "Englische Antwort" : "Türkische Antwort";
+        input->setAccessibleName(label);
+        input->setPlaceholderText(label + " schreiben …");
+        editorLayout->addWidget(journalLabel(label, Theme::metric("fontBody"), QFont::DemiBold, panel));
+    }
     input->setProperty("formField", true);
     input->setFixedHeight(130);
     input->document()->setModified(false);
@@ -874,12 +924,13 @@ void JournalView::editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton 
             refresh();
         }
     });
-    connect(save, &QPushButton::clicked, panel, [this, panel, input, cancel, updateSave, entry = std::move(entry)]() mutable {
-        entry.content = input->toPlainText();
+    connect(save, &QPushButton::clicked, panel,
+            [this, panel, input, cancel, updateSave, entry = std::move(entry), language]() mutable {
+        const QString content = input->toPlainText();
         input->setReadOnly(true);
         cancel->setEnabled(false);
         updateSave();
-        apiClient.saveJournalEntry(entry, [this, panel = QPointer(panel), input, cancel, updateSave](const bool success) {
+        auto finished = [this, panel = QPointer(panel), input, cancel, updateSave](const bool success) {
             if (!panel) {
                 return;
             }
@@ -891,7 +942,13 @@ void JournalView::editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton 
                 updateSave();
                 input->setFocus();
             }
-        });
+        };
+        if (language.isEmpty()) {
+            entry.content = content;
+            apiClient.saveJournalEntry(entry, std::move(finished));
+        } else {
+            apiClient.saveJournalVariant(entry.id, language, content, std::move(finished));
+        }
     });
 
     entryEditor = {panel, input, entryRow, &trigger};
@@ -935,11 +992,17 @@ void JournalView::closeEntryEditor() {
     }
 }
 
-void JournalView::deleteEntry(const int id) {
-    if (QMessageBox::question(this, "Tagebuchantwort löschen", "Diese Antwort löschen?",
+void JournalView::deleteEntry(const int id, const QString &language) {
+    const QString title = language.isEmpty() ? "Tagebuchantwort löschen" : "Sprachfassung entfernen";
+    const QString question = language.isEmpty() ? "Diese Antwort löschen?" : "Diese Sprachfassung entfernen?";
+    if (QMessageBox::question(this, title, question,
                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes &&
         discardEntryEditor()) {
-        apiClient.deleteJournalEntry(id);
+        if (language.isEmpty()) {
+            apiClient.deleteJournalEntry(id);
+        } else {
+            apiClient.deleteJournalVariant(id, language);
+        }
         if (refreshAfterEditing) {
             refresh();
         }

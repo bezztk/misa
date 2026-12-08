@@ -356,6 +356,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
+    auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Comments), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
     auto *shoppingSection = new NavigationCard("Einkauf", Icons::get(Icons::ShoppingCart), cardContainer);
@@ -375,7 +376,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     const std::pair<QString, NavigationCard *> mainSections[] = {
         {"tasks", tasksSection}, {"domain-notes", domainNotesSection},
         {"contexts", contextsSection},
-        {"calendar", calendarSection}, {"journal", journalSection},
+        {"calendar", calendarSection}, {"journal", journalSection}, {"languages", languagesSection},
         {"ideas", ideasSection},
         {"persons", personsSection}, {"shopping", shoppingSection},
         {"learning", learningSection}, {"rss", rssSection},
@@ -384,6 +385,12 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"gallery", gallerySection}, {"music", musicSection}, {"files", filesSection}
     };
 
+    const auto showLanguagesMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Add), "Bedeutung erstellen", this,
+                       &NavigationSidebar::createMeaningRequested);
+        menu.exec(position);
+    };
     const auto showPersonMenu = [this](const QPoint &position) {
         QMenu menu(this);
         const auto *create = menu.addAction(Icons::get(Icons::Add), "Neue Person erstellen");
@@ -425,6 +432,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         cardLayout->addWidget(section);
         auto *button = section->createCompactButton(compactContainer);
         compactLayout->addWidget(button);
+        if (section == languagesSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showLanguagesMenu](const QPoint &position) {
+                        showLanguagesMenu(button->mapToGlobal(position));
+                    });
+        }
         if (section == personsSection) {
             button->setContextMenuPolicy(Qt::CustomContextMenu);
             connect(button, &QToolButton::customContextMenuRequested, this,
@@ -481,6 +495,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(calendarSection, &CalendarNavigationSection::openRequested,
             this, &NavigationSidebar::openCalendarRequested);
     connect(journalSection, &NavigationCard::activated, this, &NavigationSidebar::openJournalRequested);
+    connect(languagesSection, &NavigationCard::activated, this, &NavigationSidebar::openLanguagesRequested);
+    connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
     connect(ideasSection, &IdeasNavigationSection::openRequested,
             this, &NavigationSidebar::openIdeasRequested);
     connect(learningSection, &LearningNavigationSection::openRequested,

@@ -25,6 +25,8 @@ JournalEntry journalEntryFromJson(const QJsonObject &data) {
         .id = data["id"].toInt(),
         .promptId = promptId.isDouble() ? std::optional{promptId.toInt()} : std::nullopt,
         .content = data["content"].toString(),
+        .contentEn = data["content_en"].toString(),
+        .contentTr = data["content_tr"].toString(),
         .date = QDate::fromString(data["date"].toString(), Qt::ISODate),
         .createdAt = QDateTime::fromString(data["created_at"].toString(), Qt::ISODateWithMs).toLocalTime(),
         .updatedAt = QDateTime::fromString(data["updated_at"].toString(), Qt::ISODateWithMs).toLocalTime()
@@ -79,5 +81,16 @@ void ApiClient::saveJournalEntry(const JournalEntry &entry, std::function<void(b
 
 void ApiClient::deleteJournalEntry(const int id) {
     sendChange(QString("%1/%2").arg(PATH_JOURNAL_ENTRIES).arg(id),
+               "DELETE", {}, &ApiClient::journalEntriesChanged);
+}
+
+void ApiClient::saveJournalVariant(const int id, const QString &language, const QString &content,
+                                   std::function<void(bool)> finished) {
+    sendChange(QString("%1/%2/variants/%3").arg(PATH_JOURNAL_ENTRIES).arg(id).arg(language),
+               "PUT", {{"content", content}}, &ApiClient::journalEntriesChanged, std::move(finished));
+}
+
+void ApiClient::deleteJournalVariant(const int id, const QString &language) {
+    sendChange(QString("%1/%2/variants/%3").arg(PATH_JOURNAL_ENTRIES).arg(id).arg(language),
                "DELETE", {}, &ApiClient::journalEntriesChanged);
 }

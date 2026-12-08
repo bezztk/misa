@@ -11,6 +11,7 @@ pub mod flashcard_session_repository;
 pub mod goal_repository;
 pub mod idea_repository;
 pub mod journal_repository;
+pub mod language_repository;
 pub mod media_asset_repository;
 pub mod media_repository;
 pub mod metadata_repository;

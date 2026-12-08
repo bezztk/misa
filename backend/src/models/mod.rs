@@ -9,6 +9,7 @@ pub mod flashcard;
 pub mod goal;
 pub mod idea;
 pub mod journal;
+pub mod language;
 pub mod media;
 pub mod media_asset;
 pub mod metadata;
