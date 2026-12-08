@@ -65,7 +65,8 @@ QRect thumbnailBounds(const QRect &slot) {
     return QRect(card.topLeft(), QSize(card.width(), card.width()));
 }
 
-QRect openArea(const QRect &thumbnail) {
+QRect openArea(const QRect &thumbnail, const bool video) {
+    if (!video) return thumbnail;
     QRect area(QPoint(), QSize(96, 62));
     area.moveCenter(thumbnail.center());
     return area.intersected(thumbnail);
@@ -148,8 +149,7 @@ public:
                 const QRect source = mediaImageCrop(preview, thumbnail.size());
                 painter->drawPixmap(thumbnail, preview, source);
                 if (!asset.isVideo() && index == hovered) {
-                    hover.paint(*painter, preview, source, thumbnail, thumbnail,
-                                painter->device()->devicePixelRatioF(), QStringLiteral("Expand"));
+                    hover.paint(*painter, preview, source, thumbnail, painter->device()->devicePixelRatioF());
                 }
             }
         }
@@ -309,9 +309,10 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     connect(grid, &QListWidget::customContextMenuRequested, this, &GalleryView::showMediaMenu);
     connect(grid, &QListWidget::doubleClicked, this, &GalleryView::openMedia);
     connect(grid, &QListWidget::clicked, this, [this](const QModelIndex &index) {
+        if (!index.isValid() || activeFilter == MediaAssetFilter::Icons) return;
         const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
         if (QApplication::keyboardModifiers() == Qt::NoModifier
-            && openArea(thumbnailBounds(grid->visualRect(index))).contains(point)) {
+            && openArea(thumbnailBounds(grid->visualRect(index)), assets[index.row()].isVideo()).contains(point)) {
             openMedia(index);
         }
     });
@@ -451,7 +452,7 @@ void GalleryView::updateHover() {
     const QRect thumbnail = thumbnailBounds(grid->visualRect(index));
     const bool overThumbnail = index.isValid() && activeFilter != MediaAssetFilter::Icons && thumbnail.contains(point);
     tiles->setHovered(overThumbnail && !assets[index.row()].isVideo() ? index : QModelIndex{});
-    grid->viewport()->setCursor(overThumbnail && openArea(thumbnail).contains(point)
+    grid->viewport()->setCursor(overThumbnail && openArea(thumbnail, assets[index.row()].isVideo()).contains(point)
         ? Qt::PointingHandCursor : Qt::ArrowCursor);
 }
 

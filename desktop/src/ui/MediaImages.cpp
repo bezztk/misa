@@ -41,7 +41,7 @@ QPixmap blurredPreview(const QPixmap &image, const QRect &source, const QSize &s
     auto *item = scene.addPixmap(image);
     item->setTransformationMode(Qt::SmoothTransformation);
     auto *blur = new QGraphicsBlurEffect;
-    blur->setBlurRadius(5 * scale);
+    blur->setBlurRadius(3 * scale);
     item->setGraphicsEffect(blur);
 
     QPainter painter(&preview);
@@ -201,11 +201,11 @@ void MediaImage::paintEvent(QPaintEvent *) {
         target.moveCenter(rect().center());
     }
     painter.drawPixmap(target, image, source);
-    hover.paint(painter, image, source, target, rect(), devicePixelRatioF(), QStringLiteral("Vergrößern"));
+    hover.paint(painter, image, source, target, devicePixelRatioF());
 }
 
 void ImageExpandHover::paint(QPainter &painter, const QPixmap &image, const QRect &source,
-    const QRect &target, const QRect &bounds, const qreal scale, const QString &label) {
+    const QRect &target, const qreal scale) {
     const qreal progress = animation.currentValue().toReal();
     if (progress <= 0.0 || target.isEmpty()) {
         return;
@@ -217,21 +217,15 @@ void ImageExpandHover::paint(QPainter &painter, const QPixmap &image, const QRec
     painter.save();
     painter.setOpacity(progress);
     painter.drawPixmap(target, blurredImage);
+    painter.setOpacity(progress * 0.55);
     painter.fillRect(target, Theme::color("mediaScrim"));
 
-    const QColor textColor = Theme::color("textPrimary");
-    QFont labelFont = painter.font();
-    labelFont.setPixelSize(Theme::metric("fontCaption"));
-    labelFont.setWeight(QFont::DemiBold);
-    painter.setFont(labelFont);
-    painter.setPen(textColor);
-    painter.drawText(bounds, Qt::AlignCenter, label);
-
     constexpr int iconSize = 14;
-    const int iconTop = bounds.y() + (bounds.height() - painter.fontMetrics().height()) / 2
-        - Theme::metric("spaceTight") - iconSize;
-    static const QIcon expandIcon = Icons::get(Icons::Expand, textColor);
-    expandIcon.paint(&painter, QRect(bounds.x() + (bounds.width() - iconSize) / 2, iconTop, iconSize, iconSize));
+    QRect iconRect(QPoint(), QSize(iconSize, iconSize));
+    iconRect.moveCenter(target.center());
+    static const QIcon expandIcon = Icons::get(Icons::Expand, Theme::color("textPrimary"));
+    painter.setOpacity(progress);
+    expandIcon.paint(&painter, iconRect);
     painter.restore();
 }
 

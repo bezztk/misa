@@ -30,7 +30,7 @@ public:
     void reset();
     void clearPreview();
     void paint(QPainter &painter, const QPixmap &image, const QRect &source, const QRect &target,
-               const QRect &bounds, qreal scale, const QString &label);
+               qreal scale);
 
 private:
     QVariantAnimation animation;
