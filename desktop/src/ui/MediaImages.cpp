@@ -253,18 +253,18 @@ void showMediaImage(QWidget *parent, const QString &file) {
     lightbox.exec();
 }
 
-void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id, const bool webp) {
+void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id) {
     const auto download = std::make_shared<QTemporaryDir>();
     if (!download->isValid()) {
         QMessageBox::warning(parent, "Bild öffnen", download->errorString());
         return;
     }
-    const QString path = download->filePath(webp ? QStringLiteral("preview.png") : QStringLiteral("original"));
+    const QString path = download->filePath(QStringLiteral("preview"));
     ImageLightbox lightbox(*parent);
     const QScreen *screen = parent->screen();
     const QSize maximum = screen->size() * screen->devicePixelRatio();
     const QPointer<ImageLightbox> dialog(&lightbox);
-    apiClient.downloadMediaImage(id, webp, path, [dialog, path, download, maximum](const bool success) {
+    apiClient.downloadMediaImage(id, path, [dialog, path, download, maximum](const bool success) {
         if (!dialog) return;
         if (!success) {
             QTimer::singleShot(0, dialog, &QDialog::reject);

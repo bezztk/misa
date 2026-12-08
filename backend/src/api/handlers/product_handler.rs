@@ -1,11 +1,10 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::media_asset::PRODUCTS_ALBUM;
 use crate::models::product::{
     AddShoppingListItem, CreateProductCategory, ProductCategory, ProductDetails, ProductSummary,
     SaveProduct, SaveProductCategory, SetShoppingListStatus, ShoppingListItem,
 };
-use crate::repositories::{media_asset_repository, product_repository};
+use crate::repositories::product_repository;
 use crate::validation::parse_http_url;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -80,7 +79,7 @@ pub async fn create_product(
     State(pool): State<PgPool>,
     Json(mut product): Json<SaveProduct>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    validate_product(&pool, &mut product).await?;
+    validate_product(&mut product)?;
     let id = product_repository::create_product(&pool, &product)
         .await
         .map_err(product_write_error)?;
@@ -92,11 +91,18 @@ pub async fn update_product(
     Path(id): Path<i32>,
     Json(mut product): Json<SaveProduct>,
 ) -> ApiResult<StatusCode> {
-    validate_product(&pool, &mut product).await?;
+    validate_product(&mut product)?;
     let updated = product_repository::update_product(&pool, id, &product)
         .await
         .map_err(product_write_error)?;
     no_content(updated)
+}
+
+pub async fn delete_product_image(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<StatusCode> {
+    no_content(product_repository::set_image(&pool, id, None).await?)
 }
 
 pub async fn delete_product(
@@ -139,14 +145,9 @@ pub async fn finish_shopping_item(
     no_content(product_repository::finish_shopping_item(&pool, id, item.status).await?)
 }
 
-async fn validate_product(pool: &PgPool, product: &mut SaveProduct) -> ApiResult<()> {
+fn validate_product(product: &mut SaveProduct) -> ApiResult<()> {
     let fields = &product.fields;
     if fields.name.trim().is_empty() || fields.rating.is_some_and(|rating| !(1..=5).contains(&rating))
-    {
-        return Err(ApiError::BadRequest);
-    }
-    if let Some(image_id) = fields.image_id
-        && !media_asset_repository::image_in_system_album(pool, image_id, PRODUCTS_ALBUM).await?
     {
         return Err(ApiError::BadRequest);
     }

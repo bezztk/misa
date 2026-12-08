@@ -131,9 +131,8 @@ void ApiClient::downloadMediaAsset(const int id, const QString &localFile) {
     downloadLocalFile(mediaAssetUrl(id), localFile);
 }
 
-void ApiClient::downloadMediaImage(const int id, const bool webp, const QString &localFile, LoadFinished finished) {
-    downloadLocalFile(webp ? buildUrl(assetPath(id) + "/image-preview") : mediaAssetUrl(id),
-                      localFile, std::move(finished));
+void ApiClient::downloadMediaImage(const int id, const QString &localFile, LoadFinished finished) {
+    downloadLocalFile(buildUrl(assetPath(id) + "/image-preview"), localFile, std::move(finished));
 }
 
 void ApiClient::setMediaAssetFavorite(const int id, const bool favorite, QObject &context, LoadFinished finished) {

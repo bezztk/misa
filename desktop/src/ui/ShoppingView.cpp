@@ -648,6 +648,17 @@ void ShoppingView::showProductMenu(const Product &product, const int decisionId,
     });
     add->setEnabled(!addingToShopping);
 
+    menu.addSeparator();
+    const bool imageReady = !changingProductImages.contains(product.id);
+    auto *chooseImage = menu.addAction(Icons::get(Icons::Images), product.imageId ? "Bild ändern" : "Bild hinzufügen",
+                                       this, [this, id = product.id] { changeProductImage(id, false); });
+    chooseImage->setEnabled(imageReady);
+    if (product.imageId) {
+        auto *deleteImage = menu.addAction(Icons::get(Icons::Delete), "Bild löschen", this,
+                                           [this, id = product.id] { changeProductImage(id, true); });
+        deleteImage->setEnabled(imageReady);
+    }
+
     if (decisionId) {
         menu.addSeparator();
         auto *remove = menu.addAction(Icons::get(Icons::Delete), "Aus Kaufentscheidung entfernen", this,
@@ -657,6 +668,24 @@ void ShoppingView::showProductMenu(const Product &product, const int decisionId,
         remove->setEnabled(!loadingDecisions && !changingDecision);
     }
     menu.exec(position);
+}
+
+void ShoppingView::changeProductImage(const int productId, const bool remove) {
+    QString path;
+    if (!remove) {
+        path = showMediaFileDialog(this, "Produktbild auswählen", MediaFileType::Image);
+        if (path.isEmpty()) return;
+    }
+    changingProductImages.insert(productId);
+    apiClient.setProductImage(productId, path, *this, [this, productId, remove](const bool success) {
+        changingProductImages.remove(productId);
+        if (success) {
+            loadProducts();
+        } else {
+            QMessageBox::warning(this, "Produktbild", remove ? "Das Produktbild konnte nicht gelöscht werden."
+                : "Das Produktbild konnte nicht gespeichert werden.");
+        }
+    });
 }
 
 void ShoppingView::showDecisionMenu(const PurchaseDecision &decision, const QPoint &position) {

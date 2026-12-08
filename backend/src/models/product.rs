@@ -21,6 +21,7 @@ pub struct SaveProductCategory {
 #[derive(Serialize, Deserialize)]
 pub struct Product {
     pub id: i32,
+    pub image_id: Option<i32>,
     #[serde(flatten)]
     pub fields: ProductFields,
 }
@@ -30,7 +31,6 @@ pub struct ProductFields {
     pub category_id: Option<i32>,
     pub name: String,
     pub brand: Option<String>,
-    pub image_id: Option<i32>,
     pub rating: Option<i32>,
     pub rating_reason: Option<String>,
 }

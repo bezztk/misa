@@ -14,6 +14,7 @@ class QToolButton;
 class QWidget;
 
 enum class DialogBackdropStyle { Standard, Dark };
+enum class MediaFileType { Image, ImageOrVideo };
 
 QToolButton *createRemoveButton(QWidget *parent, const QString &label);
 void prepareDialog(QDialog &dialog, int minimumWidth = Theme::metric("dialogMinWidth"));
@@ -28,6 +29,7 @@ QString showOpenFileDialog(
     const QString &directory = {},
     const QString &filter = {}
 );
+QString showMediaFileDialog(QWidget *parent, const QString &title, MediaFileType type);
 QString showSaveFileDialog(QWidget *parent, const QString &title, const QString &path = {});
 
 std::optional<QString> showTextInputDialog(

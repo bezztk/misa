@@ -3,6 +3,7 @@
 #include "../models/Product.h"
 
 #include <QHash>
+#include <QSet>
 #include <QWidget>
 
 #include <vector>
@@ -40,6 +41,7 @@ private:
     QWidget *createProductImage(int imageId, QWidget *parent, bool catalog = false);
     void attachProductMenu(QWidget &row, const Product &product, int decisionId = 0);
     void showProductMenu(const Product &product, int decisionId, const QPoint &position);
+    void changeProductImage(int productId, bool remove);
     void showDecisionMenu(const PurchaseDecision &decision, const QPoint &position);
     void openProductEditor(int id);
     void showEditorWithCategories(ProductDetails details);
@@ -60,6 +62,7 @@ private:
     std::vector<ShoppingListItem> shoppingItems;
     std::vector<PurchaseDecision> decisions;
     std::vector<int> finishingItems;
+    QSet<int> changingProductImages;
     QVBoxLayout *productRows;
     QVBoxLayout *shoppingRows;
     QVBoxLayout *decisionRows;

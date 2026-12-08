@@ -1,8 +1,6 @@
 #include "ProductEditDialog.h"
 
 #include "DialogUtils.h"
-#include "ImageLightbox.h"
-#include "MediaImages.h"
 #include "ProductCategoryPaths.h"
 #include "UiLocale.h"
 #include "../api/ApiClient.h"
@@ -14,7 +12,6 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -99,8 +96,6 @@ public:
     }
 
 private:
-    void addImageField(QFormLayout &form);
-    void showImage(const QPixmap &pixmap, const QString &description);
     void addSourcesField(QFormLayout &form);
     void renderSources(int selectedRow);
     void editSource(int row);
@@ -108,7 +103,6 @@ private:
     void setSaving(bool value);
     void showError(const QString &message);
     void save();
-    void saveProduct();
 
     ApiClient &apiClient;
     Product product;
@@ -124,11 +118,6 @@ private:
     QComboBox *rating;
     QPlainTextEdit *ratingReason;
     QListWidget *sourceList;
-    MediaImage *imagePreview;
-    QLabel *imageDescription;
-    QPushButton *clearImage;
-    QImage pendingImage;
-    int imageRequest = 0;
     bool saving = false;
 };
 
@@ -195,90 +184,10 @@ ProductEditDialog::ProductEditDialog(QWidget *parent, ApiClient &apiClient, Prod
     connect(buttons, &QDialogButtonBox::accepted, this, &ProductEditDialog::save);
     connect(buttons, &QDialogButtonBox::rejected, this, &ProductEditDialog::reject);
 
-    addImageField(*form);
     addSourcesField(*form);
     contentLayout->addStretch();
     prepareFormDialog(*this, *buttons);
     name->setFocus();
-}
-
-void ProductEditDialog::addImageField(QFormLayout &form) {
-    auto *imageRow = new QWidget(formContents);
-    auto *layout = new QHBoxLayout(imageRow);
-    layout->setContentsMargins(0, 0, 0, 0);
-    imagePreview = new MediaImage(imageRow, Qt::KeepAspectRatio);
-    imagePreview->setFixedSize(112, 80);
-    imagePreview->setAccessibleName("Produktbild vergrößern");
-    imagePreview->enableExpandHover();
-    connect(imagePreview, &MediaImage::clicked, this, [this] {
-        if (product.imageId) {
-            showMediaAssetImage(this, apiClient, product.imageId);
-        } else if (!pendingImage.isNull()) {
-            ImageLightbox lightbox(*this);
-            lightbox.setPixmap(QPixmap::fromImage(pendingImage));
-            lightbox.exec();
-        }
-    });
-    layout->addWidget(imagePreview);
-    auto *options = new QVBoxLayout;
-    imageDescription = new QLabel(imageRow);
-    options->addWidget(imageDescription);
-    auto *actions = new QHBoxLayout;
-    auto *choose = new QPushButton(Icons::get(Icons::Images), "Bild wählen …", imageRow);
-    clearImage = new QPushButton("Bild entfernen", imageRow);
-    choose->setAutoDefault(false);
-    clearImage->setAutoDefault(false);
-    actions->addWidget(choose);
-    actions->addWidget(clearImage);
-    actions->addStretch();
-    options->addLayout(actions);
-    layout->addLayout(options, 1);
-    form.addRow("Produktbild", imageRow);
-
-    connect(choose, &QPushButton::clicked, this, [this] {
-        const QString path = showOpenFileDialog(this, "Produktbild auswählen", {},
-                                                "Bilder (*.png *.jpg *.jpeg *.webp *.bmp)");
-        if (path.isEmpty()) {
-            return;
-        }
-        QImageReader reader(path);
-        reader.setAutoTransform(true);
-        auto image = reader.read();
-        if (image.isNull()) {
-            showError("Das ausgewählte Bild konnte nicht gelesen werden.");
-            return;
-        }
-        ++imageRequest;
-        product.imageId = 0;
-        pendingImage = std::move(image);
-        status->hide();
-        showImage(QPixmap::fromImage(pendingImage), "Ausgewähltes Bild");
-    });
-    connect(clearImage, &QPushButton::clicked, this, [this] {
-        ++imageRequest;
-        product.imageId = 0;
-        pendingImage = {};
-        showImage({}, "Kein Bild");
-    });
-
-    if (product.imageId) {
-        showImage({}, "Gespeichertes Bild");
-        const int request = ++imageRequest;
-        apiClient.getMediaThumbnail(product.imageId, *this, [this, request](const QPixmap &preview) {
-            if (request == imageRequest) {
-                showImage(preview, "Gespeichertes Bild");
-            }
-        });
-    } else {
-        showImage({}, "Kein Bild");
-    }
-}
-
-void ProductEditDialog::showImage(const QPixmap &pixmap, const QString &description) {
-    imagePreview->setPixmap(pixmap);
-    imagePreview->setVisible(!pixmap.isNull());
-    imageDescription->setText(description);
-    clearImage->setEnabled(product.imageId || !pendingImage.isNull());
 }
 
 void ProductEditDialog::addSourcesField(QFormLayout &form) {
@@ -389,25 +298,7 @@ void ProductEditDialog::save() {
     product.rating = rating->currentData().toInt();
     product.ratingReason = ratingReason->toPlainText();
     setSaving(true);
-    if (pendingImage.isNull()) {
-        saveProduct();
-        return;
-    }
-    apiClient.uploadProductImage(pendingImage, *this, [this](const int id) {
-        if (!id) {
-            setSaving(false);
-            showError("Das Produktbild konnte nicht gespeichert werden.");
-            return;
-        }
-        product.imageId = id;
-        const auto pixmap = QPixmap::fromImage(pendingImage);
-        pendingImage = {};
-        showImage(pixmap, "Gespeichertes Bild");
-        saveProduct();
-    });
-}
 
-void ProductEditDialog::saveProduct() {
     std::vector<ProductSource> changes;
     for (const auto &source : sources) {
         if (std::ranges::find(initialSources, source) == initialSources.end()) {

@@ -5,7 +5,7 @@ use crate::models::product::{
 use crate::repositories::entity_repository;
 use serde_json::Value;
 use sqlx::types::Json;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
 
 pub async fn list_categories(pool: &PgPool) -> Result<Vec<ProductCategory>, sqlx::Error> {
     sqlx::query_as("SELECT id, parent_id, name FROM product_categories ORDER BY name, id")
@@ -68,8 +68,8 @@ pub async fn create_product(pool: &PgPool, product: &SaveProduct) -> Result<i32,
     let mut transaction = pool.begin().await?;
     let id = entity_repository::create_entity(&mut transaction, EntityType::Product).await?;
     sqlx::query(
-        "INSERT INTO products (id, category_id, name, brand, image_id, rating, rating_reason)
-         SELECT $1, category_id, name, brand, image_id, rating, rating_reason
+        "INSERT INTO products (id, category_id, name, brand, rating, rating_reason)
+         SELECT $1, category_id, name, brand, rating, rating_reason
          FROM jsonb_populate_record(NULL::products, $2)",
     )
     .bind(id)
@@ -100,7 +100,7 @@ pub async fn update_product(
     let saved = sqlx::query_scalar::<_, Json<Value>>(
         "UPDATE products
          SET category_id = input.category_id, name = input.name, brand = input.brand,
-             image_id = input.image_id, rating = input.rating, rating_reason = input.rating_reason
+             rating = input.rating, rating_reason = input.rating_reason
          FROM jsonb_populate_record(NULL::products, $2) AS input
          WHERE products.id = $1
          RETURNING to_jsonb(products)",
@@ -114,6 +114,19 @@ pub async fn update_product(
     save_product_sources(&mut transaction, id, product).await?;
     transaction.commit().await?;
     Ok(true)
+}
+
+pub async fn set_image<'e>(
+    executor: impl PgExecutor<'e>,
+    id: i32,
+    image_id: Option<i32>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE products SET image_id = $2 WHERE id = $1")
+        .bind(id)
+        .bind(image_id)
+        .execute(executor)
+        .await?;
+    Ok(result.rows_affected() != 0)
 }
 
 pub async fn delete_product(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {

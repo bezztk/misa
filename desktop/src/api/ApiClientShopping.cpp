@@ -1,7 +1,6 @@
 #include "ApiClient.h"
 
-#include <QBuffer>
-#include <QImage>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
@@ -153,7 +152,6 @@ void ApiClient::saveProduct(const Product &product, const std::vector<ProductSou
         {"category_id", optionalId(product.categoryId)},
         {"name", product.name},
         {"brand", optionalText(product.brand)},
-        {"image_id", optionalId(product.imageId)},
         {"rating", optionalId(product.rating)},
         {"rating_reason", optionalText(product.ratingReason)},
         {"source_changes", sources},
@@ -169,26 +167,20 @@ void ApiClient::deleteProduct(const int id, QObject &context, std::function<void
         [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
 }
 
-void ApiClient::uploadProductImage(const QImage &image, QObject &context, std::function<void(int)> finished) {
-    QByteArray png;
-    QBuffer buffer(&png);
-    buffer.open(QIODevice::WriteOnly);
-    if (!image.save(&buffer, "PNG")) {
-        finished(0);
+void ApiClient::setProductImage(const int id, const QString &localFile, QObject &context, LoadFinished finished) {
+    const QString path = QString("/products/%1/image").arg(id);
+    if (localFile.isEmpty()) {
+        sendShoppingChange(path, "DELETE", {}, context,
+            [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status == 204); });
         return;
     }
-    QUrl url = buildUrl("/media-assets");
-    url.setQuery("filename=produktbild.png&system_album=products");
+    QUrl url = buildUrl(path);
+    const auto filename = QUrl::toPercentEncoding(QFileInfo(localFile).fileName());
+    url.setQuery(QString::fromLatin1("filename=" + filename), QUrl::StrictMode);
     QNetworkRequest request(url);
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
     request.setTransferTimeout(45000);
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "image/png");
-    auto *reply = manager.post(request, png);
-    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    connect(reply, &QNetworkReply::finished, &context, [reply, finished = std::move(finished)] {
-        const auto data = QJsonDocument::fromJson(reply->readAll());
-        finished(httpStatus(*reply) == 201 ? data.object().value("id").toInt() : 0);
-    });
+    uploadLocalFile(request, "PUT", localFile, context, std::move(finished));
 }
 
 void ApiClient::getShoppingList(QObject &context,

@@ -33,7 +33,6 @@
 
 class QJsonArray;
 class QJsonDocument;
-class QImage;
 class QNetworkReply;
 
 class ApiClient : public QObject {
@@ -274,7 +273,7 @@ public:
     void renameMediaIcon(int id, const QString &filename, QObject &context, LoadFinished finished);
     static QUrl mediaAssetUrl(int id);
     void downloadMediaAsset(int id, const QString &localFile);
-    void downloadMediaImage(int id, bool webp, const QString &localFile, LoadFinished finished);
+    void downloadMediaImage(int id, const QString &localFile, LoadFinished finished);
     void setMediaAssetFavorite(int id, bool favorite, QObject &context, LoadFinished finished);
     void assignMediaAssets(const QList<int> &ids, int albumId, QObject &context, LoadFinished finished);
     void deleteMediaAssets(const QList<int> &ids, QObject &context, LoadFinished finished);
@@ -338,7 +337,7 @@ public:
     void saveProduct(const Product &product, const std::vector<ProductSource> &sourceChanges,
                      const std::vector<int> &removedSources, QObject &context, std::function<void(int)> finished);
     void deleteProduct(int id, QObject &context, std::function<void(int)> finished);
-    void uploadProductImage(const QImage &image, QObject &context, std::function<void(int)> finished);
+    void setProductImage(int id, const QString &localFile, QObject &context, LoadFinished finished);
     void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
     void addShoppingListItem(int productId, QObject &context, std::function<void(int)> finished);
     void getPurchaseDecisions(QObject &context,

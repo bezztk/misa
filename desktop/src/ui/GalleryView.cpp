@@ -503,8 +503,7 @@ void GalleryView::importIcon() {
 }
 
 void GalleryView::importMedia() {
-    const QString file = showOpenFileDialog(this, "Medium hinzufügen", {},
-        "Bilder und Videos (*.jpg *.jpeg *.png *.gif *.bmp *.webp *.mp4 *.m4v *.mov *.mkv *.webm *.avi)");
+    const QString file = showMediaFileDialog(this, "Medium hinzufügen", MediaFileType::ImageOrVideo);
     if (file.isEmpty()) return;
     apiClient.importMediaAsset(file, *this, [this](const bool success) {
         if (success) selectFilter(*allMedia, MediaAssetFilter::All);
@@ -654,7 +653,7 @@ void GalleryView::openMedia(const QModelIndex &index) {
 }
 
 void GalleryView::openImage(const MediaAsset &asset) {
-    showMediaAssetImage(this, apiClient, asset.id, asset.mimeType == "image/webp");
+    showMediaAssetImage(this, apiClient, asset.id);
 }
 
 void GalleryView::playVideo(const MediaAsset &asset) {

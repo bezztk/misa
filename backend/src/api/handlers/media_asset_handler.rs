@@ -12,7 +12,7 @@ use tokio_util::io::ReaderStream;
 use super::file_handler::receive_file;
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::media_asset::{AssetFilter, ICONS_ALBUM, MediaAlbum, MediaAsset, PRODUCTS_ALBUM};
+use crate::models::media_asset::{AssetFilter, ICONS_ALBUM, MediaAlbum, MediaAsset};
 use crate::repositories::media_asset_repository as repository;
 use crate::services::file_storage::{self, StagingDirectory};
 use crate::services::media_asset_service as service;
@@ -46,7 +46,6 @@ pub struct AssetPage {
 #[serde(rename_all = "snake_case")]
 enum UploadAlbum {
     Icons,
-    Products,
 }
 
 #[derive(Deserialize)]
@@ -143,9 +142,6 @@ pub async fn upload(
     Query(query): Query<Upload>,
     body: Body,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    if !file_storage::valid_name(&query.filename) || query.filename.chars().any(char::is_control) {
-        return Err(ApiError::BadRequest);
-    }
     if matches!(query.system_album, Some(UploadAlbum::Icons)) {
         if !valid_icon_filename(&query.filename) {
             return Err(ApiError::BadRequest);
@@ -163,7 +159,29 @@ pub async fn upload(
         let id = repository::insert(&pool, &asset, Some(album_id), Some(&data)).await?;
         return Ok((StatusCode::CREATED, Json(IdResponse { id })));
     }
-    let format = service::MediaFormat::from_filename(&query.filename)?;
+    let id = store_upload(pool, query.filename, body, None).await?;
+    Ok((StatusCode::CREATED, Json(IdResponse { id })))
+}
+
+pub async fn upload_product_image(
+    State(pool): State<PgPool>,
+    Path(product_id): Path<i32>,
+    Query(query): Query<Upload>,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    store_upload(pool, query.filename, body, Some(product_id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn store_upload(
+    pool: PgPool,
+    filename: String,
+    body: Body,
+    product_id: Option<i32>,
+) -> ApiResult<i32> {
+    if !file_storage::valid_name(&filename) || filename.chars().any(char::is_control) {
+        return Err(ApiError::BadRequest);
+    }
     let root = service::root()?;
     let staging = StagingDirectory::new(&root).map_err(ApiError::internal)?;
     let file = File::create_new(staging.path().join(service::ORIGINAL))
@@ -171,21 +189,12 @@ pub async fn upload(
         .map_err(ApiError::internal)?;
     receive_file(body, file).await?;
     let (staging, asset) = tokio::task::spawn_blocking(move || {
-        let asset = service::prepare(staging.path(), query.filename, format)?;
+        let asset = service::prepare(staging.path(), filename, product_id.is_some())?;
         Ok::<_, ApiError>((staging, asset))
     })
     .await
     .map_err(ApiError::internal)??;
-    let album_id = if matches!(query.system_album, Some(UploadAlbum::Products)) {
-        if asset.media_type != "image" {
-            return Err(ApiError::BadRequest);
-        }
-        Some(repository::system_album_id(&pool, PRODUCTS_ALBUM).await?)
-    } else {
-        None
-    };
-    let id = service::publish(pool, root, staging, asset, album_id).await?;
-    Ok((StatusCode::CREATED, Json(IdResponse { id })))
+    service::publish(pool, root, staging, asset, product_id).await
 }
 
 pub async fn rename_icon(
@@ -278,10 +287,17 @@ pub async fn thumbnail(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiRe
         .into_response())
 }
 
-pub async fn image_preview(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<Response> {
+pub async fn image_preview(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
     let asset = asset(&pool, id).await?;
-    if asset.mime_type != "image/webp" {
+    if asset.media_type != "image" {
         return Err(ApiError::BadRequest);
+    }
+    if asset.mime_type != "image/webp" {
+        return serve_original(asset, headers).await;
     }
     let directory = service::root()?.join(id.to_string());
     let image = tokio::task::spawn_blocking(move || service::webp_preview(&directory))
@@ -295,12 +311,15 @@ pub async fn original(
     Path(id): Path<i32>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
-    let asset = asset(&pool, id).await?;
+    serve_original(asset(&pool, id).await?, headers).await
+}
+
+async fn serve_original(asset: MediaAsset, headers: HeaderMap) -> ApiResult<Response> {
     if let Some(data) = asset.data {
         return Ok(([(header::CONTENT_TYPE, asset.mime_type)], data).into_response());
     }
     let path = service::root()?
-        .join(id.to_string())
+        .join(asset.id.to_string())
         .join(service::ORIGINAL);
     let mut file = File::open(path).await.map_err(ApiError::internal)?;
     let size = file.metadata().await.map_err(ApiError::internal)?.len();

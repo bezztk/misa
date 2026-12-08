@@ -1,4 +1,4 @@
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -8,8 +8,8 @@ use sqlx::PgPool;
 use tokio::fs;
 
 use crate::api::error::{ApiError, ApiResult};
-use crate::models::media_asset::{ICONS_ALBUM, IconAppearance, NewMediaAsset};
-use crate::repositories::media_asset_repository as repository;
+use crate::models::media_asset::{ICONS_ALBUM, IconAppearance, NewMediaAsset, PRODUCTS_ALBUM};
+use crate::repositories::{media_asset_repository as repository, product_repository};
 use crate::services::file_storage::{self, StagingDirectory};
 
 pub const ORIGINAL: &str = "original";
@@ -53,17 +53,36 @@ pub struct MediaFormat {
 }
 
 impl MediaFormat {
-    pub fn from_filename(filename: &str) -> ApiResult<Self> {
+    fn detect(path: &Path, filename: &str, images_only: bool) -> ApiResult<Self> {
+        let mut signature = [0; 12];
+        std::fs::File::open(path)
+            .map_err(ApiError::internal)?
+            .read_exact(&mut signature)
+            .map_err(|error| match error.kind() {
+                io::ErrorKind::UnexpectedEof => ApiError::BadRequest,
+                _ => ApiError::internal(error),
+            })?;
+        let image_format = match &signature {
+            [0xff, 0xd8, 0xff, ..] => Some(("image/jpeg", "jpeg_pipe")),
+            [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, ..] => Some(("image/png", "png_pipe")),
+            [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => Some(("image/gif", "gif")),
+            [b'B', b'M', ..] => Some(("image/bmp", "bmp_pipe")),
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P'] => {
+                Some(("image/webp", "webp_pipe"))
+            }
+            _ => None,
+        };
+        if let Some((mime_type, demuxer)) = image_format {
+            return Ok(Self { mime_type, demuxer, image: true });
+        }
+        if images_only {
+            return Err(ApiError::BadRequest);
+        }
         let extension = Path::new(filename)
             .extension()
             .and_then(|value| value.to_str())
             .ok_or(ApiError::BadRequest)?;
         let (mime_type, demuxer) = match extension.to_ascii_lowercase().as_str() {
-            "jpg" | "jpeg" => ("image/jpeg", "jpeg_pipe"),
-            "png" => ("image/png", "png_pipe"),
-            "gif" => ("image/gif", "gif"),
-            "bmp" => ("image/bmp", "bmp_pipe"),
-            "webp" => ("image/webp", "webp_pipe"),
             "mp4" | "m4v" => ("video/mp4", "mov"),
             "mov" => ("video/quicktime", "mov"),
             "mkv" => ("video/x-matroska", "matroska"),
@@ -74,7 +93,7 @@ impl MediaFormat {
         Ok(Self {
             mime_type,
             demuxer,
-            image: mime_type.starts_with("image/"),
+            image: false,
         })
     }
 }
@@ -160,8 +179,9 @@ fn ffmpeg(directory: &Path, demuxer: &str) -> Command {
 pub fn prepare(
     directory: &Path,
     filename: String,
-    format: MediaFormat,
+    images_only: bool,
 ) -> ApiResult<NewMediaAsset> {
+    let format = MediaFormat::detect(&directory.join(ORIGINAL), &filename, images_only)?;
     let probe = run(Command::new("ffprobe").current_dir(directory).args([
         "-v",
         "error",
@@ -324,12 +344,21 @@ pub async fn publish(
     root: PathBuf,
     mut staging: StagingDirectory,
     asset: NewMediaAsset,
-    album_id: Option<i32>,
+    product_id: Option<i32>,
 ) -> ApiResult<i32> {
     // Complete publication even when the response is no longer needed.
     tokio::spawn(async move {
+        let album_id = match product_id {
+            Some(_) => Some(repository::system_album_id(&pool, PRODUCTS_ALBUM).await?),
+            None => None,
+        };
         let mut tx = pool.begin().await?;
         let id = repository::insert(&mut *tx, &asset, album_id, None).await?;
+        if let Some(product_id) = product_id
+            && !product_repository::set_image(&mut *tx, product_id, Some(id)).await?
+        {
+            return Err(ApiError::NotFound);
+        }
         staging
             .relocate(root.join(id.to_string()))
             .map_err(ApiError::internal)?;

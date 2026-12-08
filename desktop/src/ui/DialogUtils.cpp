@@ -227,6 +227,14 @@ QString showOpenFileDialog(
     return QFileDialog::getOpenFileName(parent, title, directory, filter);
 }
 
+QString showMediaFileDialog(QWidget *parent, const QString &title, const MediaFileType type) {
+    const QString images = "*.jpg *.jpeg *.png *.gif *.bmp *.webp";
+    const QString videos = "*.mp4 *.m4v *.mov *.mkv *.webm *.avi";
+    const auto filter = type == MediaFileType::Image ? QString("Bilder (%1)").arg(images)
+        : QString("Bilder und Videos (%1 %2)").arg(images, videos);
+    return showOpenFileDialog(parent, title, {}, filter + ";;Alle Dateien (*)");
+}
+
 QString showSaveFileDialog(QWidget *parent, const QString &title, const QString &path) {
     const auto backdrop = showFileDialogBackdrop(parent);
     return QFileDialog::getSaveFileName(parent, title, path);
