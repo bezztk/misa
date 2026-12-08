@@ -1085,30 +1085,42 @@ const char searchField[] = R"(
 )";
 
 const char shoppingCatalog[] = R"(
-    QTreeWidget#productCategories {
+    QTreeWidget#productCategories, QTreeWidget#decisionNavigation {
         background: ${surfaceBase};
         border: none;
         outline: none;
     }
-    QTreeWidget#productCategories::item { padding: ${spaceTight}px ${spaceXs}px; }
-    QTreeWidget#productCategories::item:hover { background: ${stateHover}; }
-    QTreeWidget#productCategories::item:selected { background: ${stateSelected}; }
-    QWidget#catalogProductRow:hover { background: ${stateHover}; }
-    QWidget#catalogProductRow:focus { background: ${stateSelected}; }
-    QLabel#productBreadcrumb, QLabel#productBrand {
+    QTreeWidget#productCategories::item, QTreeWidget#decisionNavigation::item {
+        padding: ${spaceTight}px ${spaceXs}px;
+    }
+    QTreeWidget#productCategories::item:hover, QTreeWidget#decisionNavigation::item:hover { background: ${stateHover}; }
+    QTreeWidget#productCategories::item:selected, QTreeWidget#decisionNavigation::item:selected {
+        background: ${stateSelected};
+    }
+    QWidget#catalogProductRow:hover, QWidget#shoppingItemRow:hover { background: ${stateHover}; }
+    QWidget#catalogProductRow:focus, QWidget#shoppingItemRow:focus, QWidget#decisionCandidate:focus {
+        background: ${stateSelected};
+    }
+    QWidget#decisionCandidate { background: ${surfaceRaised}; }
+    QWidget#decisionCover { background: ${surfaceInput}; }
+    QLabel#productMetadata, QLabel#catalogHeading {
         color: ${textSecondary};
         font-size: ${fontCaption}px;
     }
-    QLabel#productName {
-        font-size: ${fontTitle}px;
+    QLabel#productName, QLabel#shoppingGroup, QLabel#shoppingTotal {
+        font-size: ${fontBody}px;
         font-weight: ${fontWeightEmphasis};
     }
-    QLabel#productPrice {
-        background: ${surfaceRaised};
-        color: ${textPrimary};
-        font-size: ${fontCaption}px;
-        padding: ${spaceTight}px ${spaceSm}px;
+    QLabel#decisionTitle {
+        font-size: ${fontSection}px;
+        font-weight: ${fontWeightEmphasis};
     }
+    QLabel#shoppingTotal {
+        border-top: ${borderWidth}px solid ${borderSubtle};
+        padding: ${spaceSm}px ${spaceMd}px;
+        background: ${surfaceRaised};
+    }
+    QLabel#productPrice { font-size: ${fontBody}px; }
 )";
 
 const char splitter[] = "QSplitter::handle { background: ${borderSubtle}; }";

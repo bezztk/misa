@@ -202,7 +202,8 @@ void ApiClient::getShoppingList(QObject &context,
         for (const auto &value : data.array()) {
             const auto item = value.toObject();
             items.push_back({item.value("id").toInt(), item.value("product_id").toInt(),
-                             item.value("name").toString(), item.value("brand").toString()});
+                             item.value("name").toString(), item.value("brand").toString(),
+                             item.value("quantity").toInt(), item.value("quantity_unit").toString()});
         }
         finished(std::move(items));
     });
@@ -211,6 +212,13 @@ void ApiClient::getShoppingList(QObject &context,
 void ApiClient::addShoppingListItem(const int productId, QObject &context, std::function<void(int)> finished) {
     sendShoppingChange("/shopping-list", "POST", {{"product_id", productId}}, context,
         [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
+}
+
+void ApiClient::setShoppingListQuantity(const int itemId, const int quantity, const QString &unit,
+                                       QObject &context, LoadFinished finished) {
+    sendShoppingChange(QString("/shopping-list/%1/quantity").arg(itemId), "PUT",
+        {{"quantity", optionalId(quantity)}, {"quantity_unit", optionalText(unit)}}, context,
+        [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status == 204); });
 }
 
 void ApiClient::finishShoppingListItem(const int itemId, const ShoppingListStatus status, QObject &context,
@@ -232,9 +240,11 @@ void ApiClient::getPurchaseDecisions(QObject &context,
                 const auto item = value.toObject();
                 auto &decision = decisions.emplace_back(
                     item.value("id").toInt(), item.value("name").toString(), item.value("description").toString(),
+                    item.value("budget").toString(),
                     static_cast<PurchaseDecisionStatus>(item.value("status").toInt()));
-                for (const auto &id : item.value("product_ids").toArray()) {
-                    decision.productIds.push_back(id.toInt());
+                for (const auto &value : item.value("candidates").toArray()) {
+                    const auto candidate = value.toObject();
+                    decision.candidates.push_back({candidate.value("product_id").toInt(), candidate.value("note").toString()});
                 }
             }
             finished(std::move(decisions));
@@ -245,7 +255,8 @@ void ApiClient::savePurchaseDecision(const PurchaseDecision &decision, QObject &
                                      std::function<void(int)> finished) {
     const int id = decision.id;
     sendShoppingChange(id ? QString("/purchase-decisions/%1").arg(id) : "/purchase-decisions",
-        id ? "PUT" : "POST", {{"name", decision.name}, {"description", optionalText(decision.description)}},
+        id ? "PUT" : "POST",
+        {{"name", decision.name}, {"description", optionalText(decision.description)}, {"budget", optionalText(decision.budget)}},
         context, [finished = std::move(finished), id](const int status, const QJsonDocument &data) {
             finished(status == 201 ? data.object().value("id").toInt() : status == 204 ? id : 0);
         });
@@ -266,5 +277,12 @@ void ApiClient::changePurchaseDecisionProduct(const int decisionId, const int pr
                                               QObject &context, std::function<void(bool)> finished) {
     sendShoppingChange(QString("/purchase-decisions/%1/products/%2").arg(decisionId).arg(productId),
         add ? "PUT" : "DELETE", {}, context,
+        [finished = std::move(finished)](const int code, const QJsonDocument &) { finished(code == 204); });
+}
+
+void ApiClient::setPurchaseDecisionProductNote(const int decisionId, const int productId, const QString &note,
+                                               QObject &context, LoadFinished finished) {
+    sendShoppingChange(QString("/purchase-decisions/%1/products/%2").arg(decisionId).arg(productId),
+        "PATCH", {{"note", optionalText(note)}}, context,
         [finished = std::move(finished)](const int code, const QJsonDocument &) { finished(code == 204); });
 }

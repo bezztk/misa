@@ -2,8 +2,8 @@ use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::product::{
     AddShoppingListItem, CreateProductCategory, ProductCategory, ProductDetails, ProductFields,
-    ProductSummary, SaveProductCategory, SaveProductSources, SetShoppingListStatus,
-    ShoppingListItem,
+    ProductSummary, SaveProductCategory, SaveProductSources, SetShoppingListQuantity,
+    SetShoppingListStatus, ShoppingListItem,
 };
 use crate::repositories::product_repository;
 use crate::validation::parse_http_url;
@@ -144,8 +144,23 @@ pub async fn add_shopping_item(
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
     let id = product_repository::add_shopping_item(&pool, item.product_id)
         .await
-        .map_err(product_write_error)?;
+        .map_err(product_write_error)?
+        .ok_or(ApiError::Conflict)?;
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
+}
+
+pub async fn set_shopping_quantity(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(item): Json<SetShoppingListQuantity>,
+) -> ApiResult<StatusCode> {
+    let unit = item.quantity_unit.as_deref();
+    match (item.quantity, unit) {
+        (None, None) => {}
+        (Some(quantity), Some("piece" | "g" | "ml")) if quantity > 0 => {}
+        _ => return Err(ApiError::BadRequest),
+    }
+    no_content(product_repository::set_shopping_quantity(&pool, id, item.quantity, unit).await?)
 }
 
 pub async fn finish_shopping_item(

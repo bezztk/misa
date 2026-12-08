@@ -1,7 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::purchase_decision::{
-    FinishPurchaseDecision, PurchaseDecision, SavePurchaseDecision,
+    FinishPurchaseDecision, PurchaseDecision, SavePurchaseDecision, SavePurchaseDecisionProductNote,
 };
 use crate::repositories::purchase_decision_repository as repository;
 use axum::{Json, extract::Path, extract::State, http::StatusCode};
@@ -15,11 +15,8 @@ pub async fn create(
     State(pool): State<PgPool>,
     Json(decision): Json<SavePurchaseDecision>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    let name = decision.name.trim();
-    if name.is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-    let id = repository::create(&pool, name, decision.description.as_deref()).await?;
+    validate_decision(&decision)?;
+    let id = repository::create(&pool, &decision).await?;
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
 }
 
@@ -28,11 +25,8 @@ pub async fn update(
     Path(id): Path<i32>,
     Json(decision): Json<SavePurchaseDecision>,
 ) -> ApiResult<StatusCode> {
-    let name = decision.name.trim();
-    if name.is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-    if !repository::update(&pool, id, name, decision.description.as_deref()).await? {
+    validate_decision(&decision)?;
+    if !repository::update(&pool, id, &decision).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
@@ -78,4 +72,32 @@ pub async fn remove_product(
 ) -> ApiResult<StatusCode> {
     repository::remove_product(&pool, id, product_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn set_product_note(
+    State(pool): State<PgPool>,
+    Path((id, product_id)): Path<(i32, i32)>,
+    Json(candidate): Json<SavePurchaseDecisionProductNote>,
+) -> ApiResult<StatusCode> {
+    let note = candidate.note.as_deref().map(str::trim).filter(|note| !note.is_empty());
+    if !repository::set_product_note(&pool, id, product_id, note).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn validate_decision(decision: &SavePurchaseDecision) -> ApiResult<()> {
+    fn digits(input: &str, max_len: usize) -> bool {
+        !input.is_empty() && input.len() <= max_len && input.bytes().all(|byte| byte.is_ascii_digit())
+    }
+
+    if decision.name.trim().is_empty()
+        || decision.budget.as_deref().is_some_and(|budget| {
+            let (whole, fraction) = budget.split_once('.').unwrap_or((budget, "0"));
+            !digits(whole, 10) || !digits(fraction, 2)
+        })
+    {
+        return Err(ApiError::BadRequest);
+    }
+    Ok(())
 }

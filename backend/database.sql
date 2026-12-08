@@ -831,18 +831,27 @@ CREATE INDEX idx_product_sources_product_id ON product_sources (product_id);
 
 CREATE TABLE shopping_list_items
 (
-    id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    product_id INT NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
-    status     INT NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2))
+    id            INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    product_id    INT NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
+    status        INT NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2)),
+    quantity      INT,
+    quantity_unit text,
+    CONSTRAINT shopping_list_items_quantity_check CHECK (
+        (quantity IS NULL AND quantity_unit IS NULL)
+        OR (quantity IS NOT NULL AND quantity > 0 AND quantity_unit IS NOT NULL
+            AND quantity_unit IN ('piece', 'g', 'ml'))
+    )
 );
 CREATE INDEX idx_shopping_list_items_product_id ON shopping_list_items (product_id);
 CREATE INDEX idx_shopping_list_items_active ON shopping_list_items (id DESC) WHERE status = 0;
+CREATE UNIQUE INDEX idx_shopping_list_items_active_product ON shopping_list_items (product_id) WHERE status = 0;
 
 CREATE TABLE purchase_decisions
 (
     id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name        text NOT NULL,
     description text,
+    budget      numeric(12, 2) CONSTRAINT purchase_decisions_budget_check CHECK (budget >= 0),
     status      INT NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2))
 );
 
@@ -850,6 +859,7 @@ CREATE TABLE purchase_decision_products
 (
     purchase_decision_id INT NOT NULL REFERENCES purchase_decisions (id) ON DELETE CASCADE,
     product_id           INT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+    note                 text,
     PRIMARY KEY (purchase_decision_id, product_id)
 );
 CREATE INDEX idx_purchase_decision_products_product_id ON purchase_decision_products (product_id);

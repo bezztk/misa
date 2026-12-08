@@ -207,7 +207,7 @@ pub async fn update_product_sources(
 
 pub async fn list_shopping_items(pool: &PgPool) -> Result<Vec<ShoppingListItem>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT item.id, item.product_id, product.name, product.brand
+        "SELECT item.id, item.product_id, product.name, product.brand, item.quantity, item.quantity_unit
          FROM shopping_list_items item
          JOIN products product ON product.id = item.product_id
          WHERE item.status = 0
@@ -217,11 +217,31 @@ pub async fn list_shopping_items(pool: &PgPool) -> Result<Vec<ShoppingListItem>,
     .await
 }
 
-pub async fn add_shopping_item(pool: &PgPool, product_id: i32) -> Result<i32, sqlx::Error> {
-    sqlx::query_scalar("INSERT INTO shopping_list_items (product_id) VALUES ($1) RETURNING id")
-        .bind(product_id)
-        .fetch_one(pool)
-        .await
+pub async fn add_shopping_item(pool: &PgPool, product_id: i32) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO shopping_list_items (product_id) VALUES ($1)
+         ON CONFLICT (product_id) WHERE status = 0 DO NOTHING RETURNING id",
+    )
+    .bind(product_id)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn set_shopping_quantity(
+    pool: &PgPool,
+    id: i32,
+    quantity: Option<i32>,
+    unit: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE shopping_list_items SET quantity = $2, quantity_unit = $3 WHERE id = $1 AND status = 0",
+    )
+    .bind(id)
+    .bind(quantity)
+    .bind(unit)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() != 0)
 }
 
 pub async fn finish_shopping_item(

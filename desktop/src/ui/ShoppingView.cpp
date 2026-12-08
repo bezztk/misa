@@ -25,9 +25,12 @@
 #include <QPlainTextEdit>
 #include <QPixmapCache>
 #include <QPushButton>
+#include <QRegularExpressionValidator>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSet>
 #include <QSignalBlocker>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -36,11 +39,13 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <utility>
 
 namespace {
-constexpr int productImageWidth = 112;
-constexpr int productImageHeight = 80;
+constexpr QSize catalogImageSize{38, 32};
+constexpr QSize shoppingImageSize{32, 28};
+constexpr QSize decisionImageSize{180, 126};
 
 QString productThumbnailKey(const int imageId) {
     return QString("product-thumbnail:%1").arg(imageId);
@@ -48,11 +53,11 @@ QString productThumbnailKey(const int imageId) {
 
 class ListRow final : public QWidget {
 public:
-    explicit ListRow(QVBoxLayout &list, const bool indented = false) : QWidget(list.parentWidget()) {
+    explicit ListRow(QVBoxLayout &list) : QWidget(list.parentWidget()) {
         auto *layout = new QVBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(0);
-        separator = new QWidget(this);
+        auto *separator = new QWidget(this);
         separator->setFixedHeight(Theme::metric("borderWidth"));
         separator->setStyleSheet(Theme::style("background: ${borderSubtle};"));
         separator->setVisible(list.count() != 0);
@@ -61,7 +66,7 @@ public:
         content = new QHBoxLayout;
         const int inset = Theme::metric("spaceMd");
         const int padding = Theme::metric("spaceXs");
-        content->setContentsMargins(indented ? inset * 2 : inset, padding, inset, padding);
+        content->setContentsMargins(inset, padding, inset, padding);
         content->setSpacing(Theme::metric("spaceSm"));
         layout->addLayout(content);
         list.addWidget(this);
@@ -69,20 +74,11 @@ public:
 
     QHBoxLayout &body() const { return *content; }
 
-    void setSeparated(const bool separated) { separator->setVisible(separated); }
-
-    void setCatalogMinimumHeight() {
-        auto policy = separator->sizePolicy();
-        policy.setRetainSizeWhenHidden(true);
-        separator->setSizePolicy(policy);
-        setMinimumHeight(productImageHeight + 2 * Theme::metric("spaceXs") + separator->height());
-    }
-
-    void addSection(QLayout *section) { static_cast<QVBoxLayout *>(layout())->addLayout(section); }
+    void addSection(QWidget *section) { layout()->addWidget(section); }
 
     void setHoverActions(QWidget *actions) {
         hoverActions = actions;
-        actions->setVisible(underMouse());
+        actions->setVisible(underMouse() || hasFocus());
         auto policy = actions->sizePolicy();
         policy.setRetainSizeWhenHidden(true);
         actions->setSizePolicy(policy);
@@ -91,15 +87,15 @@ public:
 
 protected:
     bool event(QEvent *event) override {
-        if (hoverActions && (event->type() == QEvent::Enter || event->type() == QEvent::Leave)) {
-            hoverActions->setVisible(event->type() == QEvent::Enter);
+        if (hoverActions && (event->type() == QEvent::Enter || event->type() == QEvent::Leave
+            || event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)) {
+            hoverActions->setVisible(underMouse() || hasFocus());
         }
         return QWidget::event(event);
     }
 
 private:
     QHBoxLayout *content;
-    QWidget *separator;
     QWidget *hoverActions = nullptr;
 };
 
@@ -120,8 +116,8 @@ QVBoxLayout *addRows(QVBoxLayout &page, const QString &name) {
     return rows;
 }
 
-void clearRows(QVBoxLayout &list) {
-    while (auto *item = list.takeAt(0)) {
+void clearRows(QVBoxLayout &list, const int first = 0) {
+    while (auto *item = list.takeAt(first)) {
         delete item->widget();
         delete item;
     }
@@ -150,24 +146,49 @@ QLabel *rowLabel(QWidget *parent, const QString &text, const char *style) {
     return label;
 }
 
-void appendCatalogSources(ListRow &row, const std::vector<ProductSource> &sources) {
-    if (sources.empty()) {
-        return;
-    }
-    auto *list = new QVBoxLayout;
-    list->setContentsMargins(Theme::metric("spaceMd"), 0, Theme::metric("spaceMd"), Theme::metric("spaceXs"));
-    list->setSpacing(Theme::metric("spaceTight"));
-    row.addSection(list);
+ElidedLabel *singleLine(QWidget *parent, const QString &text, const char *role = "") {
+    auto *label = new ElidedLabel(text, parent);
+    label->setObjectName(role);
+    label->setToolTip(text.toHtmlEscaped());
+    return label;
+}
 
+void addCatalogColumns(QHBoxLayout &layout, QWidget *arrow, QWidget *image,
+                       const std::array<QString, 5> &values, const bool header = false) {
+    arrow->setFixedWidth(22);
+    layout.addWidget(arrow);
+    image->setFixedWidth(catalogImageSize.width());
+    layout.addWidget(image);
+
+    auto *parent = layout.parentWidget();
+    const std::array roles{"productName", "productMetadata", "productMetadata", "productMetadata", "productPrice"};
+    const std::array weights{3, 2, 3};
+    for (int column = 0; column < static_cast<int>(values.size()); ++column) {
+        auto *label = singleLine(parent, values[column], header ? "catalogHeading" : roles[column]);
+        if (column < static_cast<int>(weights.size())) {
+            layout.addWidget(label, weights[column]);
+        } else {
+            label->setFixedWidth(column == 3 ? 62 : 94);
+            label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            layout.addWidget(label);
+        }
+    }
+}
+
+QWidget *createCatalogSources(QWidget *parent, const std::vector<ProductSource> &sources) {
+    auto *section = new QWidget(parent);
+    auto *list = new QVBoxLayout(section);
+    list->setContentsMargins(
+        Theme::metric("spaceMd") + 22 + catalogImageSize.width() + 2 * Theme::metric("spaceSm"),
+        0, Theme::metric("spaceMd"), Theme::metric("spaceXs"));
+    list->setSpacing(Theme::metric("spaceTight"));
     const int iconSize = Theme::iconSize("iconSmall").width();
     for (const auto &source : sources) {
         auto *line = new QHBoxLayout;
         line->setSpacing(Theme::metric("spaceSm"));
         list->addLayout(line);
-        line->addWidget(new QLabel("•", &row), 0, Qt::AlignTop);
-
         const auto name = source.name.isEmpty() ? source.url : source.name;
-        auto *label = new QLabel(&row);
+        auto *label = new QLabel(section);
         label->setWordWrap(true);
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         if (source.url.isEmpty()) {
@@ -184,13 +205,21 @@ void appendCatalogSources(ListRow &row, const std::vector<ProductSource> &source
                                     QString::number(iconSize)));
         }
         line->addWidget(label, 1, Qt::AlignVCenter);
-        if (!source.price.isEmpty()) {
-            auto *price = new QLabel(euroPrice(source.price), &row);
-            price->setTextFormat(Qt::PlainText);
-            price->setObjectName("productPrice");
-            line->addWidget(price, 0, Qt::AlignTop);
-        }
+        auto *price = singleLine(section, source.price.isEmpty() ? "—" : euroPrice(source.price), "productPrice");
+        price->setFixedWidth(94);
+        price->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        line->addWidget(price, 0, Qt::AlignTop);
     }
+    return section;
+}
+
+QString decisionStatusText(const PurchaseDecisionStatus status) {
+    switch (status) {
+        case PurchaseDecisionStatus::Open: return "Offen";
+        case PurchaseDecisionStatus::Decided: return "Entschieden";
+        case PurchaseDecisionStatus::Discarded: return "Verworfen";
+    }
+    return {};
 }
 
 bool matchesProduct(const Product &product, const QString &query) {
@@ -214,7 +243,8 @@ QToolButton *addRowButton(QHBoxLayout &actions, const Icons::Resource &icon, con
     return button;
 }
 
-int chooseProduct(QWidget *parent, const std::vector<ProductSummary> &products, const std::vector<int> &assigned) {
+int chooseProduct(QWidget *parent, const std::vector<ProductSummary> &products,
+                  const std::vector<PurchaseDecisionCandidate> &assigned) {
     QDialog dialog(parent);
     dialog.setWindowTitle("Produkt hinzufügen");
     auto *layout = new QVBoxLayout(&dialog);
@@ -245,7 +275,8 @@ int chooseProduct(QWidget *parent, const std::vector<ProductSummary> &products, 
         selection->clear();
         for (const auto &entry : products) {
             const auto &product = entry.product;
-            if (std::ranges::find(assigned, product.id) == assigned.end() && matchesProduct(product, query)) {
+            if (std::ranges::find(assigned, product.id, &PurchaseDecisionCandidate::productId) == assigned.end()
+                && matchesProduct(product, query)) {
                 const auto label = product.brand.isEmpty()
                     ? product.name : QString("%1 · %2").arg(product.name, product.brand);
                 selection->addItem(label, product.id);
@@ -271,6 +302,7 @@ bool confirmDelete(QWidget *parent, const QString &title, const QString &name) {
 
 ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
+    setStyleSheet(Theme::style(Theme::shoppingCatalog));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, Theme::metric("spaceSm"), 0, 0);
     layout->setSpacing(Theme::metric("spaceSm"));
@@ -312,9 +344,11 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     shoppingStatus = messageLabel(shopping);
     shoppingEmpty = messageLabel(shopping, "Die Einkaufsliste ist leer.");
     shoppingRows = addRows(shopping, names[0]);
+    shoppingTotal = messageLabel(shopping);
+    shoppingTotal->setObjectName("shoppingTotal");
+    shoppingTotal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
     auto &catalog = *static_cast<QVBoxLayout *>(pages->widget(1)->layout());
-    catalog.parentWidget()->setStyleSheet(Theme::style(Theme::shoppingCatalog));
     auto *catalogSplitter = new WorkspaceSplitter(Qt::Horizontal, catalog.parentWidget());
     categoryTree = new QTreeWidget(catalogSplitter);
     categoryTree->setObjectName("productCategories");
@@ -344,6 +378,12 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     productStatus = messageLabel(*productLayout);
     productEmpty = messageLabel(*productLayout);
     productRows = addRows(*productLayout, names[1]);
+    auto *header = new ListRow(*productRows);
+    header->setAccessibleName("Produktspalten");
+    addCatalogColumns(header->body(), new QWidget(header), new QWidget(header),
+                      {"Produkt", "Marke", "Kategorie", "Anbieter", "Bestpreis"}, true);
+    header->hide();
+    productHeader = header;
     connect(search, &QLineEdit::textChanged, this, &ShoppingView::filterProducts);
     catalogSplitter->setStretchFactor(1, 1);
     catalogSplitter->setSizes({200, 600});
@@ -352,8 +392,40 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
 
     auto &purchase = *static_cast<QVBoxLayout *>(pages->widget(2)->layout());
     decisionStatus = messageLabel(purchase);
-    decisionEmpty = messageLabel(purchase, "Keine offenen Kaufentscheidungen.");
-    decisionRows = addRows(purchase, names[2]);
+    auto *decisionSplitter = new WorkspaceSplitter(Qt::Horizontal, purchase.parentWidget());
+    decisionNav = new QTreeWidget(decisionSplitter);
+    decisionNav->setObjectName("decisionNavigation");
+    decisionNav->setAccessibleName("Kaufentscheidungen");
+    decisionNav->setColumnCount(2);
+    decisionNav->setHeaderLabels({"Kaufentscheidung", "Kandidaten"});
+    decisionNav->setHeaderHidden(true);
+    decisionNav->header()->setStretchLastSection(false);
+    decisionNav->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    decisionNav->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    decisionNav->setRootIsDecorated(false);
+    decisionNav->setUniformRowHeights(true);
+    decisionNav->setMinimumWidth(140);
+    decisionNav->setMouseTracking(true);
+    decisionNav->setSelectionBehavior(QAbstractItemView::SelectRows);
+    decisionNav->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(decisionNav, &QTreeWidget::currentItemChanged, this, &ShoppingView::renderDecisionDetail);
+    connect(decisionNav, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        const int id = treeCategoryId(decisionNav->itemAt(position));
+        if (const auto it = std::ranges::find(decisions, id, &PurchaseDecision::id); it != decisions.end()) {
+            const auto decision = *it;
+            showDecisionMenu(decision, decisionNav->viewport()->mapToGlobal(position));
+        }
+    });
+
+    auto *decisionPage = new QWidget(decisionSplitter);
+    auto *detailLayout = new QVBoxLayout(decisionPage);
+    detailLayout->setContentsMargins(0, 0, 0, 0);
+    detailLayout->setSpacing(0);
+    decisionEmpty = messageLabel(*detailLayout, "Keine Kaufentscheidungen vorhanden.");
+    decisionRows = addRows(*detailLayout, names[2]);
+    decisionSplitter->setStretchFactor(1, 1);
+    decisionSplitter->setSizes({220, 580});
+    purchase.addWidget(decisionSplitter, 1);
 
     loadProducts();
     loadCategories();
@@ -377,7 +449,7 @@ void ShoppingView::loadProducts() {
         updateCategoryCounts();
         renderProducts();
         renderShoppingList();
-        renderDecisions();
+        renderDecisionDetail();
     });
 }
 
@@ -396,6 +468,7 @@ void ShoppingView::loadCategories(const int expandedParent) {
         categoryPaths = productCategoryPaths(categories);
         renderCategoryTree(expandedParent);
         renderProducts();
+        renderShoppingList();
     });
 }
 
@@ -472,10 +545,10 @@ void ShoppingView::loadShoppingList() {
     });
 }
 
-void ShoppingView::loadDecisions() {
+void ShoppingView::loadDecisions(const int selectedId) {
     loadingDecisions = true;
     const int request = ++decisionRequest;
-    apiClient.getPurchaseDecisions(*this, [this, request](std::optional<std::vector<PurchaseDecision>> received) {
+    apiClient.getPurchaseDecisions(*this, [this, request, selectedId](std::optional<std::vector<PurchaseDecision>> received) {
         if (request != decisionRequest) {
             return;
         }
@@ -484,46 +557,39 @@ void ShoppingView::loadDecisions() {
             showMessage(*decisionStatus, "Die Kaufentscheidungen konnten nicht geladen werden.");
             return;
         }
-        std::erase_if(*received, [](const auto &decision) { return decision.status != PurchaseDecisionStatus::Open; });
         decisions = std::move(*received);
-        renderDecisions();
-        decisionEmpty->setVisible(decisions.empty());
+        renderDecisions(selectedId);
     });
 }
 
-QWidget *ShoppingView::createProductImage(const Product &product, QWidget *parent, const bool catalog) {
+QWidget *ShoppingView::createProductImage(const int imageId, QWidget *parent, const QSize &size) {
     auto *image = new MediaImage(parent, Qt::KeepAspectRatio);
-    image->setFixedSize(productImageWidth, productImageHeight);
-    if (catalog) {
-        image->setTransparentBackground();
-        image->setEnabled(false);
-    }
-    if (!product.imageId) {
+    image->setFixedSize(size);
+    image->setTransparentBackground();
+    image->setEnabled(false);
+    if (!imageId) {
         return image;
     }
     image->setAccessibleName("Produktbild vergrößern");
-    image->enableExpandHover();
-    const auto cacheKey = productThumbnailKey(product.imageId);
+    image->setCursor(Qt::PointingHandCursor);
+    image->setToolTip("Produktbild vergrößern");
+    const auto cacheKey = productThumbnailKey(imageId);
     QPixmap thumbnail;
     if (QPixmapCache::find(cacheKey, &thumbnail)) {
         image->setPixmap(thumbnail);
         image->setEnabled(true);
     } else {
-        if (!catalog) {
-            image->hide();
-        }
-        apiClient.getMediaThumbnail(product.imageId, *image, [this, image, cacheKey, request = productRequest](const QPixmap &received) {
+        apiClient.getMediaThumbnail(imageId, *image, [this, image, cacheKey, request = productRequest](const QPixmap &received) {
             if (!received.isNull()) {
                 if (request == productRequest) {
                     QPixmapCache::insert(cacheKey, received);
                 }
                 image->setPixmap(received);
                 image->setEnabled(true);
-                image->show();
             }
         });
     }
-    connect(image, &MediaImage::clicked, this, [this, id = product.imageId] { showMediaAssetImage(this, apiClient, id); });
+    connect(image, &MediaImage::clicked, this, [this, imageId] { showMediaAssetImage(this, apiClient, imageId); });
     return image;
 }
 
@@ -532,68 +598,82 @@ void ShoppingView::appendCatalogProductRow(const ProductSummary &entry) {
     auto *row = new ListRow(*productRows);
     row->setObjectName("catalogProductRow");
     row->setAttribute(Qt::WA_StyledBackground);
-    row->setCatalogMinimumHeight();
-    row->body().addWidget(createProductImage(product, row, true));
-
-    auto *details = new QVBoxLayout;
-    details->setSpacing(0);
-    details->setAlignment(Qt::AlignVCenter);
-    const auto path = categoryPaths.value(product.categoryId);
-    auto *breadcrumb = new ElidedLabel(path, row);
-    breadcrumb->setObjectName("productBreadcrumb");
-    breadcrumb->setFixedHeight(24);
-    breadcrumb->setToolTip(path.toHtmlEscaped());
-    details->addWidget(breadcrumb);
-
-    auto *name = new ElidedLabel(product.name, row);
-    name->setObjectName("productName");
-    name->setToolTip(product.name.toHtmlEscaped());
-    name->setFixedHeight(24);
-    details->addWidget(name);
-    auto *brand = new ElidedLabel(product.brand, row);
-    brand->setObjectName("productBrand");
-    brand->setToolTip(product.brand.toHtmlEscaped());
-    brand->setFixedHeight(18);
-    details->addWidget(brand);
-    row->body().addLayout(details, 1);
-    appendCatalogSources(*row, entry.sources);
+    QWidget *expander;
+    if (entry.sources.empty()) {
+        expander = new QWidget(row);
+    } else {
+        auto *toggle = new QToolButton(row);
+        expander = toggle;
+        toggle->setAutoRaise(true);
+        toggle->setCheckable(true);
+        toggle->setFixedHeight(24);
+        toggle->setArrowType(Qt::RightArrow);
+        toggle->setAccessibleName("Bezugsquellen anzeigen");
+        toggle->setToolTip("Bezugsquellen anzeigen");
+        connect(toggle, &QToolButton::toggled, row, [row, toggle, &entry, sources = static_cast<QWidget *>(nullptr)](bool open) mutable {
+            if (open && !sources) {
+                sources = createCatalogSources(row, entry.sources);
+                row->addSection(sources);
+            }
+            sources->setVisible(open);
+            toggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+            const QString label = open ? "Bezugsquellen ausblenden" : "Bezugsquellen anzeigen";
+            toggle->setAccessibleName(label);
+            toggle->setToolTip(label);
+        });
+    }
+    addCatalogColumns(row->body(), expander, createProductImage(product.imageId, row, catalogImageSize),
+                      {product.name, product.brand, categoryPaths.value(product.categoryId),
+                       QString::number(entry.sources.size()), entry.lowestPrice.isEmpty() ? "—" : euroPrice(entry.lowestPrice)});
     attachProductMenu(*row, product);
 }
 
-void ShoppingView::appendDecisionProductRow(const ProductSummary &entry, const int decisionId) {
+QWidget *ShoppingView::createDecisionCard(const ProductSummary &entry, const int decisionId,
+                                          const QString &note, QWidget *parent) {
     const auto &product = entry.product;
-    auto *row = new ListRow(*decisionRows, true);
-    if (product.imageId) {
-        row->body().addWidget(createProductImage(product, row));
-    }
+    auto *card = new QWidget(parent);
+    card->setObjectName("decisionCandidate");
+    card->setAttribute(Qt::WA_StyledBackground);
+    card->setFixedWidth(decisionImageSize.width());
+    auto *layout = new QVBoxLayout(card);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto *cover = new QWidget(card);
+    cover->setObjectName("decisionCover");
+    cover->setAttribute(Qt::WA_StyledBackground);
+    auto *coverLayout = new QVBoxLayout(cover);
+    coverLayout->setContentsMargins(0, 0, 0, 0);
+    coverLayout->addWidget(createProductImage(product.imageId, cover, decisionImageSize));
+    layout->addWidget(cover);
     auto *labels = new QVBoxLayout;
-    labels->setSpacing(0);
-    labels->addWidget(rowLabel(row, product.name, "font-size: ${fontBody}px;"));
-    QStringList details;
-    if (!product.brand.isEmpty()) {
-        details << product.brand;
-    }
-    if (!entry.lowestPrice.isEmpty()) {
-        details << euroPrice(entry.lowestPrice);
-    }
-    if (!details.isEmpty()) {
-        labels->addWidget(rowLabel(row, details.join(" · "), "font-size: ${fontCaption}px; color: ${textSecondary};"));
-    }
-    row->body().addLayout(labels, 1);
-    attachProductMenu(*row, product, decisionId);
+    const int padding = Theme::metric("spaceSm");
+    labels->setContentsMargins(padding, padding, padding, padding);
+    labels->setSpacing(Theme::metric("spaceTight"));
+    labels->addWidget(singleLine(card, product.name, "productName"));
+    labels->addWidget(singleLine(card, entry.lowestPrice.isEmpty() ? "Kein Preis" : euroPrice(entry.lowestPrice),
+                                "productPrice"));
+    auto *preview = rowLabel(card, note, "font-size: ${fontCaption}px; color: ${textSecondary};");
+    preview->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    preview->ensurePolished();
+    preview->setFixedHeight(3 * preview->fontMetrics().lineSpacing());
+    preview->setToolTip(note.toHtmlEscaped());
+    labels->addWidget(preview);
+    layout->addLayout(labels);
+    attachProductMenu(*card, product, decisionId, note);
+    return card;
 }
 
-void ShoppingView::attachProductMenu(QWidget &row, const Product &product, const int decisionId) {
+void ShoppingView::attachProductMenu(QWidget &row, const Product &product, const int decisionId, const QString &note) {
     row.setFocusPolicy(Qt::StrongFocus);
     row.setContextMenuPolicy(Qt::CustomContextMenu);
     connect(&row, &QWidget::customContextMenuRequested, this,
-            [this, &row, product, decisionId](const QPoint &position) {
-                showProductMenu(product, decisionId, row.mapToGlobal(position));
+            [this, &row, product, decisionId, note](const QPoint &position) {
+                showProductMenu(product, decisionId, note, row.mapToGlobal(position));
             });
 }
 
 void ShoppingView::renderProducts() {
-    clearRows(*productRows);
+    clearRows(*productRows, 1);
     for (const auto &product : products) {
         appendCatalogProductRow(product);
     }
@@ -604,14 +684,14 @@ void ShoppingView::filterProducts() {
     const auto query = search->text().trimmed();
     const int categoryId = treeCategoryId(categoryTree->currentItem());
     bool hasMatch = false;
-    for (int index = 0; index < productRows->count(); ++index) {
+    for (int index = 1; index < productRows->count(); ++index) {
         auto *row = static_cast<ListRow *>(productRows->itemAt(index)->widget());
-        const auto &product = products[index].product;
+        const auto &product = products[index - 1].product;
         const bool matches = (!categoryId || product.categoryId == categoryId) && matchesProduct(product, query);
         row->setVisible(matches);
-        row->setSeparated(hasMatch);
         hasMatch |= matches;
     }
+    productHeader->setVisible(hasMatch);
     if (!query.isEmpty()) {
         productEmpty->setText("Keine passenden Produkte gefunden.");
     } else {
@@ -622,19 +702,62 @@ void ShoppingView::filterProducts() {
 
 void ShoppingView::renderShoppingList() {
     clearRows(*shoppingRows);
+    QHash<int, const ProductSummary *> byProduct;
+    for (const auto &entry : products) {
+        byProduct.insert(entry.product.id, &entry);
+    }
+    QHash<int, const ProductCategory *> byCategory;
+    for (const auto &category : categories) {
+        byCategory.insert(category.id, &category);
+    }
+    QHash<int, QList<const ShoppingListItem *>> groups;
     for (const auto &item : shoppingItems) {
-        auto *row = new ListRow(*shoppingRows);
-        const auto entry = std::ranges::find_if(products, [&item](const auto &candidate) {
-            return candidate.product.id == item.productId;
-        });
-        if (entry != products.end() && entry->product.imageId) {
-            row->body().addWidget(createProductImage(entry->product, row));
+        int groupId = 0;
+        if (const auto *entry = byProduct.value(item.productId)) {
+            for (auto *category = byCategory.value(entry->product.categoryId); category;
+                 category = byCategory.value(category->parentId)) {
+                groupId = category->id;
+            }
         }
-        auto *name = rowLabel(row, item.name.simplified(), "font-size: ${fontTitle}px;");
-        name->setWordWrap(false);
-        name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        name->setToolTip(item.name.toHtmlEscaped());
-        row->body().addWidget(name, 1);
+        groups[groupId].append(&item);
+    }
+
+    double total = 0;
+    int missingPrices = 0;
+    const auto appendItem = [&](const ShoppingListItem &item) {
+        const auto *entry = byProduct.value(item.productId);
+        const QString price = entry ? entry->lowestPrice : QString();
+        if (price.isEmpty()) {
+            ++missingPrices;
+        } else {
+            total += price.toDouble() * (item.quantityUnit == "piece" ? item.quantity : 1);
+        }
+
+        auto *row = new ListRow(*shoppingRows);
+        row->setObjectName("shoppingItemRow");
+        row->setAttribute(Qt::WA_StyledBackground);
+        row->body().addWidget(createProductImage(entry ? entry->product.imageId : 0, row, shoppingImageSize));
+        row->body().addWidget(singleLine(row, item.name, "productName"), 1);
+        const auto unit = item.quantityUnit == "piece" ? QString("Stk.") : item.quantityUnit;
+        auto *quantity = singleLine(row, item.quantity ? QString("%1 %2").arg(item.quantity).arg(unit) : QString(),
+                                    "productMetadata");
+        quantity->setFixedWidth(88);
+        quantity->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        row->body().addWidget(quantity);
+        auto *priceLabel = singleLine(row, price.isEmpty() ? "—" : euroPrice(price), "productPrice");
+        priceLabel->setFixedWidth(94);
+        priceLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        row->body().addWidget(priceLabel);
+
+        row->setFocusPolicy(Qt::StrongFocus);
+        row->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(row, &QWidget::customContextMenuRequested, this, [this, row, item](const QPoint &position) {
+            QMenu menu(this);
+            auto *edit = menu.addAction(Icons::get(Icons::Edit), item.quantity ? "Menge bearbeiten" : "Menge hinzufügen",
+                                        this, [this, item] { editShoppingQuantity(item); });
+            edit->setEnabled(!changingShoppingItems.contains(item.id));
+            menu.exec(row->mapToGlobal(position));
+        });
 
         auto *actions = new QWidget(row);
         auto *buttons = new QHBoxLayout(actions);
@@ -642,7 +765,7 @@ void ShoppingView::renderShoppingList() {
         buttons->setSpacing(Theme::metric("spaceXs"));
         auto *purchase = addRowButton(*buttons, Icons::Check, "Als gekauft markieren");
         auto *remove = addRowButton(*buttons, Icons::Delete, "Aus der Einkaufsliste entfernen");
-        actions->setEnabled(std::ranges::find(finishingItems, item.id) == finishingItems.end());
+        actions->setEnabled(!changingShoppingItems.contains(item.id));
         row->setHoverActions(actions);
         connect(purchase, &QToolButton::clicked, this, [this, actions, id = item.id] {
             actions->setEnabled(false);
@@ -652,35 +775,117 @@ void ShoppingView::renderShoppingList() {
             actions->setEnabled(false);
             finishShoppingItem(id, ShoppingListStatus::Removed);
         });
+    };
+
+    const auto appendGroup = [&](const int id, const QString &name) {
+        const auto group = groups.constFind(id);
+        if (group == groups.cend()) {
+            return;
+        }
+        auto *heading = new ListRow(*shoppingRows);
+        heading->body().addWidget(singleLine(heading, name, "shoppingGroup"), 1);
+        for (const auto *item : group.value()) {
+            appendItem(*item);
+        }
+    };
+    for (const auto &category : categories) {
+        if (!category.parentId) {
+            appendGroup(category.id, category.name);
+        }
     }
+    appendGroup(0, "Ohne Kategorie");
+    QString summary = shoppingItems.size() == static_cast<size_t>(missingPrices)
+        ? QString("Gesamtsumme  —")
+        : QString("Gesamtsumme  %1").arg(germanUiLocale().toCurrencyString(total, "€"));
+    if (missingPrices) {
+        summary += QString(" · %1 ohne Preis").arg(missingPrices);
+    }
+    shoppingTotal->setText(summary);
+    shoppingTotal->setVisible(!shoppingItems.empty());
 }
 
-void ShoppingView::renderDecisions() {
-    clearRows(*decisionRows);
-    for (const auto &decision : decisions) {
-        auto *row = new ListRow(*decisionRows);
-        auto *labels = new QVBoxLayout;
-        labels->setSpacing(0);
-        labels->addWidget(rowLabel(row, decision.name, "font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};"));
-        if (!decision.description.isEmpty()) {
-            labels->addWidget(rowLabel(row, decision.description, "color: ${textSecondary};"));
+void ShoppingView::renderDecisions(int selectedId) {
+    {
+        const QSignalBlocker blocker(decisionNav);
+        if (!selectedId) {
+            selectedId = treeCategoryId(decisionNav->currentItem());
         }
-        row->body().addLayout(labels, 1);
-        row->setFocusPolicy(Qt::StrongFocus);
-        row->setContextMenuPolicy(Qt::CustomContextMenu);
-        connect(row, &QWidget::customContextMenuRequested, this, [this, row, decision](const QPoint &position) {
-            showDecisionMenu(decision, row->mapToGlobal(position));
-        });
-
-        for (const auto &entry : products) {
-            if (std::ranges::find(decision.productIds, entry.product.id) != decision.productIds.end()) {
-                appendDecisionProductRow(entry, decision.id);
+        QTreeWidgetItem *selected = nullptr;
+        decisionNav->clear();
+        for (const auto &decision : decisions) {
+            auto *item = new QTreeWidgetItem(decisionNav, {decision.name.simplified(), QString::number(decision.candidates.size())});
+            item->setData(0, Qt::UserRole, decision.id);
+            item->setToolTip(0, decision.name.toHtmlEscaped());
+            item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+            item->setForeground(1, Theme::color("textSecondary"));
+            if (decision.id == selectedId) {
+                selected = item;
             }
         }
+        decisionNav->setCurrentItem(selected ? selected : decisionNav->topLevelItem(0));
     }
+    renderDecisionDetail();
 }
 
-void ShoppingView::showProductMenu(const Product &product, const int decisionId, const QPoint &position) {
+void ShoppingView::renderDecisionDetail() {
+    clearRows(*decisionRows);
+    const int id = treeCategoryId(decisionNav->currentItem());
+    const auto selected = std::ranges::find(decisions, id, &PurchaseDecision::id);
+    decisionEmpty->setVisible(!loadingDecisions && decisions.empty());
+    if (selected == decisions.end()) {
+        return;
+    }
+    const auto &decision = *selected;
+    auto *detail = new ListRow(*decisionRows);
+    auto *title = singleLine(detail, decision.name, "decisionTitle");
+    detail->body().addWidget(title, 1);
+    auto *actions = new QToolButton(detail);
+    actions->setText("Aktionen");
+    actions->setAutoRaise(true);
+    detail->body().addWidget(actions);
+    connect(actions, &QToolButton::clicked, this, [this, actions, decision] {
+        showDecisionMenu(decision, actions->mapToGlobal(QPoint(0, actions->height())));
+    });
+
+    auto *info = new QWidget(detail);
+    auto *fields = new QVBoxLayout(info);
+    const int inset = Theme::metric("spaceMd");
+    fields->setContentsMargins(inset, 0, inset, Theme::metric("spaceSm"));
+    fields->setSpacing(Theme::metric("spaceXs"));
+    if (!decision.description.isEmpty()) {
+        fields->addWidget(rowLabel(info, decision.description, "color: ${textSecondary};"));
+    }
+    const auto budget = decision.budget.isEmpty() ? QString("—") : euroPrice(decision.budget);
+    fields->addWidget(rowLabel(info, QString("Budget  %1    ·    Status  %2").arg(budget, decisionStatusText(decision.status)),
+                               "font-size: ${fontCaption}px; color: ${textSecondary};"));
+    detail->addSection(info);
+
+    if (decision.candidates.empty()) {
+        showMessage(*messageLabel(*decisionRows), "Keine Produktkandidaten hinterlegt.");
+        return;
+    }
+    auto *scroll = new QScrollArea(decisionRows->parentWidget());
+    scroll->setAccessibleName("Produktkandidaten");
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *cardContainer = new QWidget(scroll);
+    auto *cards = new QHBoxLayout(cardContainer);
+    cards->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    cards->setContentsMargins(inset, Theme::metric("spaceSm"), inset, 0);
+    cards->setSpacing(Theme::metric("spaceSm"));
+    for (const auto &entry : products) {
+        const auto candidate = std::ranges::find(decision.candidates, entry.product.id, &PurchaseDecisionCandidate::productId);
+        if (candidate != decision.candidates.end()) {
+            cards->addWidget(createDecisionCard(entry, id, candidate->note, cardContainer));
+        }
+    }
+    scroll->setWidget(cardContainer);
+    scroll->setFixedHeight(cards->sizeHint().height() + scroll->horizontalScrollBar()->sizeHint().height());
+    decisionRows->addWidget(scroll);
+}
+
+void ShoppingView::showProductMenu(const Product &product, const int decisionId, const QString &note, const QPoint &position) {
     QMenu menu(this);
     auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, id = product.id] {
         openProductEditor(id);
@@ -691,8 +896,8 @@ void ShoppingView::showProductMenu(const Product &product, const int decisionId,
     editSources->setEnabled(!openingEditor);
     menu.addAction(Icons::get(Icons::Delete), "Löschen", this, [this, product] { deleteProduct(product); });
     auto *add = menu.addAction(Icons::get(Icons::ShoppingList), "Zur Einkaufsliste hinzufügen", this,
-                               [this, id = product.id, decisionId] {
-        addProductToShoppingList(id, decisionId ? *decisionStatus : *productStatus);
+                               [this, id = product.id] {
+        addProductToShoppingList(id);
     });
     add->setEnabled(!addingToShopping);
 
@@ -709,6 +914,11 @@ void ShoppingView::showProductMenu(const Product &product, const int decisionId,
 
     if (decisionId) {
         menu.addSeparator();
+        auto *editNote = menu.addAction(Icons::get(Icons::Edit), note.isEmpty() ? "Notiz hinzufügen" : "Notiz bearbeiten",
+                                        this, [this, decisionId, product, note] {
+            editDecisionProductNote(decisionId, product, note);
+        });
+        editNote->setEnabled(!loadingDecisions && !changingDecision);
         auto *remove = menu.addAction(Icons::get(Icons::Delete), "Aus Kaufentscheidung entfernen", this,
                                       [this, decisionId, productId = product.id] {
             changeDecisionProduct(decisionId, productId, false);
@@ -743,13 +953,15 @@ void ShoppingView::showDecisionMenu(const PurchaseDecision &decision, const QPoi
     QMenu menu(this);
     menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, decision] { editDecision(decision); });
     menu.addAction(Icons::get(Icons::Delete), "Löschen", this, [this, decision] { deleteDecision(decision); });
-    auto *finish = menu.addMenu(Icons::get(Icons::Check), "Abschließen");
-    finish->addAction("Als entschieden abschließen", this, [this, id = decision.id] {
-        finishDecision(id, PurchaseDecisionStatus::Decided);
-    });
-    finish->addAction("Verwerfen", this, [this, id = decision.id] {
-        finishDecision(id, PurchaseDecisionStatus::Discarded);
-    });
+    if (decision.status == PurchaseDecisionStatus::Open) {
+        auto *finish = menu.addMenu(Icons::get(Icons::Check), "Abschließen");
+        finish->addAction("Als entschieden abschließen", this, [this, id = decision.id] {
+            finishDecision(id, PurchaseDecisionStatus::Decided);
+        });
+        finish->addAction("Verwerfen", this, [this, id = decision.id] {
+            finishDecision(id, PurchaseDecisionStatus::Discarded);
+        });
+    }
     auto *add = menu.addAction(Icons::get(Icons::Add), "Produkt hinzufügen", this,
                                [this, decision] { addDecisionProduct(decision); });
     add->setEnabled(productsReady);
@@ -895,28 +1107,84 @@ void ShoppingView::deleteProduct(const Product &product) {
     });
 }
 
-void ShoppingView::addProductToShoppingList(const int id, QLabel &statusLabel) {
+void ShoppingView::addProductToShoppingList(const int id) {
     if (addingToShopping) {
         return;
     }
     addingToShopping = true;
-    statusLabel.hide();
-    apiClient.addShoppingListItem(id, *this, [this, &statusLabel](const int status) {
+    apiClient.addShoppingListItem(id, *this, [this](const int status) {
         addingToShopping = false;
-        showMessage(statusLabel, status == 201 ? "Zur Einkaufsliste hinzugefügt."
-                                               : "Das Produkt konnte nicht zur Einkaufsliste hinzugefügt werden.");
         if (status == 201) {
-            shoppingStatus->hide();
+            emit toastRequested("Zur Einkaufsliste hinzugefügt.");
+        } else if (status == 409) {
+            emit toastRequested("Das Produkt steht bereits auf der Einkaufsliste.");
+        } else {
+            emit toastRequested("Das Produkt konnte nicht zur Einkaufsliste hinzugefügt werden.");
+        }
+        if (status == 201 || status == 409) {
             loadShoppingList();
         }
     });
 }
 
+void ShoppingView::editShoppingQuantity(const ShoppingListItem &item) {
+    QDialog dialog(this);
+    dialog.setWindowTitle("Menge · " + item.name);
+    auto *form = new QFormLayout(&dialog);
+    auto *unit = new QComboBox(&dialog);
+    unit->addItem("Keine Menge", QString());
+    unit->addItem("Stück", "piece");
+    unit->addItem("Gramm", "g");
+    unit->addItem("Milliliter", "ml");
+    unit->setCurrentIndex(item.quantity ? unit->findData(item.quantityUnit) : 1);
+    auto *quantity = new QSpinBox(&dialog);
+    quantity->setRange(1, std::numeric_limits<int>::max());
+    quantity->setValue(item.quantity ? item.quantity : 1);
+    quantity->setEnabled(unit->currentIndex() > 0);
+    connect(unit, &QComboBox::currentIndexChanged, quantity, [quantity](const int index) {
+        quantity->setEnabled(index > 0);
+    });
+    form->addRow("Einheit", unit);
+    form->addRow("Menge", quantity);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Save)->setText("Speichern");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    prepareFormDialog(dialog, *buttons);
+    if (execDialog(dialog) != QDialog::Accepted || changingShoppingItems.contains(item.id)) {
+        return;
+    }
+
+    const auto selectedUnit = unit->currentData().toString();
+    const int selectedQuantity = selectedUnit.isEmpty() ? 0 : quantity->value();
+    changingShoppingItems.insert(item.id);
+    renderShoppingList();
+    shoppingStatus->hide();
+    apiClient.setShoppingListQuantity(item.id, selectedQuantity, selectedUnit,
+        *this, [this, id = item.id, selectedQuantity, selectedUnit](const bool success) {
+            changingShoppingItems.remove(id);
+            if (success) {
+                if (auto item = std::ranges::find(shoppingItems, id, &ShoppingListItem::id); item != shoppingItems.end()) {
+                    item->quantity = selectedQuantity;
+                    item->quantityUnit = selectedUnit;
+                }
+            } else {
+                showMessage(*shoppingStatus, "Die Menge konnte nicht gespeichert werden.");
+            }
+            renderShoppingList();
+            loadShoppingList();
+        });
+}
+
 void ShoppingView::finishShoppingItem(const int id, const ShoppingListStatus status) {
-    finishingItems.push_back(id);
+    if (changingShoppingItems.contains(id)) {
+        return;
+    }
+    changingShoppingItems.insert(id);
     shoppingStatus->hide();
     apiClient.finishShoppingListItem(id, status, *this, [this, id](const int code) {
-        std::erase(finishingItems, id);
+        changingShoppingItems.remove(id);
         if (code == 204) {
             std::erase_if(shoppingItems, [id](const auto &item) { return item.id == id; });
             shoppingEmpty->setVisible(shoppingItems.empty());
@@ -941,16 +1209,22 @@ void ShoppingView::editDecision(PurchaseDecision decision) {
     auto *form = new QFormLayout(&dialog);
     auto *name = new QLineEdit(decision.name, &dialog);
     auto *description = new QPlainTextEdit(decision.description, &dialog);
+    auto *budget = new QLineEdit(QString(decision.budget).replace('.', ','), &dialog);
+    budget->setValidator(new QRegularExpressionValidator(QRegularExpression(R"((?:[0-9]{1,10}(?:[.,][0-9]{1,2})?)?)"),
+                                                         budget));
     form->addRow("Name", name);
     form->addRow("Beschreibung", description);
+    form->addRow("Budget (€)", budget);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     auto *save = buttons->button(QDialogButtonBox::Save);
     save->setText("Speichern");
-    save->setEnabled(!name->text().trimmed().isEmpty());
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    connect(name, &QLineEdit::textChanged, &dialog, [save](const QString &text) {
-        save->setEnabled(!text.trimmed().isEmpty());
-    });
+    const auto updateSave = [name, budget, save] {
+        save->setEnabled(!name->text().trimmed().isEmpty() && budget->hasAcceptableInput());
+    };
+    connect(name, &QLineEdit::textChanged, &dialog, updateSave);
+    connect(budget, &QLineEdit::textChanged, &dialog, updateSave);
+    updateSave();
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     prepareFormDialog(dialog, *buttons);
@@ -960,10 +1234,11 @@ void ShoppingView::editDecision(PurchaseDecision decision) {
     }
     decision.name = name->text().trimmed();
     decision.description = description->toPlainText().trimmed();
+    decision.budget = budget->text().replace(',', '.');
     changingDecision = true;
     decisionStatus->hide();
-    apiClient.savePurchaseDecision(decision, *this, [this](const int id) {
-        finishDecisionChange(id != 0, "Die Kaufentscheidung konnte nicht gespeichert werden.");
+    apiClient.savePurchaseDecision(decision, *this, [this, creating = !decision.id](const int id) {
+        finishDecisionChange(id != 0, "Die Kaufentscheidung konnte nicht gespeichert werden.", creating ? id : 0);
     });
 }
 
@@ -987,9 +1262,33 @@ void ShoppingView::finishDecision(const int id, const PurchaseDecisionStatus sta
 }
 
 void ShoppingView::addDecisionProduct(const PurchaseDecision &decision) {
-    if (const int productId = chooseProduct(this, products, decision.productIds)) {
+    if (const int productId = chooseProduct(this, products, decision.candidates)) {
         changeDecisionProduct(decision.id, productId, true);
     }
+}
+
+void ShoppingView::editDecisionProductNote(const int decisionId, const Product &product, const QString &note) {
+    QDialog dialog(this);
+    dialog.setWindowTitle("Notiz · " + product.name);
+    auto *form = new QFormLayout(&dialog);
+    auto *editor = new QPlainTextEdit(note, &dialog);
+    form->addRow("Notiz", editor);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Save)->setText("Speichern");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    prepareFormDialog(dialog, *buttons);
+    editor->setFocus();
+    if (execDialog(dialog) != QDialog::Accepted) {
+        return;
+    }
+    changingDecision = true;
+    decisionStatus->hide();
+    apiClient.setPurchaseDecisionProductNote(decisionId, product.id, editor->toPlainText().trimmed(),
+        *this, [this](const bool success) {
+            finishDecisionChange(success, "Die Notiz konnte nicht gespeichert werden.");
+        });
 }
 
 void ShoppingView::changeDecisionProduct(const int decisionId, const int productId, const bool add) {
@@ -1001,10 +1300,10 @@ void ShoppingView::changeDecisionProduct(const int decisionId, const int product
     });
 }
 
-void ShoppingView::finishDecisionChange(const bool success, const QString &error) {
+void ShoppingView::finishDecisionChange(const bool success, const QString &error, const int selectedId) {
     changingDecision = false;
     if (success) {
-        loadDecisions();
+        loadDecisions(selectedId);
     } else {
         QMessageBox::warning(this, "Kaufentscheidung", error);
     }

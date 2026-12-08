@@ -518,7 +518,11 @@ PersonView *MainWindow::openPersons() {
 
 ShoppingView *MainWindow::openShopping() {
     return static_cast<ShoppingView *>(workspaceManager->openView(
-        "shopping", "Einkauf", Icons::get(Icons::ShoppingCart), [this] { return new ShoppingView(apiClient); }
+        "shopping", "Einkauf", Icons::get(Icons::ShoppingCart), [this] {
+            auto *view = new ShoppingView(apiClient);
+            connect(view, &ShoppingView::toastRequested, this, &MainWindow::showToast);
+            return view;
+        }
     ));
 }
 

@@ -75,6 +75,14 @@ pub struct ShoppingListItem {
     pub product_id: i32,
     pub name: String,
     pub brand: Option<String>,
+    pub quantity: Option<i32>,
+    pub quantity_unit: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct SetShoppingListQuantity {
+    pub quantity: Option<i32>,
+    pub quantity_unit: Option<String>,
 }
 
 #[derive(Deserialize)]

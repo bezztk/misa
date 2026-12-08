@@ -45,16 +45,24 @@ struct ShoppingListItem {
     int productId;
     QString name;
     QString brand;
+    int quantity = 0;
+    QString quantityUnit;
 };
 
 enum class ShoppingListStatus { Purchased = 1, Removed = 2 };
 
 enum class PurchaseDecisionStatus { Open = 0, Decided = 1, Discarded = 2 };
 
+struct PurchaseDecisionCandidate {
+    int productId;
+    QString note;
+};
+
 struct PurchaseDecision {
     int id = 0;
     QString name;
     QString description;
+    QString budget;
     PurchaseDecisionStatus status = PurchaseDecisionStatus::Open;
-    std::vector<int> productIds;
+    std::vector<PurchaseDecisionCandidate> candidates;
 };

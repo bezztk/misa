@@ -340,6 +340,7 @@ public:
     void setProductImage(int id, const QString &localFile, QObject &context, LoadFinished finished);
     void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
     void addShoppingListItem(int productId, QObject &context, std::function<void(int)> finished);
+    void setShoppingListQuantity(int itemId, int quantity, const QString &unit, QObject &context, LoadFinished finished);
     void getPurchaseDecisions(QObject &context,
                               std::function<void(std::optional<std::vector<PurchaseDecision>>)> finished);
     void savePurchaseDecision(const PurchaseDecision &decision, QObject &context, std::function<void(int)> finished);
@@ -347,6 +348,8 @@ public:
                                 std::function<void(bool)> finished);
     void deletePurchaseDecision(int id, QObject &context, std::function<void(bool)> finished);
     void changePurchaseDecisionProduct(int decisionId, int productId, bool add, QObject &context,
+                                      std::function<void(bool)> finished);
+    void setPurchaseDecisionProductNote(int decisionId, int productId, const QString &note, QObject &context,
                                        std::function<void(bool)> finished);
     void finishShoppingListItem(int itemId, ShoppingListStatus status, QObject &context,
                                 std::function<void(int)> finished);
