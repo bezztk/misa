@@ -42,8 +42,8 @@ namespace {
 constexpr int productImageWidth = 112;
 constexpr int productImageHeight = 80;
 
-QString productThumbnailKey(const int productId) {
-    return QString("product-thumbnail:%1").arg(productId);
+QString productThumbnailKey(const int imageId) {
+    return QString("product-thumbnail:%1").arg(imageId);
 }
 
 class ListRow final : public QWidget {
@@ -498,12 +498,12 @@ QWidget *ShoppingView::createProductImage(const Product &product, QWidget *paren
         image->setTransparentBackground();
         image->setEnabled(false);
     }
-    if (!product.hasImage) {
+    if (!product.imageId) {
         return image;
     }
     image->setAccessibleName("Produktbild vergrößern");
     image->enableExpandHover();
-    const auto cacheKey = productThumbnailKey(product.id);
+    const auto cacheKey = productThumbnailKey(product.imageId);
     QPixmap thumbnail;
     if (QPixmapCache::find(cacheKey, &thumbnail)) {
         image->setPixmap(thumbnail);
@@ -512,7 +512,7 @@ QWidget *ShoppingView::createProductImage(const Product &product, QWidget *paren
         if (!catalog) {
             image->hide();
         }
-        apiClient.getProductThumbnail(product.id, *image, [this, image, cacheKey, request = productRequest](const QPixmap &received) {
+        apiClient.getMediaThumbnail(product.imageId, *image, [this, image, cacheKey, request = productRequest](const QPixmap &received) {
             if (!received.isNull()) {
                 if (request == productRequest) {
                     QPixmapCache::insert(cacheKey, received);
@@ -523,7 +523,7 @@ QWidget *ShoppingView::createProductImage(const Product &product, QWidget *paren
             }
         });
     }
-    connect(image, &MediaImage::clicked, this, [this, id = product.id] { showProductImage(this, apiClient, id); });
+    connect(image, &MediaImage::clicked, this, [this, id = product.imageId] { showMediaAssetImage(this, apiClient, id); });
     return image;
 }
 
@@ -563,7 +563,7 @@ void ShoppingView::appendCatalogProductRow(const ProductSummary &entry) {
 void ShoppingView::appendDecisionProductRow(const ProductSummary &entry, const int decisionId) {
     const auto &product = entry.product;
     auto *row = new ListRow(*decisionRows, true);
-    if (product.hasImage) {
+    if (product.imageId) {
         row->body().addWidget(createProductImage(product, row));
     }
     auto *labels = new QVBoxLayout;
@@ -627,7 +627,7 @@ void ShoppingView::renderShoppingList() {
         const auto entry = std::ranges::find_if(products, [&item](const auto &candidate) {
             return candidate.product.id == item.productId;
         });
-        if (entry != products.end() && entry->product.hasImage) {
+        if (entry != products.end() && entry->product.imageId) {
             row->body().addWidget(createProductImage(entry->product, row));
         }
         auto *name = rowLabel(row, item.name.simplified(), "font-size: ${fontTitle}px;");
@@ -698,10 +698,10 @@ void ShoppingView::showProductMenu(const Product &product, const int decisionId,
 
     menu.addSeparator();
     const bool imageReady = !changingProductImages.contains(product.id);
-    auto *chooseImage = menu.addAction(Icons::get(Icons::Images), product.hasImage ? "Bild ändern" : "Bild hinzufügen",
+    auto *chooseImage = menu.addAction(Icons::get(Icons::Images), product.imageId ? "Bild ändern" : "Bild hinzufügen",
                                        this, [this, id = product.id] { changeProductImage(id, false); });
     chooseImage->setEnabled(imageReady);
-    if (product.hasImage) {
+    if (product.imageId) {
         auto *deleteImage = menu.addAction(Icons::get(Icons::Delete), "Bild löschen", this,
                                            [this, id = product.id] { changeProductImage(id, true); });
         deleteImage->setEnabled(imageReady);
@@ -728,7 +728,6 @@ void ShoppingView::changeProductImage(const int productId, const bool remove) {
     apiClient.setProductImage(productId, path, *this, [this, productId, remove](const bool success) {
         changingProductImages.remove(productId);
         if (success) {
-            QPixmapCache::remove(productThumbnailKey(productId));
             loadProducts();
         } else {
             QMessageBox::warning(this, "Produktbild", remove ? "Das Produktbild konnte nicht gelöscht werden."

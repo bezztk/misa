@@ -9,7 +9,7 @@ struct Product {
     int categoryId = 0;
     QString name;
     QString brand;
-    bool hasImage = false;
+    int imageId = 0;
     int rating = 0;
     QString ratingReason;
 };

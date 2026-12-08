@@ -26,6 +26,7 @@ pub struct JournalPrompt {
     pub title: String,
     pub icon_id: Option<i32>,
     pub icon_color: Option<String>,
+    #[sqlx(skip)]
     pub icon: Option<Vec<u8>>,
 }
 

@@ -765,7 +765,7 @@ CREATE TABLE media_albums
 );
 
 INSERT INTO media_albums (name, is_system, system_key)
-VALUES ('Icons', TRUE, 'icons');
+VALUES ('Icons', TRUE, 'icons'), ('Produktbilder', TRUE, 'products');
 
 CREATE TABLE media_assets
 (
@@ -782,11 +782,7 @@ CREATE TABLE media_assets
     captured_at timestamp,
     added_at    timestamptz NOT NULL DEFAULT NOW(),
     is_favorite boolean NOT NULL DEFAULT FALSE,
-    data        bytea,
-    CONSTRAINT media_assets_inline_image_check CHECK (
-        data IS NULL OR (media_type = 'image' AND album_id IS NOT NULL AND
-                        mime_type = 'image/png' AND duration_ms IS NULL AND NOT is_favorite)
-    )
+    thumbnail   bytea
 );
 CREATE INDEX idx_media_assets_album_id ON media_assets (album_id, id DESC);
 CREATE INDEX idx_media_assets_favorites ON media_assets (id DESC) WHERE is_favorite;
@@ -815,11 +811,12 @@ CREATE TABLE products
     category_id   INT REFERENCES product_categories (id) ON DELETE RESTRICT,
     name          text NOT NULL,
     brand         text,
-    image         BYTEA,
+    image_id      INT REFERENCES media_assets (id) ON DELETE SET NULL,
     rating        INT CHECK (rating BETWEEN 1 AND 5),
     rating_reason text
 );
 CREATE INDEX idx_products_category_id ON products (category_id) WHERE category_id IS NOT NULL;
+CREATE INDEX idx_products_image_id ON products (image_id) WHERE image_id IS NOT NULL;
 
 CREATE TABLE product_sources
 (

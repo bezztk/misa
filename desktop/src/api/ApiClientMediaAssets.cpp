@@ -61,11 +61,8 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
         for (const auto &item : response["assets"].toArray()) {
             const auto asset = item.toObject();
             QPixmap icon;
-            if (const auto data = asset["data"].toString(); !data.isEmpty()) {
-                icon.loadFromData(QByteArray::fromBase64(data.toLatin1()), "PNG");
-                if (icon.width() > 128 || icon.height() > 128) {
-                    icon = icon.scaled(128, 128, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-                }
+            if (const auto data = asset["icon"].toString(); !data.isEmpty()) {
+                icon.loadFromData(QByteArray::fromBase64(data.toLatin1()), "WEBP");
             }
             page.assets.push_back({asset["id"].toInt(), asset["album_id"].toInt(),
                 asset["filename"].toString(), asset["mime_type"].toString(),
@@ -105,18 +102,14 @@ void ApiClient::importMediaAsset(const QString &localFile, QObject &context, Loa
 }
 
 void ApiClient::getMediaThumbnail(const int id, QObject &context, std::function<void(const QPixmap &)> received) {
-    getImageThumbnail(assetPath(id) + "/thumbnail", context, std::move(received));
-}
-
-void ApiClient::getImageThumbnail(const QString &path, QObject &context, std::function<void(const QPixmap &)> received) {
-    QNetworkRequest request(buildUrl(path));
+    QNetworkRequest request(buildUrl(assetPath(id) + "/thumbnail"));
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
     auto *reply = manager.get(request);
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
         QPixmap thumbnail;
         if (requestSucceeded(reply)) {
-            thumbnail.loadFromData(reply->readAll(), "JPEG");
+            thumbnail.loadFromData(reply->readAll(), "WEBP");
         }
         received(thumbnail);
     });
@@ -131,12 +124,8 @@ QUrl ApiClient::mediaAssetUrl(const int id) {
     return buildUrl(assetPath(id) + "/original");
 }
 
-void ApiClient::downloadMediaAsset(const int id, const QString &localFile) {
-    downloadLocalFile(mediaAssetUrl(id), localFile);
-}
-
-void ApiClient::downloadMediaImage(const int id, const QString &localFile, LoadFinished finished) {
-    downloadLocalFile(buildUrl(assetPath(id) + "/image-preview"), localFile, std::move(finished));
+void ApiClient::downloadMediaAsset(const int id, const QString &localFile, LoadFinished finished) {
+    downloadLocalFile(mediaAssetUrl(id), localFile, std::move(finished));
 }
 
 void ApiClient::setMediaAssetFavorite(const int id, const bool favorite, QObject &context, LoadFinished finished) {

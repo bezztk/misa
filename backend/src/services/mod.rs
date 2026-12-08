@@ -1,6 +1,7 @@
 pub mod favicon_service;
 pub mod file_storage;
 pub mod flashcard_review_service;
+pub mod image_service;
 pub mod maintenance_service;
 pub mod media_asset_service;
 pub mod media_service;

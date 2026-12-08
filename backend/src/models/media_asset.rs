@@ -3,6 +3,14 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize, Serializer};
 
 pub const ICONS_ALBUM: &str = "icons";
+pub const PRODUCTS_ALBUM: &str = "products";
+
+#[derive(Clone, Copy)]
+pub enum UploadTarget {
+    Gallery,
+    Icon,
+    Product(i32),
+}
 
 #[derive(Debug, Deserialize)]
 pub struct IconAppearance {
@@ -26,12 +34,13 @@ pub struct MediaAsset {
     pub is_favorite: bool,
     #[serde(
         skip_serializing_if = "Option::is_none",
-        serialize_with = "serialize_data"
+        serialize_with = "serialize_icon"
     )]
-    pub data: Option<Vec<u8>>,
+    #[sqlx(skip)]
+    pub icon: Option<Vec<u8>>,
 }
 
-fn serialize_data<S: Serializer>(data: &Option<Vec<u8>>, serializer: S) -> Result<S::Ok, S::Error> {
+fn serialize_icon<S: Serializer>(data: &Option<Vec<u8>>, serializer: S) -> Result<S::Ok, S::Error> {
     match data {
         Some(bytes) => serializer.serialize_str(&STANDARD.encode(bytes)),
         None => serializer.serialize_none(),
@@ -47,6 +56,7 @@ pub struct NewMediaAsset {
     pub height: i32,
     pub duration_ms: Option<i64>,
     pub captured_at: Option<NaiveDateTime>,
+    pub thumbnail: Option<Vec<u8>>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]

@@ -28,3 +28,5 @@ fsrs = "6.6.2"
 reqwest = "0.13.5"
 feed-rs = "3.0.0"
 scraper = { version = "0.20", default-features = false }
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+kamadak-exif = "0.6"

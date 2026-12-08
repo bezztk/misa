@@ -12,7 +12,7 @@ pub enum ContextAssignmentUpdate {
 
 pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT context.id, context.title, context.icon_id, context.icon_color, icon.data AS icon,
+        "SELECT context.id, context.title, context.icon_id, context.icon_color,
                 (SELECT COUNT(*)
                  FROM context_entities link
                  LEFT JOIN systemtasks task ON task.entity_id = link.entity_id
@@ -30,7 +30,6 @@ pub async fn get_contexts(pool: &PgPool) -> Result<Vec<Context>, sqlx::Error> {
                     FROM goals goal WHERE goal.context_id = context.id
                 ), '[]'::jsonb) AS goals
          FROM contexts context
-         LEFT JOIN media_assets icon ON icon.id = context.icon_id
          ORDER BY context.title, context.id",
     )
     .bind(EntityRelationType::ContributesTo as i32)
@@ -50,9 +49,9 @@ pub async fn create_context(
             INSERT INTO contexts (title, icon_id, icon_color) VALUES ($1, $2, $3)
             RETURNING id, title, icon_id, icon_color
          )
-         SELECT context.id, context.title, context.icon_id, context.icon_color, icon.data AS icon,
+         SELECT context.id, context.title, context.icon_id, context.icon_color,
                 0::bigint AS entity_count, '[]'::jsonb AS goals
-         FROM context LEFT JOIN media_assets icon ON icon.id = context.icon_id",
+         FROM context",
     )
     .bind(context.title.trim())
     .bind(context.appearance.icon_id)

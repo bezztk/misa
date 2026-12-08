@@ -47,12 +47,6 @@ impl StagingDirectory {
         self.0.as_deref().unwrap()
     }
 
-    pub fn relocate(&mut self, destination: PathBuf) -> io::Result<()> {
-        fs::rename(self.path(), &destination)?;
-        self.0 = Some(destination);
-        Ok(())
-    }
-
     pub fn keep(mut self) {
         self.0.take();
     }

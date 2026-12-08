@@ -495,7 +495,7 @@ QPixmap GalleryView::thumbnail(const MediaAsset &asset) {
 }
 
 void GalleryView::importIcon() {
-    const QString file = showOpenFileDialog(this, "Icon hinzufügen", {}, "PNG-Bilder (*.png)");
+    const QString file = showMediaFileDialog(this, "Icon hinzufügen", MediaFileType::Image);
     if (file.isEmpty()) return;
     apiClient.importMediaAsset(file, *this, [this](const bool success) {
         if (success) refreshAlbums(true);
@@ -576,7 +576,7 @@ void GalleryView::renameIcon(const MediaAsset &asset) {
     if (!result) return;
     QString filename = result->trimmed();
     if (filename.isEmpty()) return;
-    if (!filename.endsWith(".png", Qt::CaseInsensitive)) filename.append(".png");
+    if (!filename.endsWith(".webp", Qt::CaseInsensitive)) filename.append(".webp");
     if (filename == asset.filename) return;
     apiClient.renameMediaIcon(asset.id, filename, *this, [this](const bool success) {
         if (success) resetMedia();

@@ -1,7 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::context::{Context, SaveContextRequest};
 use crate::repositories::context_repository;
-use crate::services::media_asset_service::{icon_assignment_error, validate_icon_appearance};
+use crate::services::media_asset_service::{icon_assignment_error, read_icon, validate_icon_appearance};
 use crate::validation::valid_name;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -16,7 +16,11 @@ async fn validate_context(pool: &PgPool, context: &SaveContextRequest) -> ApiRes
 }
 
 pub async fn get_contexts(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Context>>> {
-    Ok(Json(context_repository::get_contexts(&pool).await?))
+    let mut contexts = context_repository::get_contexts(&pool).await?;
+    for context in &mut contexts {
+        context.icon = read_icon(context.icon_id).await?;
+    }
+    Ok(Json(contexts))
 }
 
 pub async fn create_context(
@@ -24,9 +28,10 @@ pub async fn create_context(
     Json(payload): Json<SaveContextRequest>,
 ) -> ApiResult<(StatusCode, Json<Context>)> {
     validate_context(&pool, &payload).await?;
-    let context = context_repository::create_context(&pool, &payload)
+    let mut context = context_repository::create_context(&pool, &payload)
         .await
         .map_err(icon_assignment_error)?;
+    context.icon = read_icon(context.icon_id).await?;
     Ok((StatusCode::CREATED, Json(context)))
 }
 

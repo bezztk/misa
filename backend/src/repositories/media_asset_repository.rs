@@ -5,12 +5,16 @@ use crate::models::media_asset::{AssetFilter, ICONS_ALBUM, MediaAlbum, MediaAsse
 const PAGE_SIZE: usize = 96;
 const ICON_PAGE_SIZE: usize = 16;
 
+const SELECT_ASSET: &str =
+    "SELECT id, media_type, album_id, filename, mime_type, size_bytes, width,
+    height, duration_ms, captured_at, added_at, is_favorite FROM media_assets WHERE ";
+
 pub async fn list(
     pool: &PgPool,
     filter: AssetFilter,
     before: Option<i32>,
 ) -> Result<(Vec<MediaAsset>, Option<i32>), sqlx::Error> {
-    let mut query = QueryBuilder::<Postgres>::new("SELECT * FROM media_assets WHERE ");
+    let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
     let icons = matches!(filter, AssetFilter::Icons);
     match filter {
         AssetFilter::All => {
@@ -26,7 +30,8 @@ pub async fn list(
             query.push("album_id = ").push_bind(id);
         }
         AssetFilter::Icons => {
-            query.push("album_id = (SELECT id FROM media_albums WHERE system_key = ")
+            query
+                .push("album_id = (SELECT id FROM media_albums WHERE system_key = ")
                 .push_bind(ICONS_ALBUM)
                 .push(")");
         }
@@ -49,7 +54,13 @@ pub async fn list(
 }
 
 pub async fn get(pool: &PgPool, id: i32) -> Result<Option<MediaAsset>, sqlx::Error> {
-    sqlx::query_as("SELECT * FROM media_assets WHERE id = $1")
+    let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
+    query.push("id = ").push_bind(id);
+    query.build_query_as().fetch_optional(pool).await
+}
+
+pub async fn thumbnail(pool: &PgPool, id: i32) -> Result<Option<Vec<u8>>, sqlx::Error> {
+    sqlx::query_scalar("SELECT thumbnail FROM media_assets WHERE id = $1 AND thumbnail IS NOT NULL")
         .bind(id)
         .fetch_optional(pool)
         .await
@@ -59,25 +70,31 @@ pub async fn insert<'e>(
     executor: impl PgExecutor<'e>,
     asset: &NewMediaAsset,
     album_id: Option<i32>,
-    data: Option<&[u8]>,
 ) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO media_assets (media_type, filename, mime_type, size_bytes, width, height, duration_ms, captured_at, album_id, data)
+        "INSERT INTO media_assets (media_type, filename, mime_type, size_bytes, width, height, duration_ms, captured_at, album_id, thumbnail)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
     )
     .bind(asset.media_type).bind(&asset.filename).bind(asset.mime_type).bind(asset.size_bytes)
     .bind(asset.width).bind(asset.height).bind(asset.duration_ms).bind(asset.captured_at)
-    .bind(album_id).bind(data).fetch_one(executor).await
+    .bind(album_id).bind(asset.thumbnail.as_deref()).fetch_one(executor).await
 }
 
-pub async fn system_album_id(pool: &PgPool, system_key: &str) -> Result<i32, sqlx::Error> {
+pub async fn system_album_id<'e>(
+    executor: impl PgExecutor<'e>,
+    system_key: &str,
+) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar("SELECT id FROM media_albums WHERE system_key = $1")
         .bind(system_key)
-        .fetch_one(pool)
+        .fetch_one(executor)
         .await
 }
 
-pub async fn image_in_system_album(pool: &PgPool, id: i32, system_key: &str) -> Result<bool, sqlx::Error> {
+pub async fn image_in_system_album(
+    pool: &PgPool,
+    id: i32,
+    system_key: &str,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS (
             SELECT 1 FROM media_assets AS asset JOIN media_albums AS album ON album.id = asset.album_id
@@ -140,17 +157,19 @@ pub async fn assign(pool: &PgPool, ids: &[i32], album_id: Option<i32>) -> Result
 pub async fn delete(
     conn: &mut PgConnection,
     ids: &[i32],
-) -> Result<Vec<(i32, bool)>, sqlx::Error> {
-    sqlx::query_as("DELETE FROM media_assets WHERE id = ANY($1) RETURNING id, data IS NULL")
+) -> Result<Vec<(i32, String, String)>, sqlx::Error> {
+    sqlx::query_as("DELETE FROM media_assets WHERE id = ANY($1) RETURNING id, media_type, filename")
         .bind(ids)
         .fetch_all(conn)
         .await
 }
 
 pub async fn albums(pool: &PgPool) -> Result<Vec<MediaAlbum>, sqlx::Error> {
-    sqlx::query_as("SELECT id, name, is_system, system_key FROM media_albums ORDER BY LOWER(name), id")
-        .fetch_all(pool)
-        .await
+    sqlx::query_as(
+        "SELECT id, name, is_system, system_key FROM media_albums ORDER BY LOWER(name), id",
+    )
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn create_album(pool: &PgPool, name: &str) -> Result<i32, sqlx::Error> {

@@ -262,7 +262,7 @@ void showDownloadedImage(
         QMessageBox::warning(parent, "Bild öffnen", download->errorString());
         return;
     }
-    const QString path = download->filePath(QStringLiteral("preview"));
+    const QString path = download->filePath(QStringLiteral("preview.webp"));
     ImageLightbox lightbox(*parent);
     const QScreen *screen = parent->screen();
     const QSize maximum = screen->size() * screen->devicePixelRatio();
@@ -289,13 +289,7 @@ void showDownloadedImage(
 
 void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id) {
     showDownloadedImage(parent, [&apiClient, id](const QString &path, ApiClient::LoadFinished finished) {
-        apiClient.downloadMediaImage(id, path, std::move(finished));
-    });
-}
-
-void showProductImage(QWidget *parent, ApiClient &apiClient, const int id) {
-    showDownloadedImage(parent, [&apiClient, id](const QString &path, ApiClient::LoadFinished finished) {
-        apiClient.downloadProductImage(id, path, std::move(finished));
+        apiClient.downloadMediaAsset(id, path, std::move(finished));
     });
 }
 

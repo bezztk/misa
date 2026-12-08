@@ -1,5 +1,6 @@
 #include "ApiClient.h"
 
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
@@ -17,7 +18,7 @@ Product parseProduct(const QJsonObject &data) {
         .categoryId = data.value("category_id").toInt(),
         .name = data.value("name").toString(),
         .brand = data.value("brand").toString(),
-        .hasImage = data.value("has_image").toBool(),
+        .imageId = data.value("image_id").toInt(),
         .rating = data.value("rating").toInt(),
         .ratingReason = data.value("rating_reason").toString()
     };
@@ -181,18 +182,13 @@ void ApiClient::setProductImage(const int id, const QString &localFile, QObject 
             [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status == 204); });
         return;
     }
-    QNetworkRequest request(buildUrl(path));
+    QUrl url = buildUrl(path);
+    const QByteArray query = "filename=" + QUrl::toPercentEncoding(QFileInfo(localFile).fileName());
+    url.setQuery(QString::fromLatin1(query), QUrl::StrictMode);
+    QNetworkRequest request(url);
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
     request.setTransferTimeout(45000);
     uploadLocalFile(request, "PUT", localFile, context, std::move(finished));
-}
-
-void ApiClient::getProductThumbnail(const int id, QObject &context, std::function<void(const QPixmap &)> received) {
-    getImageThumbnail(QString("/products/%1/image/thumbnail").arg(id), context, std::move(received));
-}
-
-void ApiClient::downloadProductImage(const int id, const QString &localFile, LoadFinished finished) {
-    downloadLocalFile(buildUrl(QString("/products/%1/image").arg(id)), localFile, std::move(finished));
 }
 
 void ApiClient::getShoppingList(QObject &context,

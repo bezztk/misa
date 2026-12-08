@@ -42,7 +42,7 @@ pub async fn delete_category(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error
 pub async fn list_products(pool: &PgPool) -> Result<Vec<ProductSummary>, sqlx::Error> {
     sqlx::query_as(
         "SELECT product.id, product.category_id, product.name, product.brand,
-                product.rating, product.rating_reason, product.image IS NOT NULL AS has_image,
+                product.rating, product.rating_reason, product.image_id,
                 sources.lowest_price, COALESCE(sources.entries, '[]'::jsonb) AS sources
          FROM products product
          CROSS JOIN LATERAL (
@@ -60,7 +60,7 @@ pub async fn list_products(pool: &PgPool) -> Result<Vec<ProductSummary>, sqlx::E
 pub async fn get_product(pool: &PgPool, id: i32) -> Result<Option<ProductDetails>, sqlx::Error> {
     sqlx::query_as(
         "SELECT product.id, product.category_id, product.name, product.brand,
-                product.rating, product.rating_reason, product.image IS NOT NULL AS has_image,
+                product.rating, product.rating_reason, product.image_id,
                 COALESCE((
                     SELECT jsonb_agg(to_jsonb(source) || jsonb_build_object('price', source.price::text) ORDER BY source.id)
                     FROM product_sources source WHERE source.product_id = product.id
@@ -123,22 +123,15 @@ pub async fn update_product(
     Ok(true)
 }
 
-pub async fn get_image(pool: &PgPool, id: i32) -> Result<Option<Vec<u8>>, sqlx::Error> {
-    sqlx::query_scalar("SELECT image FROM products WHERE id = $1 AND image IS NOT NULL")
-        .bind(id)
-        .fetch_optional(pool)
-        .await
-}
-
-pub async fn set_image(
-    pool: &PgPool,
+pub async fn set_image<'e>(
+    executor: impl sqlx::PgExecutor<'e>,
     id: i32,
-    image: Option<&[u8]>,
+    image_id: Option<i32>,
 ) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE products SET image = $2 WHERE id = $1")
+    let result = sqlx::query("UPDATE products SET image_id = $2 WHERE id = $1")
         .bind(id)
-        .bind(image)
-        .execute(pool)
+        .bind(image_id)
+        .execute(executor)
         .await?;
     Ok(result.rows_affected() != 0)
 }

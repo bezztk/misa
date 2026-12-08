@@ -5,7 +5,7 @@ use crate::models::journal::{
 };
 use crate::models::media_asset::IconAppearance;
 use crate::repositories::journal_repository;
-use crate::services::media_asset_service::{icon_assignment_error, validate_icon_appearance};
+use crate::services::media_asset_service::{icon_assignment_error, read_icon, validate_icon_appearance};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -16,7 +16,10 @@ pub async fn get_journal(
     Query(query): Query<JournalMonthQuery>,
 ) -> ApiResult<Json<JournalMonth>> {
     let entries = journal_repository::get_month_entries(&pool, query.month).await?;
-    let prompts = journal_repository::get_prompts(&pool).await?;
+    let mut prompts = journal_repository::get_prompts(&pool).await?;
+    for prompt in &mut prompts {
+        prompt.icon = read_icon(prompt.icon_id).await?;
+    }
     Ok(Json(JournalMonth { prompts, entries }))
 }
 

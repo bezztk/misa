@@ -272,8 +272,7 @@ public:
     void getMediaThumbnail(int id, QObject &context, std::function<void(const QPixmap &)> received);
     void renameMediaIcon(int id, const QString &filename, QObject &context, LoadFinished finished);
     static QUrl mediaAssetUrl(int id);
-    void downloadMediaAsset(int id, const QString &localFile);
-    void downloadMediaImage(int id, const QString &localFile, LoadFinished finished);
+    void downloadMediaAsset(int id, const QString &localFile, LoadFinished finished = {});
     void setMediaAssetFavorite(int id, bool favorite, QObject &context, LoadFinished finished);
     void assignMediaAssets(const QList<int> &ids, int albumId, QObject &context, LoadFinished finished);
     void deleteMediaAssets(const QList<int> &ids, QObject &context, LoadFinished finished);
@@ -339,8 +338,6 @@ public:
                             const std::vector<int> &removedSources, QObject &context, std::function<void(int)> finished);
     void deleteProduct(int id, QObject &context, std::function<void(int)> finished);
     void setProductImage(int id, const QString &localFile, QObject &context, LoadFinished finished);
-    void getProductThumbnail(int id, QObject &context, std::function<void(const QPixmap &)> received);
-    void downloadProductImage(int id, const QString &localFile, LoadFinished finished);
     void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
     void addShoppingListItem(int productId, QObject &context, std::function<void(int)> finished);
     void getPurchaseDecisions(QObject &context,
@@ -408,7 +405,6 @@ private:
     void uploadLocalFile(QNetworkRequest request, const QByteArray &method, const QString &localFile,
                          QObject &context, LoadFinished finished);
     void downloadLocalFile(const QUrl &url, const QString &localFile, LoadFinished finished = {});
-    void getImageThumbnail(const QString &path, QObject &context, std::function<void(const QPixmap &)> received);
     void sendNextPlaybackEvent();
     void advancePlaybackEvent();
     void sendShortTermLearningChange(const QString &path, const QByteArray &method,

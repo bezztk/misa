@@ -21,7 +21,7 @@ pub struct SaveProductCategory {
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Product {
     pub id: i32,
-    pub has_image: bool,
+    pub image_id: Option<i32>,
     #[serde(flatten)]
     #[sqlx(flatten)]
     pub fields: ProductFields,

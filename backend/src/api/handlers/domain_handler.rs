@@ -6,7 +6,7 @@ use crate::models::domain::{
 };
 use crate::repositories::context_repository::ContextAssignmentUpdate;
 use crate::repositories::domain_repository;
-use crate::services::media_asset_service::{icon_assignment_error, validate_icon_appearance};
+use crate::services::media_asset_service::{icon_assignment_error, read_icon, validate_icon_appearance};
 use crate::validation::valid_name;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -14,8 +14,12 @@ use axum::http::StatusCode;
 use sqlx::PgPool;
 
 pub async fn get_domain_tree(State(pool): State<PgPool>) -> ApiResult<Json<DomainTree>> {
+    let mut domains = domain_repository::get_domains(&pool).await?;
+    for domain in &mut domains {
+        domain.icon = read_icon(domain.icon_id).await?;
+    }
     Ok(Json(DomainTree {
-        domains: domain_repository::get_domains(&pool).await?,
+        domains,
         nodes: domain_repository::get_domain_nodes(&pool).await?,
     }))
 }
@@ -26,12 +30,13 @@ pub async fn update_domain(
     Json(payload): Json<DomainUpdateRequest>,
 ) -> ApiResult<Json<Domain>> {
     validate_icon_appearance(&pool, &payload.appearance).await?;
-    let domain =
+    let mut domain =
         domain_repository::update_domain(&pool, id, payload.color.as_deref(), &payload.appearance)
             .await
             .map_err(icon_assignment_error)?
             .ok_or(ApiError::NotFound)?;
 
+    domain.icon = read_icon(domain.icon_id).await?;
     Ok(Json(domain))
 }
 

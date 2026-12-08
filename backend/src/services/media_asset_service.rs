@@ -1,22 +1,24 @@
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Cursor};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Output};
 
-use axum::body::Bytes;
-use chrono::{DateTime, NaiveDateTime};
+use chrono::DateTime;
 use serde::Deserialize;
 use sqlx::PgPool;
 use tokio::fs;
 
 use crate::api::error::{ApiError, ApiResult};
-use crate::models::media_asset::{ICONS_ALBUM, IconAppearance, NewMediaAsset};
+use crate::models::media_asset::{
+    ICONS_ALBUM, IconAppearance, NewMediaAsset, PRODUCTS_ALBUM, UploadTarget,
+};
 use crate::repositories::media_asset_repository as repository;
+use crate::repositories::product_repository;
 use crate::services::file_storage::{self, StagingDirectory};
+use crate::services::image_service;
 
 pub const ORIGINAL: &str = "original";
-pub const THUMBNAIL: &str = "thumbnail.jpg";
-pub const ICON_MAX_BYTES: usize = 2 * 1024 * 1024;
-const ICON_MAX_PIXELS: i32 = 4096 * 4096;
+const PROCESSED_IMAGE: &str = "processed.webp";
+pub const WEBP_MIME_TYPE: &str = "image/webp";
 
 pub async fn validate_icon_appearance(pool: &PgPool, appearance: &IconAppearance) -> ApiResult<()> {
     if let Some(color) = appearance.icon_color.as_deref()
@@ -47,56 +49,42 @@ pub fn icon_assignment_error(error: sqlx::Error) -> ApiError {
     }
 }
 
-struct MediaFormat {
-    mime_type: &'static str,
-    demuxer: &'static str,
-    image: bool,
+fn video_format(filename: &str) -> ApiResult<(&'static str, &'static str, &'static str)> {
+    let extension = Path::new(filename)
+        .extension()
+        .and_then(|value| value.to_str())
+        .ok_or(ApiError::BadRequest)?;
+    match extension.to_ascii_lowercase().as_str() {
+        "mp4" => Ok(("mp4", "video/mp4", "mov")),
+        "m4v" => Ok(("m4v", "video/mp4", "mov")),
+        "mov" => Ok(("mov", "video/quicktime", "mov")),
+        "mkv" => Ok(("mkv", "video/x-matroska", "matroska")),
+        "webm" => Ok(("webm", "video/webm", "matroska")),
+        "avi" => Ok(("avi", "video/x-msvideo", "avi")),
+        _ => Err(ApiError::BadRequest),
+    }
 }
 
-impl MediaFormat {
-    fn image(signature: &[u8]) -> Option<Self> {
-        let (mime_type, demuxer) = match signature {
-            [0xff, 0xd8, 0xff, ..] => ("image/jpeg", "jpeg_pipe"),
-            [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, ..] => ("image/png", "png_pipe"),
-            [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => ("image/gif", "gif"),
-            [b'B', b'M', ..] => ("image/bmp", "bmp_pipe"),
-            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => {
-                ("image/webp", "webp_pipe")
-            }
-            _ => return None,
-        };
-        Some(Self { mime_type, demuxer, image: true })
+fn storage_name(id: i32, media_type: &str, filename: &str) -> ApiResult<String> {
+    if media_type == "image" {
+        return Ok(format!("{id}.webp"));
     }
+    let (extension, _, _) = video_format(filename)?;
+    Ok(format!("{id}.{extension}"))
+}
 
-    fn detect(path: &Path, filename: &str) -> ApiResult<Self> {
-        let mut signature = [0; 12];
-        std::fs::File::open(path)
-            .map_err(ApiError::internal)?
-            .read_exact(&mut signature)
-            .map_err(|error| match error.kind() {
-                io::ErrorKind::UnexpectedEof => ApiError::BadRequest,
-                _ => ApiError::internal(error),
-            })?;
-        if let Some(format) = Self::image(&signature) {
-            return Ok(format);
-        }
-        let extension = Path::new(filename)
-            .extension()
-            .and_then(|value| value.to_str())
-            .ok_or(ApiError::BadRequest)?;
-        let (mime_type, demuxer) = match extension.to_ascii_lowercase().as_str() {
-            "mp4" | "m4v" => ("video/mp4", "mov"),
-            "mov" => ("video/quicktime", "mov"),
-            "mkv" => ("video/x-matroska", "matroska"),
-            "webm" => ("video/webm", "matroska"),
-            "avi" => ("video/x-msvideo", "avi"),
-            _ => return Err(ApiError::BadRequest),
-        };
-        Ok(Self {
-            mime_type,
-            demuxer,
-            image: false,
-        })
+pub fn path(id: i32, media_type: &str, filename: &str) -> ApiResult<PathBuf> {
+    Ok(root()?.join(storage_name(id, media_type, filename)?))
+}
+
+pub async fn read_icon(id: Option<i32>) -> ApiResult<Option<Vec<u8>>> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    match fs::read(path(id, "image", "")?).await {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(ApiError::internal(error)),
     }
 }
 
@@ -178,15 +166,59 @@ fn ffmpeg(directory: &Path, demuxer: &str) -> Command {
     command
 }
 
-pub fn prepare(directory: &Path, filename: String) -> ApiResult<NewMediaAsset> {
-    let format = MediaFormat::detect(&directory.join(ORIGINAL), &filename)?;
+pub fn prepare(
+    directory: &Path,
+    filename: String,
+    target: UploadTarget,
+) -> ApiResult<NewMediaAsset> {
+    let file = std::fs::File::open(directory.join(ORIGINAL)).map_err(ApiError::internal)?;
+    let reader = image_service::reader(BufReader::new(file)).map_err(ApiError::internal)?;
+    if reader.format().is_some() {
+        let (image, captured_at) =
+            image_service::decode(reader).map_err(|_| ApiError::BadRequest)?;
+        let icon = matches!(target, UploadTarget::Icon);
+        let image = if icon {
+            image_service::fit(image, 128, 128)
+        } else {
+            image
+        };
+        let thumbnail = if icon {
+            None
+        } else {
+            Some(image_service::thumbnail(&image).map_err(ApiError::internal)?)
+        };
+        let data = image_service::encode_webp(&image).map_err(|_| ApiError::BadRequest)?;
+        std::fs::write(directory.join(PROCESSED_IMAGE), &data).map_err(ApiError::internal)?;
+        return Ok(NewMediaAsset {
+            media_type: "image",
+            filename: Path::new(&filename)
+                .with_extension("webp")
+                .to_string_lossy()
+                .into_owned(),
+            mime_type: WEBP_MIME_TYPE,
+            size_bytes: data.len() as i64,
+            width: image.width() as i32,
+            height: image.height() as i32,
+            duration_ms: None,
+            captured_at,
+            thumbnail,
+        });
+    }
+    if !matches!(target, UploadTarget::Gallery) {
+        return Err(ApiError::BadRequest);
+    }
+    prepare_video(directory, filename)
+}
+
+fn prepare_video(directory: &Path, filename: String) -> ApiResult<NewMediaAsset> {
+    let (_, mime_type, demuxer) = video_format(&filename)?;
     let probe = run(Command::new("ffprobe").current_dir(directory).args([
         "-v",
         "error",
         "-protocol_whitelist",
         "file",
         "-f",
-        format.demuxer,
+        demuxer,
         "-select_streams",
         "V:0",
         "-show_format",
@@ -201,38 +233,37 @@ pub fn prepare(directory: &Path, filename: String) -> ApiResult<NewMediaAsset> {
         return Err(ApiError::BadRequest);
     }
 
-    let duration_ms = if format.image {
-        None
-    } else {
-        Some(
-            [stream.duration.as_deref(), probe.format.duration.as_deref()]
-                .into_iter()
-                .flatten()
-                .filter_map(|value| value.parse::<f64>().ok())
-                .map(|seconds| (seconds * 1000.0).round())
-                .find(|ms| (1.0..i64::MAX as f64).contains(ms))
-                .ok_or(ApiError::BadRequest)? as i64,
-        )
-    };
-    let thumbnail = run(ffmpeg(directory, format.demuxer).args([
-        "-vf", "metadata=mode=print:key=ExifIFD/DateTimeOriginal:file=-,scale=256:256:force_original_aspect_ratio=increase:reset_sar=1,crop=256:256",
-        "-c:v", "mjpeg", "-threads", "1", "-q:v", "3", "-update", "1", THUMBNAIL,
+    let duration_ms = [stream.duration.as_deref(), probe.format.duration.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|value| value.parse::<f64>().ok())
+        .map(|seconds| (seconds * 1000.0).round())
+        .find(|ms| (1.0..i64::MAX as f64).contains(ms))
+        .ok_or(ApiError::BadRequest)? as i64;
+    let size = image_service::THUMBNAIL_SIZE;
+    let filter = format!(
+        "scale={size}:{size}:force_original_aspect_ratio=increase:reset_sar=1,crop={size}:{size}"
+    );
+    let frame = run(ffmpeg(directory, demuxer).args([
+        "-vf",
+        &filter,
+        "-c:v",
+        "bmp",
+        "-threads",
+        "1",
+        "-f",
+        "image2pipe",
+        "pipe:1",
     ]))?;
-    if !directory.join(THUMBNAIL).is_file() {
-        return Err(ApiError::BadRequest);
-    }
-    let captured_at = String::from_utf8_lossy(&thumbnail.stdout)
-        .lines()
-        .find_map(|line| line.strip_prefix("ExifIFD/DateTimeOriginal="))
-        .and_then(|date| NaiveDateTime::parse_from_str(date.trim(), "%Y:%m:%d %H:%M:%S").ok())
-        .or_else(|| {
-            [stream.tags.as_ref(), probe.format.tags.as_ref()]
-                .into_iter()
-                .flatten()
-                .filter_map(|tags| tags.creation_time.as_deref())
-                .find_map(|date| DateTime::parse_from_rfc3339(date).ok())
-                .map(|date| date.naive_local())
-        });
+    let reader = image_service::reader(Cursor::new(frame.stdout)).map_err(ApiError::internal)?;
+    let (image, _) = image_service::decode(reader).map_err(|_| ApiError::BadRequest)?;
+    let thumbnail = image_service::encode_webp(&image).map_err(ApiError::internal)?;
+    let captured_at = [stream.tags.as_ref(), probe.format.tags.as_ref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|tags| tags.creation_time.as_deref())
+        .find_map(|date| DateTime::parse_from_rfc3339(date).ok())
+        .map(|date| date.naive_local());
     let rotate = stream
         .side_data_list
         .iter()
@@ -249,129 +280,56 @@ pub fn prepare(directory: &Path, filename: String) -> ApiResult<NewMediaAsset> {
         .map_err(ApiError::internal)?
         .len();
     Ok(NewMediaAsset {
-        media_type: if format.image { "image" } else { "video" },
+        media_type: "video",
         filename,
-        mime_type: format.mime_type,
+        mime_type,
         size_bytes: size as i64,
         width,
         height,
-        duration_ms,
+        duration_ms: Some(duration_ms),
         captured_at,
+        thumbnail: Some(thumbnail),
     })
-}
-
-pub fn prepare_icon(filename: String, data: &[u8]) -> ApiResult<NewMediaAsset> {
-    const PNG_HEADER: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR";
-    if data.len() < 33 || !data.starts_with(PNG_HEADER) {
-        return Err(ApiError::BadRequest);
-    }
-    let width = i32::from_be_bytes(data[16..20].try_into().unwrap());
-    let height = i32::from_be_bytes(data[20..24].try_into().unwrap());
-    if width <= 0
-        || height <= 0
-        || i64::from(width) * i64::from(height) > i64::from(ICON_MAX_PIXELS)
-    {
-        return Err(ApiError::BadRequest);
-    }
-
-    let mut decoder = Command::new("ffmpeg")
-        .args([
-            "-nostdin",
-            "-v",
-            "error",
-            "-xerror",
-            "-threads",
-            "1",
-            "-err_detect",
-            "crccheck+explode",
-            "-protocol_whitelist",
-            "pipe",
-            "-f",
-            "png_pipe",
-            "-max_pixels",
-            &ICON_MAX_PIXELS.to_string(),
-            "-i",
-            "pipe:0",
-            "-frames:v",
-            "1",
-            "-f",
-            "null",
-            "-",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(ApiError::internal)?;
-    let written = decoder.stdin.take().unwrap().write_all(data);
-    let status = decoder.wait().map_err(ApiError::internal)?;
-    if !status.success() {
-        return Err(ApiError::BadRequest);
-    }
-    written.map_err(ApiError::internal)?;
-
-    Ok(NewMediaAsset {
-        media_type: "image",
-        filename,
-        mime_type: "image/png",
-        size_bytes: data.len() as i64,
-        width,
-        height,
-        duration_ms: None,
-        captured_at: None,
-    })
-}
-
-pub fn webp_preview(directory: &Path) -> ApiResult<Vec<u8>> {
-    Ok(run(ffmpeg(directory, "webp_pipe").args([
-        "-vf",
-        "scale=w='min(iw,4096)':h='min(ih,4096)':force_original_aspect_ratio=decrease:reset_sar=1",
-        "-c:v",
-        "png",
-        "-threads",
-        "1",
-        "-f",
-        "image2pipe",
-        "pipe:1",
-    ]))?
-    .stdout)
-}
-
-pub fn product_image(data: Bytes, thumbnail: bool) -> ApiResult<(&'static str, Bytes)> {
-    let format = MediaFormat::image(&data).ok_or(ApiError::BadRequest)?;
-    if !thumbnail && format.mime_type != "image/webp" {
-        return Ok((format.mime_type, data));
-    }
-    let staging = StagingDirectory::new(&std::env::temp_dir()).map_err(ApiError::internal)?;
-    std::fs::write(staging.path().join(ORIGINAL), data).map_err(ApiError::internal)?;
-    if !thumbnail {
-        return Ok(("image/png", webp_preview(staging.path())?.into()));
-    }
-    let output = run(ffmpeg(staging.path(), format.demuxer).args([
-        "-xerror", "-vf", "scale=256:256:force_original_aspect_ratio=increase:reset_sar=1,crop=256:256",
-        "-c:v", "mjpeg", "-threads", "1", "-q:v", "3", "-f", "image2pipe", "pipe:1",
-    ]))?;
-    if output.stdout.is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-    Ok(("image/jpeg", output.stdout.into()))
 }
 
 pub async fn publish(
     pool: PgPool,
     root: PathBuf,
-    mut staging: StagingDirectory,
+    staging: StagingDirectory,
     asset: NewMediaAsset,
+    target: UploadTarget,
 ) -> ApiResult<i32> {
     // Complete publication even when the response is no longer needed.
     tokio::spawn(async move {
         let mut tx = pool.begin().await?;
-        let id = repository::insert(&mut *tx, &asset, None, None).await?;
-        staging
-            .relocate(root.join(id.to_string()))
+        let album_id = match target {
+            UploadTarget::Gallery => None,
+            UploadTarget::Icon => Some(repository::system_album_id(&mut *tx, ICONS_ALBUM).await?),
+            UploadTarget::Product(_) => {
+                Some(repository::system_album_id(&mut *tx, PRODUCTS_ALBUM).await?)
+            }
+        };
+        let id = repository::insert(&mut *tx, &asset, album_id).await?;
+        if let UploadTarget::Product(product_id) = target
+            && !product_repository::set_image(&mut *tx, product_id, Some(id)).await?
+        {
+            return Err(ApiError::NotFound);
+        }
+        let source = if asset.media_type == "image" {
+            PROCESSED_IMAGE
+        } else {
+            ORIGINAL
+        };
+        let destination = root.join(storage_name(id, asset.media_type, &asset.filename)?);
+        fs::rename(staging.path().join(source), &destination)
+            .await
             .map_err(ApiError::internal)?;
-        tx.commit().await?;
-        staging.keep();
+        if let Err(error) = tx.commit().await {
+            if let Err(cleanup) = fs::remove_file(&destination).await {
+                eprintln!("Could not remove unpublished media asset {id}: {cleanup}");
+            }
+            return Err(error.into());
+        }
         Ok(id)
     })
     .await
@@ -394,19 +352,14 @@ pub async fn delete(pool: PgPool, ids: Vec<i32>) -> ApiResult<()> {
         if deleted.len() != ids.len() {
             return Err(ApiError::NotFound);
         }
-        let file_ids: Vec<i32> = deleted
+        let names = deleted
             .into_iter()
-            .filter_map(|(id, stored_on_disk)| stored_on_disk.then_some(id))
-            .collect();
-        if file_ids.is_empty() {
-            tx.commit().await?;
-            return Ok(());
-        }
+            .map(|(id, media_type, filename)| storage_name(id, &media_type, &filename))
+            .collect::<ApiResult<Vec<_>>>()?;
         let root = root()?;
         let staging = StagingDirectory::new(&root).map_err(ApiError::internal)?;
         let mut relocated = Vec::new();
-        for id in file_ids {
-            let name = id.to_string();
+        for name in names {
             match fs::rename(root.join(&name), staging.path().join(&name)).await {
                 Ok(()) => relocated.push(name),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => (),

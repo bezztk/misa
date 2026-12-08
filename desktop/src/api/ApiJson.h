@@ -30,10 +30,10 @@ inline QByteArray toBytes(const QJsonValue &value) {
 }
 
 inline IconAppearance toIconAppearance(const QJsonObject &object) {
-    QPixmap png;
+    QPixmap icon;
     const QByteArray data = toBytes(object["icon"]);
-    if (!data.isEmpty()) png.loadFromData(data, "PNG");
-    return {object["icon_id"].toInt(), QColor(object["icon_color"].toString()), QIcon(png)};
+    if (!data.isEmpty()) icon.loadFromData(data, "WEBP");
+    return {object["icon_id"].toInt(), QColor(object["icon_color"].toString()), QIcon(icon)};
 }
 
 inline QJsonObject fromIconAppearance(const IconAppearance &appearance) {
