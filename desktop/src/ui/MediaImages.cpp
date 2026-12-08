@@ -2,6 +2,7 @@
 #include "ImageLightbox.h"
 #include "Theme.h"
 
+#include "../api/ApiClient.h"
 #include "../models/Media.h"
 #include "resources/Icons.h"
 
@@ -15,14 +16,19 @@
 #include <QGridLayout>
 #include <QImage>
 #include <QImageReader>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
+#include <QPointer>
 #include <QScreen>
 #include <QStandardPaths>
 #include <QStyle>
+#include <QTemporaryDir>
+#include <QTimer>
 #include <QtConcurrentRun>
 
+#include <memory>
 #include <utility>
 
 namespace {
@@ -133,16 +139,20 @@ MediaImage::MediaImage(QWidget *parent, const Qt::AspectRatioMode mode)
 }
 
 void MediaImage::setFile(const QString &file, const QSize &maximumSize) {
-    const int currentRequest = ++requestId;
-    image = {};
-    hover.clearPreview();
-    update();
+    setPixmap({});
+    const int currentRequest = requestId;
     loadMediaPixmap(*this, file, maximumSize, [this, currentRequest](const QPixmap &pixmap) {
         if (currentRequest == requestId) {
-            image = pixmap;
-            update();
+            setPixmap(pixmap);
         }
     });
+}
+
+void MediaImage::setPixmap(const QPixmap &pixmap) {
+    ++requestId;
+    image = pixmap;
+    hover.clearPreview();
+    update();
 }
 
 void MediaImage::enableExpandHover() {
@@ -228,6 +238,36 @@ void showMediaImage(QWidget *parent, const QString &file) {
         } else {
             lightbox.setPixmap(pixmap);
         }
+    });
+    lightbox.exec();
+}
+
+void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id, const bool webp) {
+    const auto download = std::make_shared<QTemporaryDir>();
+    if (!download->isValid()) {
+        QMessageBox::warning(parent, "Bild öffnen", download->errorString());
+        return;
+    }
+    const QString path = download->filePath(webp ? QStringLiteral("preview.png") : QStringLiteral("original"));
+    ImageLightbox lightbox(*parent);
+    const QScreen *screen = parent->screen();
+    const QSize maximum = screen->size() * screen->devicePixelRatio();
+    const QPointer<ImageLightbox> dialog(&lightbox);
+    apiClient.downloadMediaImage(id, webp, path, [dialog, path, download, maximum](const bool success) {
+        if (!dialog) return;
+        if (!success) {
+            QTimer::singleShot(0, dialog, &QDialog::reject);
+            return;
+        }
+        loadMediaPixmap(*dialog, path, maximum, [dialog, download](const QPixmap &pixmap) {
+            if (!dialog) return;
+            if (pixmap.isNull()) {
+                dialog->reject();
+                QMessageBox::warning(dialog->parentWidget(), "Bild öffnen", "Das Bild konnte nicht angezeigt werden.");
+            } else {
+                dialog->setPixmap(pixmap);
+            }
+        }, true);
     });
     lightbox.exec();
 }

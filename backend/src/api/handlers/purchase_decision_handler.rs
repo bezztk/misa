@@ -52,6 +52,13 @@ pub async fn finish(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn delete(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<StatusCode> {
+    if !repository::delete(&pool, id).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn add_product(
     State(pool): State<PgPool>,
     Path((id, product_id)): Path<(i32, i32)>,

@@ -331,12 +331,14 @@ public:
     void getProducts(QObject &context, std::function<void(std::optional<std::vector<Product>>)> finished);
     void getProductCategories(QObject &context,
                               std::function<void(std::optional<std::vector<ProductCategory>>)> finished);
-    void createProductCategory(const QString &name, QObject &context, std::function<void(int)> finished);
+    void saveProductCategory(int id, const QString &name, QObject &context, std::function<void(bool)> finished);
+    void deleteProductCategory(int id, QObject &context, std::function<void(bool)> finished);
     void getFoodItem(int productId, QObject &context, std::function<void(bool, QJsonObject)> finished);
     void lookupProduct(const QString &gtin, QObject &context,
                        std::function<void(int, ProductImportPreview)> finished);
     void saveProduct(const Product &product, const QJsonObject &nutrition, QObject &context,
                      std::function<void(int)> finished);
+    void deleteProduct(int id, QObject &context, std::function<void(int)> finished);
     void getProductImage(const QUrl &url, QObject &context, std::function<void(QImage)> finished);
     void uploadProductImage(const QImage &image, QObject &context, std::function<void(int)> finished);
     void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
@@ -346,6 +348,7 @@ public:
     void savePurchaseDecision(const PurchaseDecision &decision, QObject &context, std::function<void(int)> finished);
     void finishPurchaseDecision(int id, PurchaseDecisionStatus status, QObject &context,
                                 std::function<void(bool)> finished);
+    void deletePurchaseDecision(int id, QObject &context, std::function<void(bool)> finished);
     void changePurchaseDecisionProduct(int decisionId, int productId, bool add, QObject &context,
                                        std::function<void(bool)> finished);
     void finishShoppingListItem(int itemId, ShoppingListStatus status, QObject &context,

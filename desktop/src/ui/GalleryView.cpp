@@ -4,7 +4,6 @@
 #include "CoverCard.h"
 #include "DialogUtils.h"
 #include "IconPicker.h"
-#include "ImageLightbox.h"
 #include "MediaImages.h"
 #include "Theme.h"
 #include "UiLocale.h"
@@ -29,19 +28,15 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPersistentModelIndex>
-#include <QPointer>
 #include <QPushButton>
-#include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSlider>
 #include <QStyledItemDelegate>
-#include <QTemporaryDir>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QVideoWidget>
 
-#include <memory>
 #include <optional>
 
 namespace {
@@ -637,33 +632,7 @@ void GalleryView::openMedia(const QModelIndex &index) {
 }
 
 void GalleryView::openImage(const MediaAsset &asset) {
-    const auto download = std::make_shared<QTemporaryDir>();
-    if (!download->isValid()) {
-        QMessageBox::warning(this, "Bild öffnen", download->errorString());
-        return;
-    }
-    const bool webp = asset.mimeType == "image/webp";
-    const QString path = download->filePath(webp ? QStringLiteral("preview.png") : QStringLiteral("original"));
-    ImageLightbox lightbox(*this);
-    const QSize maximum = screen()->size() * screen()->devicePixelRatio();
-    const QPointer<ImageLightbox> dialog(&lightbox);
-    apiClient.downloadMediaImage(asset.id, webp, path, [dialog, path, download, maximum](const bool success) {
-        if (!dialog) return;
-        if (!success) {
-            QTimer::singleShot(0, dialog, &QDialog::reject);
-            return;
-        }
-        loadMediaPixmap(*dialog, path, maximum, [dialog, download](const QPixmap &pixmap) {
-            if (!dialog) return;
-            if (pixmap.isNull()) {
-                dialog->reject();
-                QMessageBox::warning(dialog->parentWidget(), "Bild öffnen", "Das Bild konnte nicht angezeigt werden.");
-            } else {
-                dialog->setPixmap(pixmap);
-            }
-        }, true);
-    });
-    lightbox.exec();
+    showMediaAssetImage(this, apiClient, asset.id, asset.mimeType == "image/webp");
 }
 
 void GalleryView::playVideo(const MediaAsset &asset) {

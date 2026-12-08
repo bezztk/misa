@@ -101,11 +101,18 @@ void ApiClient::getProductCategories(QObject &context,
         });
 }
 
-void ApiClient::createProductCategory(const QString &name, QObject &context, std::function<void(int)> finished) {
-    sendShoppingChange("/product-categories", "POST", {{"name", name}}, context,
-        [finished = std::move(finished)](const int status, const QJsonDocument &data) {
-            finished(status == 201 ? data.object().value("id").toInt() : 0);
+void ApiClient::saveProductCategory(const int id, const QString &name, QObject &context,
+                                    std::function<void(bool)> finished) {
+    sendShoppingChange(id ? QString("/product-categories/%1").arg(id) : "/product-categories",
+        id ? "PUT" : "POST", {{"name", name}}, context,
+        [finished = std::move(finished)](const int status, const QJsonDocument &) {
+            finished(status == 201 || status == 204);
         });
+}
+
+void ApiClient::deleteProductCategory(const int id, QObject &context, std::function<void(bool)> finished) {
+    sendShoppingChange(QString("/product-categories/%1").arg(id), "DELETE", {}, context,
+        [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status == 204); });
 }
 
 void ApiClient::getFoodItem(const int productId, QObject &context, std::function<void(bool, QJsonObject)> finished) {
@@ -146,6 +153,11 @@ void ApiClient::saveProduct(const Product &product, const QJsonObject &nutrition
     }
     sendShoppingChange(product.id ? QString("/products/%1").arg(product.id) : "/products",
         product.id ? "PUT" : "POST", body, context,
+        [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
+}
+
+void ApiClient::deleteProduct(const int id, QObject &context, std::function<void(int)> finished) {
+    sendShoppingChange(QString("/products/%1").arg(id), "DELETE", {}, context,
         [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
 }
 
@@ -254,6 +266,11 @@ void ApiClient::finishPurchaseDecision(const int id, const PurchaseDecisionStatu
                                        std::function<void(bool)> finished) {
     sendShoppingChange(QString("/purchase-decisions/%1").arg(id), "PATCH", {{"status", static_cast<int>(status)}},
         context, [finished = std::move(finished)](const int code, const QJsonDocument &) { finished(code == 204); });
+}
+
+void ApiClient::deletePurchaseDecision(const int id, QObject &context, std::function<void(bool)> finished) {
+    sendShoppingChange(QString("/purchase-decisions/%1").arg(id), "DELETE", {}, context,
+        [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status == 204); });
 }
 
 void ApiClient::changePurchaseDecisionProduct(const int decisionId, const int productId, const bool add,

@@ -170,6 +170,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, &MainWindow::openTasks);
     connect(navigation, &NavigationSidebar::openPersonsRequested, this, &MainWindow::openPersons);
     connect(navigation, &NavigationSidebar::openShoppingRequested, this, &MainWindow::openShopping);
+    connect(navigation, &NavigationSidebar::createProductRequested, this, [this] { openShopping()->createProduct(); });
+    connect(navigation, &NavigationSidebar::importProductRequested, this, [this] { openShopping()->importProduct(); });
+    connect(navigation, &NavigationSidebar::manageProductCategoriesRequested, this,
+            [this] { openShopping()->manageCategories(); });
+    connect(navigation, &NavigationSidebar::createPurchaseDecisionRequested, this,
+            [this] { openShopping()->createDecision(); });
     connect(navigation, &NavigationSidebar::createPersonRequested,
             this, [this] { openPersons()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::openContextsRequested,
@@ -511,10 +517,10 @@ PersonView *MainWindow::openPersons() {
     ));
 }
 
-void MainWindow::openShopping() {
-    workspaceManager->openView(
-        "shopping", "Einkauf", Icons::get(Icons::Inbox), [this] { return new ShoppingView(apiClient); }
-    );
+ShoppingView *MainWindow::openShopping() {
+    return static_cast<ShoppingView *>(workspaceManager->openView(
+        "shopping", "Einkauf", Icons::get(Icons::ShoppingCart), [this] { return new ShoppingView(apiClient); }
+    ));
 }
 
 ContextView *MainWindow::openContexts() {

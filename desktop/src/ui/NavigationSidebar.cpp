@@ -358,7 +358,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
-    auto *shoppingSection = new NavigationCard("Einkauf", Icons::get(Icons::Inbox), cardContainer);
+    auto *shoppingSection = new NavigationCard("Einkauf", Icons::get(Icons::ShoppingCart), cardContainer);
     auto *learningSection = new LearningNavigationSection(apiClient, cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
     auto *sourcesSection = new NavigationCard(
@@ -410,6 +410,18 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         menu.addAction("Kategorien verwalten", this, &NavigationSidebar::manageSourceCategoriesRequested);
         menu.exec(position);
     };
+    const auto showShoppingMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Add), "Produkt erstellen", this, &NavigationSidebar::createProductRequested);
+        menu.addAction(Icons::get(Icons::Download), "Produkt per GTIN abrufen", this,
+                       &NavigationSidebar::importProductRequested);
+        menu.addAction(Icons::get(Icons::Category), "Kategorieverwaltung", this,
+                       &NavigationSidebar::manageProductCategoriesRequested);
+        menu.addSeparator();
+        menu.addAction(Icons::get(Icons::Add), "Kaufentscheidung erstellen", this,
+                       &NavigationSidebar::createPurchaseDecisionRequested);
+        menu.exec(position);
+    };
     for (const auto &[key, section] : mainSections) {
         sections.insert(key, section);
         cardLayout->addWidget(section);
@@ -420,6 +432,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             connect(button, &QToolButton::customContextMenuRequested, this,
                     [button, showPersonMenu](const QPoint &position) {
                         showPersonMenu(button->mapToGlobal(position));
+                    });
+        }
+        if (section == shoppingSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showShoppingMenu](const QPoint &position) {
+                        showShoppingMenu(button->mapToGlobal(position));
                     });
         }
         if (section == musicSection) {
@@ -447,6 +466,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openTasksRequested);
     connect(personsSection, &NavigationCard::activated, this, &NavigationSidebar::openPersonsRequested);
     connect(shoppingSection, &NavigationCard::activated, this, &NavigationSidebar::openShoppingRequested);
+    connect(shoppingSection, &NavigationCard::contextMenuRequested, this, showShoppingMenu);
     connect(personsSection, &NavigationCard::contextMenuRequested, this, showPersonMenu);
     connect(contextsSection, &NavigationCard::activated,
             this, &NavigationSidebar::openContextsRequested);

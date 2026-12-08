@@ -127,6 +127,10 @@ signals:
     void openTasksRequested();
     void openPersonsRequested();
     void openShoppingRequested();
+    void createProductRequested();
+    void importProductRequested();
+    void manageProductCategoriesRequested();
+    void createPurchaseDecisionRequested();
     void createPersonRequested();
     void openContextsRequested();
     void createContextRequested();

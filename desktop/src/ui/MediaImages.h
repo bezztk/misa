@@ -9,6 +9,7 @@
 #include <functional>
 #include <vector>
 
+class ApiClient;
 class QGridLayout;
 class QPainter;
 struct Media;
@@ -18,6 +19,7 @@ QString mediaImageFile(const QString &relativePath);
 void loadMediaPixmap(QObject &owner, const QString &file, const QSize &maximumSize,
                      std::function<void(const QPixmap &)> ready, bool orient = false);
 void showMediaImage(QWidget *parent, const QString &file);
+void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, int id, bool webp = false);
 
 QRect mediaImageCrop(const QPixmap &image, const QSize &target);
 
@@ -39,6 +41,7 @@ class MediaImage final : public QAbstractButton {
 public:
     explicit MediaImage(QWidget *parent, Qt::AspectRatioMode mode = Qt::KeepAspectRatioByExpanding);
     void setFile(const QString &file, const QSize &maximumSize);
+    void setPixmap(const QPixmap &pixmap);
     void enableExpandHover();
 
 protected:

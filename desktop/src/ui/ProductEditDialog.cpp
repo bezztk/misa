@@ -2,6 +2,8 @@
 
 #include "DialogUtils.h"
 #include "ExpansionButton.h"
+#include "ImageLightbox.h"
+#include "MediaImages.h"
 #include "UiLocale.h"
 #include "../api/ApiClient.h"
 #include "resources/Icons.h"
@@ -96,7 +98,7 @@ private:
     QCheckBox *includeNutrition;
     QComboBox *referenceUnit;
     std::array<QLineEdit *, nutrients.size()> nutrientFields;
-    QLabel *imagePreview;
+    MediaImage *imagePreview;
     QLabel *imageDescription;
     QPushButton *clearImage;
     QImage pendingImage;
@@ -172,9 +174,19 @@ void ProductEditDialog::addImageField(QFormLayout &form, const QUrl &importImage
     auto *imageRow = new QWidget(formContents);
     auto *layout = new QHBoxLayout(imageRow);
     layout->setContentsMargins(0, 0, 0, 0);
-    imagePreview = new QLabel(imageRow);
-    imagePreview->setFixedSize(72, 72);
-    imagePreview->setAlignment(Qt::AlignCenter);
+    imagePreview = new MediaImage(imageRow, Qt::KeepAspectRatio);
+    imagePreview->setFixedSize(112, 80);
+    imagePreview->setAccessibleName("Produktbild vergrößern");
+    imagePreview->enableExpandHover();
+    connect(imagePreview, &MediaImage::clicked, this, [this] {
+        if (product.imageId) {
+            showMediaAssetImage(this, apiClient, product.imageId);
+        } else if (!pendingImage.isNull()) {
+            ImageLightbox lightbox(*this);
+            lightbox.setPixmap(QPixmap::fromImage(pendingImage));
+            lightbox.exec();
+        }
+    });
     layout->addWidget(imagePreview);
     auto *options = new QVBoxLayout;
     imageDescription = new QLabel(imageRow);
@@ -293,12 +305,8 @@ void ProductEditDialog::addNutrition(QVBoxLayout &layout, const QJsonObject &nut
 }
 
 void ProductEditDialog::showImage(const QPixmap &pixmap, const QString &description) {
+    imagePreview->setPixmap(pixmap);
     imagePreview->setVisible(!pixmap.isNull());
-    if (pixmap.isNull()) {
-        imagePreview->clear();
-    } else {
-        imagePreview->setPixmap(pixmap.scaled(imagePreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    }
     imageDescription->setText(description);
     clearImage->setEnabled(product.imageId || !pendingImage.isNull() || imageLoading);
     buttons->button(QDialogButtonBox::Save)->setEnabled(!saving && !imageLoading);

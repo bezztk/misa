@@ -54,6 +54,14 @@ pub async fn finish(pool: &PgPool, id: i32, status: i32) -> Result<bool, sqlx::E
     Ok(result.rows_affected() != 0)
 }
 
+pub async fn delete(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("DELETE FROM purchase_decisions WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() != 0)
+}
+
 pub async fn add_product(pool: &PgPool, id: i32, product_id: i32) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO purchase_decision_products (purchase_decision_id, product_id) VALUES ($1, $2)

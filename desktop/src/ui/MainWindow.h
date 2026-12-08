@@ -16,6 +16,7 @@ class ChromeBar;
 class WorkspaceManager;
 class TaskView;
 class PersonView;
+class ShoppingView;
 class BooksView;
 class BookReader;
 class ContextView;
@@ -51,7 +52,7 @@ private:
     void positionToast();
     TaskView *openTasks();
     PersonView *openPersons();
-    void openShopping();
+    ShoppingView *openShopping();
     ContextView *openContexts();
     CalendarView *openCalendar();
     void openJournal();

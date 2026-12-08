@@ -283,6 +283,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/arrows-up-pursuit.png
         assets/icons/features/blueprint.png
         assets/icons/features/book.png
+        assets/icons/features/box-product.png
         assets/icons/features/bookmark.png
         assets/icons/features/bookmark-selected.png
         assets/icons/features/brain.png
@@ -326,6 +327,8 @@ qt_add_resources(desktop "icons"
         assets/icons/features/rss.png
         assets/icons/features/save.png
         assets/icons/features/search.png
+        assets/icons/features/shopping-cart.png
+        assets/icons/features/shopping-list.png
         assets/icons/features/shuffle.png
         assets/icons/features/sprout.png
         assets/icons/features/thoughts.png

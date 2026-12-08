@@ -151,7 +151,9 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         )
         .route(
             "/purchase-decisions/{id}",
-            put(purchase_decision_handler::update).patch(purchase_decision_handler::finish),
+            put(purchase_decision_handler::update)
+                .patch(purchase_decision_handler::finish)
+                .delete(purchase_decision_handler::delete),
         )
         .route(
             "/purchase-decisions/{id}/products/{product_id}",
