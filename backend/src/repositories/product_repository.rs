@@ -6,7 +6,7 @@ use crate::models::product::{
 use crate::repositories::entity_repository;
 use serde_json::Value;
 use sqlx::types::Json;
-use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 
 pub async fn list_categories(pool: &PgPool) -> Result<Vec<ProductCategory>, sqlx::Error> {
     sqlx::query_as("SELECT id, parent_id, name FROM product_categories ORDER BY name, id")
@@ -40,10 +40,10 @@ pub async fn delete_category(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error
 }
 
 pub async fn list_products(pool: &PgPool) -> Result<Vec<ProductSummary>, sqlx::Error> {
-    let rows = sqlx::query_scalar::<_, Json<ProductSummary>>(
-        "SELECT to_jsonb(product) || jsonb_build_object(
-             'lowest_price', sources.lowest_price, 'sources', COALESCE(sources.entries, '[]'::jsonb)
-         )
+    sqlx::query_as(
+        "SELECT product.id, product.category_id, product.name, product.brand,
+                product.rating, product.rating_reason, product.image IS NOT NULL AS has_image,
+                sources.lowest_price, COALESCE(sources.entries, '[]'::jsonb) AS sources
          FROM products product
          CROSS JOIN LATERAL (
              SELECT MIN(source.price)::text AS lowest_price,
@@ -54,22 +54,22 @@ pub async fn list_products(pool: &PgPool) -> Result<Vec<ProductSummary>, sqlx::E
          ORDER BY product.name, product.id",
     )
     .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|Json(product)| product).collect())
+    .await
 }
 
 pub async fn get_product(pool: &PgPool, id: i32) -> Result<Option<ProductDetails>, sqlx::Error> {
-    let row = sqlx::query_scalar::<_, Json<ProductDetails>>(
-        "SELECT to_jsonb(product) || jsonb_build_object('sources', COALESCE((
-             SELECT jsonb_agg(to_jsonb(source) || jsonb_build_object('price', source.price::text) ORDER BY source.id)
-             FROM product_sources source WHERE source.product_id = product.id
-         ), '[]'::jsonb))
+    sqlx::query_as(
+        "SELECT product.id, product.category_id, product.name, product.brand,
+                product.rating, product.rating_reason, product.image IS NOT NULL AS has_image,
+                COALESCE((
+                    SELECT jsonb_agg(to_jsonb(source) || jsonb_build_object('price', source.price::text) ORDER BY source.id)
+                    FROM product_sources source WHERE source.product_id = product.id
+                ), '[]'::jsonb) AS sources
          FROM products product WHERE product.id = $1",
     )
     .bind(id)
     .fetch_optional(pool)
-    .await?;
-    Ok(row.map(|Json(product)| product))
+    .await
 }
 
 pub async fn create_product(pool: &PgPool, fields: &ProductFields) -> Result<i32, sqlx::Error> {
@@ -95,7 +95,8 @@ pub async fn update_product(
 ) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let previous = sqlx::query_scalar::<_, Json<Value>>(
-        "SELECT to_jsonb(products) FROM products WHERE id = $1 FOR UPDATE",
+        "SELECT jsonb_build_object('rating', rating, 'rating_reason', rating_reason)
+         FROM products WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *transaction)
@@ -110,7 +111,7 @@ pub async fn update_product(
              rating = input.rating, rating_reason = input.rating_reason
          FROM jsonb_populate_record(NULL::products, $2) AS input
          WHERE products.id = $1
-         RETURNING to_jsonb(products)",
+         RETURNING jsonb_build_object('rating', products.rating, 'rating_reason', products.rating_reason)",
     )
     .bind(id)
     .bind(Json(fields))
@@ -122,15 +123,22 @@ pub async fn update_product(
     Ok(true)
 }
 
-pub async fn set_image<'e>(
-    executor: impl PgExecutor<'e>,
-    id: i32,
-    image_id: Option<i32>,
-) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE products SET image_id = $2 WHERE id = $1")
+pub async fn get_image(pool: &PgPool, id: i32) -> Result<Option<Vec<u8>>, sqlx::Error> {
+    sqlx::query_scalar("SELECT image FROM products WHERE id = $1 AND image IS NOT NULL")
         .bind(id)
-        .bind(image_id)
-        .execute(executor)
+        .fetch_optional(pool)
+        .await
+}
+
+pub async fn set_image(
+    pool: &PgPool,
+    id: i32,
+    image: Option<&[u8]>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE products SET image = $2 WHERE id = $1")
+        .bind(id)
+        .bind(image)
+        .execute(pool)
         .await?;
     Ok(result.rows_affected() != 0)
 }

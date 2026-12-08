@@ -159,26 +159,11 @@ pub async fn upload(
         let id = repository::insert(&pool, &asset, Some(album_id), Some(&data)).await?;
         return Ok((StatusCode::CREATED, Json(IdResponse { id })));
     }
-    let id = store_upload(pool, query.filename, body, None).await?;
+    let id = store_upload(pool, query.filename, body).await?;
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
 }
 
-pub async fn upload_product_image(
-    State(pool): State<PgPool>,
-    Path(product_id): Path<i32>,
-    Query(query): Query<Upload>,
-    body: Body,
-) -> ApiResult<StatusCode> {
-    store_upload(pool, query.filename, body, Some(product_id)).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn store_upload(
-    pool: PgPool,
-    filename: String,
-    body: Body,
-    product_id: Option<i32>,
-) -> ApiResult<i32> {
+async fn store_upload(pool: PgPool, filename: String, body: Body) -> ApiResult<i32> {
     if !file_storage::valid_name(&filename) || filename.chars().any(char::is_control) {
         return Err(ApiError::BadRequest);
     }
@@ -189,12 +174,12 @@ async fn store_upload(
         .map_err(ApiError::internal)?;
     receive_file(body, file).await?;
     let (staging, asset) = tokio::task::spawn_blocking(move || {
-        let asset = service::prepare(staging.path(), filename, product_id.is_some())?;
+        let asset = service::prepare(staging.path(), filename)?;
         Ok::<_, ApiError>((staging, asset))
     })
     .await
     .map_err(ApiError::internal)??;
-    service::publish(pool, root, staging, asset, product_id).await
+    service::publish(pool, root, staging, asset).await
 }
 
 pub async fn rename_icon(

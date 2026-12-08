@@ -139,7 +139,13 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         )
         .route(
             "/products/{id}/image",
-            put(media_asset_handler::upload_product_image).delete(product_handler::delete_product_image),
+            get(product_handler::get_product_image)
+                .put(product_handler::upload_product_image)
+                .delete(product_handler::delete_product_image),
+        )
+        .route(
+            "/products/{id}/image/thumbnail",
+            get(product_handler::get_product_thumbnail),
         )
         .route(
             "/shopping-list",

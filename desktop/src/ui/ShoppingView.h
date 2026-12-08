@@ -38,7 +38,7 @@ private:
     void renderDecisions();
     void appendCatalogProductRow(const ProductSummary &entry);
     void appendDecisionProductRow(const ProductSummary &entry, int decisionId);
-    QWidget *createProductImage(int imageId, QWidget *parent, bool catalog = false);
+    QWidget *createProductImage(const Product &product, QWidget *parent, bool catalog = false);
     void attachProductMenu(QWidget &row, const Product &product, int decisionId = 0);
     void showProductMenu(const Product &product, int decisionId, const QPoint &position);
     void changeProductImage(int productId, bool remove);

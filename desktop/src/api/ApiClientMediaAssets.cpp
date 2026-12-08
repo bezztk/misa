@@ -105,7 +105,11 @@ void ApiClient::importMediaAsset(const QString &localFile, QObject &context, Loa
 }
 
 void ApiClient::getMediaThumbnail(const int id, QObject &context, std::function<void(const QPixmap &)> received) {
-    QNetworkRequest request(buildUrl(assetPath(id) + "/thumbnail"));
+    getImageThumbnail(assetPath(id) + "/thumbnail", context, std::move(received));
+}
+
+void ApiClient::getImageThumbnail(const QString &path, QObject &context, std::function<void(const QPixmap &)> received) {
+    QNetworkRequest request(buildUrl(path));
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
     auto *reply = manager.get(request);
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);

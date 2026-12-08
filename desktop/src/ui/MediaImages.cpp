@@ -253,7 +253,10 @@ void showMediaImage(QWidget *parent, const QString &file) {
     lightbox.exec();
 }
 
-void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id) {
+namespace {
+void showDownloadedImage(
+    QWidget *parent, const std::function<void(const QString &, ApiClient::LoadFinished)> &downloadImage
+) {
     const auto download = std::make_shared<QTemporaryDir>();
     if (!download->isValid()) {
         QMessageBox::warning(parent, "Bild öffnen", download->errorString());
@@ -264,7 +267,7 @@ void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id) {
     const QScreen *screen = parent->screen();
     const QSize maximum = screen->size() * screen->devicePixelRatio();
     const QPointer<ImageLightbox> dialog(&lightbox);
-    apiClient.downloadMediaImage(id, path, [dialog, path, download, maximum](const bool success) {
+    downloadImage(path, [dialog, path, download, maximum](const bool success) {
         if (!dialog) return;
         if (!success) {
             QTimer::singleShot(0, dialog, &QDialog::reject);
@@ -281,6 +284,19 @@ void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id) {
         }, true);
     });
     lightbox.exec();
+}
+}
+
+void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id) {
+    showDownloadedImage(parent, [&apiClient, id](const QString &path, ApiClient::LoadFinished finished) {
+        apiClient.downloadMediaImage(id, path, std::move(finished));
+    });
+}
+
+void showProductImage(QWidget *parent, ApiClient &apiClient, const int id) {
+    showDownloadedImage(parent, [&apiClient, id](const QString &path, ApiClient::LoadFinished finished) {
+        apiClient.downloadProductImage(id, path, std::move(finished));
+    });
 }
 
 MediaGallery::MediaGallery(QWidget *parent) : QWidget(parent) {

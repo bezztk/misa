@@ -765,7 +765,7 @@ CREATE TABLE media_albums
 );
 
 INSERT INTO media_albums (name, is_system, system_key)
-VALUES ('Icons', TRUE, 'icons'), ('Produktbilder', TRUE, 'products');
+VALUES ('Icons', TRUE, 'icons');
 
 CREATE TABLE media_assets
 (
@@ -815,12 +815,11 @@ CREATE TABLE products
     category_id   INT REFERENCES product_categories (id) ON DELETE RESTRICT,
     name          text NOT NULL,
     brand         text,
-    image_id      INT REFERENCES media_assets (id) ON DELETE SET NULL,
+    image         BYTEA,
     rating        INT CHECK (rating BETWEEN 1 AND 5),
     rating_reason text
 );
 CREATE INDEX idx_products_category_id ON products (category_id) WHERE category_id IS NOT NULL;
-CREATE INDEX idx_products_image_id ON products (image_id) WHERE image_id IS NOT NULL;
 
 CREATE TABLE product_sources
 (

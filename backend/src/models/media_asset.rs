@@ -3,7 +3,6 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize, Serializer};
 
 pub const ICONS_ALBUM: &str = "icons";
-pub const PRODUCTS_ALBUM: &str = "products";
 
 #[derive(Debug, Deserialize)]
 pub struct IconAppearance {

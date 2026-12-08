@@ -18,15 +18,16 @@ pub struct SaveProductCategory {
     pub name: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, sqlx::FromRow)]
 pub struct Product {
     pub id: i32,
-    pub image_id: Option<i32>,
+    pub has_image: bool,
     #[serde(flatten)]
+    #[sqlx(flatten)]
     pub fields: ProductFields,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, sqlx::FromRow)]
 pub struct ProductFields {
     pub category_id: Option<i32>,
     pub name: String,
@@ -41,18 +42,22 @@ pub struct SaveProductSources {
     pub removed_source_ids: Vec<i32>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, sqlx::FromRow)]
 pub struct ProductSummary {
     #[serde(flatten)]
+    #[sqlx(flatten)]
     pub product: Product,
     pub lowest_price: Option<String>,
+    #[sqlx(json)]
     pub sources: Vec<ProductSource>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, sqlx::FromRow)]
 pub struct ProductDetails {
     #[serde(flatten)]
+    #[sqlx(flatten)]
     pub product: Product,
+    #[sqlx(json)]
     pub sources: Vec<ProductSource>,
 }
 

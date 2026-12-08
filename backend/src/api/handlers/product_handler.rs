@@ -6,11 +6,16 @@ use crate::models::product::{
     ShoppingListItem,
 };
 use crate::repositories::product_repository;
+use crate::services::media_asset_service;
 use crate::validation::parse_http_url;
 use axum::Json;
+use axum::body::{Body, to_bytes};
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use sqlx::PgPool;
+
+const PRODUCT_IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 pub async fn list_categories(State(pool): State<PgPool>) -> ApiResult<Json<Vec<ProductCategory>>> {
     Ok(Json(product_repository::list_categories(&pool).await?))
@@ -109,6 +114,46 @@ pub async fn update_product_sources(
         .await
         .map_err(product_write_error)?;
     no_content(updated)
+}
+
+pub async fn upload_product_image(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    let data = to_bytes(body, PRODUCT_IMAGE_MAX_BYTES)
+        .await
+        .map_err(|_| ApiError::BadRequest)?;
+    let image = data.clone();
+    tokio::task::spawn_blocking(move || media_asset_service::product_image(image, true))
+        .await
+        .map_err(ApiError::internal)??;
+    no_content(product_repository::set_image(&pool, id, Some(&data)).await?)
+}
+
+pub async fn get_product_image(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<Response> {
+    serve_product_image(&pool, id, false).await
+}
+
+pub async fn get_product_thumbnail(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<Response> {
+    serve_product_image(&pool, id, true).await
+}
+
+async fn serve_product_image(pool: &PgPool, id: i32, thumbnail: bool) -> ApiResult<Response> {
+    let data = product_repository::get_image(pool, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let (mime_type, image) =
+        tokio::task::spawn_blocking(move || media_asset_service::product_image(data.into(), thumbnail))
+            .await
+            .map_err(ApiError::internal)??;
+    Ok(([(header::CONTENT_TYPE, mime_type)], image).into_response())
 }
 
 pub async fn delete_product_image(

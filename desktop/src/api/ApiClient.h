@@ -339,6 +339,8 @@ public:
                             const std::vector<int> &removedSources, QObject &context, std::function<void(int)> finished);
     void deleteProduct(int id, QObject &context, std::function<void(int)> finished);
     void setProductImage(int id, const QString &localFile, QObject &context, LoadFinished finished);
+    void getProductThumbnail(int id, QObject &context, std::function<void(const QPixmap &)> received);
+    void downloadProductImage(int id, const QString &localFile, LoadFinished finished);
     void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
     void addShoppingListItem(int productId, QObject &context, std::function<void(int)> finished);
     void getPurchaseDecisions(QObject &context,
@@ -406,6 +408,7 @@ private:
     void uploadLocalFile(QNetworkRequest request, const QByteArray &method, const QString &localFile,
                          QObject &context, LoadFinished finished);
     void downloadLocalFile(const QUrl &url, const QString &localFile, LoadFinished finished = {});
+    void getImageThumbnail(const QString &path, QObject &context, std::function<void(const QPixmap &)> received);
     void sendNextPlaybackEvent();
     void advancePlaybackEvent();
     void sendShortTermLearningChange(const QString &path, const QByteArray &method,
