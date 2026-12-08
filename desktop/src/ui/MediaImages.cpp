@@ -160,6 +160,11 @@ void MediaImage::enableExpandHover() {
     setCursor(Qt::PointingHandCursor);
 }
 
+void MediaImage::setTransparentBackground() {
+    transparentBackground = true;
+    update();
+}
+
 bool MediaImage::event(QEvent *event) {
     if (expandHover && (event->type() == QEvent::Enter || event->type() == QEvent::Leave)) {
         hover.animate(event->type() == QEvent::Enter);
@@ -171,13 +176,19 @@ void MediaImage::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    QPainterPath outline;
-    outline.addRoundedRect(rect(), 4, 4);
-    painter.setClipPath(outline);
-    painter.fillRect(rect(), Theme::color("surfaceRaised"));
+    if (!transparentBackground) {
+        QPainterPath outline;
+        outline.addRoundedRect(rect(), 4, 4);
+        painter.setClipPath(outline);
+        painter.fillRect(rect(), Theme::color("surfaceRaised"));
+    }
     if (image.isNull()) {
         const QRect icon(rect().center() - QPoint(14, 14), QSize(28, 28));
-        style()->standardIcon(QStyle::SP_MediaPlay).paint(&painter, icon, Qt::AlignCenter, QIcon::Disabled);
+        if (transparentBackground) {
+            Icons::get(Icons::Images, Theme::color("textDisabled")).paint(&painter, icon);
+        } else {
+            style()->standardIcon(QStyle::SP_MediaPlay).paint(&painter, icon, Qt::AlignCenter, QIcon::Disabled);
+        }
         return;
     }
 

@@ -809,14 +809,17 @@ CREATE INDEX idx_knowledge_domains_icon_id ON knowledge_domains (icon_id) WHERE 
 --region Produktverwaltung
 CREATE TABLE product_categories
 (
-    id   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name text NOT NULL
+    id        INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    parent_id INT REFERENCES product_categories (id) ON DELETE RESTRICT,
+    name      text NOT NULL,
+    CONSTRAINT product_categories_parent_not_self CHECK (parent_id <> id)
 );
+CREATE INDEX idx_product_categories_parent_id ON product_categories (parent_id) WHERE parent_id IS NOT NULL;
 
 CREATE TABLE products
 (
     id            INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    category_id   INT REFERENCES product_categories (id) ON DELETE SET NULL,
+    category_id   INT REFERENCES product_categories (id) ON DELETE RESTRICT,
     name          text NOT NULL,
     brand         text,
     gtin          text UNIQUE,

@@ -69,6 +69,7 @@ extern const char numberPicker[];
 extern const char navigationSegments[];
 extern const char rssSeparator[];
 extern const char searchField[];
+extern const char shoppingCatalog[];
 extern const char splitter[];
 extern const char startLearning[];
 extern const char tabCloseButton[];

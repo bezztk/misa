@@ -129,7 +129,7 @@ signals:
     void openShoppingRequested();
     void createProductRequested();
     void importProductRequested();
-    void manageProductCategoriesRequested();
+    void createProductCategoryRequested();
     void createPurchaseDecisionRequested();
     void createPersonRequested();
     void openContextsRequested();

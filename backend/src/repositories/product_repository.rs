@@ -8,14 +8,15 @@ use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 pub async fn list_categories(pool: &PgPool) -> Result<Vec<ProductCategory>, sqlx::Error> {
-    sqlx::query_as("SELECT id, name FROM product_categories ORDER BY name, id")
+    sqlx::query_as("SELECT id, parent_id, name FROM product_categories ORDER BY name, id")
         .fetch_all(pool)
         .await
 }
 
-pub async fn create_category(pool: &PgPool, name: &str) -> Result<i32, sqlx::Error> {
-    sqlx::query_scalar("INSERT INTO product_categories (name) VALUES ($1) RETURNING id")
+pub async fn create_category(pool: &PgPool, name: &str, parent_id: Option<i32>) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar("INSERT INTO product_categories (name, parent_id) VALUES ($1, $2) RETURNING id")
         .bind(name)
+        .bind(parent_id)
         .fetch_one(pool)
         .await
 }

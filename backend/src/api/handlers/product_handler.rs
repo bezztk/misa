@@ -1,7 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::product::{
-    AddShoppingListItem, FoodItem, FoodItemFields, Product, ProductCategory, ProductFields,
+    AddShoppingListItem, CreateProductCategory, FoodItem, FoodItemFields, Product, ProductCategory, ProductFields,
     ProductImportPreview, SaveProduct, SaveProductCategory, SetShoppingListStatus,
     ShoppingListItem,
 };
@@ -18,13 +18,22 @@ pub async fn list_categories(State(pool): State<PgPool>) -> ApiResult<Json<Vec<P
 
 pub async fn create_category(
     State(pool): State<PgPool>,
-    Json(category): Json<SaveProductCategory>,
+    Json(category): Json<CreateProductCategory>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
     let name = category.name.trim();
     if name.is_empty() {
         return Err(ApiError::BadRequest);
     }
-    let id = product_repository::create_category(&pool, name).await?;
+    let id = product_repository::create_category(&pool, name, category.parent_id)
+        .await
+        .map_err(|error| match &error {
+            sqlx::Error::Database(database_error)
+                if database_error.is_foreign_key_violation() || database_error.is_check_violation() =>
+            {
+                ApiError::BadRequest
+            }
+            _ => error.into(),
+        })?;
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
 }
 
@@ -44,7 +53,13 @@ pub async fn delete_category(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    no_content(product_repository::delete_category(&pool, id).await?)
+    match product_repository::delete_category(&pool, id).await {
+        Ok(deleted) => no_content(deleted),
+        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => {
+            Err(ApiError::Conflict)
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 pub async fn list_products(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Product>>> {

@@ -1,6 +1,8 @@
 #ifndef DESKTOP_LISTUI_H
 #define DESKTOP_LISTUI_H
 
+#include <QLabel>
+
 class QComboBox;
 class QHBoxLayout;
 class QLineEdit;
@@ -8,7 +10,17 @@ class QListWidget;
 class QPainter;
 class QRect;
 class QStyleOptionViewItem;
-class QString;
+
+class ElidedLabel final : public QLabel {
+public:
+    ElidedLabel(const QString &text, QWidget *parent);
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
+private:
+    QString fullText;
+};
 
 void prepareNavigationList(QListWidget &list);
 void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option,

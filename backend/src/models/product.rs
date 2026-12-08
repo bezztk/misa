@@ -4,7 +4,14 @@ use serde_json::Number;
 #[derive(Serialize, sqlx::FromRow)]
 pub struct ProductCategory {
     pub id: i32,
+    pub parent_id: Option<i32>,
     pub name: String,
+}
+
+#[derive(Deserialize)]
+pub struct CreateProductCategory {
+    pub name: String,
+    pub parent_id: Option<i32>,
 }
 
 #[derive(Deserialize)]

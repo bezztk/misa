@@ -1084,6 +1084,33 @@ const char searchField[] = R"(
     QLineEdit:focus { border-color: ${borderFocus}; }
 )";
 
+const char shoppingCatalog[] = R"(
+    QTreeWidget#productCategories {
+        background: ${surfaceBase};
+        border: none;
+        outline: none;
+    }
+    QTreeWidget#productCategories::item { padding: ${spaceTight}px ${spaceXs}px; }
+    QTreeWidget#productCategories::item:hover { background: ${stateHover}; }
+    QTreeWidget#productCategories::item:selected { background: ${stateSelected}; }
+    QWidget#catalogProductRow:hover { background: ${stateHover}; }
+    QWidget#catalogProductRow:focus { background: ${stateSelected}; }
+    QLabel#productBreadcrumb, QLabel#productBrand {
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+    }
+    QLabel#productName {
+        font-size: ${fontTitle}px;
+        font-weight: ${fontWeightEmphasis};
+    }
+    QLabel#productPrice {
+        background: ${surfaceRaised};
+        color: ${textPrimary};
+        font-size: ${fontCaption}px;
+        padding: ${spaceTight}px ${spaceSm}px;
+    }
+)";
+
 const char splitter[] = "QSplitter::handle { background: ${borderSubtle}; }";
 
 const char startLearning[] = R"(

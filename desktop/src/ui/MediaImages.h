@@ -43,6 +43,7 @@ public:
     void setFile(const QString &file, const QSize &maximumSize);
     void setPixmap(const QPixmap &pixmap);
     void enableExpandHover();
+    void setTransparentBackground();
 
 protected:
     bool event(QEvent *event) override;
@@ -53,6 +54,7 @@ private:
     QPixmap image;
     ImageExpandHover hover;
     bool expandHover = false;
+    bool transparentBackground = false;
     int requestId = 0;
 };
 

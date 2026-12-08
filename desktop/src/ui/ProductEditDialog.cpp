@@ -4,6 +4,7 @@
 #include "ExpansionButton.h"
 #include "ImageLightbox.h"
 #include "MediaImages.h"
+#include "ProductCategoryPaths.h"
 #include "UiLocale.h"
 #include "../api/ApiClient.h"
 #include "resources/Icons.h"
@@ -23,6 +24,7 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <utility>
@@ -136,9 +138,17 @@ ProductEditDialog::ProductEditDialog(QWidget *parent, ApiClient &apiClient, Prod
     gtin->setReadOnly(product.id != 0);
     category = new QComboBox(formContents);
     category->addItem("Keine Kategorie", 0);
+    const auto paths = productCategoryPaths(categories);
+    std::vector<std::pair<QString, int>> options;
     for (const auto &item : categories) {
-        category->addItem(item.name, item.id);
+        options.emplace_back(paths.value(item.id), item.id);
     }
+    std::sort(options.begin(), options.end());
+    for (const auto &[path, id] : options) {
+        category->addItem(path, id);
+    }
+    category->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    category->setMinimumContentsLength(16);
     category->setCurrentIndex(qMax(0, category->findData(product.categoryId)));
     form->addRow("Kategorie", category);
     price = textField("Referenzpreis", product.price ? numberText(*product.price) : QString());

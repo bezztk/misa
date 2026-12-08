@@ -7,6 +7,7 @@
 #include "ContextLink.h"
 #include "DialogUtils.h"
 #include "IdeaEditDialog.h"
+#include "ListUi.h"
 
 #include <QAbstractButton>
 #include <QDialog>
@@ -21,7 +22,6 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QResizeEvent>
 #include <QScrollArea>
 #include <QStyleOption>
 #include <QVBoxLayout>
@@ -31,25 +31,6 @@
 #include <utility>
 
 namespace {
-
-class ElidedLabel final : public QLabel {
-public:
-    ElidedLabel(const QString &text, QWidget *parent)
-        : QLabel(parent), fullText(text.simplified()) {
-        setTextFormat(Qt::PlainText);
-        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        setText(fullText);
-    }
-
-protected:
-    void resizeEvent(QResizeEvent *event) override {
-        QLabel::resizeEvent(event);
-        setText(fontMetrics().elidedText(fullText, Qt::ElideRight, contentsRect().width()));
-    }
-
-private:
-    QString fullText;
-};
 
 class IdeaRow final : public QAbstractButton {
 public:

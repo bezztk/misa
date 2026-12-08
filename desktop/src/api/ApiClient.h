@@ -331,8 +331,9 @@ public:
     void getProducts(QObject &context, std::function<void(std::optional<std::vector<Product>>)> finished);
     void getProductCategories(QObject &context,
                               std::function<void(std::optional<std::vector<ProductCategory>>)> finished);
-    void saveProductCategory(int id, const QString &name, QObject &context, std::function<void(bool)> finished);
-    void deleteProductCategory(int id, QObject &context, std::function<void(bool)> finished);
+    void saveProductCategory(int id, int parentId, const QString &name, QObject &context,
+                             std::function<void(bool)> finished);
+    void deleteProductCategory(int id, QObject &context, std::function<void(int)> finished);
     void getFoodItem(int productId, QObject &context, std::function<void(bool, QJsonObject)> finished);
     void lookupProduct(const QString &gtin, QObject &context,
                        std::function<void(int, ProductImportPreview)> finished);

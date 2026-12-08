@@ -10,6 +10,18 @@
 #include <QPainter>
 #include <QStyleOptionViewItem>
 
+ElidedLabel::ElidedLabel(const QString &text, QWidget *parent)
+    : QLabel(parent), fullText(text.simplified()) {
+    setTextFormat(Qt::PlainText);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    setText(fullText);
+}
+
+void ElidedLabel::resizeEvent(QResizeEvent *event) {
+    QLabel::resizeEvent(event);
+    setText(fontMetrics().elidedText(fullText, Qt::ElideRight, contentsRect().width()));
+}
+
 void prepareNavigationList(QListWidget &list) {
     QFont font(Theme::value("fontFamily"));
     font.setPixelSize(Theme::metric("fontTitle"));

@@ -22,6 +22,7 @@ struct Product {
 struct ProductCategory {
     int id;
     QString name;
+    int parentId;
 };
 
 struct ProductImportPreview {
