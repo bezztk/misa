@@ -51,6 +51,7 @@ private:
     void positionToast();
     TaskView *openTasks();
     PersonView *openPersons();
+    void openShopping();
     ContextView *openContexts();
     CalendarView *openCalendar();
     void openJournal();

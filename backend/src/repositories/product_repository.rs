@@ -1,5 +1,7 @@
 use crate::models::entity::EntityType;
-use crate::models::product::{FoodItem, FoodItemFields, Product, ProductCategory, ProductFields};
+use crate::models::product::{
+    FoodItem, FoodItemFields, Product, ProductCategory, SaveProduct, ShoppingListItem,
+};
 use crate::repositories::entity_repository;
 use serde_json::Value;
 use sqlx::types::Json;
@@ -54,7 +56,7 @@ pub async fn get_product(pool: &PgPool, id: i32) -> Result<Option<Product>, sqlx
     Ok(row.map(|Json(product)| product))
 }
 
-pub async fn create_product(pool: &PgPool, product: &ProductFields) -> Result<i32, sqlx::Error> {
+pub async fn create_product(pool: &PgPool, product: &SaveProduct) -> Result<i32, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let id = entity_repository::create_entity(&mut transaction, EntityType::Product).await?;
     sqlx::query(
@@ -63,9 +65,12 @@ pub async fn create_product(pool: &PgPool, product: &ProductFields) -> Result<i3
          FROM jsonb_populate_record(NULL::products, $2)",
     )
     .bind(id)
-    .bind(Json(product))
+    .bind(Json(&product.fields))
     .execute(&mut *transaction)
     .await?;
+    if let Some(nutrition) = &product.nutrition {
+        write_food_item(&mut transaction, id, nutrition).await?;
+    }
     transaction.commit().await?;
     Ok(id)
 }
@@ -73,7 +78,7 @@ pub async fn create_product(pool: &PgPool, product: &ProductFields) -> Result<i3
 pub async fn update_product(
     pool: &PgPool,
     id: i32,
-    product: &ProductFields,
+    product: &SaveProduct,
 ) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let previous = sqlx::query_scalar::<_, Json<Value>>(
@@ -96,11 +101,14 @@ pub async fn update_product(
          RETURNING to_jsonb(products)",
     )
     .bind(id)
-    .bind(Json(product))
+    .bind(Json(&product.fields))
     .fetch_one(&mut *transaction)
     .await?;
 
     record_field_changes(&mut transaction, id, EntityType::Product, previous, saved).await?;
+    if let Some(nutrition) = &product.nutrition {
+        write_food_item(&mut transaction, id, nutrition).await?;
+    }
     transaction.commit().await?;
     Ok(true)
 }
@@ -151,15 +159,25 @@ pub async fn save_food_item(
         return Ok(None);
     }
 
+    let result = write_food_item(&mut transaction, product_id, food_item).await?;
+    transaction.commit().await?;
+    Ok(Some(result))
+}
+
+async fn write_food_item(
+    transaction: &mut Transaction<'_, Postgres>,
+    product_id: i32,
+    food_item: &FoodItemFields,
+) -> Result<(i32, bool), sqlx::Error> {
     let previous = sqlx::query_as::<_, (i32, Json<Value>)>(
         "SELECT id, to_jsonb(food_items) FROM food_items WHERE product_id = $1",
     )
     .bind(product_id)
-    .fetch_optional(&mut *transaction)
+    .fetch_optional(&mut **transaction)
     .await?;
     let id = match &previous {
         Some((id, _)) => *id,
-        None => entity_repository::create_entity(&mut transaction, EntityType::FoodItem).await?,
+        None => entity_repository::create_entity(transaction, EntityType::FoodItem).await?,
     };
 
     let saved = sqlx::query_scalar::<_, Json<Value>>(
@@ -178,16 +196,49 @@ pub async fn save_food_item(
     .bind(id)
     .bind(product_id)
     .bind(Json(food_item))
-    .fetch_one(&mut *transaction)
+    .fetch_one(&mut **transaction)
     .await?;
 
     let created = previous.is_none();
     if let Some((_, previous)) = previous {
-        record_field_changes(&mut transaction, id, EntityType::FoodItem, previous, saved).await?;
+        record_field_changes(transaction, id, EntityType::FoodItem, previous, saved).await?;
     }
 
-    transaction.commit().await?;
-    Ok(Some((id, created)))
+    Ok((id, created))
+}
+
+pub async fn list_shopping_items(pool: &PgPool) -> Result<Vec<ShoppingListItem>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT item.id, item.product_id, product.name, product.brand
+         FROM shopping_list_items item
+         JOIN products product ON product.id = item.product_id
+         WHERE item.status = 0
+         ORDER BY item.id DESC",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn add_shopping_item(pool: &PgPool, product_id: i32) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar("INSERT INTO shopping_list_items (product_id) VALUES ($1) RETURNING id")
+        .bind(product_id)
+        .fetch_one(pool)
+        .await
+}
+
+pub async fn finish_shopping_item(
+    pool: &PgPool,
+    id: i32,
+    status: i32,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE shopping_list_items SET status = $2 WHERE id = $1 AND status IN (0, $2)",
+    )
+    .bind(id)
+    .bind(status)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() != 0)
 }
 
 pub async fn delete_food_item(pool: &PgPool, product_id: i32) -> Result<bool, sqlx::Error> {

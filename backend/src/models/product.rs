@@ -31,6 +31,31 @@ pub struct ProductFields {
     pub rating_reason: Option<String>,
 }
 
+#[derive(Deserialize)]
+pub struct SaveProduct {
+    #[serde(flatten)]
+    pub fields: ProductFields,
+    pub nutrition: Option<FoodItemFields>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct ShoppingListItem {
+    pub id: i32,
+    pub product_id: i32,
+    pub name: String,
+    pub brand: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct AddShoppingListItem {
+    pub product_id: i32,
+}
+
+#[derive(Deserialize)]
+pub struct SetShoppingListStatus {
+    pub status: i32,
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct FoodItem {
     pub id: i32,

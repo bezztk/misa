@@ -13,6 +13,7 @@
 #include "MusicView.h"
 #include "NavigationSidebar.h"
 #include "RssView.h"
+#include "ShoppingView.h"
 #include "ShortTermLearningView.h"
 #include "SourceView.h"
 #include "TextCollectionView.h"
@@ -168,6 +169,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(navigation, &NavigationSidebar::openTasksRequested,
             this, &MainWindow::openTasks);
     connect(navigation, &NavigationSidebar::openPersonsRequested, this, &MainWindow::openPersons);
+    connect(navigation, &NavigationSidebar::openShoppingRequested, this, &MainWindow::openShopping);
     connect(navigation, &NavigationSidebar::createPersonRequested,
             this, [this] { openPersons()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::openContextsRequested,
@@ -507,6 +509,12 @@ PersonView *MainWindow::openPersons() {
     return static_cast<PersonView *>(workspaceManager->openView(
         "persons", "Personen", Icons::get(Icons::Persons), [this] { return new PersonView(apiClient); }
     ));
+}
+
+void MainWindow::openShopping() {
+    workspaceManager->openView(
+        "shopping", "Einkauf", Icons::get(Icons::Inbox), [this] { return new ShoppingView(apiClient); }
+    );
 }
 
 ContextView *MainWindow::openContexts() {

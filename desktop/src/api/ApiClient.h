@@ -22,6 +22,7 @@
 #include "../models/Source.h"
 #include "../models/FileEntry.h"
 #include "../models/ShortTermLearning.h"
+#include "../models/Product.h"
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QNetworkAccessManager>
@@ -32,6 +33,7 @@
 
 class QJsonArray;
 class QJsonDocument;
+class QImage;
 class QNetworkReply;
 
 class ApiClient : public QObject {
@@ -325,6 +327,22 @@ public:
     void getEntityFieldVersions(int entityId);
     QNetworkReply *createComment(int entityId, const QString& content);
     QNetworkReply *updateComment(int id, const QString& content);
+
+    void getProducts(QObject &context, std::function<void(std::optional<std::vector<Product>>)> finished);
+    void getProductCategories(QObject &context,
+                              std::function<void(std::optional<std::vector<ProductCategory>>)> finished);
+    void createProductCategory(const QString &name, QObject &context, std::function<void(int)> finished);
+    void getFoodItem(int productId, QObject &context, std::function<void(bool, QJsonObject)> finished);
+    void lookupProduct(const QString &gtin, QObject &context,
+                       std::function<void(int, ProductImportPreview)> finished);
+    void saveProduct(const Product &product, const QJsonObject &nutrition, QObject &context,
+                     std::function<void(int)> finished);
+    void getProductImage(const QUrl &url, QObject &context, std::function<void(QImage)> finished);
+    void uploadProductImage(const QImage &image, QObject &context, std::function<void(int)> finished);
+    void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
+    void addShoppingListItem(int productId, QObject &context, std::function<void(int)> finished);
+    void finishShoppingListItem(int itemId, ShoppingListStatus status, QObject &context,
+                                std::function<void(int)> finished);
     void deleteComment(int id);
 
 private:
@@ -365,6 +383,10 @@ private:
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);
+    void getShoppingData(const QString &path, QObject &context,
+                         std::function<void(int, QJsonDocument)> finished);
+    void sendShoppingChange(const QString &path, const QByteArray &method, const QJsonObject &body,
+                            QObject &context, std::function<void(int, QJsonDocument)> finished);
     void sendChange(const QString &path, const QByteArray &method,
                     const QJsonObject &body, void (ApiClient::*changed)(),
                     std::function<void(bool)> finished = {});

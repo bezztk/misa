@@ -126,6 +126,7 @@ public:
 signals:
     void openTasksRequested();
     void openPersonsRequested();
+    void openShoppingRequested();
     void createPersonRequested();
     void openContextsRequested();
     void createContextRequested();

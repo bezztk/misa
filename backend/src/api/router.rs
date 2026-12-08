@@ -138,6 +138,14 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(product_handler::import_preview),
         )
         .route(
+            "/shopping-list",
+            get(product_handler::list_shopping_items).post(product_handler::add_shopping_item),
+        )
+        .route(
+            "/shopping-list/{id}",
+            patch(product_handler::finish_shopping_item),
+        )
+        .route(
             "/products/{id}/food-item",
             get(product_handler::get_food_item)
                 .put(product_handler::save_food_item)

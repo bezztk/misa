@@ -1,8 +1,9 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::product::{
-    FoodItem, FoodItemFields, Product, ProductCategory, ProductFields, ProductImportPreview,
-    SaveProductCategory,
+    AddShoppingListItem, FoodItem, FoodItemFields, Product, ProductCategory, ProductFields,
+    ProductImportPreview, SaveProduct, SaveProductCategory, SetShoppingListStatus,
+    ShoppingListItem,
 };
 use crate::repositories::product_repository;
 use crate::services::open_food_facts_client::{self, LookupError};
@@ -62,9 +63,9 @@ pub async fn get_product(
 
 pub async fn create_product(
     State(pool): State<PgPool>,
-    Json(product): Json<ProductFields>,
+    Json(product): Json<SaveProduct>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    validate_product(&pool, &product).await?;
+    validate_product(&pool, &product.fields).await?;
     let id = product_repository::create_product(&pool, &product)
         .await
         .map_err(product_write_error)?;
@@ -74,9 +75,9 @@ pub async fn create_product(
 pub async fn update_product(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
-    Json(product): Json<ProductFields>,
+    Json(product): Json<SaveProduct>,
 ) -> ApiResult<StatusCode> {
-    validate_product(&pool, &product).await?;
+    validate_product(&pool, &product.fields).await?;
     let updated = product_repository::update_product(&pool, id, &product)
         .await
         .map_err(product_write_error)?;
@@ -87,7 +88,40 @@ pub async fn delete_product(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    no_content(product_repository::delete_product(&pool, id).await?)
+    match product_repository::delete_product(&pool, id).await {
+        Ok(deleted) => no_content(deleted),
+        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => {
+            Err(ApiError::Conflict)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub async fn list_shopping_items(
+    State(pool): State<PgPool>,
+) -> ApiResult<Json<Vec<ShoppingListItem>>> {
+    Ok(Json(product_repository::list_shopping_items(&pool).await?))
+}
+
+pub async fn add_shopping_item(
+    State(pool): State<PgPool>,
+    Json(item): Json<AddShoppingListItem>,
+) -> ApiResult<(StatusCode, Json<IdResponse>)> {
+    let id = product_repository::add_shopping_item(&pool, item.product_id)
+        .await
+        .map_err(product_write_error)?;
+    Ok((StatusCode::CREATED, Json(IdResponse { id })))
+}
+
+pub async fn finish_shopping_item(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(item): Json<SetShoppingListStatus>,
+) -> ApiResult<StatusCode> {
+    if !matches!(item.status, 1 | 2) {
+        return Err(ApiError::BadRequest);
+    }
+    no_content(product_repository::finish_shopping_item(&pool, id, item.status).await?)
 }
 
 pub async fn get_food_item(

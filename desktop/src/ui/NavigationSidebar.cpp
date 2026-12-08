@@ -358,6 +358,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
+    auto *shoppingSection = new NavigationCard("Einkauf", Icons::get(Icons::Inbox), cardContainer);
     auto *learningSection = new LearningNavigationSection(apiClient, cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
     auto *sourcesSection = new NavigationCard(
@@ -376,7 +377,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"contexts", contextsSection},
         {"calendar", calendarSection}, {"journal", journalSection},
         {"ideas", ideasSection},
-        {"persons", personsSection},
+        {"persons", personsSection}, {"shopping", shoppingSection},
         {"learning", learningSection}, {"rss", rssSection},
         {"sources", sourcesSection}, {"text-entries", textCollectionSection},
         {"books", booksSection}, {"media", mediaSection},
@@ -445,6 +446,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(tasksSection, &TasksNavigationSection::openRequested,
             this, &NavigationSidebar::openTasksRequested);
     connect(personsSection, &NavigationCard::activated, this, &NavigationSidebar::openPersonsRequested);
+    connect(shoppingSection, &NavigationCard::activated, this, &NavigationSidebar::openShoppingRequested);
     connect(personsSection, &NavigationCard::contextMenuRequested, this, showPersonMenu);
     connect(contextsSection, &NavigationCard::activated,
             this, &NavigationSidebar::openContextsRequested);

@@ -44,6 +44,7 @@ add_executable(desktop
         src/api/ApiClientMusic.cpp
         src/api/ApiClientPersons.cpp
         src/api/ApiClientRss.cpp
+        src/api/ApiClientShopping.cpp
         src/api/ApiClientShortTermLearning.cpp
         src/api/ApiClientSources.cpp
         src/api/ApiClientWork.cpp
@@ -138,6 +139,11 @@ add_executable(desktop
         src/ui/JournalView.cpp
         src/ui/JournalView.h
         src/ui/RssView.cpp
+        src/ui/ShoppingView.cpp
+        src/ui/ShoppingView.h
+        src/ui/ProductEditDialog.cpp
+        src/ui/ProductEditDialog.h
+        src/models/Product.h
         src/ui/RssView.h
         src/ui/SourceView.cpp
         src/ui/SourceView.h
