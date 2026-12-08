@@ -5,6 +5,7 @@
 #include <QUrl>
 
 #include <optional>
+#include <vector>
 
 struct Product {
     int id = 0;
@@ -38,3 +39,13 @@ struct ShoppingListItem {
 };
 
 enum class ShoppingListStatus { Purchased = 1, Removed = 2 };
+
+enum class PurchaseDecisionStatus { Open = 0, Decided = 1, Discarded = 2 };
+
+struct PurchaseDecision {
+    int id = 0;
+    QString name;
+    QString description;
+    PurchaseDecisionStatus status = PurchaseDecisionStatus::Open;
+    std::vector<int> productIds;
+};

@@ -217,3 +217,48 @@ void ApiClient::finishShoppingListItem(const int itemId, const ShoppingListStatu
     sendShoppingChange(QString("/shopping-list/%1").arg(itemId), "PATCH", {{"status", static_cast<int>(status)}},
         context, [finished = std::move(finished)](const int code, const QJsonDocument &) { finished(code); });
 }
+
+void ApiClient::getPurchaseDecisions(QObject &context,
+                                     std::function<void(std::optional<std::vector<PurchaseDecision>>)> finished) {
+    getShoppingData("/purchase-decisions", context,
+        [finished = std::move(finished)](const int status, const QJsonDocument &data) {
+            if (status != 200 || !data.isArray()) {
+                finished(std::nullopt);
+                return;
+            }
+            std::vector<PurchaseDecision> decisions;
+            for (const auto &value : data.array()) {
+                const auto item = value.toObject();
+                auto &decision = decisions.emplace_back(
+                    item.value("id").toInt(), item.value("name").toString(), item.value("description").toString(),
+                    static_cast<PurchaseDecisionStatus>(item.value("status").toInt()));
+                for (const auto &id : item.value("product_ids").toArray()) {
+                    decision.productIds.push_back(id.toInt());
+                }
+            }
+            finished(std::move(decisions));
+        });
+}
+
+void ApiClient::savePurchaseDecision(const PurchaseDecision &decision, QObject &context,
+                                     std::function<void(int)> finished) {
+    const int id = decision.id;
+    sendShoppingChange(id ? QString("/purchase-decisions/%1").arg(id) : "/purchase-decisions",
+        id ? "PUT" : "POST", {{"name", decision.name}, {"description", optionalText(decision.description)}},
+        context, [finished = std::move(finished), id](const int status, const QJsonDocument &data) {
+            finished(status == 201 ? data.object().value("id").toInt() : status == 204 ? id : 0);
+        });
+}
+
+void ApiClient::finishPurchaseDecision(const int id, const PurchaseDecisionStatus status, QObject &context,
+                                       std::function<void(bool)> finished) {
+    sendShoppingChange(QString("/purchase-decisions/%1").arg(id), "PATCH", {{"status", static_cast<int>(status)}},
+        context, [finished = std::move(finished)](const int code, const QJsonDocument &) { finished(code == 204); });
+}
+
+void ApiClient::changePurchaseDecisionProduct(const int decisionId, const int productId, const bool add,
+                                              QObject &context, std::function<void(bool)> finished) {
+    sendShoppingChange(QString("/purchase-decisions/%1/products/%2").arg(decisionId).arg(productId),
+        add ? "PUT" : "DELETE", {}, context,
+        [finished = std::move(finished)](const int code, const QJsonDocument &) { finished(code == 204); });
+}

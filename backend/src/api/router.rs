@@ -2,8 +2,8 @@ use crate::api::handlers::{
     book_handler, calendar_entry_handler, comment_handler, context_handler, document_handler,
     domain_handler, entity_handler, file_handler, flashcard_handler, goal_handler, idea_handler,
     journal_handler, media_asset_handler, media_handler, metadata_handler, music_handler,
-    person_handler, product_handler, routine_handler, rss_handler, short_term_learning_handler,
-    source_handler, task_handler, text_entry_handler,
+    person_handler, product_handler, purchase_decision_handler, routine_handler, rss_handler,
+    short_term_learning_handler, source_handler, task_handler, text_entry_handler,
 };
 use axum::{
     Router,
@@ -144,6 +144,18 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route(
             "/shopping-list/{id}",
             patch(product_handler::finish_shopping_item),
+        )
+        .route(
+            "/purchase-decisions",
+            get(purchase_decision_handler::list).post(purchase_decision_handler::create),
+        )
+        .route(
+            "/purchase-decisions/{id}",
+            put(purchase_decision_handler::update).patch(purchase_decision_handler::finish),
+        )
+        .route(
+            "/purchase-decisions/{id}/products/{product_id}",
+            put(purchase_decision_handler::add_product).delete(purchase_decision_handler::remove_product),
         )
         .route(
             "/products/{id}/food-item",

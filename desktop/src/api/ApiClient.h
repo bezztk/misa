@@ -341,6 +341,13 @@ public:
     void uploadProductImage(const QImage &image, QObject &context, std::function<void(int)> finished);
     void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
     void addShoppingListItem(int productId, QObject &context, std::function<void(int)> finished);
+    void getPurchaseDecisions(QObject &context,
+                              std::function<void(std::optional<std::vector<PurchaseDecision>>)> finished);
+    void savePurchaseDecision(const PurchaseDecision &decision, QObject &context, std::function<void(int)> finished);
+    void finishPurchaseDecision(int id, PurchaseDecisionStatus status, QObject &context,
+                                std::function<void(bool)> finished);
+    void changePurchaseDecisionProduct(int decisionId, int productId, bool add, QObject &context,
+                                       std::function<void(bool)> finished);
     void finishShoppingListItem(int itemId, ShoppingListStatus status, QObject &context,
                                 std::function<void(int)> finished);
     void deleteComment(int id);

@@ -15,6 +15,7 @@ pub mod metadata;
 pub mod music;
 pub mod person;
 pub mod product;
+pub mod purchase_decision;
 pub mod routine;
 pub mod rss;
 pub mod session;
