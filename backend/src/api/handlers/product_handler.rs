@@ -1,12 +1,11 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::product::{
-    AddShoppingListItem, CreateProductCategory, FoodItem, FoodItemFields, Product, ProductCategory, ProductFields,
-    ProductImportPreview, SaveProduct, SaveProductCategory, SetShoppingListStatus,
-    ShoppingListItem,
+    AddShoppingListItem, CreateProductCategory, ProductCategory, ProductDetails, ProductSummary,
+    SaveProduct, SaveProductCategory, SetShoppingListStatus, ShoppingListItem,
 };
 use crate::repositories::product_repository;
-use crate::services::open_food_facts_client::{self, LookupError};
+use crate::validation::parse_http_url;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -62,14 +61,14 @@ pub async fn delete_category(
     }
 }
 
-pub async fn list_products(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Product>>> {
+pub async fn list_products(State(pool): State<PgPool>) -> ApiResult<Json<Vec<ProductSummary>>> {
     Ok(Json(product_repository::list_products(&pool).await?))
 }
 
 pub async fn get_product(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
-) -> ApiResult<Json<Product>> {
+) -> ApiResult<Json<ProductDetails>> {
     product_repository::get_product(&pool, id)
         .await?
         .map(Json)
@@ -78,9 +77,9 @@ pub async fn get_product(
 
 pub async fn create_product(
     State(pool): State<PgPool>,
-    Json(product): Json<SaveProduct>,
+    Json(mut product): Json<SaveProduct>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    validate_product(&pool, &product.fields).await?;
+    validate_product(&pool, &mut product).await?;
     let id = product_repository::create_product(&pool, &product)
         .await
         .map_err(product_write_error)?;
@@ -90,9 +89,9 @@ pub async fn create_product(
 pub async fn update_product(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
-    Json(product): Json<SaveProduct>,
+    Json(mut product): Json<SaveProduct>,
 ) -> ApiResult<StatusCode> {
-    validate_product(&pool, &product.fields).await?;
+    validate_product(&pool, &mut product).await?;
     let updated = product_repository::update_product(&pool, id, &product)
         .await
         .map_err(product_write_error)?;
@@ -139,75 +138,37 @@ pub async fn finish_shopping_item(
     no_content(product_repository::finish_shopping_item(&pool, id, item.status).await?)
 }
 
-pub async fn get_food_item(
-    State(pool): State<PgPool>,
-    Path(product_id): Path<i32>,
-) -> ApiResult<Json<FoodItem>> {
-    product_repository::get_food_item(&pool, product_id)
-        .await?
-        .map(Json)
-        .ok_or(ApiError::NotFound)
-}
-
-pub async fn save_food_item(
-    State(pool): State<PgPool>,
-    Path(product_id): Path<i32>,
-    Json(food_item): Json<FoodItemFields>,
-) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    let (id, created) = product_repository::save_food_item(&pool, product_id, &food_item)
-        .await
-        .map_err(product_write_error)?
-        .ok_or(ApiError::NotFound)?;
-    let status = if created {
-        StatusCode::CREATED
-    } else {
-        StatusCode::OK
-    };
-    Ok((status, Json(IdResponse { id })))
-}
-
-pub async fn delete_food_item(
-    State(pool): State<PgPool>,
-    Path(product_id): Path<i32>,
-) -> ApiResult<StatusCode> {
-    no_content(product_repository::delete_food_item(&pool, product_id).await?)
-}
-
-pub async fn import_preview(Path(gtin): Path<String>) -> ApiResult<Json<ProductImportPreview>> {
-    if !valid_gtin(&gtin) {
-        return Err(ApiError::BadRequest);
-    }
-    open_food_facts_client::lookup(&gtin)
-        .await
-        .map(Json)
-        .map_err(|error| match error {
-            LookupError::NotFound => ApiError::NotFound,
-            LookupError::Upstream => ApiError::BadGateway,
-        })
-}
-
-async fn validate_product(pool: &PgPool, product: &ProductFields) -> ApiResult<()> {
-    if product.name.trim().is_empty()
-        || product
-            .gtin
-            .as_deref()
-            .is_some_and(|gtin| !valid_gtin(gtin))
-        || product
-            .rating
-            .is_some_and(|rating| !(1..=5).contains(&rating))
+async fn validate_product(pool: &PgPool, product: &mut SaveProduct) -> ApiResult<()> {
+    let fields = &product.fields;
+    if fields.name.trim().is_empty() || fields.rating.is_some_and(|rating| !(1..=5).contains(&rating))
     {
         return Err(ApiError::BadRequest);
     }
-    if let Some(image_id) = product.image_id
+    if let Some(image_id) = fields.image_id
         && !product_repository::image_exists(pool, image_id).await?
     {
         return Err(ApiError::BadRequest);
     }
+    let trim = |value: &Option<String>| {
+        value.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned)
+    };
+    for source in &mut product.source_changes {
+        source.name = trim(&source.name);
+        source.url = trim(&source.url);
+        if (source.name.is_none() && source.url.is_none())
+            || source.url.as_deref().is_some_and(|url| parse_http_url(url).is_none())
+            || source.price.as_deref().is_some_and(|price| !valid_decimal(price))
+        {
+            return Err(ApiError::BadRequest);
+        }
+    }
     Ok(())
 }
 
-fn valid_gtin(gtin: &str) -> bool {
-    matches!(gtin.len(), 8 | 12 | 13 | 14) && gtin.bytes().all(|byte| byte.is_ascii_digit())
+fn valid_decimal(value: &str) -> bool {
+    let mut parts = value.strip_prefix('-').unwrap_or(value).split('.');
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    parts.next().is_some_and(digits) && parts.next().is_none_or(digits) && parts.next().is_none()
 }
 
 fn no_content(changed: bool) -> ApiResult<StatusCode> {
@@ -219,10 +180,10 @@ fn no_content(changed: bool) -> ApiResult<StatusCode> {
 }
 
 fn product_write_error(error: sqlx::Error) -> ApiError {
+    if matches!(error, sqlx::Error::RowNotFound) {
+        return ApiError::Conflict;
+    }
     if let sqlx::Error::Database(database_error) = &error {
-        if database_error.is_unique_violation() {
-            return ApiError::Conflict;
-        }
         if database_error.is_foreign_key_violation()
             || database_error.code().as_deref() == Some("22003")
         {

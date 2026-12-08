@@ -8,4 +8,10 @@ inline const QLocale &germanUiLocale() {
     return locale;
 }
 
+inline QString euroPrice(QString price) {
+    bool valid = false;
+    const double value = price.toDouble(&valid);
+    return valid ? germanUiLocale().toCurrencyString(value, "€") : price.replace('.', ',') + " €";
+}
+
 #endif // DESKTOP_UILOCALE_H

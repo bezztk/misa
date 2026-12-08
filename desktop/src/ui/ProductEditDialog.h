@@ -7,6 +7,5 @@
 class ApiClient;
 class QWidget;
 
-std::optional<ProductImportPreview> showProductLookupDialog(QWidget *parent, ApiClient &apiClient);
-bool showProductEditDialog(QWidget *parent, ApiClient &apiClient, ProductImportPreview value,
+bool showProductEditDialog(QWidget *parent, ApiClient &apiClient, ProductDetails details,
                            const std::vector<ProductCategory> &categories);

@@ -328,19 +328,16 @@ public:
     QNetworkReply *createComment(int entityId, const QString& content);
     QNetworkReply *updateComment(int id, const QString& content);
 
-    void getProducts(QObject &context, std::function<void(std::optional<std::vector<Product>>)> finished);
+    void getProducts(QObject &context, std::function<void(std::optional<std::vector<ProductSummary>>)> finished);
+    void getProduct(int id, QObject &context, std::function<void(std::optional<ProductDetails>)> finished);
     void getProductCategories(QObject &context,
                               std::function<void(std::optional<std::vector<ProductCategory>>)> finished);
     void saveProductCategory(int id, int parentId, const QString &name, QObject &context,
                              std::function<void(bool)> finished);
     void deleteProductCategory(int id, QObject &context, std::function<void(int)> finished);
-    void getFoodItem(int productId, QObject &context, std::function<void(bool, QJsonObject)> finished);
-    void lookupProduct(const QString &gtin, QObject &context,
-                       std::function<void(int, ProductImportPreview)> finished);
-    void saveProduct(const Product &product, const QJsonObject &nutrition, QObject &context,
-                     std::function<void(int)> finished);
+    void saveProduct(const Product &product, const std::vector<ProductSource> &sourceChanges,
+                     const std::vector<int> &removedSources, QObject &context, std::function<void(int)> finished);
     void deleteProduct(int id, QObject &context, std::function<void(int)> finished);
-    void getProductImage(const QUrl &url, QObject &context, std::function<void(QImage)> finished);
     void uploadProductImage(const QImage &image, QObject &context, std::function<void(int)> finished);
     void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
     void addShoppingListItem(int productId, QObject &context, std::function<void(int)> finished);

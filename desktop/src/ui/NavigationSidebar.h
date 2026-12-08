@@ -128,7 +128,6 @@ signals:
     void openPersonsRequested();
     void openShoppingRequested();
     void createProductRequested();
-    void importProductRequested();
     void createProductCategoryRequested();
     void createPurchaseDecisionRequested();
     void createPersonRequested();

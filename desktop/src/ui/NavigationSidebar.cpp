@@ -413,8 +413,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     const auto showShoppingMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Produkt erstellen", this, &NavigationSidebar::createProductRequested);
-        menu.addAction(Icons::get(Icons::Download), "Produkt per GTIN abrufen", this,
-                       &NavigationSidebar::importProductRequested);
         menu.addAction(Icons::get(Icons::Category), "Kategorie erstellen", this,
                        &NavigationSidebar::createProductCategoryRequested);
         menu.addSeparator();

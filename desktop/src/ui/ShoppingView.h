@@ -18,7 +18,6 @@ public:
     explicit ShoppingView(ApiClient &apiClient, QWidget *parent = nullptr);
 
     void createProduct();
-    void importProduct();
     void createCategory();
     void createDecision();
 
@@ -36,14 +35,14 @@ private:
     void deleteCategory(int id, const QString &name);
     void renderShoppingList();
     void renderDecisions();
-    void appendCatalogProductRow(const Product &product);
-    void appendDecisionProductRow(const Product &product, int decisionId);
+    void appendCatalogProductRow(const ProductSummary &entry);
+    void appendDecisionProductRow(const ProductSummary &entry, int decisionId);
     QWidget *createProductImage(int imageId, QWidget *parent, bool catalog = false);
     void attachProductMenu(QWidget &row, const Product &product, int decisionId = 0);
     void showProductMenu(const Product &product, int decisionId, const QPoint &position);
     void showDecisionMenu(const PurchaseDecision &decision, const QPoint &position);
-    void openProductEditor(ProductImportPreview value);
-    void showEditorWithCategories(ProductImportPreview value);
+    void openProductEditor(int id);
+    void showEditorWithCategories(ProductDetails details);
     void deleteProduct(const Product &product);
     void addProductToShoppingList(int id, QLabel &statusLabel);
     void finishShoppingItem(int id, ShoppingListStatus status);
@@ -55,7 +54,7 @@ private:
     void finishDecisionChange(bool success, const QString &error);
 
     ApiClient &apiClient;
-    std::vector<Product> products;
+    std::vector<ProductSummary> products;
     std::vector<ProductCategory> categories;
     QHash<int, QString> categoryPaths;
     std::vector<ShoppingListItem> shoppingItems;

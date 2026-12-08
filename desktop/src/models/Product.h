@@ -1,10 +1,7 @@
 #pragma once
 
-#include <QJsonObject>
 #include <QString>
-#include <QUrl>
 
-#include <optional>
 #include <vector>
 
 struct Product {
@@ -12,9 +9,7 @@ struct Product {
     int categoryId = 0;
     QString name;
     QString brand;
-    QString gtin;
     int imageId = 0;
-    std::optional<double> price;
     int rating = 0;
     QString ratingReason;
 };
@@ -25,11 +20,23 @@ struct ProductCategory {
     int parentId;
 };
 
-struct ProductImportPreview {
+struct ProductSource {
+    int id = 0;
+    QString name;
+    QString url;
+    QString price;
+
+    bool operator==(const ProductSource &) const = default;
+};
+
+struct ProductSummary {
     Product product;
-    QJsonObject nutrition;
-    QUrl imageUrl;
-    QString quantity;
+    QString lowestPrice;
+};
+
+struct ProductDetails {
+    Product product;
+    std::vector<ProductSource> sources;
 };
 
 struct ShoppingListItem {

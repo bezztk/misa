@@ -1,11 +1,11 @@
 use crate::models::entity::EntityType;
 use crate::models::product::{
-    FoodItem, FoodItemFields, Product, ProductCategory, SaveProduct, ShoppingListItem,
+    ProductCategory, ProductDetails, ProductSummary, SaveProduct, ShoppingListItem,
 };
 use crate::repositories::entity_repository;
 use serde_json::Value;
 use sqlx::types::Json;
-use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 
 pub async fn list_categories(pool: &PgPool) -> Result<Vec<ProductCategory>, sqlx::Error> {
     sqlx::query_as("SELECT id, parent_id, name FROM product_categories ORDER BY name, id")
@@ -38,18 +38,25 @@ pub async fn delete_category(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error
     Ok(result.rows_affected() != 0)
 }
 
-pub async fn list_products(pool: &PgPool) -> Result<Vec<Product>, sqlx::Error> {
-    let rows = sqlx::query_scalar::<_, Json<Product>>(
-        "SELECT to_jsonb(products) FROM products ORDER BY name, id",
+pub async fn list_products(pool: &PgPool) -> Result<Vec<ProductSummary>, sqlx::Error> {
+    let rows = sqlx::query_scalar::<_, Json<ProductSummary>>(
+        "SELECT to_jsonb(product) || jsonb_build_object('lowest_price', (
+             SELECT MIN(source.price)::text FROM product_sources source WHERE source.product_id = product.id
+         ))
+         FROM products product ORDER BY product.name, product.id",
     )
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(|Json(product)| product).collect())
 }
 
-pub async fn get_product(pool: &PgPool, id: i32) -> Result<Option<Product>, sqlx::Error> {
-    let row = sqlx::query_scalar::<_, Json<Product>>(
-        "SELECT to_jsonb(products) FROM products WHERE id = $1",
+pub async fn get_product(pool: &PgPool, id: i32) -> Result<Option<ProductDetails>, sqlx::Error> {
+    let row = sqlx::query_scalar::<_, Json<ProductDetails>>(
+        "SELECT to_jsonb(product) || jsonb_build_object('sources', COALESCE((
+             SELECT jsonb_agg(to_jsonb(source) || jsonb_build_object('price', source.price::text) ORDER BY source.id)
+             FROM product_sources source WHERE source.product_id = product.id
+         ), '[]'::jsonb))
+         FROM products product WHERE product.id = $1",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -61,17 +68,15 @@ pub async fn create_product(pool: &PgPool, product: &SaveProduct) -> Result<i32,
     let mut transaction = pool.begin().await?;
     let id = entity_repository::create_entity(&mut transaction, EntityType::Product).await?;
     sqlx::query(
-        "INSERT INTO products (id, category_id, name, brand, gtin, image_id, price, rating, rating_reason)
-         SELECT $1, category_id, name, brand, gtin, image_id, price, rating, rating_reason
+        "INSERT INTO products (id, category_id, name, brand, image_id, rating, rating_reason)
+         SELECT $1, category_id, name, brand, image_id, rating, rating_reason
          FROM jsonb_populate_record(NULL::products, $2)",
     )
     .bind(id)
     .bind(Json(&product.fields))
     .execute(&mut *transaction)
     .await?;
-    if let Some(nutrition) = &product.nutrition {
-        write_food_item(&mut transaction, id, nutrition).await?;
-    }
+    save_product_sources(&mut transaction, id, product).await?;
     transaction.commit().await?;
     Ok(id)
 }
@@ -95,8 +100,7 @@ pub async fn update_product(
     let saved = sqlx::query_scalar::<_, Json<Value>>(
         "UPDATE products
          SET category_id = input.category_id, name = input.name, brand = input.brand,
-             gtin = input.gtin, image_id = input.image_id, price = input.price,
-             rating = input.rating, rating_reason = input.rating_reason
+             image_id = input.image_id, rating = input.rating, rating_reason = input.rating_reason
          FROM jsonb_populate_record(NULL::products, $2) AS input
          WHERE products.id = $1
          RETURNING to_jsonb(products)",
@@ -106,10 +110,8 @@ pub async fn update_product(
     .fetch_one(&mut *transaction)
     .await?;
 
-    record_field_changes(&mut transaction, id, EntityType::Product, previous, saved).await?;
-    if let Some(nutrition) = &product.nutrition {
-        write_food_item(&mut transaction, id, nutrition).await?;
-    }
+    record_field_changes(&mut transaction, id, previous, saved).await?;
+    save_product_sources(&mut transaction, id, product).await?;
     transaction.commit().await?;
     Ok(true)
 }
@@ -125,87 +127,61 @@ pub async fn image_exists(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
 
 pub async fn delete_product(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    if !lock_product(&mut transaction, id).await? {
+    let product = sqlx::query_scalar::<_, i32>("SELECT id FROM products WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *transaction)
+        .await?;
+    if product.is_none() {
         return Ok(false);
     }
 
-    remove_food_item(&mut transaction, id).await?;
-    if !entity_repository::delete_entity(&mut *transaction, id, EntityType::Product).await? {
-        return Ok(false);
-    }
+    let deleted = entity_repository::delete_entity(&mut *transaction, id, EntityType::Product).await?;
     transaction.commit().await?;
-    Ok(true)
+    Ok(deleted)
 }
 
-pub async fn get_food_item(
-    pool: &PgPool,
-    product_id: i32,
-) -> Result<Option<FoodItem>, sqlx::Error> {
-    let row = sqlx::query_scalar::<_, Json<FoodItem>>(
-        "SELECT to_jsonb(food_items) FROM food_items WHERE product_id = $1",
-    )
-    .bind(product_id)
-    .fetch_optional(pool)
-    .await?;
-    Ok(row.map(|Json(item)| item))
-}
-
-pub async fn save_food_item(
-    pool: &PgPool,
-    product_id: i32,
-    food_item: &FoodItemFields,
-) -> Result<Option<(i32, bool)>, sqlx::Error> {
-    let mut transaction = pool.begin().await?;
-    if !lock_product(&mut transaction, product_id).await? {
-        return Ok(None);
-    }
-
-    let result = write_food_item(&mut transaction, product_id, food_item).await?;
-    transaction.commit().await?;
-    Ok(Some(result))
-}
-
-async fn write_food_item(
+async fn save_product_sources(
     transaction: &mut Transaction<'_, Postgres>,
     product_id: i32,
-    food_item: &FoodItemFields,
-) -> Result<(i32, bool), sqlx::Error> {
-    let previous = sqlx::query_as::<_, (i32, Json<Value>)>(
-        "SELECT id, to_jsonb(food_items) FROM food_items WHERE product_id = $1",
-    )
-    .bind(product_id)
-    .fetch_optional(&mut **transaction)
-    .await?;
-    let id = match &previous {
-        Some((id, _)) => *id,
-        None => entity_repository::create_entity(transaction, EntityType::FoodItem).await?,
-    };
-
-    let saved = sqlx::query_scalar::<_, Json<Value>>(
-        "INSERT INTO food_items (id, product_id, reference_unit, energy_kcal, fat, saturated_fat,
-                                 carbohydrates, sugars, protein, salt, fiber)
-         SELECT $1, $2, reference_unit, energy_kcal, fat, saturated_fat,
-                carbohydrates, sugars, protein, salt, fiber
-         FROM jsonb_populate_record(NULL::food_items, $3)
-         ON CONFLICT (id) DO UPDATE SET
-             reference_unit = EXCLUDED.reference_unit, energy_kcal = EXCLUDED.energy_kcal,
-             fat = EXCLUDED.fat, saturated_fat = EXCLUDED.saturated_fat,
-             carbohydrates = EXCLUDED.carbohydrates, sugars = EXCLUDED.sugars,
-             protein = EXCLUDED.protein, salt = EXCLUDED.salt, fiber = EXCLUDED.fiber
-         RETURNING to_jsonb(food_items)",
-    )
-    .bind(id)
-    .bind(product_id)
-    .bind(Json(food_item))
-    .fetch_one(&mut **transaction)
-    .await?;
-
-    let created = previous.is_none();
-    if let Some((_, previous)) = previous {
-        record_field_changes(transaction, id, EntityType::FoodItem, previous, saved).await?;
+    product: &SaveProduct,
+) -> Result<(), sqlx::Error> {
+    if !product.removed_source_ids.is_empty() {
+        sqlx::query("DELETE FROM product_sources WHERE product_id = $1 AND id = ANY($2)")
+            .bind(product_id)
+            .bind(&product.removed_source_ids)
+            .execute(&mut **transaction)
+            .await?;
     }
 
-    Ok((id, created))
+    for source in &product.source_changes {
+        if let Some(id) = source.id {
+            let result = sqlx::query(
+                "UPDATE product_sources SET name = $2, url = $3, price = $4::text::numeric
+                 WHERE product_id = $1 AND id = $5",
+            )
+            .bind(product_id)
+            .bind(&source.name)
+            .bind(&source.url)
+            .bind(&source.price)
+            .bind(id)
+            .execute(&mut **transaction)
+            .await?;
+            if result.rows_affected() == 0 {
+                return Err(sqlx::Error::RowNotFound);
+            }
+        } else {
+            sqlx::query(
+                "INSERT INTO product_sources (product_id, name, url, price) VALUES ($1, $2, $3, $4::text::numeric)",
+            )
+            .bind(product_id)
+            .bind(&source.name)
+            .bind(&source.url)
+            .bind(&source.price)
+            .execute(&mut **transaction)
+            .await?;
+        }
+    }
+    Ok(())
 }
 
 pub async fn list_shopping_items(pool: &PgPool) -> Result<Vec<ShoppingListItem>, sqlx::Error> {
@@ -242,20 +218,9 @@ pub async fn finish_shopping_item(
     Ok(result.rows_affected() != 0)
 }
 
-pub async fn delete_food_item(pool: &PgPool, product_id: i32) -> Result<bool, sqlx::Error> {
-    let mut transaction = pool.begin().await?;
-    if !lock_product(&mut transaction, product_id).await? {
-        return Ok(false);
-    }
-    let removed = remove_food_item(&mut transaction, product_id).await?;
-    transaction.commit().await?;
-    Ok(removed)
-}
-
 async fn record_field_changes(
     transaction: &mut Transaction<'_, Postgres>,
     id: i32,
-    entity_type: EntityType,
     previous: Json<Value>,
     saved: Json<Value>,
 ) -> Result<(), sqlx::Error> {
@@ -269,7 +234,7 @@ async fn record_field_changes(
     )
     .bind(previous)
     .bind(saved)
-    .bind(entity_type as i32)
+    .bind(EntityType::Product as i32)
     .fetch_all(&mut **transaction)
     .await?;
 
@@ -277,7 +242,7 @@ async fn record_field_changes(
         entity_repository::create_field_version(
             transaction,
             id,
-            entity_type,
+            EntityType::Product,
             field_id,
             old_value,
             new_value,
@@ -286,26 +251,4 @@ async fn record_field_changes(
     }
 
     Ok(())
-}
-
-async fn lock_product(connection: &mut PgConnection, id: i32) -> Result<bool, sqlx::Error> {
-    let id = sqlx::query_scalar::<_, i32>("SELECT id FROM products WHERE id = $1 FOR UPDATE")
-        .bind(id)
-        .fetch_optional(connection)
-        .await?;
-    Ok(id.is_some())
-}
-
-async fn remove_food_item(
-    connection: &mut PgConnection,
-    product_id: i32,
-) -> Result<bool, sqlx::Error> {
-    let id = sqlx::query_scalar::<_, i32>("SELECT id FROM food_items WHERE product_id = $1")
-        .bind(product_id)
-        .fetch_optional(&mut *connection)
-        .await?;
-    match id {
-        Some(id) => entity_repository::delete_entity(connection, id, EntityType::FoodItem).await,
-        None => Ok(false),
-    }
 }

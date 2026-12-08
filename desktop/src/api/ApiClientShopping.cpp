@@ -14,15 +14,12 @@ int httpStatus(const QNetworkReply &reply) {
 }
 
 Product parseProduct(const QJsonObject &data) {
-    const auto price = data.value("price");
     return {
         .id = data.value("id").toInt(),
         .categoryId = data.value("category_id").toInt(),
         .name = data.value("name").toString(),
         .brand = data.value("brand").toString(),
-        .gtin = data.value("gtin").toString(),
         .imageId = data.value("image_id").toInt(),
-        .price = price.isDouble() ? std::optional(price.toDouble()) : std::nullopt,
         .rating = data.value("rating").toInt(),
         .ratingReason = data.value("rating_reason").toString()
     };
@@ -70,18 +67,37 @@ void ApiClient::sendShoppingChange(const QString &path, const QByteArray &method
     });
 }
 
-void ApiClient::getProducts(QObject &context, std::function<void(std::optional<std::vector<Product>>)> finished) {
+void ApiClient::getProducts(QObject &context, std::function<void(std::optional<std::vector<ProductSummary>>)> finished) {
     getShoppingData("/products", context, [finished = std::move(finished)](const int status, const QJsonDocument &data) {
         if (status != 200 || !data.isArray()) {
             finished(std::nullopt);
             return;
         }
-        std::vector<Product> products;
+        std::vector<ProductSummary> products;
         for (const auto &item : data.array()) {
-            products.push_back(parseProduct(item.toObject()));
+            const auto product = item.toObject();
+            products.push_back({parseProduct(product), product.value("lowest_price").toString()});
         }
         finished(std::move(products));
     });
+}
+
+void ApiClient::getProduct(const int id, QObject &context, std::function<void(std::optional<ProductDetails>)> finished) {
+    getShoppingData(QString("/products/%1").arg(id), context,
+        [finished = std::move(finished)](const int status, const QJsonDocument &data) {
+            if (status != 200 || !data.isObject()) {
+                finished(std::nullopt);
+                return;
+            }
+            const auto product = data.object();
+            ProductDetails details{parseProduct(product), {}};
+            for (const auto &value : product.value("sources").toArray()) {
+                const auto source = value.toObject();
+                details.sources.push_back({source.value("id").toInt(), source.value("name").toString(),
+                                           source.value("url").toString(), source.value("price").toString()});
+            }
+            finished(std::move(details));
+        });
 }
 
 void ApiClient::getProductCategories(QObject &context,
@@ -120,42 +136,29 @@ void ApiClient::deleteProductCategory(const int id, QObject &context, std::funct
         [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
 }
 
-void ApiClient::getFoodItem(const int productId, QObject &context, std::function<void(bool, QJsonObject)> finished) {
-    getShoppingData(QString("/products/%1/food-item").arg(productId), context,
-        [finished = std::move(finished)](const int status, const QJsonDocument &data) {
-            finished(status == 404 || (status == 200 && data.isObject()), data.object());
+void ApiClient::saveProduct(const Product &product, const std::vector<ProductSource> &sourceChanges,
+                            const std::vector<int> &removedSources, QObject &context, std::function<void(int)> finished) {
+    QJsonArray sources;
+    for (const auto &source : sourceChanges) {
+        sources.append(QJsonObject{
+            {"id", optionalId(source.id)}, {"name", optionalText(source.name)},
+            {"url", optionalText(source.url)}, {"price", optionalText(source.price)}
         });
-}
-
-void ApiClient::lookupProduct(const QString &gtin, QObject &context,
-                              std::function<void(int, ProductImportPreview)> finished) {
-    getShoppingData("/products/import/" + gtin, context,
-        [finished = std::move(finished)](const int status, const QJsonDocument &data) {
-            if (status != 200 || !data.isObject()) {
-                finished(status == 200 ? 0 : status, {});
-                return;
-            }
-            const auto response = data.object();
-            finished(status, {parseProduct(response), response.value("nutrition").toObject(),
-                              QUrl(response.value("image_url").toString()), response.value("quantity").toString()});
-        });
-}
-
-void ApiClient::saveProduct(const Product &product, const QJsonObject &nutrition, QObject &context,
-                            std::function<void(int)> finished) {
-    QJsonObject body{
+    }
+    QJsonArray removed;
+    for (const int id : removedSources) {
+        removed.append(id);
+    }
+    const QJsonObject body{
         {"category_id", optionalId(product.categoryId)},
         {"name", product.name},
         {"brand", optionalText(product.brand)},
-        {"gtin", optionalText(product.gtin)},
         {"image_id", optionalId(product.imageId)},
-        {"price", product.price ? QJsonValue(*product.price) : QJsonValue(QJsonValue::Null)},
         {"rating", optionalId(product.rating)},
-        {"rating_reason", optionalText(product.ratingReason)}
+        {"rating_reason", optionalText(product.ratingReason)},
+        {"source_changes", sources},
+        {"removed_source_ids", removed}
     };
-    if (!nutrition.isEmpty()) {
-        body.insert("nutrition", nutrition);
-    }
     sendShoppingChange(product.id ? QString("/products/%1").arg(product.id) : "/products",
         product.id ? "PUT" : "POST", body, context,
         [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
@@ -164,25 +167,6 @@ void ApiClient::saveProduct(const Product &product, const QJsonObject &nutrition
 void ApiClient::deleteProduct(const int id, QObject &context, std::function<void(int)> finished) {
     sendShoppingChange(QString("/products/%1").arg(id), "DELETE", {}, context,
         [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
-}
-
-void ApiClient::getProductImage(const QUrl &url, QObject &context, std::function<void(QImage)> finished) {
-    const QString host = url.host();
-    if (!url.isValid() || url.scheme() != "https"
-        || !(host.endsWith(".openfoodfacts.org") || host.endsWith(".openbeautyfacts.org")
-             || host.endsWith(".openpetfoodfacts.org") || host.endsWith(".openproductsfacts.org"))) {
-        finished({});
-        return;
-    }
-    QNetworkRequest request(url);
-    request.setAttribute(HANDLE_ERROR_LOCALLY, true);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
-    request.setTransferTimeout(15000);
-    auto *reply = manager.get(request);
-    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    connect(reply, &QNetworkReply::finished, &context, [reply, finished = std::move(finished)] {
-        finished(reply->error() == QNetworkReply::NoError ? QImage::fromData(reply->readAll()) : QImage());
-    });
 }
 
 void ApiClient::uploadProductImage(const QImage &image, QObject &context, std::function<void(int)> finished) {

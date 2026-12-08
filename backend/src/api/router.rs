@@ -134,10 +134,6 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
                 .delete(product_handler::delete_product),
         )
         .route(
-            "/products/import/{gtin}",
-            get(product_handler::import_preview),
-        )
-        .route(
             "/shopping-list",
             get(product_handler::list_shopping_items).post(product_handler::add_shopping_item),
         )
@@ -158,12 +154,6 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route(
             "/purchase-decisions/{id}/products/{product_id}",
             put(purchase_decision_handler::add_product).delete(purchase_decision_handler::remove_product),
-        )
-        .route(
-            "/products/{id}/food-item",
-            get(product_handler::get_food_item)
-                .put(product_handler::save_food_item)
-                .delete(product_handler::delete_food_item),
         )
         .route("/media", get(media_handler::get_all))
         .route("/media/import", post(media_handler::import_media))

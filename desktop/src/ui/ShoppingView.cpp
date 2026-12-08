@@ -145,7 +145,7 @@ QLabel *rowLabel(QWidget *parent, const QString &text, const char *style) {
 
 bool matchesProduct(const Product &product, const QString &query) {
     return product.name.contains(query, Qt::CaseInsensitive)
-        || product.brand.contains(query, Qt::CaseInsensitive) || product.gtin.contains(query);
+        || product.brand.contains(query, Qt::CaseInsensitive);
 }
 
 int treeCategoryId(const QTreeWidgetItem *item) {
@@ -164,7 +164,7 @@ QToolButton *addRowButton(QHBoxLayout &actions, const Icons::Resource &icon, con
     return button;
 }
 
-int chooseProduct(QWidget *parent, const std::vector<Product> &products, const std::vector<int> &assigned) {
+int chooseProduct(QWidget *parent, const std::vector<ProductSummary> &products, const std::vector<int> &assigned) {
     QDialog dialog(parent);
     dialog.setWindowTitle("Produkt hinzufügen");
     auto *layout = new QVBoxLayout(&dialog);
@@ -193,7 +193,8 @@ int chooseProduct(QWidget *parent, const std::vector<Product> &products, const s
         const int selectedId = selection->currentData().toInt();
         const auto query = search->text().trimmed();
         selection->clear();
-        for (const auto &product : products) {
+        for (const auto &entry : products) {
+            const auto &product = entry.product;
             if (std::ranges::find(assigned, product.id) == assigned.end() && matchesProduct(product, query)) {
                 const auto label = product.brand.isEmpty()
                     ? product.name : QString("%1 · %2").arg(product.name, product.brand);
@@ -312,7 +313,7 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
 
 void ShoppingView::loadProducts() {
     const int request = ++productRequest;
-    apiClient.getProducts(*this, [this, request](std::optional<std::vector<Product>> received) {
+    apiClient.getProducts(*this, [this, request](std::optional<std::vector<ProductSummary>> received) {
         if (request != productRequest) {
             return;
         }
@@ -394,9 +395,9 @@ void ShoppingView::renderCategoryTree(const int expandedParent) {
 
 void ShoppingView::updateCategoryCounts() {
     QHash<int, int> counts;
-    for (const auto &product : products) {
-        if (product.categoryId) {
-            ++counts[product.categoryId];
+    for (const auto &entry : products) {
+        if (entry.product.categoryId) {
+            ++counts[entry.product.categoryId];
         }
     }
     for (QTreeWidgetItemIterator item(categoryTree); *item; ++item) {
@@ -474,7 +475,8 @@ QWidget *ShoppingView::createProductImage(const int imageId, QWidget *parent, co
     return image;
 }
 
-void ShoppingView::appendCatalogProductRow(const Product &product) {
+void ShoppingView::appendCatalogProductRow(const ProductSummary &entry) {
+    const auto &product = entry.product;
     auto *row = new ListRow(*productRows);
     row->setObjectName("catalogProductRow");
     row->setAttribute(Qt::WA_StyledBackground);
@@ -492,8 +494,8 @@ void ShoppingView::appendCatalogProductRow(const Product &product) {
     breadcrumb->setFixedHeight(24);
     breadcrumb->setToolTip(path.toHtmlEscaped());
     topLine->addWidget(breadcrumb, 1);
-    if (product.price) {
-        auto *price = new QLabel(germanUiLocale().toCurrencyString(*product.price, "€"), row);
+    if (!entry.lowestPrice.isEmpty()) {
+        auto *price = new QLabel(euroPrice(entry.lowestPrice), row);
         price->setObjectName("productPrice");
         topLine->addWidget(price, 0, Qt::AlignVCenter);
     }
@@ -513,7 +515,8 @@ void ShoppingView::appendCatalogProductRow(const Product &product) {
     attachProductMenu(*row, product);
 }
 
-void ShoppingView::appendDecisionProductRow(const Product &product, const int decisionId) {
+void ShoppingView::appendDecisionProductRow(const ProductSummary &entry, const int decisionId) {
+    const auto &product = entry.product;
     auto *row = new ListRow(*decisionRows, true);
     if (product.imageId) {
         row->body().addWidget(createProductImage(product.imageId, row));
@@ -525,9 +528,8 @@ void ShoppingView::appendDecisionProductRow(const Product &product, const int de
     if (!product.brand.isEmpty()) {
         details << product.brand;
     }
-    if (product.price) {
-        details << QString("Referenzpreis %1").arg(
-            germanUiLocale().toString(*product.price, 'g', QLocale::FloatingPointShortest));
+    if (!entry.lowestPrice.isEmpty()) {
+        details << euroPrice(entry.lowestPrice);
     }
     if (!details.isEmpty()) {
         labels->addWidget(rowLabel(row, details.join(" · "), "font-size: ${fontCaption}px; color: ${textSecondary};"));
@@ -559,7 +561,7 @@ void ShoppingView::filterProducts() {
     bool hasMatch = false;
     for (int index = 0; index < productRows->count(); ++index) {
         auto *row = static_cast<ListRow *>(productRows->itemAt(index)->widget());
-        const auto &product = products[index];
+        const auto &product = products[index].product;
         const bool matches = (!categoryId || product.categoryId == categoryId) && matchesProduct(product, query);
         row->setVisible(matches);
         row->setSeparated(hasMatch);
@@ -577,9 +579,11 @@ void ShoppingView::renderShoppingList() {
     clearRows(*shoppingRows);
     for (const auto &item : shoppingItems) {
         auto *row = new ListRow(*shoppingRows);
-        const auto product = std::ranges::find(products, item.productId, &Product::id);
-        if (product != products.end() && product->imageId) {
-            row->body().addWidget(createProductImage(product->imageId, row));
+        const auto entry = std::ranges::find_if(products, [&item](const auto &candidate) {
+            return candidate.product.id == item.productId;
+        });
+        if (entry != products.end() && entry->product.imageId) {
+            row->body().addWidget(createProductImage(entry->product.imageId, row));
         }
         auto *name = rowLabel(row, item.name.simplified(), "font-size: ${fontTitle}px;");
         name->setWordWrap(false);
@@ -623,9 +627,9 @@ void ShoppingView::renderDecisions() {
             showDecisionMenu(decision, row->mapToGlobal(position));
         });
 
-        for (const auto &product : products) {
-            if (std::ranges::find(decision.productIds, product.id) != decision.productIds.end()) {
-                appendDecisionProductRow(product, decision.id);
+        for (const auto &entry : products) {
+            if (std::ranges::find(decision.productIds, entry.product.id) != decision.productIds.end()) {
+                appendDecisionProductRow(entry, decision.id);
             }
         }
     }
@@ -633,8 +637,8 @@ void ShoppingView::renderDecisions() {
 
 void ShoppingView::showProductMenu(const Product &product, const int decisionId, const QPoint &position) {
     QMenu menu(this);
-    auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, product] {
-        openProductEditor({product, {}, {}, {}});
+    auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, id = product.id] {
+        openProductEditor(id);
     });
     edit->setEnabled(!openingEditor);
     menu.addAction(Icons::get(Icons::Delete), "Löschen", this, [this, product] { deleteProduct(product); });
@@ -676,48 +680,37 @@ void ShoppingView::showDecisionMenu(const PurchaseDecision &decision, const QPoi
 }
 
 void ShoppingView::createProduct() {
-    openProductEditor({});
+    openProductEditor(0);
 }
 
-void ShoppingView::importProduct() {
-    if (openingEditor) {
-        return;
-    }
-    if (auto preview = showProductLookupDialog(this, apiClient)) {
-        openProductEditor(std::move(*preview));
-    }
-}
-
-void ShoppingView::openProductEditor(ProductImportPreview value) {
+void ShoppingView::openProductEditor(const int id) {
     if (openingEditor) {
         return;
     }
     openingEditor = true;
-    const int id = value.product.id;
     if (!id) {
-        showEditorWithCategories(std::move(value));
+        showEditorWithCategories({});
         return;
     }
-    apiClient.getFoodItem(id, *this, [this, value = std::move(value)](const bool success, QJsonObject nutrition) mutable {
-        if (!success) {
+    apiClient.getProduct(id, *this, [this](std::optional<ProductDetails> details) {
+        if (!details) {
             openingEditor = false;
-            QMessageBox::warning(this, "Produkt bearbeiten", "Die Nährwerte konnten nicht geladen werden.");
+            QMessageBox::warning(this, "Produkt bearbeiten", "Das Produkt konnte nicht geladen werden.");
             return;
         }
-        value.nutrition = std::move(nutrition);
-        showEditorWithCategories(std::move(value));
+        showEditorWithCategories(std::move(*details));
     });
 }
 
-void ShoppingView::showEditorWithCategories(ProductImportPreview value) {
-    apiClient.getProductCategories(*this, [this, value = std::move(value)](
+void ShoppingView::showEditorWithCategories(ProductDetails details) {
+    apiClient.getProductCategories(*this, [this, details = std::move(details)](
                                          std::optional<std::vector<ProductCategory>> received) mutable {
         if (!received) {
             openingEditor = false;
             QMessageBox::warning(this, "Produkt", "Die Produktkategorien konnten nicht geladen werden.");
             return;
         }
-        const bool changed = showProductEditDialog(this, apiClient, std::move(value), *received);
+        const bool changed = showProductEditDialog(this, apiClient, std::move(details), *received);
         openingEditor = false;
         if (changed) {
             productStatus->hide();
