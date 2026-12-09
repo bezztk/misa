@@ -878,6 +878,10 @@ const char mainNavigation[] = R"(
     QWidget#compactNavigationContainer {
         background: ${surfaceRaised};
     }
+    QFrame#navigationGroupSeparator {
+        background: ${borderSubtle};
+        border: none;
+    }
     QWidget#navigationCardHeader {
         background: transparent;
         border: none;

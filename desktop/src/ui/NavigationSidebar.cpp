@@ -366,23 +366,39 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         "Quellen", Icons::get(Icons::Bookmark), cardContainer
     );
     auto *textCollectionSection = new NavigationCard(
-        "Textsammlung", Icons::get(Icons::Quotes), cardContainer
+        "Textsammlungen", Icons::get(Icons::Quotes), cardContainer
     );
     auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), cardContainer);
     auto *mediaSection = new MediaNavigationSection(cardContainer);
     auto *gallerySection = new NavigationCard("Galerie", Icons::get(Icons::Gallery), cardContainer);
     auto *musicSection = new NavigationCard("Musik", Icons::get(Icons::Music), cardContainer);
     auto *filesSection = new NavigationCard("Dateien", Icons::get(Icons::Folder), cardContainer);
-    const std::pair<QString, NavigationCard *> mainSections[] = {
-        {"tasks", tasksSection}, {"domain-notes", domainNotesSection},
+    const struct {
+        QString key;
+        NavigationCard *section;
+        bool startsNewGroup = false;
+    } mainSections[] = {
         {"contexts", contextsSection},
-        {"calendar", calendarSection}, {"journal", journalSection}, {"languages", languagesSection},
+        {"tasks", tasksSection},
+        {"calendar", calendarSection},
         {"ideas", ideasSection},
-        {"persons", personsSection}, {"shopping", shoppingSection},
-        {"learning", learningSection}, {"rss", rssSection},
-        {"sources", sourcesSection}, {"text-entries", textCollectionSection},
-        {"books", booksSection}, {"media", mediaSection},
-        {"gallery", gallerySection}, {"music", musicSection}, {"files", filesSection}
+        {"shopping", shoppingSection},
+        {"rss", rssSection},
+        {"persons", personsSection},
+
+        {"languages", languagesSection, true},
+        {"journal", journalSection},
+        {"books", booksSection},
+        {"text-entries", textCollectionSection},
+
+        {"domain-notes", domainNotesSection, true},
+        {"learning", learningSection},
+        {"sources", sourcesSection},
+
+        {"media", mediaSection, true},
+        {"music", musicSection},
+        {"gallery", gallerySection},
+        {"files", filesSection}
     };
 
     const auto showLanguagesMenu = [this](const QPoint &position) {
@@ -425,7 +441,15 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
                        &NavigationSidebar::createPurchaseDecisionRequested);
         menu.exec(position);
     };
-    for (const auto &[key, section] : mainSections) {
+    for (const auto &[key, section, startsNewGroup] : mainSections) {
+        if (startsNewGroup) {
+            for (auto *navigationLayout : {cardLayout, compactLayout}) {
+                auto *separator = new QFrame(navigationLayout->parentWidget());
+                separator->setObjectName("navigationGroupSeparator");
+                separator->setFixedHeight(1);
+                navigationLayout->addWidget(separator);
+            }
+        }
         sections.insert(key, section);
         cardLayout->addWidget(section);
         auto *button = section->createCompactButton(compactContainer);
