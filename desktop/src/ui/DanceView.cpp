@@ -9,9 +9,11 @@
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLinearGradient>
 #include <QListWidget>
 #include <QMediaPlayer>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
@@ -21,13 +23,24 @@
 #include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QToolButton>
+#include <QVideoFrame>
+#include <QVideoSink>
 #include <QVideoWidget>
 
 #include <utility>
 
 namespace {
 constexpr int thumbnailRole = Qt::UserRole + 1;
-constexpr int preferredTileWidth = 216;
+constexpr int preferredTileWidth = 176;
+constexpr int genreRowHeight = 40;
+using ThumbnailLookup = std::function<QPixmap(int)>;
+
+void styleFont(QWidget &widget, const char *size, const char *weight = "fontWeightNormal") {
+    auto font = widget.font();
+    font.setPixelSize(Theme::metric(size));
+    font.setWeight(Theme::fontWeight(weight));
+    widget.setFont(font);
+}
 
 QString videoTime(const qint64 milliseconds) {
     const auto seconds = milliseconds / 1000;
@@ -43,6 +56,47 @@ QLabel *notice(QWidget *parent) {
     return label;
 }
 
+class GenreRow final : public QStyledItemDelegate {
+public:
+    explicit GenreRow(QListWidget &list) : QStyledItemDelegate(&list), list(list) {}
+
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &index) const override {
+        return {list.viewport()->width(), genreRowHeight + (index.row() == 0 ? Theme::metric("spaceSm") : 0)};
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        painter->save();
+        const QRect row(0, option.rect.top(), list.viewport()->width(), genreRowHeight);
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        if (selected) {
+            QLinearGradient background(row.topLeft(), row.topRight());
+            background.setColorAt(0, Theme::color("stateSelected"));
+            background.setColorAt(1, Theme::color("surfaceRaised"));
+            painter->fillRect(row, background);
+            painter->fillRect(QRect(row.topLeft(), QSize(Theme::metric("accentBorderWidth"), row.height())),
+                              Theme::color("accent"));
+        } else if (option.state.testFlag(QStyle::State_MouseOver)) {
+            painter->fillRect(row, Theme::color("surfaceRaised"));
+        }
+
+        const int inset = Theme::metric("spaceMd");
+        auto font = option.font;
+        if (selected) font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        painter->setFont(font);
+        painter->setPen(Theme::color(selected ? "textPrimary" : "textSecondary"));
+        painter->drawText(row.adjusted(inset, 0, -inset, 0), Qt::AlignVCenter | Qt::AlignLeft, index.data().toString());
+        if (index.row() == 0) {
+            const int separatorY = row.bottom() + Theme::metric("spaceXs");
+            painter->fillRect(row.left(), separatorY, row.width(), Theme::metric("borderWidth"),
+                              Theme::color("borderSubtle"));
+        }
+        painter->restore();
+    }
+
+private:
+    QListWidget &list;
+};
+
 class DanceGrid final : public QListWidget {
 public:
     explicit DanceGrid(QWidget *parent) : QListWidget(parent) {
@@ -52,6 +106,7 @@ public:
         setResizeMode(QListView::Adjust);
         setMovement(QListView::Static);
         setUniformItemSizes(true);
+        setMouseTracking(true);
         setEditTriggers(QAbstractItemView::NoEditTriggers);
         setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
@@ -67,13 +122,13 @@ protected:
         const int available = qMax(1, viewport()->width() - 1);
         const int columns = qMax(1, available / preferredTileWidth);
         const int cellWidth = available / columns;
-        setGridSize(QSize(cellWidth, cellWidth + fontMetrics().lineSpacing() * 2 + Theme::metric("spaceSm")));
+        setGridSize(QSize(cellWidth, cellWidth + Theme::metric("formActionHeight")));
     }
 };
 
 class DanceTile final : public QStyledItemDelegate {
 public:
-    DanceTile(QListWidget &grid, std::function<QPixmap(int)> preview)
+    DanceTile(QListWidget &grid, ThumbnailLookup preview)
         : QStyledItemDelegate(&grid), grid(grid), preview(std::move(preview)) {}
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
@@ -81,32 +136,51 @@ public:
     }
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        const int gap = Theme::metric("spaceSm");
+        const int gap = Theme::metric("spaceMd");
+        const int radius = Theme::metric("radiusMd");
         const int side = qMax(1, option.rect.width() - gap);
         const QRect square(option.rect.topLeft(), QSize(side, side));
+        const QRect title(square.left(), square.bottom() + 1, side, Theme::metric("formActionHeight"));
+        const QRect card = square.united(title);
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
         const auto pixmap = preview(index.data(thumbnailRole).toInt());
+
+        QPainterPath outline;
+        outline.addRoundedRect(QRectF(card), radius, radius);
         painter->save();
-        painter->setClipRect(option.rect);
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setClipPath(outline, Qt::IntersectClip);
         painter->fillRect(square, Theme::color("surfaceInput"));
         if (!pixmap.isNull()) {
             painter->setRenderHint(QPainter::SmoothPixmapTransform);
             painter->drawPixmap(square, pixmap);
         }
-        if (option.state.testFlag(QStyle::State_Selected) || option.state.testFlag(QStyle::State_HasFocus)) {
-            painter->setPen(Theme::color("borderFocus"));
-            painter->drawRect(square.adjusted(0, 0, -1, -1));
-        }
-        painter->setFont(option.font);
+        painter->fillRect(title, Theme::color(selected ? "stateSelected" : hovered ? "stateHover" : "surfaceRaised"));
+        const int inset = Theme::metric("spaceSm");
+        auto font = option.font;
+        font.setPixelSize(Theme::metric("fontBody"));
+        font.setWeight(Theme::fontWeight("fontWeightMedium"));
+        painter->setFont(font);
         painter->setPen(Theme::color("textPrimary"));
-        const QRect title(square.left(), square.bottom() + 1 + gap, side,
-                          option.fontMetrics.lineSpacing() * 2);
-        painter->drawText(title, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, index.data().toString());
+        painter->drawText(title.adjusted(inset, 0, -inset, 0),
+                          Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, index.data().toString());
         painter->restore();
+
+        if (selected || hovered || option.state.testFlag(QStyle::State_HasFocus)) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(Theme::color(selected || option.state.testFlag(QStyle::State_HasFocus)
+                                         ? "borderFocus" : "borderControl"));
+            painter->drawRoundedRect(QRectF(card).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+            painter->restore();
+        }
     }
 
 private:
     QListWidget &grid;
-    std::function<QPixmap(int)> preview;
+    ThumbnailLookup preview;
 };
 
 class TempoTabs final : public QTabBar {
@@ -116,14 +190,20 @@ public:
         setUsesScrollButtons(false);
         setDrawBase(false);
         setAccessibleName("Tempo in BPM");
+        styleFont(*this, "fontTitle", "fontWeightMedium");
         setStyleSheet(Theme::style(R"(
             QTabBar::tab {
                 color: ${textSecondary};
                 padding: ${spaceSm}px 0;
-                border-bottom: ${borderWidth}px solid ${borderSubtle};
+                min-height: ${compactFieldHeight}px;
+                border-bottom: ${accentBorderWidth}px solid ${borderSubtle};
             }
-            QTabBar::tab:hover, QTabBar::tab:selected { color: ${textPrimary}; }
-            QTabBar::tab:selected { border-bottom-color: ${borderFocus}; }
+            QTabBar::tab:hover { background: ${surfaceRaised}; color: ${textPrimary}; }
+            QTabBar::tab:selected {
+                background: ${surfaceRaised};
+                color: ${textPrimary};
+                border-bottom-color: ${accent};
+            }
         )"));
     }
 
@@ -140,61 +220,161 @@ protected:
     }
 };
 
-class DanceVideoSurface final : public QVideoWidget {
+class DanceVideoDisplay final : public QWidget {
 public:
-    explicit DanceVideoSurface(QWidget *parent) : QVideoWidget(parent) {
-        setAspectRatioMode(Qt::KeepAspectRatio);
+    DanceVideoDisplay(ThumbnailLookup preview, QWidget *parent)
+        : QWidget(parent), output(new QVideoWidget(this)), preview(std::move(preview)) {
+        output->setAspectRatioMode(Qt::KeepAspectRatio);
+        output->hide();
+
         QSizePolicy policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         policy.setHeightForWidth(true);
         setSizePolicy(policy);
     }
 
-    void setVideoSize(const QSize &size) {
+    QVideoWidget *videoOutput() const { return output; }
+
+    void setPreview(const int id, const QSize &size) {
+        assetId = id;
         videoSize = size;
+        output->hide();
         updateGeometry();
+        update();
     }
+
+    void showVideo() {
+        if (output->isHidden()) output->show();
+    }
+    void refreshPreview(const int id) {
+        if (assetId == id && output->isHidden()) update();
+    }
+
     QSize sizeHint() const override { return {320, heightForWidth(320)}; }
     QSize minimumSizeHint() const override { return {0, 0}; }
     int heightForWidth(int width) const override {
         return videoSize.width() > 0 ? qRound(width * double(videoSize.height()) / videoSize.width()) : 0;
     }
 
+protected:
+    void resizeEvent(QResizeEvent *event) override {
+        QWidget::resizeEvent(event);
+        output->setGeometry(rect());
+    }
+
+    void paintEvent(QPaintEvent *) override {
+        if (!output->isHidden()) return;
+
+        const int radius = Theme::metric("radiusMd");
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath outline;
+        outline.addRoundedRect(QRectF(rect()), radius, radius);
+        painter.setClipPath(outline);
+        painter.fillRect(rect(), Theme::color("surfaceInput"));
+        const auto pixmap = preview(assetId);
+        if (pixmap.isNull()) return;
+
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        QRect target(QPoint(), pixmap.deviceIndependentSize().toSize().scaled(size(), Qt::KeepAspectRatio));
+        target.moveCenter(rect().center());
+        painter.drawPixmap(target, pixmap);
+    }
+
 private:
+    QVideoWidget *output;
+    ThumbnailLookup preview;
+    int assetId = 0;
     QSize videoSize;
 };
 }
 
 class DanceVideoPlayer final : public QWidget {
 public:
-    DanceVideoPlayer(const QString &title, QWidget *parent)
-        : QWidget(parent), surface(new DanceVideoSurface(this)),
-          player(new QMediaPlayer(this)), play(new QPushButton(this)), seek(new QSlider(Qt::Horizontal, this)),
-          time(new QLabel(this)), status(notice(this)) {
+    DanceVideoPlayer(const QString &title, ThumbnailLookup preview, QWidget *parent)
+        : QWidget(parent), player(new QMediaPlayer(this)) {
         auto *layout = new QVBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(Theme::metric("spaceSm"));
         auto *heading = new QLabel(title, this);
-        auto font = heading->font();
-        font.setBold(true);
-        heading->setFont(font);
+        styleFont(*heading, "fontTitle", "fontWeightEmphasis");
         layout->addWidget(heading);
-        layout->addWidget(surface);
-        layout->addWidget(status);
+
+        auto *frame = new QWidget(this);
+        frame->setObjectName("dancePlayerFrame");
+        frame->setAttribute(Qt::WA_StyledBackground);
+        frame->setStyleSheet(Theme::style(R"(
+            QWidget#dancePlayerFrame {
+                background: ${surfaceRaised};
+                border: ${borderWidth}px solid ${borderSubtle};
+                border-radius: ${radiusLg}px;
+            }
+            QPushButton {
+                background: ${surfaceInput};
+                color: ${textPrimary};
+                border: ${borderWidth}px solid ${borderSubtle};
+                border-radius: ${radiusMd}px;
+                padding: ${spaceXs}px ${spaceSm}px;
+            }
+            QPushButton:hover:enabled { background: ${stateHover}; }
+            QPushButton:pressed { background: ${statePressed}; }
+            QPushButton:focus { border-color: ${borderFocus}; }
+            QPushButton:disabled { color: ${textDisabled}; }
+            QSlider::groove:horizontal {
+                background: ${borderControl};
+                height: ${spaceXs}px;
+                border-radius: ${radiusSm}px;
+            }
+            QSlider::sub-page:horizontal {
+                background: ${accent};
+                border-radius: ${radiusSm}px;
+            }
+            QSlider::handle:horizontal {
+                background: ${primaryAction};
+                width: ${iconTiny}px;
+                margin: -${spaceXs}px 0;
+                border-radius: ${radiusLg}px;
+            }
+            QSlider::handle:horizontal:disabled { background: ${borderControl}; }
+        )"));
+        auto *frameLayout = new QVBoxLayout(frame);
+        const int inset = Theme::metric("spaceXs");
+        frameLayout->setContentsMargins(inset, inset, inset, inset);
+        frameLayout->setSpacing(Theme::metric("spaceXs"));
+        display = new DanceVideoDisplay(std::move(preview), frame);
+        frameLayout->addWidget(display);
+        status = notice(frame);
+        frameLayout->addWidget(status);
+
+        play = new QPushButton(frame);
+        seek = new QSlider(Qt::Horizontal, frame);
+        time = new QLabel(frame);
+        styleFont(*time, "fontCaption");
+        time->setStyleSheet(Theme::style("color: ${textSecondary};"));
         auto *controls = new QHBoxLayout;
+        controls->setContentsMargins(inset, inset, inset, inset);
+        controls->setSpacing(Theme::metric("spaceMd"));
         controls->addWidget(play);
         controls->addWidget(seek, 1);
         controls->addWidget(time);
-        layout->addLayout(controls);
+        frameLayout->addLayout(controls);
+        layout->addWidget(frame);
 
         seek->setAccessibleName(title + " – Wiedergabeposition");
         seek->setRange(0, 1000);
         player->setAudioOutput(new QAudioOutput(this));
-        player->setVideoOutput(surface);
+        player->setVideoOutput(display->videoOutput());
+        auto *sink = display->videoOutput()->videoSink();
         connect(play, &QPushButton::clicked, this, [this] {
             if (player->isPlaying()) player->pause();
             else player->play();
         });
-        connect(player, &QMediaPlayer::playingChanged, this, &DanceVideoPlayer::updateButton);
+        connect(player, &QMediaPlayer::playingChanged, this, [this, sink](const bool playing) {
+            updateButton(playing);
+            if (playing && sink->videoFrame().isValid()) display->showVideo();
+        });
+        connect(sink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &frame) {
+            if (player->isPlaying() && frame.isValid()) display->showVideo();
+        });
         connect(player, &QMediaPlayer::durationChanged, this, &DanceVideoPlayer::updateTime);
         connect(player, &QMediaPlayer::positionChanged, this, &DanceVideoPlayer::updateTime);
         connect(player, &QMediaPlayer::seekableChanged, seek, &QSlider::setEnabled);
@@ -213,6 +393,8 @@ public:
     void setVideo(const DanceVideo *video) {
         player->stop();
         player->setSource({});
+        display->videoOutput()->videoSink()->setVideoFrame({});
+        display->setPreview(video ? video->assetId : 0, video ? video->size : QSize());
         status->hide();
         seek->setEnabled(false);
         updateButton(false);
@@ -221,7 +403,6 @@ public:
             return;
         }
         durationMs = video->durationMs;
-        surface->setVideoSize(video->size);
         updateTime();
         play->setEnabled(true);
         show();
@@ -229,6 +410,7 @@ public:
     }
 
     void pause() { player->pause(); }
+    void refreshPreview(const int assetId) { display->refreshPreview(assetId); }
 
 private:
     void updateButton(bool playing) {
@@ -242,8 +424,8 @@ private:
         if (!seek->isSliderDown()) seek->setValue(total > 0 ? int(player->position() * 1000 / total) : 0);
     }
 
-    DanceVideoSurface *surface;
     QMediaPlayer *player;
+    DanceVideoDisplay *display;
     QPushButton *play;
     QSlider *seek;
     QLabel *time;
@@ -259,14 +441,19 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     layout->setSpacing(gap);
 
     auto *sidebar = new QWidget(this);
-    sidebar->setFixedWidth(172);
+    sidebar->setFixedWidth(196);
     auto *sidebarLayout = new QVBoxLayout(sidebar);
     sidebarLayout->setContentsMargins(0, 0, 0, 0);
     genres = new QListWidget(sidebar);
     genres->setAccessibleName("Tanzgenres");
     genres->setFrameShape(QFrame::NoFrame);
     genres->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    genres->setStyleSheet(Theme::style(Theme::navigationList));
+    genres->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    genres->setResizeMode(QListView::Adjust);
+    genres->setMouseTracking(true);
+    genres->setStyleSheet(Theme::style(Theme::transparentListBackground));
+    styleFont(*genres, "fontBody");
+    genres->setItemDelegate(new GenreRow(*genres));
     auto *all = new QListWidgetItem("Alle Genres", genres);
     all->setData(Qt::UserRole, 0);
     genres->setCurrentItem(all);
@@ -274,6 +461,10 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     genreNotice = notice(sidebar);
     sidebarLayout->addWidget(genreNotice);
     layout->addWidget(sidebar);
+    auto *separator = new QWidget(this);
+    separator->setFixedWidth(Theme::metric("borderWidth"));
+    separator->setStyleSheet(Theme::style("background: ${borderSubtle};"));
+    layout->addWidget(separator);
 
     splitter = new WorkspaceSplitter(Qt::Horizontal, this);
     layout->addWidget(splitter, 1);
@@ -289,7 +480,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
 
     detail = new QScrollArea(splitter);
     detail->setAccessibleName("Tanzdetails");
-    detail->setMinimumWidth(260);
+    detail->setMinimumWidth(280);
     detail->setWidgetResizable(true);
     detail->setFrameShape(QFrame::NoFrame);
     detail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -297,7 +488,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     auto *content = new QWidget(detail);
     auto *detailLayout = new QVBoxLayout(content);
     detailLayout->setContentsMargins(gap, 0, gap, gap);
-    detailLayout->setSpacing(gap);
+    detailLayout->setSpacing(Theme::metric("spaceLg"));
     tabs = new TempoTabs(content);
     detailLayout->addWidget(tabs);
 
@@ -305,12 +496,11 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     danceName = new QLabel(content);
     danceName->setTextFormat(Qt::PlainText);
     danceName->setWordWrap(true);
-    auto font = danceName->font();
-    font.setBold(true);
-    font.setPixelSize(Theme::metric("fontHeading"));
-    danceName->setFont(font);
+    styleFont(*danceName, "fontDocumentTitle", "fontWeightEmphasis");
     header->addWidget(danceName, 1);
     tempoLabel = new QLabel(content);
+    styleFont(*tempoLabel, "fontBody", "fontWeightMedium");
+    tempoLabel->setStyleSheet(Theme::style("color: ${textSecondary};"));
     header->addWidget(tempoLabel);
     auto *close = new QToolButton(content);
     close->setIcon(Icons::get(Icons::Close));
@@ -321,8 +511,9 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     detailLayout->addLayout(header);
     detailNotice = notice(content);
     detailLayout->addWidget(detailNotice);
-    frontPlayer = new DanceVideoPlayer("Vorderansicht – Kamera 1", content);
-    sidePlayer = new DanceVideoPlayer("Seitenansicht – Kamera 2", content);
+    const auto preview = [this](const int id) { return thumbnail(id); };
+    frontPlayer = new DanceVideoPlayer("Vorderansicht – Kamera 1", preview, content);
+    sidePlayer = new DanceVideoPlayer("Seitenansicht – Kamera 2", preview, content);
     detailLayout->addWidget(frontPlayer);
     detailLayout->addWidget(sidePlayer);
     detailLayout->addStretch();
@@ -454,6 +645,8 @@ QPixmap DanceView::thumbnail(const int assetId) {
         thumbnailRequests.remove(assetId);
         thumbnails.insert(assetId, new QPixmap(pixmap));
         cards->viewport()->update();
+        frontPlayer->refreshPreview(assetId);
+        sidePlayer->refreshPreview(assetId);
     });
     return {};
 }
