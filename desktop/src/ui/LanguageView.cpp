@@ -480,14 +480,15 @@ void LanguageView::loadSelection(const bool reload, const bool edit) {
 
 void LanguageView::renderDetails(const qint64 relatedCount) {
     auto *content = new QWidget;
-    auto *layout = new QVBoxLayout(content);
-    const int inset = Theme::metric("spaceLg");
-    layout->setContentsMargins(inset, inset, inset, inset);
-    layout->setSpacing(Theme::metric("spaceSm"));
-    layout->setAlignment(Qt::AlignTop);
+    auto *outerLayout = new QVBoxLayout(content);
+    outerLayout->setContentsMargins(0, 0, 0, 0);
+    outerLayout->setSpacing(0);
+    outerLayout->setAlignment(Qt::AlignTop);
 
+    const int inset = Theme::metric("spaceLg");
     const auto meaning = std::ranges::find(data.meanings, selectedExpression->meaningId, &Meaning::id);
-    if (meaning != data.meanings.end()) {
+    const bool hasMeaning = meaning != data.meanings.end();
+    if (hasMeaning) {
         auto *title = detailLabel(meaning->title, content, "fontSection");
         auto font = title->font();
         font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
@@ -498,10 +499,13 @@ void LanguageView::renderDetails(const qint64 relatedCount) {
         connect(title, &QLabel::customContextMenuRequested, this, [this, title, meaning = *meaning](const QPoint &position) {
             showMeaningMenu(meaning, title->mapToGlobal(position));
         });
-        layout->addWidget(title);
-        layout->addSpacing(Theme::metric("spaceXs"));
+        outerLayout->addWidget(title);
     }
 
+    auto *layout = new QVBoxLayout;
+    layout->setContentsMargins(inset, hasMeaning ? Theme::metric("spaceMd") : inset, inset, inset);
+    layout->setSpacing(Theme::metric("spaceSm"));
+    outerLayout->addLayout(layout);
     addExpressionDetails(*layout, content, *selectedExpression);
 
     if (relatedCount > 0) {
@@ -564,20 +568,25 @@ void LanguageView::addExpressionDetails(QVBoxLayout &layout, QWidget *parent, co
     for (std::size_t index = 0; index < expression.translations.size(); ++index) {
         const auto &translation = expression.translations[index];
         const bool hasContent = !translation.content.isEmpty();
-        const bool hasGoal = translation.usageGoalId != NeutralUsageGoalId;
         if (!hasContent && !translation.noDirectTranslation && translation.exampleSentence.isEmpty()
-            && !translation.isFavorite && !hasGoal) {
+            && !translation.isFavorite) {
             continue;
         }
         if (std::exchange(firstLanguage, false)) {
             fields->addSpacing(Theme::metric("spaceXs"));
         } else {
+            fields->addSpacing(Theme::metric("spaceXs"));
             addDivider(*fields, section);
+            fields->addSpacing(Theme::metric("spaceXs"));
         }
         auto *language = new QVBoxLayout;
         language->setSpacing(Theme::metric("spaceXs"));
-        language->addWidget(detailLabel(QString::fromUtf8(expressionLanguages[index].name), section,
-                                        "fontCaption", "textSecondary"));
+        auto *languageName = detailLabel(QString::fromUtf8(expressionLanguages[index].name), section,
+                                         "fontBody", "textSecondary");
+        auto languageFont = languageName->font();
+        languageFont.setWeight(Theme::fontWeight("fontWeightMedium"));
+        languageName->setFont(languageFont);
+        language->addWidget(languageName);
 
         if (hasContent) {
             auto *term = detailLabel(translation.content, section, "fontSection");
@@ -593,24 +602,13 @@ void LanguageView::addExpressionDetails(QVBoxLayout &layout, QWidget *parent, co
         if (!translation.exampleSentence.isEmpty()) {
             language->addWidget(detailLabel(translation.exampleSentence, section, "fontBody", "textSecondary"));
         }
-        if (hasGoal || translation.isFavorite) {
-            auto *metadata = new QHBoxLayout;
-            metadata->setSpacing(Theme::metric("spaceXs"));
-            if (translation.isFavorite) {
-                auto *star = new QLabel(section);
-                star->setPixmap(Icons::get(Icons::Star, Theme::color("textSecondary"))
-                                    .pixmap(QSize(IndicatorSize, IndicatorSize), section->devicePixelRatioF()));
-                star->setToolTip("Favorit");
-                star->setAccessibleName("Favorit");
-                metadata->addWidget(star, 0, Qt::AlignVCenter);
-            }
-            if (hasGoal) {
-                metadata->addWidget(detailLabel(optionName(data.usageGoals, translation.usageGoalId),
-                                                section, "fontCaption", "textSecondary"), 1);
-            } else {
-                metadata->addStretch();
-            }
-            language->addLayout(metadata);
+        if (translation.isFavorite) {
+            auto *star = new QLabel(section);
+            star->setPixmap(Icons::get(Icons::Star, Theme::color("textSecondary"))
+                                .pixmap(QSize(IndicatorSize, IndicatorSize), section->devicePixelRatioF()));
+            star->setToolTip("Favorit");
+            star->setAccessibleName("Favorit");
+            language->addWidget(star, 0, Qt::AlignLeft);
         }
         fields->addLayout(language);
     }
