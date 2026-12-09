@@ -8,7 +8,7 @@ pub const ICONS_ALBUM: &str = "icons";
 pub const PRODUCTS_ALBUM: &str = "products";
 
 pub enum UploadTarget {
-    Gallery,
+    Gallery(Option<i32>),
     Icon,
     Product(i32),
     Artwork(ArtworkFields),
@@ -27,6 +27,7 @@ pub struct MediaAsset {
     pub album_id: Option<i32>,
     pub filename: String,
     pub title: Option<String>,
+    pub source_url: Option<String>,
     pub mime_type: String,
     pub size_bytes: i64,
     pub width: i32,
@@ -62,6 +63,14 @@ pub struct NewMediaAsset {
     pub duration_ms: Option<i64>,
     pub captured_at: Option<NaiveDateTime>,
     pub thumbnail: Option<Vec<u8>>,
+    pub metadata: ImportMetadata,
+}
+
+#[derive(Default)]
+pub struct ImportMetadata {
+    pub title: Option<String>,
+    pub source_url: Option<String>,
+    pub is_favorite: bool,
 }
 
 #[derive(Serialize, sqlx::FromRow)]

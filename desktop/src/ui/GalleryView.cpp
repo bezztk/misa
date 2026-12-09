@@ -15,8 +15,10 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCursor>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -34,6 +36,7 @@
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <optional>
@@ -43,6 +46,23 @@ constexpr int navigationTabHeight = 44;
 constexpr int mediaPreviewSize = 240;
 constexpr QSize galleryIconPreview{128, 128};
 constexpr int maxThumbnailRequests = 8;
+constexpr int favoriteSize = 20;
+
+class AssetImportDialog final : public QDialog {
+public:
+    using QDialog::QDialog;
+    bool importing = false;
+
+    void reject() override {
+        if (!importing) QDialog::reject();
+    }
+};
+
+QUrl webSource(const QString &text) {
+    const QUrl url(text.trimmed(), QUrl::StrictMode);
+    return url.isValid() && !url.host().isEmpty() && (url.scheme() == "https" || url.scheme() == "http")
+        ? url : QUrl{};
+}
 
 QString durationText(const qint64 milliseconds) {
     const auto seconds = milliseconds / 1000;
@@ -64,6 +84,20 @@ QRect cardBounds(const QRect &slot) {
 QRect thumbnailBounds(const QRect &slot) {
     const QRect card = cardBounds(slot);
     return QRect(card.topLeft(), QSize(card.width(), card.width()));
+}
+
+QRect footerBounds(const QRect &slot) {
+    const QRect thumbnail = thumbnailBounds(slot);
+    return {thumbnail.left(), thumbnail.bottom() + 1, thumbnail.width(), cardInfoHeight()};
+}
+
+QRect titleBounds(const QRect &footer, const bool favorite) {
+    const int inset = Theme::metric("spaceMd");
+    const int lineHeight = Theme::metric("fontBody") + Theme::metric("spaceXs");
+    QRect title(footer.left() + inset, footer.top() + (footer.height() - 2 * lineHeight) / 2,
+                footer.width() - 2 * inset, lineHeight);
+    if (favorite) title.setRight(title.right() + 1 - inset - favoriteSize);
+    return title;
 }
 
 QRect openArea(const QRect &thumbnail, const bool video) {
@@ -173,8 +207,7 @@ public:
             painter->setPen(Theme::color("textPrimary"));
             painter->drawText(time, Qt::AlignCenter, duration);
         }
-        paintDetails(*painter, option.font, asset, QRect(card.left(), thumbnail.bottom() + 1,
-                                                        card.width(), cardInfoHeight()));
+        paintDetails(*painter, option.font, asset, footerBounds(option.rect));
         painter->restore();
 
         if (selected || focused) {
@@ -195,22 +228,27 @@ public:
 private:
     static void paintDetails(QPainter &painter, QFont font, const MediaAsset &asset, const QRect &footer) {
         const int inset = Theme::metric("spaceMd");
-        const int lineHeight = Theme::metric("fontBody") + Theme::metric("spaceXs");
-        constexpr int favoriteSize = 20;
-        QRect title(footer.left() + inset, footer.top() + (footer.height() - 2 * lineHeight) / 2,
-                    footer.width() - 2 * inset, lineHeight);
+        const QRect titleRow = titleBounds(footer, asset.favorite);
         if (asset.favorite) {
             static const QIcon favorite = Icons::get(Icons::Like);
             const QRect icon(footer.right() + 1 - inset - favoriteSize, footer.center().y() - favoriteSize / 2,
                              favoriteSize, favoriteSize);
             favorite.paint(&painter, icon);
-            title.setRight(icon.left() - inset);
         }
 
+        QRect title = titleRow;
+        const bool linked = !webSource(asset.sourceUrl).isEmpty();
+        if (linked) {
+            static const QIcon open = Icons::get(Icons::Open, Theme::color("accent"));
+            const int size = Theme::metric("iconStandard");
+            const QRect icon(title.right() + 1 - size, title.top() + (title.height() - size) / 2, size, size);
+            open.paint(&painter, icon);
+            title.setRight(icon.left() - Theme::metric("spaceXs") - 1);
+        }
         font.setPixelSize(Theme::metric("fontBody"));
         font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         painter.setFont(font);
-        painter.setPen(Theme::color("textPrimary"));
+        painter.setPen(Theme::color(linked ? "accent" : "textPrimary"));
         painter.drawText(title, coverCardTextFlags,
                          QFontMetrics(font).elidedText(asset.displayName(), Qt::ElideRight, title.width()));
 
@@ -218,7 +256,7 @@ private:
         font.setWeight(QFont::Normal);
         painter.setFont(font);
         painter.setPen(Theme::color("textSecondary"));
-        painter.drawText(title.translated(0, lineHeight), coverCardTextFlags,
+        painter.drawText(titleRow.translated(0, titleRow.height()), coverCardTextFlags,
                          germanUiLocale().toString(asset.addedDate, "dd.MM.yyyy"));
     }
 
@@ -343,11 +381,16 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     layout->addWidget(content, 1);
 
     connect(grid, &QListWidget::customContextMenuRequested, this, &GalleryView::showMediaMenu);
-    connect(grid, &QListWidget::doubleClicked, this, &GalleryView::openMedia);
-    connect(grid, &QListWidget::clicked, this, [this](const QModelIndex &index) {
-        if (!index.isValid() || activeFilter == MediaAssetFilter::Icons) return;
+    connect(grid, &QListWidget::doubleClicked, this, [this](const QModelIndex &index) {
         const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
-        if (QApplication::keyboardModifiers() == Qt::NoModifier
+        if (sourceAt(index, point).isEmpty()) openMedia(index);
+    });
+    connect(grid, &QListWidget::clicked, this, [this](const QModelIndex &index) {
+        if (!index.isValid() || QApplication::keyboardModifiers() != Qt::NoModifier) return;
+        const QPoint point = grid->viewport()->mapFromGlobal(QCursor::pos());
+        if (const QUrl source = sourceAt(index, point); !source.isEmpty()) {
+            QDesktopServices::openUrl(source);
+        } else if (activeFilter != MediaAssetFilter::Icons
             && openArea(thumbnailBounds(grid->visualRect(index)), assets[index.row()].isVideo()).contains(point)) {
             openMedia(index);
         }
@@ -496,8 +539,16 @@ void GalleryView::updateHover() {
     const QRect thumbnail = thumbnailBounds(grid->visualRect(index));
     const bool overThumbnail = index.isValid() && activeFilter != MediaAssetFilter::Icons && thumbnail.contains(point);
     tiles->setHovered(overThumbnail && !assets[index.row()].isVideo() ? index : QModelIndex{});
-    grid->viewport()->setCursor(overThumbnail && openArea(thumbnail, assets[index.row()].isVideo()).contains(point)
-        ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    const bool opensMedia = overThumbnail && openArea(thumbnail, assets[index.row()].isVideo()).contains(point);
+    const bool opensSource = !sourceAt(index, point).isEmpty();
+    grid->viewport()->setCursor(opensMedia || opensSource ? Qt::PointingHandCursor : Qt::ArrowCursor);
+}
+
+QUrl GalleryView::sourceAt(const QModelIndex &index, const QPoint &point) const {
+    if (!index.isValid()) return {};
+    const auto &asset = assets[index.row()];
+    const QRect title = titleBounds(footerBounds(grid->visualRect(index)), asset.favorite);
+    return title.contains(point) ? webSource(asset.sourceUrl) : QUrl{};
 }
 
 bool GalleryView::eventFilter(QObject *watched, QEvent *event) {
@@ -540,19 +591,107 @@ QPixmap GalleryView::thumbnail(const MediaAsset &asset) {
 }
 
 void GalleryView::importIcon() {
-    const QString file = showMediaFileDialog(this, "Icon hinzufügen", MediaFileType::Image);
-    if (file.isEmpty()) return;
-    apiClient.importMediaAsset(file, *this, [this](const bool success) {
-        if (success) refreshAlbums(true);
-    }, true);
+    importAsset(true);
 }
 
 void GalleryView::importMedia() {
-    const QString file = showMediaFileDialog(this, "Medium hinzufügen", MediaFileType::ImageOrVideo);
-    if (file.isEmpty()) return;
-    apiClient.importMediaAsset(file, *this, [this](const bool success) {
-        if (success) selectFilter(*allMedia, MediaAssetFilter::All);
+    importAsset(false);
+}
+
+void GalleryView::importAsset(const bool icon) {
+    AssetImportDialog dialog(window());
+    dialog.setWindowTitle(icon ? "Icon importieren" : "Medium importieren");
+    auto *form = new QFormLayout(&dialog);
+    auto *fileRow = new QHBoxLayout;
+    auto *filename = new QLineEdit(&dialog);
+    filename->setReadOnly(true);
+    filename->setPlaceholderText("Keine Datei ausgewählt");
+    auto *chooseFile = new QPushButton("Datei auswählen …", &dialog);
+    fileRow->addWidget(filename, 1);
+    fileRow->addWidget(chooseFile);
+    form->addRow(icon ? "Bild" : "Bild oder Video", fileRow);
+
+    auto *title = new QLineEdit(&dialog);
+    form->addRow("Titel (optional)", title);
+    auto *source = new QLineEdit(&dialog);
+    source->setPlaceholderText("https://");
+    form->addRow("Quellen-URL (optional)", source);
+    QComboBox *album = nullptr;
+    if (!icon) {
+        album = new QComboBox(&dialog);
+        album->setMinimumHeight(Theme::metric("formFieldHeight"));
+        album->addItem("Kein Album", 0);
+        form->addRow("Album", album);
+        const auto addAlbums = [album](const std::vector<MediaAlbum> &choices) {
+            for (const auto &choice : choices) {
+                if (!choice.isSystem) album->addItem(choice.name, choice.id);
+            }
+        };
+        if (albums.empty()) apiClient.getMediaAlbums(dialog, addAlbums);
+        else addAlbums(albums);
+    }
+
+    auto *favorite = new QCheckBox("Favorit", &dialog);
+    form->addRow(favorite);
+    auto *status = new QLabel(&dialog);
+    status->setWordWrap(true);
+    status->hide();
+    form->addRow(status);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    auto *submit = buttons->button(QDialogButtonBox::Save);
+    submit->setText("Importieren");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+
+    QString file;
+    const auto refreshSubmit = [&] {
+        submit->setEnabled(!file.isEmpty()
+            && (source->text().trimmed().isEmpty() || !webSource(source->text()).isEmpty()));
+    };
+    connect(chooseFile, &QPushButton::clicked, &dialog, [&] {
+        const QString selected = showMediaFileDialog(&dialog, icon ? "Icon auswählen" : "Medium auswählen",
+            icon ? MediaFileType::Image : MediaFileType::ImageOrVideo);
+        if (selected.isEmpty()) return;
+        file = selected;
+        filename->setText(QFileInfo(file).fileName());
+        refreshSubmit();
     });
+    connect(source, &QLineEdit::textChanged, &dialog, [&] {
+        const bool invalid = !source->text().trimmed().isEmpty() && webSource(source->text()).isEmpty();
+        status->setText("Gib eine vollständige Web-URL mit http:// oder https:// ein.");
+        status->setVisible(invalid);
+        refreshSubmit();
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        dialog.importing = true;
+        form->parentWidget()->setEnabled(false);
+        buttons->setEnabled(false);
+        status->setText(icon ? "Icon wird importiert …" : "Medium wird importiert …");
+        status->show();
+        apiClient.importMediaAsset(file, {
+            .title = title->text().trimmed(),
+            .sourceUrl = source->text().trimmed(),
+            .albumId = album ? album->currentData().toInt() : 0,
+            .favorite = favorite->isChecked(),
+            .icon = icon,
+        }, dialog, [&](const bool saved) {
+            dialog.importing = false;
+            if (saved) {
+                dialog.accept();
+                return;
+            }
+            form->parentWidget()->setEnabled(true);
+            buttons->setEnabled(true);
+            status->setText(icon ? "Das Icon konnte nicht importiert werden." : "Das Medium konnte nicht importiert werden.");
+            refreshSubmit();
+        });
+    });
+
+    prepareFormDialog(dialog, *buttons);
+    refreshSubmit();
+    if (execDialog(dialog) != QDialog::Accepted) return;
+    if (icon) refreshAlbums(true);
+    else selectFilter(*allMedia, MediaAssetFilter::All);
 }
 
 void GalleryView::addArtwork() {

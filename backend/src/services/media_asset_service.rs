@@ -176,7 +176,7 @@ pub fn prepare(
         directory,
         filename,
         matches!(target, UploadTarget::Icon),
-        matches!(target, UploadTarget::Gallery),
+        matches!(target, UploadTarget::Gallery(_)),
     )
 }
 
@@ -220,6 +220,7 @@ fn prepare_upload(
             duration_ms: None,
             captured_at,
             thumbnail,
+            metadata: Default::default(),
         });
     }
     if !allow_video {
@@ -330,6 +331,7 @@ pub(super) fn prepare_video(directory: &Path, filename: String) -> ApiResult<New
         duration_ms: Some(metadata.duration_ms),
         captured_at: metadata.captured_at,
         thumbnail: Some(thumbnail),
+        metadata: Default::default(),
     })
 }
 
@@ -359,7 +361,15 @@ pub async fn publish(
     tokio::spawn(async move {
         let mut tx = pool.begin().await?;
         let album_id = match target {
-            UploadTarget::Gallery | UploadTarget::Artwork(_) => None,
+            UploadTarget::Gallery(album_id) => {
+                if let Some(id) = album_id
+                    && !repository::user_album_exists(&mut tx, id).await?
+                {
+                    return Err(ApiError::BadRequest);
+                }
+                album_id
+            }
+            UploadTarget::Artwork(_) => None,
             UploadTarget::Icon => Some(repository::system_album_id(&mut *tx, ICONS_ALBUM).await?),
             UploadTarget::Product(_) => {
                 Some(repository::system_album_id(&mut *tx, PRODUCTS_ALBUM).await?)

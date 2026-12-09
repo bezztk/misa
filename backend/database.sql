@@ -782,6 +782,7 @@ CREATE TABLE media_assets
     filename    text NOT NULL,
     mime_type   text NOT NULL,
     title       text,
+    source_url  text,
     size_bytes  bigint NOT NULL CHECK (size_bytes > 0),
     width       INT NOT NULL CHECK (width > 0),
     height      INT NOT NULL CHECK (height > 0),
@@ -805,7 +806,6 @@ CREATE TABLE artworks
     collection         text,
     artwork_type       text,
     medium             text,
-    source_url         text,
     image_rights       text
 );
 CREATE INDEX idx_artworks_person_id ON artworks (person_id) WHERE person_id IS NOT NULL;

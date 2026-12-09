@@ -7,7 +7,7 @@ const ICON_PAGE_SIZE: usize = 16;
 
 const SELECT_ASSET: &str =
     "SELECT id, media_type, album_id, filename, mime_type, size_bytes, width,
-    height, duration_ms, captured_at, added_at, is_favorite, media_assets.title,
+    height, duration_ms, captured_at, added_at, is_favorite, media_assets.title, media_assets.source_url,
     artworks.title AS artwork_title
     FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id WHERE ";
 
@@ -98,12 +98,22 @@ pub async fn insert<'e>(
     album_id: Option<i32>,
 ) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO media_assets (media_type, filename, mime_type, size_bytes, width, height, duration_ms, captured_at, album_id, thumbnail)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
+        "INSERT INTO media_assets (media_type, filename, mime_type, size_bytes, width, height, duration_ms,
+                                   captured_at, album_id, thumbnail, title, source_url, is_favorite)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
     )
     .bind(asset.media_type).bind(&asset.filename).bind(asset.mime_type).bind(asset.size_bytes)
     .bind(asset.width).bind(asset.height).bind(asset.duration_ms).bind(asset.captured_at)
-    .bind(album_id).bind(asset.thumbnail.as_deref()).fetch_one(executor).await
+    .bind(album_id).bind(asset.thumbnail.as_deref())
+    .bind(&asset.metadata.title).bind(&asset.metadata.source_url).bind(asset.metadata.is_favorite)
+    .fetch_one(executor).await
+}
+
+pub async fn user_album_exists(conn: &mut PgConnection, id: i32) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM media_albums WHERE id = $1 AND NOT is_system)")
+        .bind(id)
+        .fetch_one(conn)
+        .await
 }
 
 pub async fn system_album_id<'e>(

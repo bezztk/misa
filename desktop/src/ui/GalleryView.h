@@ -19,6 +19,7 @@ class QModelIndex;
 class QPushButton;
 class QScrollArea;
 class QTimer;
+class QUrl;
 
 class GalleryView final : public QWidget {
     Q_OBJECT
@@ -46,6 +47,7 @@ private:
     void editAlbum(int id, const QString &name);
     void showAlbumMenu(int id, const QString &name, const QPoint &position);
     void resetMedia();
+    void importAsset(bool icon);
     void loadPage();
     void loadNearEnd();
     void updateHover();
@@ -57,6 +59,7 @@ private:
     void renameIcon(const MediaAsset &asset);
     void openMedia(const QModelIndex &index);
     void openImage(const MediaAsset &asset);
+    QUrl sourceAt(const QModelIndex &index, const QPoint &point) const;
     QPixmap thumbnail(const MediaAsset &asset);
 
     ApiClient &apiClient;

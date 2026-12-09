@@ -20,6 +20,7 @@ struct MediaAsset {
     QPixmap icon;
     QString artworkTitle;
     QString title;
+    QString sourceUrl;
 
     bool isVideo() const { return mediaType == "video"; }
     bool isArtwork() const { return !artworkTitle.isEmpty(); }
@@ -27,6 +28,14 @@ struct MediaAsset {
         if (!title.isEmpty()) return title;
         return isArtwork() ? artworkTitle : filename;
     }
+};
+
+struct MediaAssetImport {
+    QString title;
+    QString sourceUrl;
+    int albumId = 0;
+    bool favorite = false;
+    bool icon = false;
 };
 
 struct MediaAssetPage {

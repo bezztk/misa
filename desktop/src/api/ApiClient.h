@@ -292,7 +292,8 @@ public:
     void saveArtwork(int id, const Artwork &artwork, const QString &localFile,
                      QObject &context, LoadFinished finished);
     void getMediaAlbums(QObject &context, std::function<void(std::vector<MediaAlbum>)> received);
-    void importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished, bool icon = false);
+    void importMediaAsset(const QString &localFile, const MediaAssetImport &metadata,
+                          QObject &context, LoadFinished finished);
     void getMediaThumbnail(int id, QObject &context, std::function<void(const QPixmap &)> received);
     void renameMediaIcon(int id, const QString &filename, QObject &context, LoadFinished finished);
     void setMediaAssetTitle(int id, const QString &title, QObject &context, LoadFinished finished);

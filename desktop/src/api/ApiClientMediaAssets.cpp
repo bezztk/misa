@@ -76,7 +76,8 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
                 asset["media_type"].toString(),
                 asset["duration_ms"].toInteger(), asset["is_favorite"].toBool(),
                 QDateTime::fromString(asset["added_at"].toString(), Qt::ISODate).toLocalTime().date(),
-                std::move(icon), asset["artwork_title"].toString(), asset["title"].toString()});
+                std::move(icon), asset["artwork_title"].toString(), asset["title"].toString(),
+                asset["source_url"].toString()});
         }
         received(std::move(page));
     });
@@ -160,12 +161,19 @@ void ApiClient::getMediaAlbums(QObject &context, std::function<void(std::vector<
     });
 }
 
-void ApiClient::importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished, const bool icon) {
+void ApiClient::importMediaAsset(const QString &localFile, const MediaAssetImport &metadata,
+                                 QObject &context, LoadFinished finished) {
     QUrl url = buildUrl("/media-assets");
     QByteArray query = "filename=" + QUrl::toPercentEncoding(QFileInfo(localFile).fileName());
-    if (icon) query.append("&system_album=icons");
+    if (metadata.icon) query.append("&system_album=icons");
+    else if (metadata.albumId) query.append("&album_id=" + QByteArray::number(metadata.albumId));
+    if (!metadata.title.isEmpty()) query.append("&title=" + QUrl::toPercentEncoding(metadata.title));
+    if (!metadata.sourceUrl.isEmpty()) query.append("&source_url=" + QUrl::toPercentEncoding(metadata.sourceUrl));
+    if (metadata.favorite) query.append("&is_favorite=true");
     url.setQuery(QString::fromLatin1(query), QUrl::StrictMode);
-    uploadLocalFile(QNetworkRequest(url), "POST", localFile, context, std::move(finished));
+    QNetworkRequest request(url);
+    request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+    uploadLocalFile(request, "POST", localFile, context, std::move(finished));
 }
 
 void ApiClient::getMediaThumbnail(const int id, QObject &context, std::function<void(const QPixmap &)> received) {

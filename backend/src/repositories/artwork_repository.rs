@@ -4,8 +4,10 @@ use crate::models::artwork::ArtworkFields;
 
 pub async fn get(pool: &PgPool, id: i32) -> Result<Option<ArtworkFields>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT title, description, creation_date_text, location, collection, artwork_type, medium,
-                source_url, image_rights, person_id FROM artworks WHERE media_asset_id = $1",
+        "SELECT artworks.title, description, creation_date_text, location, collection, artwork_type, medium,
+                media_assets.source_url, image_rights, person_id
+         FROM artworks JOIN media_assets ON media_assets.id = artworks.media_asset_id
+         WHERE artworks.media_asset_id = $1",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -19,13 +21,21 @@ pub async fn save(
     create: bool,
 ) -> Result<bool, sqlx::Error> {
     let statement = if create {
-        "INSERT INTO artworks (media_asset_id, title, description, creation_date_text, location,
-                                collection, artwork_type, medium, source_url, image_rights, person_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"
+        "WITH asset AS (
+             UPDATE media_assets SET source_url = $11 WHERE id = $1 RETURNING id
+         )
+         INSERT INTO artworks (media_asset_id, title, description, creation_date_text, location,
+                               collection, artwork_type, medium, image_rights, person_id)
+         SELECT id, $2, $3, $4, $5, $6, $7, $8, $9, $10 FROM asset"
     } else {
-        "UPDATE artworks SET title = $2, description = $3, creation_date_text = $4, location = $5,
-             collection = $6, artwork_type = $7, medium = $8, source_url = $9, image_rights = $10,
-             person_id = $11 WHERE media_asset_id = $1"
+        "WITH asset AS (
+             UPDATE media_assets SET source_url = $11
+             WHERE id = $1 AND EXISTS (SELECT 1 FROM artworks WHERE media_asset_id = $1)
+             RETURNING id
+         )
+         UPDATE artworks SET title = $2, description = $3, creation_date_text = $4, location = $5,
+             collection = $6, artwork_type = $7, medium = $8, image_rights = $9, person_id = $10
+         FROM asset WHERE artworks.media_asset_id = asset.id"
     };
     let updated = sqlx::query(statement)
         .bind(id)
@@ -36,9 +46,9 @@ pub async fn save(
         .bind(&fields.collection)
         .bind(&fields.artwork_type)
         .bind(&fields.medium)
-        .bind(&fields.source_url)
         .bind(&fields.image_rights)
         .bind(fields.person_id)
+        .bind(&fields.source_url)
         .execute(executor)
         .await?;
     Ok(updated.rows_affected() != 0)

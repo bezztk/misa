@@ -13,10 +13,13 @@ use tokio_util::io::ReaderStream;
 use super::file_handler::receive_file;
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::media_asset::{AssetFilter, ICONS_ALBUM, MediaAlbum, MediaAsset, UploadTarget};
+use crate::models::media_asset::{
+    AssetFilter, ICONS_ALBUM, ImportMetadata, MediaAlbum, MediaAsset, UploadTarget,
+};
 use crate::repositories::media_asset_repository as repository;
 use crate::services::file_storage::{self, StagingDirectory};
 use crate::services::media_asset_service as service;
+use crate::validation::parse_http_url;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -57,6 +60,11 @@ enum UploadAlbum {
 pub struct Upload {
     filename: String,
     system_album: Option<UploadAlbum>,
+    album_id: Option<i32>,
+    title: Option<String>,
+    source_url: Option<String>,
+    #[serde(default)]
+    is_favorite: bool,
 }
 
 #[derive(Deserialize)]
@@ -174,9 +182,25 @@ pub async fn upload(
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
     let target = match query.system_album {
         Some(UploadAlbum::Icons) => UploadTarget::Icon,
-        None => UploadTarget::Gallery,
+        None => UploadTarget::Gallery(query.album_id),
     };
-    let id = store_upload(pool, query.filename, body, target).await?;
+    let optional_text = |text: Option<String>| {
+        text.map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    };
+    let metadata = ImportMetadata {
+        title: optional_text(query.title),
+        source_url: optional_text(query.source_url),
+        is_favorite: query.is_favorite,
+    };
+    if metadata
+        .source_url
+        .as_deref()
+        .is_some_and(|url| parse_http_url(url).is_none())
+    {
+        return Err(ApiError::BadRequest);
+    }
+    let id = store_upload(pool, query.filename, body, target, metadata).await?;
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
 }
 
@@ -186,7 +210,14 @@ pub async fn upload_product_image(
     Query(query): Query<UploadFilename>,
     body: Body,
 ) -> ApiResult<StatusCode> {
-    store_upload(pool, query.filename, body, UploadTarget::Product(id)).await?;
+    store_upload(
+        pool,
+        query.filename,
+        body,
+        UploadTarget::Product(id),
+        ImportMetadata::default(),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -195,12 +226,13 @@ async fn store_upload(
     filename: String,
     body: Body,
     target: UploadTarget,
+    metadata: ImportMetadata,
 ) -> ApiResult<i32> {
     if !valid_filename(&filename) {
         return Err(ApiError::BadRequest);
     }
     let body = match target {
-        UploadTarget::Gallery | UploadTarget::Artwork(_) => body,
+        UploadTarget::Gallery(_) | UploadTarget::Artwork(_) => body,
         UploadTarget::Icon => Body::new(Limited::new(body, 2 * 1024 * 1024)),
         UploadTarget::Product(_) => Body::new(Limited::new(body, 64 * 1024 * 1024)),
     };
@@ -211,7 +243,8 @@ async fn store_upload(
         .map_err(ApiError::internal)?;
     receive_file(body, file).await?;
     let (staging, asset, target) = tokio::task::spawn_blocking(move || {
-        let asset = service::prepare(staging.path(), filename, &target)?;
+        let mut asset = service::prepare(staging.path(), filename, &target)?;
+        asset.metadata = metadata;
         Ok::<_, ApiError>((staging, asset, target))
     })
     .await
@@ -309,9 +342,15 @@ pub async fn delete_album(
 }
 
 pub async fn thumbnail(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<Response> {
-    let data = repository::thumbnail(&pool, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let data = match repository::thumbnail(&pool, id).await? {
+        Some(data) => data,
+        None if repository::image_in_system_album(&pool, id, ICONS_ALBUM).await? => {
+            service::read_icon(Some(id))
+                .await?
+                .ok_or(ApiError::NotFound)?
+        }
+        None => return Err(ApiError::NotFound),
+    };
     Ok(([(header::CONTENT_TYPE, service::WEBP_MIME_TYPE)], data).into_response())
 }
 
