@@ -1032,22 +1032,33 @@ const char galleryNavigation[] = R"(
     QWidget#galleryNavigationDivider { background: ${borderSubtle}; }
     QScrollArea#galleryNavigation QPushButton {
         background: transparent;
-        color: ${textPrimary};
-        border: ${borderWidth}px solid transparent;
-        border-radius: ${radiusMd}px;
-        padding: 0 ${spaceSm}px;
+        color: ${textSecondary};
+        border: none;
+        border-bottom: ${accentBorderWidth}px solid transparent;
+        border-radius: 0;
+        padding: 0 ${spaceLg}px;
+        font-size: ${fontBody}px;
     }
-    QScrollArea#galleryNavigation QPushButton:hover { background: ${stateHover}; }
-    QScrollArea#galleryNavigation QPushButton:checked { background: ${stateSelected}; }
-    QScrollArea#galleryNavigation QPushButton:focus { border-color: ${borderFocus}; }
+    QScrollArea#galleryNavigation QPushButton:hover {
+        background: ${surfaceRaised};
+        color: ${textPrimary};
+    }
+    QScrollArea#galleryNavigation QPushButton:focus {
+        color: ${textPrimary};
+        border-bottom-color: ${borderControl};
+    }
+    QScrollArea#galleryNavigation QPushButton:checked {
+        color: ${textPrimary};
+        border-bottom-color: ${borderFocus};
+    }
     QScrollArea#galleryNavigation QScrollBar:horizontal {
         background: transparent;
-        height: 6px;
+        height: 3px;
         margin: 0 ${spaceSm}px;
     }
     QScrollArea#galleryNavigation QScrollBar::handle:horizontal {
         background: ${borderSubtle};
-        border-radius: 3px;
+        border-radius: 1px;
         min-width: ${scrollbarHandleMinHeight}px;
     }
     QScrollArea#galleryNavigation QScrollBar::handle:horizontal:hover { background: ${borderControl}; }

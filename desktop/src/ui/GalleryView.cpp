@@ -43,6 +43,7 @@
 #include <optional>
 
 namespace {
+constexpr int navigationTabHeight = 44;
 constexpr int mediaPreviewSize = 240;
 constexpr int maxThumbnailRequests = 8;
 
@@ -75,11 +76,15 @@ QRect openArea(const QRect &thumbnail, const bool video) {
     return area.intersected(thumbnail);
 }
 
-QWidget *navigationDivider(QWidget *parent) {
+QWidget *navigationDivider(QWidget *parent, const Qt::Orientation orientation) {
     auto *divider = new QWidget(parent);
     divider->setObjectName("galleryNavigationDivider");
     divider->setAttribute(Qt::WA_StyledBackground);
-    divider->setFixedSize(Theme::metric("borderWidth"), Theme::metric("iconAction"));
+    if (orientation == Qt::Vertical) {
+        divider->setFixedSize(Theme::metric("borderWidth"), Theme::metric("iconAction"));
+    } else {
+        divider->setFixedHeight(Theme::metric("borderWidth"));
+    }
     return divider;
 }
 
@@ -237,35 +242,46 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    navigation = new QScrollArea(this);
+    auto *navigationBar = new QWidget(this);
+    navigationBar->setStyleSheet(Theme::style(Theme::galleryNavigation));
+    auto *navigationBarLayout = new QVBoxLayout(navigationBar);
+    navigationBarLayout->setContentsMargins(0, 0, 0, 0);
+    navigationBarLayout->setSpacing(0);
+
+    navigation = new QScrollArea(navigationBar);
     navigation->setObjectName("galleryNavigation");
     navigation->setAccessibleName("Galerie-Navigation");
     navigation->setFrameShape(QFrame::NoFrame);
     navigation->setWidgetResizable(true);
     navigation->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     navigation->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    navigation->setFixedHeight(40);
-    navigation->setStyleSheet(Theme::style(Theme::galleryNavigation));
+    navigation->setFixedHeight(navigationTabHeight);
+    auto *scrollBar = navigation->horizontalScrollBar();
+    connect(scrollBar, &QScrollBar::rangeChanged, navigation,
+            [area = navigation, scrollBar](const int min, const int max) {
+        area->setFixedHeight(navigationTabHeight + (min < max ? scrollBar->sizeHint().height() : 0));
+    });
     filterButtons = new QButtonGroup(navigation);
 
     auto *navigationContent = new QWidget;
     auto *navigationLayout = new QHBoxLayout(navigationContent);
     navigationLayout->setContentsMargins(gap, 0, gap, 0);
-    navigationLayout->setSpacing(Theme::metric("spaceXs"));
+    navigationLayout->setSpacing(0);
     navigationLayout->setSizeConstraint(QLayout::SetMinimumSize);
     allMedia = addFilterButton(*navigationLayout, "Alle Medien", MediaAssetFilter::All);
     artworks = addFilterButton(*navigationLayout, "Kunstwerke", MediaAssetFilter::Artworks);
     addFilterButton(*navigationLayout, "Favoriten", MediaAssetFilter::Favorites);
     addFilterButton(*navigationLayout, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
 
-    const auto addAlbumGroup = [navigationContent, navigationLayout] {
+    const auto addAlbumGroup = [navigationContent, navigationLayout, gap] {
         auto *group = new QWidget(navigationContent);
         auto *groupLayout = new QHBoxLayout(group);
-        groupLayout->setContentsMargins(0, 0, 0, 0);
-        groupLayout->setSpacing(navigationLayout->spacing());
-        groupLayout->addWidget(navigationDivider(group), 0, Qt::AlignVCenter);
+        groupLayout->setContentsMargins(gap, 0, 0, 0);
+        groupLayout->setSpacing(gap);
+        groupLayout->addWidget(navigationDivider(group, Qt::Vertical), 0, Qt::AlignVCenter);
         auto *buttons = new QHBoxLayout;
-        buttons->setSpacing(navigationLayout->spacing());
+        buttons->setSpacing(0);
         groupLayout->addLayout(buttons);
         navigationLayout->addWidget(group);
         group->hide();
@@ -276,7 +292,9 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     navigationLayout->addStretch();
     allMedia->setChecked(true);
     navigation->setWidget(navigationContent);
-    layout->addWidget(navigation);
+    navigationBarLayout->addWidget(navigation);
+    navigationBarLayout->addWidget(navigationDivider(navigationBar, Qt::Horizontal));
+    layout->addWidget(navigationBar);
 
     artworkFilters = new QWidget(this);
     auto *artworkFilterLayout = new QHBoxLayout(artworkFilters);
@@ -360,7 +378,7 @@ QPushButton *GalleryView::addFilterButton(QHBoxLayout &layout, const QString &na
     auto *button = new QPushButton(QString(name).replace("&", "&&"), layout.parentWidget());
     button->setAccessibleName(name);
     button->setCheckable(true);
-    button->setFixedHeight(Theme::metric("compactFieldHeight"));
+    button->setFixedHeight(navigationTabHeight);
     button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     filterButtons->addButton(button);
     layout.addWidget(button, 0, Qt::AlignVCenter);
@@ -420,6 +438,11 @@ void GalleryView::refreshAlbums(const bool showIcons) {
             currentAlbum->setChecked(true);
         } else if (activeAlbumId) {
             selectFilter(*allMedia, MediaAssetFilter::All);
+        }
+        if (auto *tab = filterButtons->checkedButton()) {
+            QTimer::singleShot(0, tab, [this, tab] {
+                if (tab->isChecked()) navigation->ensureWidgetVisible(tab, 0, 0);
+            });
         }
     });
 }
