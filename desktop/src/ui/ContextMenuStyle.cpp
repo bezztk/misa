@@ -130,6 +130,9 @@ public:
 
     int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
                   QStyleHintReturn *returnData) const override {
+        if (hint == SH_ItemView_ScrollMode) {
+            return QAbstractItemView::ScrollPerPixel;
+        }
         if (qobject_cast<const QComboBox *>(widget)) {
             switch (hint) {
                 case SH_ComboBox_Popup: return false;

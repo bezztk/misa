@@ -56,6 +56,8 @@ add_executable(desktop
         src/books/Epub.h
         src/ui/Theme.cpp
         src/ui/Theme.h
+        src/ui/SmoothScrolling.cpp
+        src/ui/SmoothScrolling.h
         src/ui/resources/Icons.h
         src/ui/UiLocale.h
         src/ui/ListUi.cpp
