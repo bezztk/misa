@@ -1104,8 +1104,14 @@ const char shoppingCatalog[] = R"(
         border: none;
         outline: none;
     }
-    QTreeWidget#productCategories::item, QTreeWidget#decisionNavigation::item {
+    QTreeWidget#productCategories::item {
         padding: ${spaceTight}px ${spaceXs}px;
+    }
+    QTreeWidget#decisionNavigation {
+        font-size: ${fontTitle}px;
+    }
+    QTreeWidget#decisionNavigation::item {
+        padding: ${spaceSm}px ${spaceMd}px;
     }
     QTreeWidget#productCategories::item:hover, QTreeWidget#decisionNavigation::item:hover { background: ${stateHover}; }
     QTreeWidget#productCategories::item:selected, QTreeWidget#decisionNavigation::item:selected {
@@ -1115,7 +1121,7 @@ const char shoppingCatalog[] = R"(
     QWidget#catalogProductRow:focus, QWidget#shoppingItemRow:focus, QWidget#decisionCandidate:focus {
         background: ${stateSelected};
     }
-    QWidget#decisionCandidate { background: ${surfaceRaised}; }
+    QWidget#decisionHeader, QWidget#decisionCandidate { background: ${surfaceRaised}; }
     QWidget#decisionCover { background: ${surfaceInput}; }
     QLabel#productMetadata, QToolButton#catalogOffersToggle, QLabel#shoppingQuantity {
         color: ${textSecondary};
@@ -1139,9 +1145,13 @@ const char shoppingCatalog[] = R"(
         font-size: ${fontBody}px;
         font-weight: ${fontWeightEmphasis};
     }
-    QLabel#decisionTitle {
-        font-size: ${fontSection}px;
+    QLabel#decisionTitle, QLabel#decisionBudget {
+        font-size: ${fontHeading}px;
         font-weight: ${fontWeightEmphasis};
+    }
+    QLabel#decisionSecondary {
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
     }
     QLabel#shoppingTotal {
         border-top: ${borderWidth}px solid ${borderSubtle};

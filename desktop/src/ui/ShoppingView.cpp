@@ -1,6 +1,7 @@
 #include "ShoppingView.h"
 
 #include "DialogUtils.h"
+#include "FlowLayout.h"
 #include "ListUi.h"
 #include "MediaImages.h"
 #include "ProductCategoryPaths.h"
@@ -27,11 +28,11 @@
 #include <QPushButton>
 #include <QRegularExpressionValidator>
 #include <QScrollArea>
-#include <QScrollBar>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTabBar>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -47,7 +48,7 @@
 namespace {
 constexpr QSize catalogImageSize{38, 32};
 constexpr QSize shoppingImageSize{32, 28};
-constexpr QSize decisionImageSize{180, 126};
+constexpr QSize decisionImageSize{216, 150};
 
 QString productThumbnailKey(const int imageId) {
     return QString("product-thumbnail:%1").arg(imageId);
@@ -121,11 +122,11 @@ void showMessage(QLabel &label, const QString &text) {
     label.show();
 }
 
-QLabel *rowLabel(QWidget *parent, const QString &text, const char *style) {
+QLabel *decisionLabel(QWidget *parent, const QString &text, const char *role) {
     auto *label = new QLabel(text, parent);
+    label->setObjectName(role);
     label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
-    label->setStyleSheet(Theme::style(style));
     return label;
 }
 
@@ -360,11 +361,14 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     });
 
     auto *decisionPage = new QWidget(decisionSplitter);
+    decisionPage->setMinimumWidth(decisionImageSize.width() + 2 * inset
+                                  + decisionPage->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
     auto *detailLayout = new QVBoxLayout(decisionPage);
     detailLayout->setContentsMargins(0, 0, 0, 0);
     detailLayout->setSpacing(0);
     decisionEmpty = messageLabel(*detailLayout, "Keine Kaufentscheidungen vorhanden.");
     decisionRows = addRows(*detailLayout, names[2], Qt::ScrollBarAlwaysOff);
+    decisionRows->setAlignment(Qt::Alignment{});
     decisionSplitter->setStretchFactor(1, 1);
     decisionSplitter->setSizes({220, 580});
     purchase.addWidget(decisionSplitter, 1);
@@ -635,15 +639,15 @@ QWidget *ShoppingView::createDecisionCard(const ProductSummary &entry, const int
     const int padding = Theme::metric("spaceSm");
     labels->setContentsMargins(padding, padding, padding, padding);
     labels->setSpacing(Theme::metric("spaceTight"));
-    labels->addWidget(singleLine(card, product.name, "productName"));
-    labels->addWidget(singleLine(card, entry.lowestPrice.isEmpty() ? "Kein Preis" : euroPrice(entry.lowestPrice),
-                                "productPrice"));
-    auto *preview = rowLabel(card, note, "font-size: ${fontCaption}px; color: ${textSecondary};");
-    preview->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    preview->ensurePolished();
-    preview->setFixedHeight(3 * preview->fontMetrics().lineSpacing());
-    preview->setToolTip(note.toHtmlEscaped());
-    labels->addWidget(preview);
+    labels->addWidget(decisionLabel(card, product.name, "productName"));
+    QString price = entry.lowestPrice.isEmpty() ? "Kein Preis" : euroPrice(entry.lowestPrice);
+    if (!entry.lowestPrice.isEmpty() && entry.sources.size() > 1) {
+        price.prepend("Günstigster Preis: ");
+    }
+    labels->addWidget(decisionLabel(card, price, "productPrice"));
+    if (!note.isEmpty()) {
+        labels->addWidget(decisionLabel(card, note, "decisionSecondary"));
+    }
     layout->addLayout(labels);
     attachProductMenu(*card, product, decisionId, note);
     return card;
@@ -825,53 +829,63 @@ void ShoppingView::renderDecisionDetail() {
         return;
     }
     const auto &decision = *selected;
-    auto *detail = new ListRow(*decisionRows);
-    auto *title = singleLine(detail, decision.name, "decisionTitle");
-    detail->body().addWidget(title, 1);
-    auto *actions = new QToolButton(detail);
-    actions->setText("Aktionen");
-    actions->setAutoRaise(true);
-    detail->body().addWidget(actions);
-    connect(actions, &QToolButton::clicked, this, [this, actions, decision] {
-        showDecisionMenu(decision, actions->mapToGlobal(QPoint(0, actions->height())));
+    auto *header = new QWidget(decisionRows->parentWidget());
+    header->setObjectName("decisionHeader");
+    header->setAttribute(Qt::WA_StyledBackground);
+    header->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(header, &QWidget::customContextMenuRequested, this, [this, header, decision](const QPoint &position) {
+        showDecisionMenu(decision, header->mapToGlobal(position));
     });
-
-    auto *info = new QWidget(detail);
-    auto *fields = new QVBoxLayout(info);
     const int inset = Theme::metric("spaceMd");
-    fields->setContentsMargins(inset, 0, inset, Theme::metric("spaceSm"));
+    auto *headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(inset, inset, inset, inset);
+    headerLayout->setSpacing(inset);
+    auto *fields = new QVBoxLayout;
     fields->setSpacing(Theme::metric("spaceXs"));
+    auto *heading = new QHBoxLayout;
+    heading->setSpacing(Theme::metric("spaceSm"));
+    auto *title = decisionLabel(header, decision.name, "decisionTitle");
+    title->setMinimumWidth(1);
+    heading->addWidget(title);
+    heading->addWidget(decisionLabel(header, decisionStatusText(decision.status), "decisionSecondary"),
+                       0, Qt::AlignVCenter);
+    heading->addStretch(1);
+    fields->addLayout(heading);
     if (!decision.description.isEmpty()) {
-        fields->addWidget(rowLabel(info, decision.description, "color: ${textSecondary};"));
+        auto *description = decisionLabel(header, decision.description, "decisionSecondary");
+        description->setMinimumWidth(1);
+        fields->addWidget(description);
     }
-    const auto budget = decision.budget.isEmpty() ? QString("—") : euroPrice(decision.budget);
-    fields->addWidget(rowLabel(info, QString("Budget  %1    ·    Status  %2").arg(budget, decisionStatusText(decision.status)),
-                               "font-size: ${fontCaption}px; color: ${textSecondary};"));
-    detail->addSection(info);
+    headerLayout->addLayout(fields, 1);
+    if (!decision.budget.isEmpty()) {
+        auto *budget = new QLabel(euroPrice(decision.budget), header);
+        budget->setObjectName("decisionBudget");
+        budget->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        headerLayout->addWidget(budget, 0, Qt::AlignVCenter);
+    }
+    decisionRows->addWidget(header);
 
     if (decision.candidates.empty()) {
-        showMessage(*messageLabel(*decisionRows), "Keine Produktkandidaten hinterlegt.");
+        auto *empty = messageLabel(*decisionRows);
+        empty->setContentsMargins(inset, Theme::metric("spaceSm"), inset, 0);
+        showMessage(*empty, "Keine Produktkandidaten hinterlegt.");
+        decisionRows->addStretch(1);
         return;
     }
-    auto *scroll = new QScrollArea(decisionRows->parentWidget());
-    scroll->setAccessibleName("Produktkandidaten");
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    auto *cardContainer = new QWidget(scroll);
-    auto *cards = new QHBoxLayout(cardContainer);
-    cards->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    cards->setContentsMargins(inset, Theme::metric("spaceSm"), inset, 0);
-    cards->setSpacing(Theme::metric("spaceSm"));
+    auto *cardContainer = new QWidget(decisionRows->parentWidget());
+    cardContainer->setAccessibleName("Produktkandidaten");
+    auto *cardSection = new QVBoxLayout(cardContainer);
+    cardSection->setContentsMargins(inset, Theme::metric("spaceSm"), inset, inset);
+    auto *cards = new FlowLayout;
+    cardSection->addLayout(cards);
     for (const auto &entry : products) {
         const auto candidate = std::ranges::find(decision.candidates, entry.product.id, &PurchaseDecisionCandidate::productId);
         if (candidate != decision.candidates.end()) {
             cards->addWidget(createDecisionCard(entry, id, candidate->note, cardContainer));
         }
     }
-    scroll->setWidget(cardContainer);
-    scroll->setFixedHeight(cards->sizeHint().height() + scroll->horizontalScrollBar()->sizeHint().height());
-    decisionRows->addWidget(scroll);
+    decisionRows->addWidget(cardContainer);
+    decisionRows->addStretch(1);
 }
 
 void ShoppingView::showProductMenu(const Product &product, const int decisionId, const QString &note, const QPoint &position) {
