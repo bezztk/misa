@@ -356,7 +356,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
-    auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Comments), cardContainer);
+    auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Language), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
     auto *shoppingSection = new NavigationCard("Einkauf", Icons::get(Icons::ShoppingCart), cardContainer);

@@ -557,7 +557,7 @@ void MainWindow::openJournal() {
 
 LanguageView *MainWindow::openLanguages() {
     return static_cast<LanguageView *>(workspaceManager->openView(
-        "languages", "Sprachen", Icons::get(Icons::Comments), [this] { return new LanguageView(apiClient); }
+        "languages", "Sprachen", Icons::get(Icons::Language), [this] { return new LanguageView(apiClient); }
     ));
 }
 

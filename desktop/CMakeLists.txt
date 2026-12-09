@@ -309,6 +309,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/goal.png
         assets/icons/features/inbox.png
         assets/icons/features/journal.png
+        assets/icons/features/language.png
         assets/icons/features/layers.png
         assets/icons/features/multiple-users-silhouette.png
         assets/icons/features/music-genre-classical-clef-note.png
