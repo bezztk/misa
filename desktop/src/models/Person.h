@@ -6,6 +6,8 @@
 #include <QDate>
 #include <QString>
 
+inline constexpr int artistCategoryId = 3;
+
 struct PersonSocialAccount {
     int id = 0;
     QString platform;
@@ -20,8 +22,11 @@ struct Person {
     QString displayName;
     QDate birthDate;
     QDate deathDate;
+    QString birthDateText;
+    QString deathDateText;
     QString gender;
     QString birthplace;
+    QString deathplace;
     QString nationality;
     QString description;
     QString email;

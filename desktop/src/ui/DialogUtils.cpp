@@ -1,9 +1,11 @@
 #include "DialogUtils.h"
+#include "../models/Person.h"
 #include "resources/Icons.h"
 #include "Theme.h"
 
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -25,6 +27,28 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <algorithm>
+
+void addPersonChoices(QComboBox &choice, const std::vector<Person> &persons,
+                      const std::function<bool(const Person &)> &includes) {
+    QHash<QString, int> nameCounts;
+    std::vector<const Person *> matches;
+    for (const Person &person : persons) {
+        ++nameCounts[person.listName()];
+        if (includes(person)) matches.push_back(&person);
+    }
+    std::ranges::sort(matches, [](const Person *left, const Person *right) {
+        return left->listName() < right->listName();
+    });
+    const auto icon = Icons::get(Icons::Person);
+    for (const Person *person : matches) {
+        const QString name = person->listName();
+        const QString label = nameCounts.value(name) > 1
+            ? QStringLiteral("%1 (#%2)").arg(name).arg(person->id) : name;
+        choice.addItem(icon, label, person->id);
+    }
+}
 
 namespace {
 constexpr auto customBackdropProperty = "customDialogBackdrop";

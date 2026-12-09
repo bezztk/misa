@@ -105,10 +105,25 @@ void showPersonEditDialog(QWidget *parent, ApiClient &apiClient, Person person) 
     const auto *displayName = textField(*identity, "Anzeigename", person.displayName);
     const auto *firstName = textField(*identity, "Vorname", person.firstName);
     const auto *lastName = textField(*identity, "Nachname", person.lastName);
-    const auto *birthDate = addDateField(*identity, "Geburtsdatum", person.birthDate);
-    const auto *deathDate = addDateField(*identity, "Sterbedatum", person.deathDate);
+    auto *birthDate = addDateField(*identity, "Geburtsdatum", person.birthDate);
+    auto *deathDate = addDateField(*identity, "Sterbedatum", person.deathDate);
+    auto *birthDateText = textField(*identity, "Ungefähre Geburt", person.birthDateText);
+    auto *deathDateText = textField(*identity, "Ungefährer Tod", person.deathDateText);
+    birthDateText->setPlaceholderText("z. B. um 1450");
+    deathDateText->setPlaceholderText("z. B. 1500–1510");
+    const auto chooseDatePrecision = [&dialog](DateTimeButton *date, QLineEdit *text) {
+        QObject::connect(date, &DateTimeButton::dateTimeChanged, &dialog, [date, text] {
+            if (date->dateTime().isValid()) text->clear();
+        });
+        QObject::connect(text, &QLineEdit::textChanged, &dialog, [date](const QString &value) {
+            if (!value.trimmed().isEmpty()) date->setDateTime({});
+        });
+    };
+    chooseDatePrecision(birthDate, birthDateText);
+    chooseDatePrecision(deathDate, deathDateText);
     const auto *gender = textField(*identity, "Geschlecht", person.gender);
     const auto *birthplace = textField(*identity, "Geburtsort", person.birthplace);
+    const auto *deathplace = textField(*identity, "Sterbeort", person.deathplace);
     const auto *nationality = textField(*contact, "Nationalität", person.nationality);
     const auto *email = textField(*contact, "E-Mail", person.email);
     const auto *phone = textField(*contact, "Telefonnummer", person.phoneNumber);
@@ -197,8 +212,11 @@ void showPersonEditDialog(QWidget *parent, ApiClient &apiClient, Person person) 
         person.lastName = lastName->text();
         person.birthDate = birthDate->dateTime().date();
         person.deathDate = deathDate->dateTime().date();
+        person.birthDateText = birthDateText->text();
+        person.deathDateText = deathDateText->text();
         person.gender = gender->text();
         person.birthplace = birthplace->text();
+        person.deathplace = deathplace->text();
         person.nationality = nationality->text();
         person.email = email->text();
         person.phoneNumber = phone->text();

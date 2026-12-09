@@ -1,6 +1,7 @@
 #include "GalleryView.h"
 
 #include "../api/ApiClient.h"
+#include "ArtworkDialog.h"
 #include "CoverCard.h"
 #include "DialogUtils.h"
 #include "IconPicker.h"
@@ -21,6 +22,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMediaPlayer>
 #include <QMenu>
@@ -31,6 +33,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QStyledItemDelegate>
 #include <QTimer>
@@ -211,7 +214,7 @@ private:
         painter.setFont(font);
         painter.setPen(Theme::color("textPrimary"));
         painter.drawText(title, coverCardTextFlags,
-                         QFontMetrics(font).elidedText(asset.filename, Qt::ElideRight, title.width()));
+                         QFontMetrics(font).elidedText(asset.displayName(), Qt::ElideRight, title.width()));
 
         font.setPixelSize(Theme::metric("fontCaption"));
         font.setWeight(QFont::Normal);
@@ -251,6 +254,7 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     navigationLayout->setSpacing(Theme::metric("spaceXs"));
     navigationLayout->setSizeConstraint(QLayout::SetMinimumSize);
     allMedia = addFilterButton(*navigationLayout, "Alle Medien", MediaAssetFilter::All);
+    artworks = addFilterButton(*navigationLayout, "Kunstwerke", MediaAssetFilter::Artworks);
     addFilterButton(*navigationLayout, "Favoriten", MediaAssetFilter::Favorites);
     addFilterButton(*navigationLayout, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
 
@@ -273,6 +277,30 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     allMedia->setChecked(true);
     navigation->setWidget(navigationContent);
     layout->addWidget(navigation);
+
+    artworkFilters = new QWidget(this);
+    auto *artworkFilterLayout = new QHBoxLayout(artworkFilters);
+    artworkFilterLayout->setContentsMargins(gap, gap, gap, 0);
+    artworkTitle = new QLineEdit(artworkFilters);
+    artworkTitle->setPlaceholderText("Nach Titel suchen");
+    artworkTitle->setAccessibleName("Kunstwerke nach Titel filtern");
+    artworkTitle->setClearButtonEnabled(true);
+    artworkFilterLayout->addWidget(artworkTitle, 1);
+    artworkArtist = new QComboBox(artworkFilters);
+    artworkArtist->setAccessibleName("Kunstwerke nach Künstler filtern");
+    artworkArtist->addItem("Alle Künstler", 0);
+    artworkFilterLayout->addWidget(artworkArtist);
+    layout->addWidget(artworkFilters);
+    artworkFilters->hide();
+    artworkSearch = new QTimer(this);
+    artworkSearch->setSingleShot(true);
+    artworkSearch->setInterval(250);
+    connect(artworkTitle, &QLineEdit::textChanged, artworkSearch, qOverload<>(&QTimer::start));
+    connect(artworkSearch, &QTimer::timeout, this, &GalleryView::resetMedia);
+    connect(artworkArtist, &QComboBox::currentIndexChanged, this, &GalleryView::resetMedia);
+    connect(&apiClient, &ApiClient::personsChanged, this, [this] {
+        if (activeFilter == MediaAssetFilter::Artworks) loadArtworkArtists();
+    });
 
     auto *content = new QWidget(this);
     auto *mediaLayout = new QVBoxLayout(content);
@@ -353,6 +381,8 @@ void GalleryView::selectFilter(QPushButton &button, const MediaAssetFilter filte
     activeAlbumId = albumId;
     button.setChecked(true);
     navigation->ensureWidgetVisible(&button, 0, 0);
+    artworkFilters->setVisible(filter == MediaAssetFilter::Artworks);
+    if (filter == MediaAssetFilter::Artworks) loadArtworkArtists();
     resetMedia();
 }
 
@@ -395,6 +425,7 @@ void GalleryView::refreshAlbums(const bool showIcons) {
 }
 
 void GalleryView::resetMedia() {
+    artworkSearch->stop();
     ++mediaRevision;
     loading = false;
     nextPage = 0;
@@ -423,20 +454,21 @@ void GalleryView::loadPage() {
             }
             nextPage = page->next;
             for (auto &asset : page->assets) {
-                auto *row = new QListWidgetItem(asset.filename);
-                row->setToolTip(asset.filename);
+                auto *row = new QListWidgetItem(asset.displayName());
+                row->setToolTip(asset.displayName());
                 assets.push_back(std::move(asset));
                 grid->addItem(row);
             }
             loading = false;
             if (assets.empty()) {
-                notice->setText("Keine Medien vorhanden");
+                notice->setText(activeFilter == MediaAssetFilter::Artworks
+                    ? "Keine Kunstwerke gefunden" : "Keine Medien vorhanden");
             } else {
                 notice->hide();
                 grid->show();
                 QTimer::singleShot(0, this, &GalleryView::loadNearEnd);
             }
-        });
+        }, artworkTitle->text().trimmed(), artworkArtist->currentData().toInt());
 }
 
 void GalleryView::loadNearEnd() {
@@ -487,9 +519,9 @@ QPixmap GalleryView::thumbnail(const MediaAsset &asset) {
     if (const auto *preview = thumbnails.object(id)) return *preview;
     if (thumbnailRequests.size() >= maxThumbnailRequests || thumbnailRequests.contains(id)) return {};
     thumbnailRequests.insert(id);
-    apiClient.getMediaThumbnail(id, *this, [this, id](const QPixmap &preview) {
+    apiClient.getMediaThumbnail(id, *this, [this, id, revision = mediaRevision](const QPixmap &preview) {
         thumbnailRequests.remove(id);
-        thumbnails.insert(id, new QPixmap(preview));
+        if (revision == mediaRevision) thumbnails.insert(id, new QPixmap(preview));
         grid->viewport()->update();
     });
     return {};
@@ -508,6 +540,44 @@ void GalleryView::importMedia() {
     if (file.isEmpty()) return;
     apiClient.importMediaAsset(file, *this, [this](const bool success) {
         if (success) selectFilter(*allMedia, MediaAssetFilter::All);
+    });
+}
+
+void GalleryView::addArtwork() {
+    if (!showArtworkDialog(this, apiClient)) return;
+    artworkTitle->clear();
+    {
+        const QSignalBlocker blocker(artworkArtist);
+        artworkArtist->setCurrentIndex(0);
+    }
+    selectFilter(*artworks, MediaAssetFilter::Artworks);
+}
+
+void GalleryView::editArtwork(const MediaAsset &asset) {
+    apiClient.getArtwork(asset.id, *this, [this, asset](const auto &artwork) {
+        if (artwork && showArtworkDialog(this, apiClient, asset.id, *artwork, asset.filename)) {
+            thumbnails.remove(asset.id);
+            resetMedia();
+        }
+    });
+}
+
+void GalleryView::loadArtworkArtists() {
+    apiClient.getPersons(*this, [this](const auto &persons) {
+        if (!persons) return;
+        const int selected = artworkArtist->currentData().toInt();
+        {
+            const QSignalBlocker blocker(artworkArtist);
+            artworkArtist->clear();
+            artworkArtist->addItem("Alle Künstler", 0);
+            addPersonChoices(*artworkArtist, *persons, [selected](const Person &person) {
+                return person.categoryId == artistCategoryId || person.id == selected;
+            });
+            artworkArtist->setCurrentIndex(qMax(0, artworkArtist->findData(selected)));
+        }
+        if (activeFilter == MediaAssetFilter::Artworks && artworkArtist->currentData().toInt() != selected) {
+            resetMedia();
+        }
     });
 }
 
@@ -560,9 +630,13 @@ void GalleryView::showMediaMenu(const QPoint &position) {
     } else {
         menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, asset] { editMedia(asset); });
     }
+    if (asset.isArtwork()) {
+        menu.addAction(Icons::get(Icons::Edit), "Kunstwerk bearbeiten", this, [this, asset] { editArtwork(asset); });
+    }
     menu.addAction(Icons::get(Icons::Delete), "Löschen", this, [this, asset] {
-        const QString question = QString("„%1“ löschen?").arg(asset.filename);
-        if (QMessageBox::question(this, "Medium löschen", question,
+        const QString question = (asset.isArtwork() ? QString("„%1“ samt Bild löschen?")
+                                                     : QString("„%1“ löschen?")).arg(asset.displayName());
+        if (QMessageBox::question(this, asset.isArtwork() ? "Kunstwerk löschen" : "Medium löschen", question,
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
             apiClient.deleteMediaAssets({asset.id}, *this, [this](const bool success) {
                 if (success) resetMedia();

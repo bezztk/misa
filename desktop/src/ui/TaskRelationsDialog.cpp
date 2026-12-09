@@ -101,7 +101,6 @@ public:
         personsReady = received.has_value();
         if (received) {
             persons = std::move(*received);
-            std::ranges::sort(persons, {}, &Person::listName);
         }
         renderTargets();
     }
@@ -183,19 +182,9 @@ private:
             return;
         }
         const QString query = search->text().trimmed();
-        const QIcon icon = Icons::get(Icons::Person);
-        QHash<QString, int> nameCounts;
-        for (const Person &person : persons) {
-            ++nameCounts[person.listName()];
-        }
-        for (const Person &person : persons) {
-            const QString name = person.listName();
-            if (alreadyLinked(person.id) || !name.contains(query, Qt::CaseInsensitive)) {
-                continue;
-            }
-            const QString label = nameCounts.value(name) > 1 ? QStringLiteral("%1 (#%2)").arg(name).arg(person.id) : name;
-            target->addItem(icon, label, person.id);
-        }
+        addPersonChoices(*target, persons, [this, &query](const Person &person) {
+            return !alreadyLinked(person.id) && person.listName().contains(query, Qt::CaseInsensitive);
+        });
         target->setPlaceholderText(target->count() > 0 ? "Person auswählen" : "Keine passenden Personen");
     }
 

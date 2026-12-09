@@ -38,6 +38,12 @@ pub async fn delete(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResul
 }
 
 async fn save(pool: &PgPool, id: Option<i32>, mut person: SavePersonRequest) -> ApiResult<i32> {
+    let fields = &person.fields;
+    if (fields.birth_date.is_some() && fields.birth_date_text.is_some())
+        || (fields.death_date.is_some() && fields.death_date_text.is_some())
+    {
+        return Err(ApiError::BadRequest);
+    }
     for account in &mut person.social_accounts {
         let platform = account.fields.platform.trim();
         if platform.is_empty() {

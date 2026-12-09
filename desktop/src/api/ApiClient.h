@@ -17,6 +17,7 @@
 #include "../models/TextEntry.h"
 #include "../models/Media.h"
 #include "../models/MediaAsset.h"
+#include "../models/Artwork.h"
 #include "../models/Track.h"
 #include "../models/Rss.h"
 #include "../models/Routine.h"
@@ -281,7 +282,11 @@ public:
                       QObject &context, LoadFinished finished);
     void uploadFile(const FileLocation &location, const QString &localFile, QObject &context, LoadFinished finished);
     void getMediaAssets(MediaAssetFilter filter, int albumId, int before, QObject &context,
-                        std::function<void(std::optional<MediaAssetPage>)> received);
+                        std::function<void(std::optional<MediaAssetPage>)> received,
+                        const QString &title = {}, int personId = 0);
+    void getArtwork(int id, QObject &context, std::function<void(std::optional<Artwork>)> received);
+    void saveArtwork(int id, const Artwork &artwork, const QString &localFile,
+                     QObject &context, LoadFinished finished);
     void getMediaAlbums(QObject &context, std::function<void(std::vector<MediaAlbum>)> received);
     void importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished, bool icon = false);
     void getMediaThumbnail(int id, QObject &context, std::function<void(const QPixmap &)> received);

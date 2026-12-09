@@ -1,7 +1,9 @@
 #include "ApiClient.h"
 
 #include <QDateTime>
+#include <QFile>
 #include <QFileInfo>
+#include <QHttpMultiPart>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
@@ -26,6 +28,7 @@ QString filterValue(const MediaAssetFilter filter) {
         case MediaAssetFilter::Unassigned: return "unassigned";
         case MediaAssetFilter::Album: return "album";
         case MediaAssetFilter::Icons: return "icons";
+        case MediaAssetFilter::Artworks: return "artworks";
     }
     return {};
 }
@@ -40,11 +43,16 @@ QJsonArray assetSelection(const QList<int> &ids) {
 }
 
 void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId, const int before,
-        QObject &context, std::function<void(std::optional<MediaAssetPage>)> received) {
+        QObject &context, std::function<void(std::optional<MediaAssetPage>)> received,
+        const QString &title, const int personId) {
     QUrl url = buildUrl("/media-assets");
     QUrlQuery query;
     query.addQueryItem("filter", filterValue(filter));
     if (filter == MediaAssetFilter::Album) query.addQueryItem("album_id", QString::number(albumId));
+    if (filter == MediaAssetFilter::Artworks) {
+        if (!title.isEmpty()) query.addQueryItem("title", QString::fromLatin1(QUrl::toPercentEncoding(title)));
+        if (personId) query.addQueryItem("person_id", QString::number(personId));
+    }
     if (before) query.addQueryItem("before", QString::number(before));
     url.setQuery(query);
     auto *reply = manager.get(QNetworkRequest(url));
@@ -69,10 +77,70 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
                 asset["media_type"].toString(),
                 asset["duration_ms"].toInteger(), asset["is_favorite"].toBool(),
                 QDateTime::fromString(asset["added_at"].toString(), Qt::ISODate).toLocalTime().date(),
-                std::move(icon)});
+                std::move(icon), asset["artwork_title"].toString()});
         }
         received(std::move(page));
     });
+}
+
+void ApiClient::getArtwork(const int id, QObject &context,
+                           std::function<void(std::optional<Artwork>)> received) {
+    auto *reply = manager.get(QNetworkRequest(buildUrl(QString("/artworks/%1").arg(id))));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument document;
+        if (!readJson(reply, "Kunstwerk laden", document) || !document.isObject()) {
+            received(std::nullopt);
+            return;
+        }
+        const auto fields = document.object();
+        received(Artwork{
+            fields["title"].toString(), fields["description"].toString(), fields["creation_date_text"].toString(),
+            fields["location"].toString(), fields["collection"].toString(), fields["artwork_type"].toString(),
+            fields["medium"].toString(), fields["source_url"].toString(), fields["image_rights"].toString(),
+            fields["person_id"].toInt()
+        });
+    });
+}
+
+void ApiClient::saveArtwork(const int id, const Artwork &artwork, const QString &localFile,
+                            QObject &context, LoadFinished finished) {
+    const auto optionalText = [](const QString &text) -> QJsonValue {
+        return text.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(text);
+    };
+    const QJsonObject fields{
+        {"title", artwork.title}, {"description", optionalText(artwork.description)},
+        {"creation_date_text", optionalText(artwork.creationDate)}, {"location", optionalText(artwork.location)},
+        {"collection", optionalText(artwork.collection)}, {"artwork_type", optionalText(artwork.type)},
+        {"medium", optionalText(artwork.medium)}, {"source_url", optionalText(artwork.sourceUrl)},
+        {"image_rights", optionalText(artwork.imageRights)},
+        {"person_id", artwork.personId ? QJsonValue(artwork.personId) : QJsonValue(QJsonValue::Null)}
+    };
+    auto *multipart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+    QHttpPart metadata;
+    metadata.setRawHeader("Content-Disposition", "form-data; name=\"metadata\"");
+    metadata.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    metadata.setBody(QJsonDocument(fields).toJson(QJsonDocument::Compact));
+    multipart->append(metadata);
+    if (!localFile.isEmpty()) {
+        auto *file = new QFile(localFile, multipart);
+        if (!file->open(QIODevice::ReadOnly)) {
+            delete multipart;
+            finished(false);
+            return;
+        }
+        QHttpPart image;
+        image.setRawHeader("Content-Disposition",
+            "form-data; name=\"image\"; filename=\"" + QFileInfo(localFile).fileName().toUtf8() + '"');
+        image.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
+        image.setBodyDevice(file);
+        multipart->append(image);
+    }
+    QNetworkRequest request(buildUrl(id ? QString("/artworks/%1").arg(id) : QStringLiteral("/artworks")));
+    request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+    auto *reply = manager.sendCustomRequest(request, id ? "PUT" : "POST", multipart);
+    multipart->setParent(reply);
+    finishFileChange(reply, context, std::move(finished));
 }
 
 void ApiClient::getMediaAlbums(QObject &context, std::function<void(std::vector<MediaAlbum>)> received) {

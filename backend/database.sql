@@ -172,7 +172,10 @@ VALUES (1, 1, 1, 'name'),
        (52, 11, 10, 'occurrences_per_period'),
        (53, 11, 11, 'expiration_policy'),
        (64, 17, 2, 'rating'),
-       (65, 17, 3, 'rating_reason');
+       (65, 17, 3, 'rating_reason'),
+       (66, 13, 17, 'birth_date_text'),
+       (67, 13, 18, 'death_date_text'),
+       (68, 13, 19, 'deathplace');
 
 CREATE TABLE entity_field_versions
 (
@@ -216,8 +219,11 @@ CREATE TABLE persons
     display_name text,
     birth_date   date,
     death_date   date,
+    birth_date_text text CHECK (birth_date IS NULL OR birth_date_text IS NULL),
+    death_date_text text CHECK (death_date IS NULL OR death_date_text IS NULL),
     gender       text,
     birthplace   text,
+    deathplace   text,
     nationality  text,
     description  text,
     email        text,
@@ -786,6 +792,22 @@ CREATE TABLE media_assets
 );
 CREATE INDEX idx_media_assets_album_id ON media_assets (album_id, id DESC);
 CREATE INDEX idx_media_assets_favorites ON media_assets (id DESC) WHERE is_favorite;
+
+CREATE TABLE artworks
+(
+    media_asset_id     INT PRIMARY KEY REFERENCES media_assets (id) ON DELETE CASCADE,
+    person_id          INT REFERENCES persons (entity_id) ON DELETE SET NULL,
+    title              text NOT NULL CHECK (btrim(title) <> ''),
+    description        text,
+    creation_date_text text,
+    location           text,
+    collection         text,
+    artwork_type       text,
+    medium             text,
+    source_url         text,
+    image_rights       text
+);
+CREATE INDEX idx_artworks_person_id ON artworks (person_id) WHERE person_id IS NOT NULL;
 
 ALTER TABLE contexts ADD CONSTRAINT contexts_icon_id_fkey
     FOREIGN KEY (icon_id) REFERENCES media_assets (id) ON DELETE RESTRICT;

@@ -2,14 +2,16 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::models::artwork::ArtworkFields;
+
 pub const ICONS_ALBUM: &str = "icons";
 pub const PRODUCTS_ALBUM: &str = "products";
 
-#[derive(Clone, Copy)]
 pub enum UploadTarget {
     Gallery,
     Icon,
     Product(i32),
+    Artwork(ArtworkFields),
 }
 
 #[derive(Debug, Deserialize)]
@@ -32,6 +34,8 @@ pub struct MediaAsset {
     pub captured_at: Option<NaiveDateTime>,
     pub added_at: DateTime<Utc>,
     pub is_favorite: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artwork_title: Option<String>,
     #[serde(
         skip_serializing_if = "Option::is_none",
         serialize_with = "serialize_icon"
@@ -73,4 +77,8 @@ pub enum AssetFilter {
     Unassigned,
     Album(i32),
     Icons,
+    Artworks {
+        title: Option<String>,
+        person_id: Option<i32>,
+    },
 }

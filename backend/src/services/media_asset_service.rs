@@ -8,11 +8,12 @@ use sqlx::PgPool;
 use tokio::fs;
 
 use crate::api::error::{ApiError, ApiResult};
+use crate::models::artwork::ArtworkFields;
 use crate::models::media_asset::{
     ICONS_ALBUM, IconAppearance, NewMediaAsset, PRODUCTS_ALBUM, UploadTarget,
 };
 use crate::repositories::media_asset_repository as repository;
-use crate::repositories::product_repository;
+use crate::repositories::{artwork_repository, product_repository};
 use crate::services::file_storage::{self, StagingDirectory};
 use crate::services::image_service;
 
@@ -169,14 +170,31 @@ fn ffmpeg(directory: &Path, demuxer: &str) -> Command {
 pub fn prepare(
     directory: &Path,
     filename: String,
-    target: UploadTarget,
+    target: &UploadTarget,
+) -> ApiResult<NewMediaAsset> {
+    prepare_upload(
+        directory,
+        filename,
+        matches!(target, UploadTarget::Icon),
+        matches!(target, UploadTarget::Gallery),
+    )
+}
+
+pub fn prepare_artwork_image(directory: &Path, filename: String) -> ApiResult<NewMediaAsset> {
+    prepare_upload(directory, filename, false, false)
+}
+
+fn prepare_upload(
+    directory: &Path,
+    filename: String,
+    icon: bool,
+    allow_video: bool,
 ) -> ApiResult<NewMediaAsset> {
     let file = std::fs::File::open(directory.join(ORIGINAL)).map_err(ApiError::internal)?;
     let reader = image_service::reader(BufReader::new(file)).map_err(ApiError::internal)?;
     if reader.format().is_some() {
         let (image, captured_at) =
             image_service::decode(reader).map_err(|_| ApiError::BadRequest)?;
-        let icon = matches!(target, UploadTarget::Icon);
         let image = if icon {
             image_service::fit(image, 128, 128)
         } else {
@@ -204,7 +222,7 @@ pub fn prepare(
             thumbnail,
         });
     }
-    if !matches!(target, UploadTarget::Gallery) {
+    if !allow_video {
         return Err(ApiError::BadRequest);
     }
     prepare_video(directory, filename)
@@ -303,17 +321,23 @@ pub async fn publish(
     tokio::spawn(async move {
         let mut tx = pool.begin().await?;
         let album_id = match target {
-            UploadTarget::Gallery => None,
+            UploadTarget::Gallery | UploadTarget::Artwork(_) => None,
             UploadTarget::Icon => Some(repository::system_album_id(&mut *tx, ICONS_ALBUM).await?),
             UploadTarget::Product(_) => {
                 Some(repository::system_album_id(&mut *tx, PRODUCTS_ALBUM).await?)
             }
         };
         let id = repository::insert(&mut *tx, &asset, album_id).await?;
-        if let UploadTarget::Product(product_id) = target
-            && !product_repository::set_image(&mut *tx, product_id, Some(id)).await?
-        {
-            return Err(ApiError::NotFound);
+        match target {
+            UploadTarget::Product(product_id) => {
+                if !product_repository::set_image(&mut *tx, product_id, Some(id)).await? {
+                    return Err(ApiError::NotFound);
+                }
+            }
+            UploadTarget::Artwork(fields) => {
+                artwork_repository::save(&mut *tx, id, &fields, true).await?;
+            }
+            _ => {}
         }
         let source = if asset.media_type == "image" {
             PROCESSED_IMAGE
@@ -331,6 +355,40 @@ pub async fn publish(
             return Err(error.into());
         }
         Ok(id)
+    })
+    .await
+    .map_err(ApiError::internal)?
+}
+
+pub async fn replace_artwork_image(
+    pool: PgPool,
+    root: PathBuf,
+    staging: StagingDirectory,
+    id: i32,
+    asset: NewMediaAsset,
+    fields: ArtworkFields,
+) -> ApiResult<()> {
+    tokio::spawn(async move {
+        let mut tx = pool.begin().await?;
+        if !repository::replace_artwork_image(&mut tx, id, &asset).await?
+            || !artwork_repository::save(&mut *tx, id, &fields, false).await?
+        {
+            return Err(ApiError::NotFound);
+        }
+
+        let name = storage_name(id, asset.media_type, &asset.filename)?;
+        let destination = root.join(&name);
+        fs::copy(&destination, staging.path().join(&name))
+            .await
+            .map_err(ApiError::internal)?;
+        fs::rename(staging.path().join(PROCESSED_IMAGE), &destination)
+            .await
+            .map_err(ApiError::internal)?;
+        if let Err(error) = tx.commit().await {
+            restore(&root, staging, &[name]).await;
+            return Err(error.into());
+        }
+        Ok(())
     })
     .await
     .map_err(ApiError::internal)?

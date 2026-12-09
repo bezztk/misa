@@ -18,7 +18,7 @@ const PERSON_QUERY: &str =
      WHERE $1::integer IS NULL OR person.entity_id = $1
      ORDER BY person.entity_id";
 
-const FIELD_NAMES: [&str; 15] = [
+const FIELD_NAMES: [&str; 19] = [
     "first_name",
     "last_name",
     "display_name",
@@ -34,6 +34,10 @@ const FIELD_NAMES: [&str; 15] = [
     "address",
     "website",
     "category_id",
+    "social_accounts",
+    "birth_date_text",
+    "death_date_text",
+    "deathplace",
 ];
 const SOCIAL_ACCOUNTS_FIELD: i32 = 16;
 
@@ -110,8 +114,8 @@ pub async fn save(
         "INSERT INTO persons
              (entity_id, first_name, last_name, display_name, birth_date, death_date, gender,
               birthplace, nationality, description, email, phone_number, residence, address,
-              website, category_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+              website, category_id, birth_date_text, death_date_text, deathplace)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
          ON CONFLICT (entity_id) DO UPDATE SET
              first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name,
              display_name = EXCLUDED.display_name, birth_date = EXCLUDED.birth_date,
@@ -119,7 +123,9 @@ pub async fn save(
              birthplace = EXCLUDED.birthplace, nationality = EXCLUDED.nationality,
              description = EXCLUDED.description, email = EXCLUDED.email,
              phone_number = EXCLUDED.phone_number, residence = EXCLUDED.residence,
-             address = EXCLUDED.address, website = EXCLUDED.website, category_id = EXCLUDED.category_id",
+             address = EXCLUDED.address, website = EXCLUDED.website, category_id = EXCLUDED.category_id,
+             birth_date_text = EXCLUDED.birth_date_text, death_date_text = EXCLUDED.death_date_text,
+             deathplace = EXCLUDED.deathplace",
     )
     .bind(id)
     .bind(&fields.first_name)
@@ -137,6 +143,9 @@ pub async fn save(
     .bind(&fields.address)
     .bind(&fields.website)
     .bind(fields.category_id)
+    .bind(&fields.birth_date_text)
+    .bind(&fields.death_date_text)
+    .bind(&fields.deathplace)
     .execute(&mut *transaction)
     .await?;
 
@@ -177,12 +186,13 @@ pub async fn save(
         let old = json!(previous.fields);
         let new = json!(fields);
         for (index, field) in FIELD_NAMES.iter().enumerate() {
-            if old[*field] != new[*field] {
+            let field_id = index as i32 + 1;
+            if field_id != SOCIAL_ACCOUNTS_FIELD && old[*field] != new[*field] {
                 entity_repository::create_field_version(
                     &mut transaction,
                     id,
                     EntityType::Person,
-                    index as i32 + 1,
+                    field_id,
                     old[*field].clone(),
                     new[*field].clone(),
                 )

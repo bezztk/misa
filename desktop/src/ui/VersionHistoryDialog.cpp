@@ -77,6 +77,9 @@ static QString fieldName(const QString &name, const bool idea) {
     if (name == "display_name") return "Anzeigename";
     if (name == "birth_date") return "Geburtsdatum";
     if (name == "death_date") return "Sterbedatum";
+    if (name == "birth_date_text") return "Ungefähre Geburt";
+    if (name == "death_date_text") return "Ungefährer Tod";
+    if (name == "deathplace") return "Sterbeort";
     if (name == "gender") return "Geschlecht";
     if (name == "birthplace") return "Geburtsort";
     if (name == "nationality") return "Nationalität";

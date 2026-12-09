@@ -165,6 +165,8 @@ add_executable(desktop
         src/ui/FileView.h
         src/ui/GalleryView.cpp
         src/ui/GalleryView.h
+        src/ui/ArtworkDialog.cpp
+        src/ui/ArtworkDialog.h
         src/ui/IconPicker.cpp
         src/ui/IconPicker.h
         src/ui/IconAppearanceEditor.cpp

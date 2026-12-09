@@ -1,3 +1,4 @@
+pub mod artwork;
 pub mod book;
 pub mod calendar_entry;
 pub mod comment;

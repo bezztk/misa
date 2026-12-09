@@ -154,6 +154,7 @@ signals:
     void importMediaRequested();
     void openGalleryRequested();
     void importGalleryMediaRequested();
+    void addArtworkRequested();
     void importGalleryIconRequested();
     void createGalleryAlbumRequested();
     void openMusicRequested();

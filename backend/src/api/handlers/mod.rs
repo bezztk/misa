@@ -1,3 +1,4 @@
+pub mod artwork_handler;
 pub mod book_handler;
 pub mod calendar_entry_handler;
 pub mod comment_handler;

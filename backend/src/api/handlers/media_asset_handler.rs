@@ -27,6 +27,7 @@ enum Filter {
     Unassigned,
     Album,
     Icons,
+    Artworks,
 }
 
 #[derive(Deserialize)]
@@ -35,6 +36,8 @@ pub struct AssetQuery {
     filter: Filter,
     album_id: Option<i32>,
     before: Option<i32>,
+    title: Option<String>,
+    person_id: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -110,7 +113,7 @@ fn changed(found: bool) -> ApiResult<StatusCode> {
         .ok_or(ApiError::NotFound)
 }
 
-fn valid_filename(filename: &str) -> bool {
+pub(super) fn valid_filename(filename: &str) -> bool {
     file_storage::valid_name(filename)
         && !filename.contains(['<', '>', '"', '|', '?', '*'])
         && !filename.chars().any(char::is_control)
@@ -126,6 +129,10 @@ pub async fn list(
         Filter::Unassigned => AssetFilter::Unassigned,
         Filter::Album => AssetFilter::Album(query.album_id.ok_or(ApiError::BadRequest)?),
         Filter::Icons => AssetFilter::Icons,
+        Filter::Artworks => AssetFilter::Artworks {
+            title: query.title,
+            person_id: query.person_id,
+        },
     };
     let icons = matches!(filter, AssetFilter::Icons);
     let (mut assets, next) = repository::list(&pool, filter, query.before).await?;
@@ -182,7 +189,7 @@ async fn store_upload(
         return Err(ApiError::BadRequest);
     }
     let body = match target {
-        UploadTarget::Gallery => body,
+        UploadTarget::Gallery | UploadTarget::Artwork(_) => body,
         UploadTarget::Icon => Body::new(Limited::new(body, 2 * 1024 * 1024)),
         UploadTarget::Product(_) => Body::new(Limited::new(body, 64 * 1024 * 1024)),
     };
@@ -192,9 +199,9 @@ async fn store_upload(
         .await
         .map_err(ApiError::internal)?;
     receive_file(body, file).await?;
-    let (staging, asset) = tokio::task::spawn_blocking(move || {
-        let asset = service::prepare(staging.path(), filename, target)?;
-        Ok::<_, ApiError>((staging, asset))
+    let (staging, asset, target) = tokio::task::spawn_blocking(move || {
+        let asset = service::prepare(staging.path(), filename, &target)?;
+        Ok::<_, ApiError>((staging, asset, target))
     })
     .await
     .map_err(ApiError::internal)??;

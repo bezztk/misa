@@ -6,12 +6,16 @@
 #include <QString>
 
 #include <optional>
+#include <functional>
+#include <vector>
 
 class QApplication;
+class QComboBox;
 class QDialog;
 class QDialogButtonBox;
 class QToolButton;
 class QWidget;
+struct Person;
 
 enum class MediaFileType { Image, ImageOrVideo };
 
@@ -30,6 +34,8 @@ QString showOpenFileDialog(
 );
 QString showMediaFileDialog(QWidget *parent, const QString &title, MediaFileType type);
 QString showSaveFileDialog(QWidget *parent, const QString &title, const QString &path = {});
+void addPersonChoices(QComboBox &choice, const std::vector<Person> &persons,
+                      const std::function<bool(const Person &)> &includes);
 
 std::optional<QString> showTextInputDialog(
     QWidget *parent,

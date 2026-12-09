@@ -563,6 +563,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(gallerySection, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Medium hinzufügen", this, &NavigationSidebar::importGalleryMediaRequested);
+        menu.addAction(Icons::get(Icons::Add), "Kunstwerk hinzufügen", this, &NavigationSidebar::addArtworkRequested);
         menu.addAction(Icons::get(Icons::Images), "Icon hinzufügen", this, &NavigationSidebar::importGalleryIconRequested);
         menu.addAction(Icons::get(Icons::Folder), "Album erstellen", this, &NavigationSidebar::createGalleryAlbumRequested);
         menu.exec(position);

@@ -10,17 +10,21 @@
 class ApiClient;
 class GalleryTileDelegate;
 class QButtonGroup;
+class QComboBox;
 class QHBoxLayout;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QModelIndex;
 class QPushButton;
 class QScrollArea;
+class QTimer;
 
 class GalleryView final : public QWidget {
 public:
     explicit GalleryView(ApiClient &apiClient, QWidget *parent = nullptr);
     void importMedia();
+    void addArtwork();
     void importIcon();
     void createAlbum();
 
@@ -42,6 +46,8 @@ private:
     void updateHover();
     void showMediaMenu(const QPoint &position);
     void editMedia(const MediaAsset &asset);
+    void editArtwork(const MediaAsset &asset);
+    void loadArtworkArtists();
     void renameIcon(const MediaAsset &asset);
     void openMedia(const QModelIndex &index);
     void openImage(const MediaAsset &asset);
@@ -52,6 +58,11 @@ private:
     QScrollArea *navigation;
     QButtonGroup *filterButtons;
     QPushButton *allMedia;
+    QPushButton *artworks;
+    QWidget *artworkFilters;
+    QLineEdit *artworkTitle;
+    QComboBox *artworkArtist;
+    QTimer *artworkSearch;
     QHBoxLayout *systemAlbums;
     QHBoxLayout *userAlbums;
     QListWidget *grid;

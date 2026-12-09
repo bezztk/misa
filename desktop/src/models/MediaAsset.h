@@ -6,7 +6,7 @@
 
 #include <vector>
 
-enum class MediaAssetFilter { All, Favorites, Unassigned, Album, Icons };
+enum class MediaAssetFilter { All, Favorites, Unassigned, Album, Icons, Artworks };
 
 struct MediaAsset {
     int id;
@@ -18,8 +18,11 @@ struct MediaAsset {
     bool favorite;
     QDate addedDate;
     QPixmap icon;
+    QString artworkTitle;
 
     bool isVideo() const { return mediaType == "video"; }
+    bool isArtwork() const { return !artworkTitle.isEmpty(); }
+    const QString &displayName() const { return isArtwork() ? artworkTitle : filename; }
 };
 
 struct MediaAssetPage {

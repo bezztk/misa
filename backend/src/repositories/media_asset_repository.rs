@@ -7,7 +7,8 @@ const ICON_PAGE_SIZE: usize = 16;
 
 const SELECT_ASSET: &str =
     "SELECT id, media_type, album_id, filename, mime_type, size_bytes, width,
-    height, duration_ms, captured_at, added_at, is_favorite FROM media_assets WHERE ";
+    height, duration_ms, captured_at, added_at, is_favorite, artworks.title AS artwork_title
+    FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id WHERE ";
 
 pub async fn list(
     pool: &PgPool,
@@ -34,6 +35,20 @@ pub async fn list(
                 .push("album_id = (SELECT id FROM media_albums WHERE system_key = ")
                 .push_bind(ICONS_ALBUM)
                 .push(")");
+        }
+        AssetFilter::Artworks { title, person_id } => {
+            query.push("artworks.media_asset_id IS NOT NULL");
+            if let Some(title) = title {
+                query
+                    .push(" AND strpos(lower(artworks.title), lower(")
+                    .push_bind(title)
+                    .push(")) > 0");
+            }
+            if let Some(person_id) = person_id {
+                query
+                    .push(" AND artworks.person_id = ")
+                    .push_bind(person_id);
+            }
         }
     }
     if let Some(id) = before {
@@ -88,6 +103,29 @@ pub async fn system_album_id<'e>(
         .bind(system_key)
         .fetch_one(executor)
         .await
+}
+
+pub async fn replace_artwork_image(
+    connection: &mut PgConnection,
+    id: i32,
+    asset: &NewMediaAsset,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE media_assets SET filename = $2, mime_type = $3, size_bytes = $4, width = $5,
+             height = $6, captured_at = $7, thumbnail = $8
+         WHERE id = $1 AND EXISTS (SELECT 1 FROM artworks WHERE media_asset_id = $1)",
+    )
+    .bind(id)
+    .bind(&asset.filename)
+    .bind(asset.mime_type)
+    .bind(asset.size_bytes)
+    .bind(asset.width)
+    .bind(asset.height)
+    .bind(asset.captured_at)
+    .bind(asset.thumbnail.as_deref())
+    .execute(connection)
+    .await?;
+    Ok(result.rows_affected() != 0)
 }
 
 pub async fn image_in_system_album(
