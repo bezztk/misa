@@ -264,6 +264,7 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     navigationLayout->setSizeConstraint(QLayout::SetMinimumSize);
     allMedia = addFilterButton(*navigationLayout, "Alle Medien", MediaAssetFilter::All);
     artworks = addFilterButton(*navigationLayout, "Kunstwerke", MediaAssetFilter::Artworks);
+    addFilterButton(*navigationLayout, "Tänze", MediaAssetFilter::DanceVideos);
     addFilterButton(*navigationLayout, "Favoriten", MediaAssetFilter::Favorites);
     addFilterButton(*navigationLayout, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
 

@@ -26,6 +26,7 @@ QString filterValue(const MediaAssetFilter filter) {
         case MediaAssetFilter::All: return "all";
         case MediaAssetFilter::Favorites: return "favorites";
         case MediaAssetFilter::Unassigned: return "unassigned";
+        case MediaAssetFilter::DanceVideos: return "dance_videos";
         case MediaAssetFilter::Album: return "album";
         case MediaAssetFilter::Icons: return "icons";
         case MediaAssetFilter::Artworks: return "artworks";

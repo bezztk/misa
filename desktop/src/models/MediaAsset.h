@@ -6,7 +6,7 @@
 
 #include <vector>
 
-enum class MediaAssetFilter { All, Favorites, Unassigned, Album, Icons, Artworks };
+enum class MediaAssetFilter { All, Favorites, Unassigned, DanceVideos, Album, Icons, Artworks };
 
 struct MediaAsset {
     int id;

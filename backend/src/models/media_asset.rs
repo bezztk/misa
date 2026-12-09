@@ -76,6 +76,7 @@ pub enum AssetFilter {
     All,
     Favorites,
     Unassigned,
+    DanceVideos,
     Album(i32),
     Icons,
     Artworks { person_id: Option<i32> },

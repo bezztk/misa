@@ -11,6 +11,9 @@ const SELECT_ASSET: &str =
     artworks.title AS artwork_title
     FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id WHERE ";
 
+const IS_DANCE_VIDEO: &str =
+    "EXISTS (SELECT 1 FROM dance_videos WHERE dance_videos.media_asset_id = media_assets.id)";
+
 pub async fn list(
     pool: &PgPool,
     filter: AssetFilter,
@@ -21,13 +24,19 @@ pub async fn list(
     let icons = matches!(filter, AssetFilter::Icons);
     match filter {
         AssetFilter::All => {
-            query.push("NOT EXISTS (SELECT 1 FROM media_albums WHERE id = media_assets.album_id AND is_system)");
+            query
+                .push("NOT EXISTS (SELECT 1 FROM media_albums WHERE id = media_assets.album_id AND is_system)")
+                .push(" AND NOT ")
+                .push(IS_DANCE_VIDEO);
         }
         AssetFilter::Favorites => {
             query.push("is_favorite");
         }
         AssetFilter::Unassigned => {
-            query.push("album_id IS NULL");
+            query.push("album_id IS NULL AND NOT ").push(IS_DANCE_VIDEO);
+        }
+        AssetFilter::DanceVideos => {
+            query.push(IS_DANCE_VIDEO);
         }
         AssetFilter::Album(id) => {
             query.push("album_id = ").push_bind(id);

@@ -25,6 +25,7 @@ enum Filter {
     All,
     Favorites,
     Unassigned,
+    DanceVideos,
     Album,
     Icons,
     Artworks,
@@ -132,6 +133,7 @@ pub async fn list(
         Filter::All => AssetFilter::All,
         Filter::Favorites => AssetFilter::Favorites,
         Filter::Unassigned => AssetFilter::Unassigned,
+        Filter::DanceVideos => AssetFilter::DanceVideos,
         Filter::Album => AssetFilter::Album(query.album_id.ok_or(ApiError::BadRequest)?),
         Filter::Icons => AssetFilter::Icons,
         Filter::Artworks => AssetFilter::Artworks {
