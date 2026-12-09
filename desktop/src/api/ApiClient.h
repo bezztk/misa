@@ -13,6 +13,7 @@
 #include "../models/Idea.h"
 #include "../models/Journal.h"
 #include "../models/Language.h"
+#include "../models/Dance.h"
 #include "../models/Book.h"
 #include "../models/TextEntry.h"
 #include "../models/Media.h"
@@ -258,6 +259,9 @@ public:
     void deleteJournalVariant(int id, const QString &language);
 
     void getLanguageData(QObject &context, std::function<void(std::optional<LanguageData>)> received);
+    void getDanceGenres(QObject &context, std::function<void(std::optional<std::vector<DanceGenre>>)> received);
+    void getDanceCards(int genreId, QObject &context, std::function<void(std::optional<std::vector<DanceCard>>)> received);
+    void getDanceDetails(int id, QObject &context, std::function<void(std::optional<DanceDetails>)> received);
     void getExpression(int id, QObject &context, std::function<void(std::optional<ExpressionDetails>)> received);
     void getRelatedExpressions(int id, QObject &context,
                                std::function<void(std::optional<std::vector<Expression>>)> received);

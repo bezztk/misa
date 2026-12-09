@@ -55,6 +55,7 @@ namespace Icons {
     inline constexpr Resource Flag{.path = ":/assets/icons/features/flag.png"};
     inline constexpr Resource Folder{.path = ":/assets/icons/features/folder.png"};
     inline constexpr Resource Gallery{.path = ":/assets/icons/features/gallery.png"};
+    inline constexpr Resource Dance{.path = ":/assets/icons/features/dancer.png"};
     inline constexpr Resource Images{.path = ":/assets/icons/features/images.png"};
     inline constexpr Resource Favorite{.path = ":/assets/icons/features/love-favorite-heart.png"};
     inline constexpr Resource Like{.path = ":/assets/icons/features/like.png", .appearance = Appearance::Original};

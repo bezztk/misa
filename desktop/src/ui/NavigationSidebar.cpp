@@ -372,6 +372,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), cardContainer);
     auto *mediaSection = new MediaNavigationSection(cardContainer);
     auto *gallerySection = new NavigationCard("Galerie", Icons::get(Icons::Gallery), cardContainer);
+    auto *danceSection = new NavigationCard("Tanz", Icons::get(Icons::Dance), cardContainer);
     auto *musicSection = new NavigationCard("Musik", Icons::get(Icons::Music), cardContainer);
     auto *filesSection = new NavigationCard("Dateien", Icons::get(Icons::Folder), cardContainer);
     const struct {
@@ -399,6 +400,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"media", mediaSection, true},
         {"music", musicSection},
         {"gallery", gallerySection},
+        {"dance", danceSection},
         {"files", filesSection}
     };
 
@@ -560,6 +562,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(mediaSection, &MediaNavigationSection::importRequested,
             this, &NavigationSidebar::importMediaRequested);
     connect(gallerySection, &NavigationCard::activated, this, &NavigationSidebar::openGalleryRequested);
+    connect(danceSection, &NavigationCard::activated, this, &NavigationSidebar::openDanceRequested);
     connect(gallerySection, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Medium hinzufügen", this, &NavigationSidebar::importGalleryMediaRequested);

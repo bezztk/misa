@@ -1,5 +1,5 @@
 use crate::api::handlers::{
-    artwork_handler, book_handler, calendar_entry_handler, comment_handler, context_handler,
+    artwork_handler, book_handler, calendar_entry_handler, comment_handler, context_handler, dance_handler,
     document_handler, domain_handler, entity_handler, file_handler, flashcard_handler,
     goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
     media_handler, metadata_handler, music_handler, person_handler, product_handler,
@@ -22,6 +22,9 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
                 .delete(media_asset_handler::delete),
         )
         .route("/media-assets/album", put(media_asset_handler::assign))
+        .route("/dance-genres", get(dance_handler::genres))
+        .route("/dances", get(dance_handler::cards))
+        .route("/dances/{id}", get(dance_handler::details))
         .route(
             "/artworks",
             post(artwork_handler::create).layer(DefaultBodyLimit::disable()),

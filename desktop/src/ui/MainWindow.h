@@ -28,6 +28,7 @@ class LearningArea;
 class TextCollectionView;
 class MediaView;
 class GalleryView;
+class DanceView;
 class MusicView;
 class RssView;
 class SourceView;
@@ -68,6 +69,7 @@ private:
     void openFiles();
     MediaView *openMedia();
     GalleryView *openGallery();
+    DanceView *openDance();
     MusicView *openMusic();
     void openDomainNotes();
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);

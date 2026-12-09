@@ -3,6 +3,7 @@ pub mod book;
 pub mod calendar_entry;
 pub mod comment;
 pub mod context;
+pub mod dance;
 pub mod document;
 pub mod domain;
 pub mod entity;

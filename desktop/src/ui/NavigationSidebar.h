@@ -153,6 +153,7 @@ signals:
     void openMediaRequested();
     void importMediaRequested();
     void openGalleryRequested();
+    void openDanceRequested();
     void importGalleryMediaRequested();
     void addArtworkRequested();
     void importGalleryIconRequested();

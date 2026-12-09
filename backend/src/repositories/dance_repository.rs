@@ -1,4 +1,87 @@
-use sqlx::PgConnection;
+use crate::models::dance::{DanceCard, DanceDetails, DanceGenre, DanceTempo, DanceVideo};
+use sqlx::{PgConnection, PgPool};
+
+pub async fn genres(pool: &PgPool) -> Result<Vec<DanceGenre>, sqlx::Error> {
+    sqlx::query_as("SELECT id, name FROM dance_genres ORDER BY id")
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn cards(pool: &PgPool, genre_id: Option<i32>) -> Result<Vec<DanceCard>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT d.id, d.name, preview.asset_id AS thumbnail_asset_id
+         FROM dances d
+         LEFT JOIN LATERAL (
+             SELECT a.id AS asset_id
+             FROM dance_recordings r
+             JOIN dance_videos v ON v.recording_id = r.id
+             JOIN dance_cameras c ON c.id = v.camera_id
+             JOIN media_assets a ON a.id = v.media_asset_id
+             WHERE r.dance_id = d.id AND c.code IN ('c01', 'c02')
+               AND a.media_type = 'video' AND a.thumbnail IS NOT NULL
+             ORDER BY c.code, r.bpm, r.id
+             LIMIT 1
+         ) preview ON TRUE
+         WHERE $1::integer IS NULL OR d.genre_id = $1
+         ORDER BY d.genre_id, d.dance_type_id, d.choreography_code, d.id",
+    )
+    .bind(genre_id)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn details(pool: &PgPool, id: i32) -> Result<Option<DanceDetails>, sqlx::Error> {
+    let Some(name) = sqlx::query_scalar("SELECT name FROM dances WHERE id = $1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+    else {
+        return Ok(None);
+    };
+
+    #[derive(sqlx::FromRow)]
+    struct TempoVideo {
+        bpm: i32,
+        #[sqlx(flatten)]
+        video: DanceVideo,
+    }
+
+    let rows = sqlx::query_as::<_, TempoVideo>(
+        "WITH videos AS (
+             SELECT r.id AS recording_id, r.bpm, c.code AS camera, a.id AS asset_id,
+                    a.width, a.height, a.duration_ms
+             FROM dance_recordings r
+             JOIN dance_videos v ON v.recording_id = r.id
+             JOIN dance_cameras c ON c.id = v.camera_id
+             JOIN media_assets a ON a.id = v.media_asset_id
+             WHERE r.dance_id = $1 AND c.code IN ('c01', 'c02') AND a.media_type = 'video'
+         ), selected AS (
+             SELECT DISTINCT ON (bpm) bpm, recording_id
+             FROM videos
+             GROUP BY bpm, recording_id
+             ORDER BY bpm, COUNT(*) DESC, recording_id
+         )
+         SELECT v.bpm, v.camera, v.asset_id, v.width, v.height, v.duration_ms
+         FROM videos v JOIN selected s ON s.recording_id = v.recording_id
+         ORDER BY v.bpm, v.camera",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+
+    let mut tempos: Vec<DanceTempo> = Vec::new();
+    for row in rows {
+        if let Some(tempo) = tempos.last_mut().filter(|tempo| tempo.bpm == row.bpm) {
+            tempo.videos.push(row.video);
+        } else {
+            tempos.push(DanceTempo {
+                bpm: row.bpm,
+                videos: vec![row.video],
+            });
+        }
+    }
+    Ok(Some(DanceDetails { name, tempos }))
+}
 
 #[derive(sqlx::FromRow)]
 pub struct CatalogEntry {

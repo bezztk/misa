@@ -21,6 +21,7 @@
 #include "LanguageView.h"
 #include "FileView.h"
 #include "GalleryView.h"
+#include "DanceView.h"
 #include "TaskView.h"
 #include "PersonView.h"
 #include "WorkspaceManager.h"
@@ -218,6 +219,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     connect(navigation, &NavigationSidebar::importMediaRequested,
             this, [this] { openMedia()->openImportDialog(); });
     connect(navigation, &NavigationSidebar::openGalleryRequested, this, &MainWindow::openGallery);
+    connect(navigation, &NavigationSidebar::openDanceRequested, this, &MainWindow::openDance);
     connect(navigation, &NavigationSidebar::importGalleryMediaRequested, this, [this] { openGallery()->importMedia(); });
     connect(navigation, &NavigationSidebar::addArtworkRequested, this, [this] { openGallery()->addArtwork(); });
     connect(navigation, &NavigationSidebar::importGalleryIconRequested, this, [this] { openGallery()->importIcon(); });
@@ -295,6 +297,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
         else if (key == "learning") openLearning();
         else if (key == "media") openMedia();
         else if (key == "gallery") openGallery();
+        else if (key == "dance") openDance();
     });
     auto *routineClock = new QTimer(this);
     connect(routineClock, &QTimer::timeout, this, [this] {
@@ -672,6 +675,13 @@ GalleryView *MainWindow::openGallery() {
     return static_cast<GalleryView *>(workspaceManager->openView(
         "gallery", "Galerie", Icons::get(Icons::Gallery),
         [this] { return new GalleryView(apiClient); }
+    ));
+}
+
+DanceView *MainWindow::openDance() {
+    return static_cast<DanceView *>(workspaceManager->openView(
+        "dance", "Tanz", Icons::get(Icons::Dance),
+        [this] { return new DanceView(apiClient); }
     ));
 }
 

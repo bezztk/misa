@@ -35,6 +35,7 @@ add_executable(desktop
         src/api/ApiClient.cpp
         src/api/ApiClientBooks.cpp
         src/api/ApiClientContexts.cpp
+        src/api/ApiClientDance.cpp
         src/api/ApiClientFiles.cpp
         src/api/ApiClientMediaAssets.cpp
         src/api/ApiClientIdeas.cpp
@@ -165,6 +166,8 @@ add_executable(desktop
         src/ui/FileView.h
         src/ui/GalleryView.cpp
         src/ui/GalleryView.h
+        src/ui/DanceView.cpp
+        src/ui/DanceView.h
         src/ui/ArtworkDialog.cpp
         src/ui/ArtworkDialog.h
         src/ui/IconPicker.cpp
@@ -201,6 +204,7 @@ add_executable(desktop
         src/models/Idea.h
         src/models/Journal.h
         src/models/Language.h
+        src/models/Dance.h
         src/models/Book.h
         src/models/TextEntry.h
         src/models/Media.h
@@ -304,6 +308,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/check.png
         assets/icons/features/checklist.png
         assets/icons/features/clock.png
+        assets/icons/features/dancer.png
         assets/icons/features/document-completeness.png
         assets/icons/features/document-verification-completeness.png
         assets/icons/features/document-verification-grade.png
