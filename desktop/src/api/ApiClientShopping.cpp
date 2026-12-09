@@ -252,18 +252,18 @@ void ApiClient::getPurchaseDecisions(QObject &context,
 void ApiClient::savePurchaseDecision(const PurchaseDecision &decision, QObject &context,
                                      std::function<void(int)> finished) {
     const int id = decision.id;
+    QJsonObject body{
+        {"name", decision.name},
+        {"description", optionalText(decision.description)},
+        {"budget", optionalText(decision.budget)}
+    };
+    if (id) {
+        body.insert("status", static_cast<int>(decision.status));
+    }
     sendShoppingChange(id ? QString("/purchase-decisions/%1").arg(id) : "/purchase-decisions",
-        id ? "PUT" : "POST",
-        {{"name", decision.name}, {"description", optionalText(decision.description)}, {"budget", optionalText(decision.budget)}},
-        context, [finished = std::move(finished), id](const int status, const QJsonDocument &data) {
+        id ? "PUT" : "POST", body, context, [finished = std::move(finished), id](const int status, const QJsonDocument &data) {
             finished(status == 201 ? data.object().value("id").toInt() : status == 204 ? id : 0);
         });
-}
-
-void ApiClient::finishPurchaseDecision(const int id, const PurchaseDecisionStatus status, QObject &context,
-                                       std::function<void(bool)> finished) {
-    sendShoppingChange(QString("/purchase-decisions/%1").arg(id), "PATCH", {{"status", static_cast<int>(status)}},
-        context, [finished = std::move(finished)](const int code, const QJsonDocument &) { finished(code == 204); });
 }
 
 void ApiClient::deletePurchaseDecision(const int id, QObject &context, std::function<void(bool)> finished) {

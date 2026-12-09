@@ -14,6 +14,7 @@ class QStyleOptionViewItem;
 class ElidedLabel final : public QLabel {
 public:
     ElidedLabel(const QString &text, QWidget *parent);
+    QSize sizeHint() const override;
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

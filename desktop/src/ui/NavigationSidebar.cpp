@@ -421,7 +421,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Category), "Kategorie erstellen", this,
                        &NavigationSidebar::createProductCategoryRequested);
-        menu.addSeparator();
         menu.addAction(Icons::get(Icons::Add), "Kaufentscheidung erstellen", this,
                        &NavigationSidebar::createPurchaseDecisionRequested);
         menu.exec(position);

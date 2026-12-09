@@ -35,12 +35,15 @@ pub async fn update(
     decision: &SavePurchaseDecision,
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
-        "UPDATE purchase_decisions SET name = $2, description = $3, budget = $4::text::numeric WHERE id = $1",
+        "UPDATE purchase_decisions
+         SET name = $2, description = $3, budget = $4::text::numeric, status = COALESCE($5, status)
+         WHERE id = $1 AND ($5 IS NULL OR status IN (0, $5))",
     )
     .bind(id)
     .bind(decision.name.trim())
     .bind(&decision.description)
     .bind(&decision.budget)
+    .bind(decision.status)
     .execute(pool)
     .await?;
     Ok(result.rows_affected() != 0)

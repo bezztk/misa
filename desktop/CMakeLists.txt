@@ -343,6 +343,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/volume.png
         assets/icons/actions/add.png
         assets/icons/actions/blocked.png
+        assets/icons/actions/check.png
         assets/icons/actions/copy.png
         assets/icons/actions/delete.png
         assets/icons/actions/download.png

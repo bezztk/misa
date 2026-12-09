@@ -17,6 +17,13 @@ ElidedLabel::ElidedLabel(const QString &text, QWidget *parent)
     setText(fullText);
 }
 
+QSize ElidedLabel::sizeHint() const {
+    auto hint = QLabel::sizeHint();
+    const auto metrics = fontMetrics();
+    hint.rwidth() += metrics.horizontalAdvance(fullText) - metrics.horizontalAdvance(text());
+    return hint;
+}
+
 void ElidedLabel::resizeEvent(QResizeEvent *event) {
     QLabel::resizeEvent(event);
     setText(fontMetrics().elidedText(fullText, Qt::ElideRight, contentsRect().width()));

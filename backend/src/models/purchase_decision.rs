@@ -22,6 +22,7 @@ pub struct SavePurchaseDecision {
     pub name: String,
     pub description: Option<String>,
     pub budget: Option<String>,
+    pub status: Option<i32>,
 }
 
 #[derive(Deserialize)]

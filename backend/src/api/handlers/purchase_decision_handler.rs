@@ -26,6 +26,9 @@ pub async fn update(
     Json(decision): Json<SavePurchaseDecision>,
 ) -> ApiResult<StatusCode> {
     validate_decision(&decision)?;
+    if decision.status.is_some_and(|status| !matches!(status, 0..=2)) {
+        return Err(ApiError::BadRequest);
+    }
     if !repository::update(&pool, id, &decision).await? {
         return Err(ApiError::NotFound);
     }

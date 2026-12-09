@@ -92,6 +92,7 @@ namespace Icons {
 
     inline constexpr Resource Add{.path = ":/assets/icons/actions/add.png"};
     inline constexpr Resource Blocked{.path = ":/assets/icons/actions/blocked.png"};
+    inline constexpr Resource CheckAction{.path = ":/assets/icons/actions/check.png"};
     inline constexpr Resource Copy{.path = ":/assets/icons/actions/copy.png"};
     inline constexpr Resource Delete{.path = ":/assets/icons/actions/delete.png", .appearance = Appearance::Destructive};
     inline constexpr Resource Download{.path = ":/assets/icons/actions/download.png"};

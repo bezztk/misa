@@ -355,8 +355,6 @@ public:
     void getPurchaseDecisions(QObject &context,
                               std::function<void(std::optional<std::vector<PurchaseDecision>>)> finished);
     void savePurchaseDecision(const PurchaseDecision &decision, QObject &context, std::function<void(int)> finished);
-    void finishPurchaseDecision(int id, PurchaseDecisionStatus status, QObject &context,
-                                std::function<void(bool)> finished);
     void deletePurchaseDecision(int id, QObject &context, std::function<void(bool)> finished);
     void changePurchaseDecisionProduct(int decisionId, int productId, bool add, QObject &context,
                                       std::function<void(bool)> finished);

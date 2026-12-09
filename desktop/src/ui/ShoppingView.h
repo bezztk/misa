@@ -56,7 +56,6 @@ private:
     void finishShoppingItem(int id, ShoppingListStatus status);
     void editDecision(PurchaseDecision decision);
     void deleteDecision(const PurchaseDecision &decision);
-    void finishDecision(int id, PurchaseDecisionStatus status);
     void addDecisionProduct(const PurchaseDecision &decision);
     void editDecisionProductNote(int decisionId, const Product &product, const QString &note);
     void changeDecisionProduct(int decisionId, int productId, bool add);
@@ -80,6 +79,8 @@ private:
     QLabel *decisionStatus;
     QLabel *productEmpty;
     QLabel *shoppingEmpty;
+    QWidget *shoppingFooter;
+    QLabel *shoppingCounts;
     QLabel *shoppingTotal;
     QLabel *decisionEmpty;
     int shoppingRequest = 0;
