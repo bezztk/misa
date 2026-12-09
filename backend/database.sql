@@ -781,6 +781,7 @@ CREATE TABLE media_assets
     album_id    INT REFERENCES media_albums (id) ON DELETE SET NULL,
     filename    text NOT NULL,
     mime_type   text NOT NULL,
+    title       text,
     size_bytes  bigint NOT NULL CHECK (size_bytes > 0),
     width       INT NOT NULL CHECK (width > 0),
     height      INT NOT NULL CHECK (height > 0),

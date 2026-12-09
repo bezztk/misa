@@ -46,6 +46,7 @@ private:
     void updateHover();
     void showMediaMenu(const QPoint &position);
     void editMedia(const MediaAsset &asset);
+    void editMediaTitle(const MediaAsset &asset);
     void editArtwork(const MediaAsset &asset);
     void loadArtworkArtists();
     void renameIcon(const MediaAsset &asset);
@@ -59,10 +60,9 @@ private:
     QButtonGroup *filterButtons;
     QPushButton *allMedia;
     QPushButton *artworks;
-    QWidget *artworkFilters;
-    QLineEdit *artworkTitle;
+    QLineEdit *search;
     QComboBox *artworkArtist;
-    QTimer *artworkSearch;
+    QTimer *searchDelay;
     QHBoxLayout *systemAlbums;
     QHBoxLayout *userAlbums;
     QListWidget *grid;

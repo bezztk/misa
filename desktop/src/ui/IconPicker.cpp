@@ -91,9 +91,9 @@ void IconPicker::loadPage() {
             }
             nextPage = page->next;
             for (const MediaAsset &asset : page->assets) {
-                auto *item = new QListWidgetItem(QIcon(asset.icon), asset.filename, grid);
+                auto *item = new QListWidgetItem(QIcon(asset.icon), asset.displayName(), grid);
                 item->setData(Qt::UserRole, asset.id);
-                item->setToolTip(asset.filename);
+                item->setToolTip(asset.displayName());
                 if (asset.id == currentId) grid->setCurrentItem(item);
             }
             loading = false;

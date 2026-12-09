@@ -76,8 +76,8 @@ QString formatPlaybackTime(const qint64 milliseconds) {
 
 QColor trackRatingColor(const int ratingId) {
     switch (ratingId) {
-        case 2: return Theme::color("trackRatingWorthListening");
-        case 3: return Theme::color("trackRatingOutstanding");
+        case 2: return Theme::color("ratingWorthwhile");
+        case 3: return Theme::color("ratingOutstanding");
         default: return Theme::color("textSecondary");
     }
 }

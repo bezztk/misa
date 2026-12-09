@@ -14,6 +14,7 @@ inline constexpr int coverCardTextFlags = Qt::AlignVCenter | Qt::AlignLeft | Qt:
 
 struct CoverCardLayout {
     QSize imageSize = coverCardImageSize;
+    int textHeight = 98;
     bool twoLineTitle = false;
     bool hoverOutline = false;
 
@@ -22,7 +23,7 @@ struct CoverCardLayout {
     }
 
     constexpr QSize size() const {
-        return {imageSize.width(), imageSize.height() + 98 + extraTitleHeight()};
+        return {imageSize.width(), imageSize.height() + textHeight + extraTitleHeight()};
     }
 
     constexpr QSize gridSize() const {
@@ -71,7 +72,8 @@ inline void paintCoverCard(
     const QIcon &placeholder,
     const QString &title,
     const QString &caption,
-    const CoverCardLayout &layout = {}
+    const CoverCardLayout &layout = {},
+    const QColor &titleColor = Theme::color("textPrimary")
 ) {
     const QRect card(option.rect.topLeft(), layout.size());
     const QRect cover(card.topLeft(), layout.imageSize);
@@ -101,7 +103,7 @@ inline void paintCoverCard(
     titleFont.setPixelSize(Theme::metric("fontTitle"));
     titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
     painter.setFont(titleFont);
-    painter.setPen(Theme::color("textPrimary"));
+    painter.setPen(titleColor);
     paintCoverCardTitle(painter, QRect(textArea.left(), textArea.top() + 7, textArea.width(), coverCardTitleLineHeight),
         title, layout.twoLineTitle);
 

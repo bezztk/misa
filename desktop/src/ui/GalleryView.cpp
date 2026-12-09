@@ -4,7 +4,7 @@
 #include "ArtworkDialog.h"
 #include "CoverCard.h"
 #include "DialogUtils.h"
-#include "IconPicker.h"
+#include "ListUi.h"
 #include "MediaImages.h"
 #include "Theme.h"
 #include "UiLocale.h"
@@ -45,6 +45,7 @@
 namespace {
 constexpr int navigationTabHeight = 44;
 constexpr int mediaPreviewSize = 240;
+constexpr QSize galleryIconPreview{128, 128};
 constexpr int maxThumbnailRequests = 8;
 
 QString durationText(const qint64 milliseconds) {
@@ -130,7 +131,7 @@ public:
         const MediaAsset &asset = view.assets[index.row()];
         const bool icon = view.activeFilter == MediaAssetFilter::Icons;
         const QRect card = cardBounds(option.rect);
-        const QRect thumbnail = icon ? card : thumbnailBounds(option.rect);
+        const QRect thumbnail = thumbnailBounds(option.rect);
         if (thumbnail.isEmpty()) return;
         const QPixmap preview = view.thumbnail(asset);
         const bool selected = option.state.testFlag(QStyle::State_Selected);
@@ -144,13 +145,11 @@ public:
         outline.addRoundedRect(card, radius, radius);
         painter->setClipPath(outline, Qt::IntersectClip);
         painter->fillRect(card, Theme::color(selected ? "stateSelected" : hoveredCard ? "stateHover" : "surfaceRaised"));
-        if (!icon) {
-            painter->fillRect(thumbnail, Theme::color("surfaceInput"));
-        }
+        painter->fillRect(thumbnail, Theme::color("surfaceInput"));
         if (!preview.isNull()) {
             if (icon) {
                 QRect target(QPoint(), preview.size().scaled(
-                    thumbnail.size().boundedTo(iconLibraryPreview), Qt::KeepAspectRatio));
+                    thumbnail.size().boundedTo(galleryIconPreview), Qt::KeepAspectRatio));
                 target.moveCenter(thumbnail.center());
                 painter->drawPixmap(target, preview, preview.rect());
             } else {
@@ -178,10 +177,8 @@ public:
             painter->setPen(Theme::color("textPrimary"));
             painter->drawText(time, Qt::AlignCenter, duration);
         }
-        if (!icon) {
-            paintDetails(*painter, option.font, asset, QRect(card.left(), thumbnail.bottom() + 1,
-                                                            card.width(), cardInfoHeight()));
-        }
+        paintDetails(*painter, option.font, asset, QRect(card.left(), thumbnail.bottom() + 1,
+                                                        card.width(), cardInfoHeight()));
         painter->restore();
 
         if (selected || focused) {
@@ -296,25 +293,19 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     navigationBarLayout->addWidget(navigationDivider(navigationBar, Qt::Horizontal));
     layout->addWidget(navigationBar);
 
-    artworkFilters = new QWidget(this);
-    auto *artworkFilterLayout = new QHBoxLayout(artworkFilters);
-    artworkFilterLayout->setContentsMargins(gap, gap, gap, 0);
-    artworkTitle = new QLineEdit(artworkFilters);
-    artworkTitle->setPlaceholderText("Nach Titel suchen");
-    artworkTitle->setAccessibleName("Kunstwerke nach Titel filtern");
-    artworkTitle->setClearButtonEnabled(true);
-    artworkFilterLayout->addWidget(artworkTitle, 1);
-    artworkArtist = new QComboBox(artworkFilters);
-    artworkArtist->setAccessibleName("Kunstwerke nach Künstler filtern");
+    auto *filters = new QWidget(this);
+    auto *filterLayout = new QHBoxLayout(filters);
+    filterLayout->setContentsMargins(gap, gap, gap, 0);
+    search = addSearchField(*filterLayout, "Medien nach Namen suchen");
+    artworkArtist = addFilterComboBox(*filterLayout, "Kunstwerke nach Künstler filtern");
     artworkArtist->addItem("Alle Künstler", 0);
-    artworkFilterLayout->addWidget(artworkArtist);
-    layout->addWidget(artworkFilters);
-    artworkFilters->hide();
-    artworkSearch = new QTimer(this);
-    artworkSearch->setSingleShot(true);
-    artworkSearch->setInterval(250);
-    connect(artworkTitle, &QLineEdit::textChanged, artworkSearch, qOverload<>(&QTimer::start));
-    connect(artworkSearch, &QTimer::timeout, this, &GalleryView::resetMedia);
+    artworkArtist->hide();
+    layout->addWidget(filters);
+    searchDelay = new QTimer(this);
+    searchDelay->setSingleShot(true);
+    searchDelay->setInterval(250);
+    connect(search, &QLineEdit::textChanged, searchDelay, qOverload<>(&QTimer::start));
+    connect(searchDelay, &QTimer::timeout, this, &GalleryView::resetMedia);
     connect(artworkArtist, &QComboBox::currentIndexChanged, this, &GalleryView::resetMedia);
     connect(&apiClient, &ApiClient::personsChanged, this, [this] {
         if (activeFilter == MediaAssetFilter::Artworks) loadArtworkArtists();
@@ -329,6 +320,8 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     mediaLayout->addWidget(notice, 1);
 
     grid = new GalleryMediaGrid(content);
+    const int slot = mediaPreviewSize + gap;
+    grid->setGridSize(QSize(slot, slot + cardInfoHeight()));
     grid->setAccessibleName("Galerie-Medien");
     grid->setViewMode(QListView::IconMode);
     grid->setFlow(QListView::LeftToRight);
@@ -399,7 +392,7 @@ void GalleryView::selectFilter(QPushButton &button, const MediaAssetFilter filte
     activeAlbumId = albumId;
     button.setChecked(true);
     navigation->ensureWidgetVisible(&button, 0, 0);
-    artworkFilters->setVisible(filter == MediaAssetFilter::Artworks);
+    artworkArtist->setVisible(filter == MediaAssetFilter::Artworks);
     if (filter == MediaAssetFilter::Artworks) loadArtworkArtists();
     resetMedia();
 }
@@ -448,7 +441,7 @@ void GalleryView::refreshAlbums(const bool showIcons) {
 }
 
 void GalleryView::resetMedia() {
-    artworkSearch->stop();
+    searchDelay->stop();
     ++mediaRevision;
     loading = false;
     nextPage = 0;
@@ -456,19 +449,18 @@ void GalleryView::resetMedia() {
     grid->clear();
     assets.clear();
     grid->hide();
-    const int slot = mediaPreviewSize + Theme::metric("spaceSm");
-    grid->setGridSize(activeFilter == MediaAssetFilter::Icons ? iconLibraryCell : QSize(slot, slot + cardInfoHeight()));
     notice->setText("Medien werden geladen …");
     notice->show();
     loadPage();
 }
 
 void GalleryView::loadPage() {
-    if (loading) return;
+    if (loading || searchDelay->isActive()) return;
     loading = true;
     const int revision = mediaRevision;
+    const QString title = search->text().trimmed();
     apiClient.getMediaAssets(activeFilter, activeAlbumId, nextPage, *this,
-        [this, revision](std::optional<MediaAssetPage> page) {
+        [this, revision, searching = !title.isEmpty()](std::optional<MediaAssetPage> page) {
             if (revision != mediaRevision) return;
             if (!page) {
                 if (assets.empty()) notice->setText("Die Galerie konnte nicht geladen werden.");
@@ -484,14 +476,14 @@ void GalleryView::loadPage() {
             }
             loading = false;
             if (assets.empty()) {
-                notice->setText(activeFilter == MediaAssetFilter::Artworks
+                notice->setText(searching ? "Keine Treffer" : activeFilter == MediaAssetFilter::Artworks
                     ? "Keine Kunstwerke gefunden" : "Keine Medien vorhanden");
             } else {
                 notice->hide();
                 grid->show();
                 QTimer::singleShot(0, this, &GalleryView::loadNearEnd);
             }
-        }, artworkTitle->text().trimmed(), artworkArtist->currentData().toInt());
+        }, title, artworkArtist->currentData().toInt());
 }
 
 void GalleryView::loadNearEnd() {
@@ -568,7 +560,6 @@ void GalleryView::importMedia() {
 
 void GalleryView::addArtwork() {
     if (!showArtworkDialog(this, apiClient)) return;
-    artworkTitle->clear();
     {
         const QSignalBlocker blocker(artworkArtist);
         artworkArtist->setCurrentIndex(0);
@@ -653,6 +644,7 @@ void GalleryView::showMediaMenu(const QPoint &position) {
     } else {
         menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, asset] { editMedia(asset); });
     }
+    menu.addAction(Icons::get(Icons::Edit), "Medientitel bearbeiten", this, [this, asset] { editMediaTitle(asset); });
     if (asset.isArtwork()) {
         menu.addAction(Icons::get(Icons::Edit), "Kunstwerk bearbeiten", this, [this, asset] { editArtwork(asset); });
     }
@@ -677,6 +669,16 @@ void GalleryView::renameIcon(const MediaAsset &asset) {
     if (!filename.endsWith(".webp", Qt::CaseInsensitive)) filename.append(".webp");
     if (filename == asset.filename) return;
     apiClient.renameMediaIcon(asset.id, filename, *this, [this](const bool success) {
+        if (success) resetMedia();
+    });
+}
+
+void GalleryView::editMediaTitle(const MediaAsset &asset) {
+    const auto result = showTextInputDialog(this, "Medientitel bearbeiten", "Titel (optional)", "Speichern", asset.title);
+    if (!result) return;
+    const QString title = result->trimmed();
+    if (title == asset.title) return;
+    apiClient.setMediaAssetTitle(asset.id, title, *this, [this](const bool success) {
         if (success) resetMedia();
     });
 }
@@ -756,7 +758,7 @@ void GalleryView::openImage(const MediaAsset &asset) {
 
 void GalleryView::playVideo(const MediaAsset &asset) {
     QDialog dialog(window());
-    dialog.setWindowTitle(asset.filename);
+    dialog.setWindowTitle(asset.displayName());
     auto *layout = new QVBoxLayout(&dialog);
     auto *video = new QVideoWidget(&dialog);
     video->setAspectRatioMode(Qt::KeepAspectRatio);

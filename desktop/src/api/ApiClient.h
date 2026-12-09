@@ -291,6 +291,7 @@ public:
     void importMediaAsset(const QString &localFile, QObject &context, LoadFinished finished, bool icon = false);
     void getMediaThumbnail(int id, QObject &context, std::function<void(const QPixmap &)> received);
     void renameMediaIcon(int id, const QString &filename, QObject &context, LoadFinished finished);
+    void setMediaAssetTitle(int id, const QString &title, QObject &context, LoadFinished finished);
     static QUrl mediaAssetUrl(int id);
     void downloadMediaAsset(int id, const QString &localFile, LoadFinished finished = {});
     void setMediaAssetFavorite(int id, bool favorite, QObject &context, LoadFinished finished);
