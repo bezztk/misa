@@ -144,7 +144,7 @@ signals:
                                  const std::vector<TextCategory> &categories);
     void textEntriesChanged();
     void journalEntriesChanged();
-    void meaningsChanged();
+    void expressionsChanged();
     void journalPromptAppearanceChanged();
     void bookCreated();
 
@@ -256,11 +256,12 @@ public:
                             std::function<void(bool)> finished);
     void deleteJournalVariant(int id, const QString &language);
 
-    void getMeanings(QObject &context, std::function<void(std::vector<Meaning>)> received);
-    void saveMeaning(int id, const QString &title);
+    void getLanguageData(QObject &context, std::function<void(std::optional<LanguageData>)> received);
+    void updateMeaning(int id, const QString &title);
     void deleteMeaning(int id);
-    void saveWord(int meaningId, const Word &word);
-    void deleteWord(int id);
+    void saveExpression(const Expression &expression, const QString &newMeaningTitle,
+                        std::function<void(bool)> finished);
+    void deleteExpression(int id);
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
     void getBook(int id, QObject &context,
                  std::function<void(std::optional<Book>)> received);
@@ -388,6 +389,7 @@ private:
     static constexpr auto PATH_JOURNAL = "/journal";
     static constexpr auto PATH_JOURNAL_ENTRIES = "/journal/entries";
     static constexpr auto PATH_MEANINGS = "/meanings";
+    static constexpr auto PATH_EXPRESSIONS = "/expressions";
     static constexpr auto PATH_BOOKS = "/books";
 
     static QUrl buildUrl(const QString& path);

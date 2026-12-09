@@ -387,8 +387,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
 
     const auto showLanguagesMenu = [this](const QPoint &position) {
         QMenu menu(this);
-        menu.addAction(Icons::get(Icons::Add), "Bedeutung erstellen", this,
-                       &NavigationSidebar::createMeaningRequested);
+        menu.addAction(Icons::get(Icons::Add), "Ausdruck erstellen", this,
+                       &NavigationSidebar::createExpressionRequested);
         menu.exec(position);
     };
     const auto showPersonMenu = [this](const QPoint &position) {

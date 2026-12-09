@@ -85,17 +85,16 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
                 .delete(journal_handler::delete_entry_variant),
         )
         .route(
-            "/meanings",
-            get(language_handler::get_meanings).post(language_handler::create_meaning),
+            "/expressions",
+            get(language_handler::get_expressions).post(language_handler::create_expression),
         )
         .route(
             "/meanings/{id}",
             put(language_handler::update_meaning).delete(language_handler::delete_meaning),
         )
-        .route("/meanings/{id}/words", post(language_handler::create_word))
         .route(
-            "/words/{id}",
-            put(language_handler::update_word).delete(language_handler::delete_word),
+            "/expressions/{id}",
+            put(language_handler::update_expression).delete(language_handler::delete_expression),
         )
         .route(
             "/journal/relation-targets",

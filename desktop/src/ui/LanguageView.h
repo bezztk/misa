@@ -6,38 +6,41 @@
 #include <QWidget>
 
 class ApiClient;
+class QComboBox;
 class QLabel;
 class QLineEdit;
-class QPlainTextEdit;
 class QScrollArea;
-class QVBoxLayout;
+class QTableWidget;
 
 class LanguageView final : public QWidget {
 public:
     explicit LanguageView(ApiClient &apiClient, QWidget *parent = nullptr);
-    void createMeaning();
+    void createExpression();
 
 private:
     void refresh();
-    void renderMeanings();
-    void filterMeanings();
-    QWidget *createMeaningSection(const Meaning &meaning, QWidget *parent);
-    void showWordDetails(const Word *word);
-    void editMeaning(int id, const QString &title);
-    void editWord(int meaningId, Word word);
+    void renderTable();
+    void applyFilters();
+    void renderDetails();
+    QWidget *createDetails(const Expression &expression, bool selected, QWidget *parent);
+    void editExpression(Expression expression);
 
     ApiClient &apiClient;
     QLineEdit *search;
-    QScrollArea *list;
-    QVBoxLayout *meaningRows = nullptr;
-    QLabel *listMessage = nullptr;
-    QWidget *details;
-    QLabel *detailsTitle;
-    QPlainTextEdit *exampleSentence;
-    QPlainTextEdit *explanation;
-    std::vector<Meaning> meanings;
-    int selectedWordId = 0;
-    quint64 requestId = 0;
+    QComboBox *typeFilter;
+    QComboBox *partOfSpeechFilter;
+    QComboBox *languageFilter;
+    QComboBox *usageGoalFilter;
+    QComboBox *favoriteFilter;
+    QLabel *listMessage;
+    QTableWidget *table;
+    QScrollArea *details;
+
+    LanguageData data;
+    int requestId = 0;
+    bool loading = false;
+    bool loaded = false;
+    bool createAfterLoad = false;
 };
 
 #endif // DESKTOP_LANGUAGEVIEW_H

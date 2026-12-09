@@ -7,62 +7,104 @@
 
 #include <utility>
 
-void ApiClient::getMeanings(QObject &context, std::function<void(std::vector<Meaning>)> received) {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(PATH_MEANINGS)));
+namespace {
+std::vector<LanguageOption> parseOptions(const QJsonArray &items) {
+    std::vector<LanguageOption> options;
+    for (const auto &value : items) {
+        const auto item = value.toObject();
+        options.push_back({item["id"].toInt(), item["name"].toString()});
+    }
+    return options;
+}
+
+QJsonValue nullableText(const QString &text) {
+    return text.isEmpty() ? QJsonValue::Null : QJsonValue(text);
+}
+
+QJsonValue nullableId(const int id) {
+    return id == 0 ? QJsonValue::Null : QJsonValue(id);
+}
+}
+
+void ApiClient::getLanguageData(QObject &context, std::function<void(std::optional<LanguageData>)> received) {
+    auto *reply = manager.get(QNetworkRequest(buildUrl(PATH_EXPRESSIONS)));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
         QJsonDocument response;
-        if (!readJson(reply, "Bedeutungen laden", response) || !response.isArray()) {
+        if (!readJson(reply, "Ausdrücke laden", response) || !response.isObject()) {
+            received(std::nullopt);
             return;
         }
-        std::vector<Meaning> meanings;
-        for (const auto &value : response.array()) {
-            const auto data = value.toObject();
-            Meaning meaning{data["id"].toInt(), data["title"].toString(), {}};
-            for (const auto &item : data["words"].toArray()) {
-                const auto word = item.toObject();
-                meaning.words.push_back({
-                    .id = word["id"].toInt(),
-                    .languageCode = word["language_code"].toString(),
-                    .term = word["term"].toString(),
-                    .exampleSentence = word["example_sentence"].toString(),
-                    .explanation = word["explanation"].toString()
-                });
-            }
-            meanings.push_back(std::move(meaning));
+        const auto data = response.object();
+        LanguageData result;
+        result.expressionTypes = parseOptions(data["expression_types"].toArray());
+        result.partsOfSpeech = parseOptions(data["parts_of_speech"].toArray());
+        result.usageGoals = parseOptions(data["usage_goals"].toArray());
+
+        for (const auto &value : data["meanings"].toArray()) {
+            const auto item = value.toObject();
+            result.meanings.push_back({item["id"].toInt(), item["title"].toString()});
         }
-        received(std::move(meanings));
+        for (const auto &value : data["expressions"].toArray()) {
+            const auto item = value.toObject();
+            Expression expression{
+                .id = item["id"].toInt(),
+                .meaningId = item["meaning_id"].toInt(),
+                .expressionTypeId = item["expression_type_id"].toInt(),
+                .partOfSpeechId = item["part_of_speech_id"].toInt(),
+                .explanation = item["explanation"].toString(),
+                .translations = {}
+            };
+            for (std::size_t index = 0; index < expression.translations.size(); ++index) {
+                const auto prefix = QString::fromLatin1(expressionLanguages[index].code) + '_';
+                expression.translations[index] = {
+                    .content = item[prefix + "content"].toString(),
+                    .exampleSentence = item[prefix + "example_sentence"].toString(),
+                    .noDirectTranslation = item[prefix + "no_direct_translation"].toBool(),
+                    .usageGoalId = item[prefix + "usage_goal_id"].toInt(),
+                    .isFavorite = item[prefix + "is_favorite"].toBool()
+                };
+            }
+            result.expressions.push_back(std::move(expression));
+        }
+        received(std::move(result));
     });
 }
 
-void ApiClient::saveMeaning(const int id, const QString &title) {
-    const QJsonObject body{{"title", title}};
-    if (id == 0) {
-        sendChange(PATH_MEANINGS, "POST", body, &ApiClient::meaningsChanged);
-    } else {
-        sendChange(QString("%1/%2").arg(PATH_MEANINGS).arg(id), "PUT", body, &ApiClient::meaningsChanged);
+void ApiClient::saveExpression(const Expression &expression, const QString &newMeaningTitle,
+                               std::function<void(bool)> finished) {
+    QJsonObject body{
+        {"meaning_id", nullableId(expression.meaningId)},
+        {"new_meaning_title", nullableText(newMeaningTitle)},
+        {"expression_type_id", expression.expressionTypeId},
+        {"part_of_speech_id", nullableId(expression.partOfSpeechId)},
+        {"explanation", nullableText(expression.explanation)}
+    };
+    for (std::size_t index = 0; index < expression.translations.size(); ++index) {
+        const auto &translation = expression.translations[index];
+        const auto prefix = QString::fromLatin1(expressionLanguages[index].code) + '_';
+        body.insert(prefix + "content", nullableText(translation.content));
+        body.insert(prefix + "example_sentence", nullableText(translation.exampleSentence));
+        body.insert(prefix + "no_direct_translation", translation.noDirectTranslation);
+        body.insert(prefix + "usage_goal_id", translation.usageGoalId);
+        body.insert(prefix + "is_favorite", translation.isFavorite);
     }
+    if (expression.id == 0) {
+        sendChange(PATH_EXPRESSIONS, "POST", body, &ApiClient::expressionsChanged, std::move(finished));
+    } else {
+        sendChange(QString("%1/%2").arg(PATH_EXPRESSIONS).arg(expression.id), "PUT",
+                   body, &ApiClient::expressionsChanged, std::move(finished));
+    }
+}
+
+void ApiClient::deleteExpression(const int id) {
+    sendChange(QString("%1/%2").arg(PATH_EXPRESSIONS).arg(id), "DELETE", {}, &ApiClient::expressionsChanged);
+}
+
+void ApiClient::updateMeaning(const int id, const QString &title) {
+    sendChange(QString("%1/%2").arg(PATH_MEANINGS).arg(id), "PUT", {{"title", title}}, &ApiClient::expressionsChanged);
 }
 
 void ApiClient::deleteMeaning(const int id) {
-    sendChange(QString("%1/%2").arg(PATH_MEANINGS).arg(id), "DELETE", {}, &ApiClient::meaningsChanged);
-}
-
-void ApiClient::saveWord(const int meaningId, const Word &word) {
-    const QJsonObject body{
-        {"language_code", word.languageCode},
-        {"term", word.term},
-        {"example_sentence", word.exampleSentence.isEmpty() ? QJsonValue::Null : QJsonValue(word.exampleSentence)},
-        {"explanation", word.explanation.isEmpty() ? QJsonValue::Null : QJsonValue(word.explanation)}
-    };
-    if (word.id == 0) {
-        sendChange(QString("%1/%2/words").arg(PATH_MEANINGS).arg(meaningId),
-                   "POST", body, &ApiClient::meaningsChanged);
-    } else {
-        sendChange(QString("/words/%1").arg(word.id), "PUT", body, &ApiClient::meaningsChanged);
-    }
-}
-
-void ApiClient::deleteWord(const int id) {
-    sendChange(QString("/words/%1").arg(id), "DELETE", {}, &ApiClient::meaningsChanged);
+    sendChange(QString("%1/%2").arg(PATH_MEANINGS).arg(id), "DELETE", {}, &ApiClient::expressionsChanged);
 }

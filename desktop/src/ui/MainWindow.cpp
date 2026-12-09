@@ -183,8 +183,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
             this, &MainWindow::openCalendar);
     connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
     connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
-    connect(navigation, &NavigationSidebar::createMeaningRequested, this,
-            [this] { openLanguages()->createMeaning(); });
+    connect(navigation, &NavigationSidebar::createExpressionRequested, this,
+            [this] { openLanguages()->createExpression(); });
     connect(navigation, &NavigationSidebar::openIdeasRequested,
             this, &MainWindow::openIdeas);
     connect(navigation, &NavigationSidebar::openLearningRequested,
