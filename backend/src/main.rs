@@ -11,6 +11,14 @@ mod validation;
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
 
+    let mut args = std::env::args_os().skip(1);
+    if let Some(command) = args.next() {
+        if command == "import-dance" {
+            return services::dance_import::run(args.collect()).await;
+        }
+        return Err(format!("Unbekanntes Kommando: {}", command.to_string_lossy()).into());
+    }
+
     let pool = database::connect().await?;
 
     let app = create_router(pool.clone())?;

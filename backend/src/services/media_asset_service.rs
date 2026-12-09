@@ -228,8 +228,14 @@ fn prepare_upload(
     prepare_video(directory, filename)
 }
 
-fn prepare_video(directory: &Path, filename: String) -> ApiResult<NewMediaAsset> {
-    let (_, mime_type, demuxer) = video_format(&filename)?;
+struct VideoMetadata {
+    width: i32,
+    height: i32,
+    duration_ms: i64,
+    captured_at: Option<chrono::NaiveDateTime>,
+}
+
+fn video_metadata(directory: &Path, input: &str, demuxer: &str) -> ApiResult<VideoMetadata> {
     let probe = run(Command::new("ffprobe").current_dir(directory).args([
         "-v",
         "error",
@@ -243,7 +249,8 @@ fn prepare_video(directory: &Path, filename: String) -> ApiResult<NewMediaAsset>
         "-show_streams",
         "-of",
         "json",
-        ORIGINAL,
+        "-i",
+        input,
     ]))?;
     let probe: Probe = serde_json::from_slice(&probe.stdout).map_err(|_| ApiError::BadRequest)?;
     let stream = probe.streams.first().ok_or(ApiError::BadRequest)?;
@@ -258,6 +265,38 @@ fn prepare_video(directory: &Path, filename: String) -> ApiResult<NewMediaAsset>
         .map(|seconds| (seconds * 1000.0).round())
         .find(|ms| (1.0..i64::MAX as f64).contains(ms))
         .ok_or(ApiError::BadRequest)? as i64;
+    let captured_at = [stream.tags.as_ref(), probe.format.tags.as_ref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|tags| tags.creation_time.as_deref())
+        .find_map(|date| DateTime::parse_from_rfc3339(date).ok())
+        .map(|date| date.naive_local());
+    let rotate = stream
+        .side_data_list
+        .iter()
+        .filter_map(|data| data.rotation)
+        .any(|angle| angle.rem_euclid(180.0).round() == 90.0);
+    let (width, height) = if rotate {
+        (stream.height, stream.width)
+    } else {
+        (stream.width, stream.height)
+    };
+    Ok(VideoMetadata {
+        width,
+        height,
+        duration_ms,
+        captured_at,
+    })
+}
+
+pub(super) fn check_video(directory: &Path, filename: &str) -> ApiResult<()> {
+    let (_, _, demuxer) = video_format(filename)?;
+    video_metadata(directory, filename, demuxer).map(drop)
+}
+
+pub(super) fn prepare_video(directory: &Path, filename: String) -> ApiResult<NewMediaAsset> {
+    let (_, mime_type, demuxer) = video_format(&filename)?;
+    let metadata = video_metadata(directory, ORIGINAL, demuxer)?;
     let size = image_service::THUMBNAIL_SIZE;
     let filter = format!(
         "scale={size}:{size}:force_original_aspect_ratio=increase:reset_sar=1,crop={size}:{size}"
@@ -276,22 +315,6 @@ fn prepare_video(directory: &Path, filename: String) -> ApiResult<NewMediaAsset>
     let reader = image_service::reader(Cursor::new(frame.stdout)).map_err(ApiError::internal)?;
     let (image, _) = image_service::decode(reader).map_err(|_| ApiError::BadRequest)?;
     let thumbnail = image_service::encode_webp(&image).map_err(ApiError::internal)?;
-    let captured_at = [stream.tags.as_ref(), probe.format.tags.as_ref()]
-        .into_iter()
-        .flatten()
-        .filter_map(|tags| tags.creation_time.as_deref())
-        .find_map(|date| DateTime::parse_from_rfc3339(date).ok())
-        .map(|date| date.naive_local());
-    let rotate = stream
-        .side_data_list
-        .iter()
-        .filter_map(|data| data.rotation)
-        .any(|angle| angle.rem_euclid(180.0).round() == 90.0);
-    let (width, height) = if rotate {
-        (stream.height, stream.width)
-    } else {
-        (stream.width, stream.height)
-    };
     let size = directory
         .join(ORIGINAL)
         .metadata()
@@ -302,12 +325,27 @@ fn prepare_video(directory: &Path, filename: String) -> ApiResult<NewMediaAsset>
         filename,
         mime_type,
         size_bytes: size as i64,
-        width,
-        height,
-        duration_ms: Some(duration_ms),
-        captured_at,
+        width: metadata.width,
+        height: metadata.height,
+        duration_ms: Some(metadata.duration_ms),
+        captured_at: metadata.captured_at,
         thumbnail: Some(thumbnail),
     })
+}
+
+pub(super) async fn publish_file(
+    staging: &StagingDirectory,
+    asset: &NewMediaAsset,
+    destination: &Path,
+) -> ApiResult<()> {
+    let source = if asset.media_type == "image" {
+        PROCESSED_IMAGE
+    } else {
+        ORIGINAL
+    };
+    fs::rename(staging.path().join(source), destination)
+        .await
+        .map_err(ApiError::internal)
 }
 
 pub async fn publish(
@@ -339,15 +377,8 @@ pub async fn publish(
             }
             _ => {}
         }
-        let source = if asset.media_type == "image" {
-            PROCESSED_IMAGE
-        } else {
-            ORIGINAL
-        };
         let destination = root.join(storage_name(id, asset.media_type, &asset.filename)?);
-        fs::rename(staging.path().join(source), &destination)
-            .await
-            .map_err(ApiError::internal)?;
+        publish_file(&staging, &asset, &destination).await?;
         if let Err(error) = tx.commit().await {
             if let Err(cleanup) = fs::remove_file(&destination).await {
                 eprintln!("Could not remove unpublished media asset {id}: {cleanup}");

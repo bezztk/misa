@@ -1,3 +1,4 @@
+pub mod dance_import;
 pub mod favicon_service;
 pub mod file_storage;
 pub mod flashcard_review_service;
