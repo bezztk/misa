@@ -21,12 +21,17 @@ class QScrollArea;
 class QTimer;
 
 class GalleryView final : public QWidget {
+    Q_OBJECT
+
 public:
     explicit GalleryView(ApiClient &apiClient, QWidget *parent = nullptr);
     void importMedia();
     void addArtwork();
     void importIcon();
     void createAlbum();
+
+signals:
+    void videoRequested(int assetId, const QString &title);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -52,7 +57,6 @@ private:
     void renameIcon(const MediaAsset &asset);
     void openMedia(const QModelIndex &index);
     void openImage(const MediaAsset &asset);
-    void playVideo(const MediaAsset &asset);
     QPixmap thumbnail(const MediaAsset &asset);
 
     ApiClient &apiClient;

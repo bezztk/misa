@@ -8,7 +8,6 @@
 #include "MediaImages.h"
 #include "Theme.h"
 #include "UiLocale.h"
-#include "VideoPlayer.h"
 #include "resources/Icons.h"
 
 #include <QApplication>
@@ -745,24 +744,10 @@ void GalleryView::openMedia(const QModelIndex &index) {
     if (!index.isValid()) return;
     const MediaAsset asset = assets[index.row()];
     if (activeFilter == MediaAssetFilter::Icons) return;
-    if (asset.isVideo()) playVideo(asset);
+    if (asset.isVideo()) emit videoRequested(asset.id, asset.displayName());
     else openImage(asset);
 }
 
 void GalleryView::openImage(const MediaAsset &asset) {
     showMediaAssetImage(this, apiClient, asset.id);
-}
-
-void GalleryView::playVideo(const MediaAsset &asset) {
-    QDialog dialog(window());
-    dialog.setWindowTitle(asset.displayName());
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *video = new VideoPlayer(&dialog);
-    layout->addWidget(video, 1);
-    const auto *poster = thumbnails.object(asset.id);
-    video->setSource(ApiClient::mediaAssetUrl(asset.id), asset.displayName(), poster ? *poster : QPixmap{});
-
-    prepareDialog(dialog);
-    dialog.resize((window()->size() * 0.8).boundedTo(QSize(1100, 780)));
-    execDialog(dialog);
 }

@@ -24,6 +24,7 @@
 #include "DanceView.h"
 #include "TaskView.h"
 #include "PersonView.h"
+#include "VideoPlayer.h"
 #include "WorkspaceManager.h"
 
 #include <QApplication>
@@ -674,7 +675,20 @@ MediaView *MainWindow::openMedia() {
 GalleryView *MainWindow::openGallery() {
     return static_cast<GalleryView *>(workspaceManager->openView(
         "gallery", "Galerie", Icons::get(Icons::Gallery),
-        [this] { return new GalleryView(apiClient); }
+        [this] {
+            auto *gallery = new GalleryView(apiClient);
+            connect(gallery, &GalleryView::videoRequested, this, [this](int assetId, const QString &title) {
+                workspaceManager->openView(
+                    QStringLiteral("gallery:video:%1").arg(assetId), title, Icons::get(Icons::Media),
+                    [assetId, title] {
+                        auto *video = new VideoPlayer;
+                        video->setSource(ApiClient::mediaAssetUrl(assetId), title);
+                        return video;
+                    }
+                );
+            });
+            return gallery;
+        }
     ));
 }
 

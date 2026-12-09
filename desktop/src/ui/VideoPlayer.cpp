@@ -14,7 +14,7 @@
 #include <QMediaMetaData>
 #include <QMediaPlayer>
 #include <QMouseEvent>
-#include <QPainterPath>
+#include <QPainter>
 #include <QProxyStyle>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -115,12 +115,8 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         const QRect area = videoRect();
-        const int radius = Theme::metric("radiusMd");
         QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        QPainterPath outline;
-        outline.addRoundedRect(QRectF(area), radius, radius);
-        painter.setClipPath(outline);
+        painter.setClipRect(area);
         const auto background = Theme::color("surfaceInput");
         painter.fillRect(area, background);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -180,11 +176,22 @@ VideoPlayer::VideoPlayer(QWidget *parent)
     row->addWidget(play);
     row->addWidget(time);
     row->addStretch();
+    auto *repeat = makeButton(controls);
+    row->addWidget(repeat);
     auto *volume = makeButton(controls);
     row->addWidget(volume);
     row->addWidget(expand);
     controlLayout->addLayout(row);
     setButton(*play, Icons::Play, tr("Wiedergabe"));
+    repeat->setCheckable(true);
+    repeat->setAccessibleName(tr("Wiederholen"));
+    repeat->setToolTip(tr("Wiederholen"));
+    const auto repeatIcon = style()->standardIcon(QStyle::SP_BrowserReload).pixmap(repeat->iconSize());
+    repeat->setIcon(Icons::tinted(repeatIcon, Theme::color("iconDefault")));
+    connect(repeat, &QToolButton::toggled, this, [this, repeat, repeatIcon](bool enabled) {
+        player->setLoops(enabled ? QMediaPlayer::Infinite : QMediaPlayer::Once);
+        repeat->setIcon(Icons::tinted(repeatIcon, Theme::color(enabled ? "accent" : "iconDefault")));
+    });
     setButton(*volume, Icons::Volume, tr("Lautstärke"));
     volumePopup = attachVolumePopup(*volume, *audio);
     volumePopup->installEventFilter(this);
@@ -193,27 +200,22 @@ VideoPlayer::VideoPlayer(QWidget *parent)
 
     surface->setStyleSheet(Theme::style(R"(
         QWidget#videoControls { background: ${mediaScrim}; }
-        QLabel#videoHeading, QLabel#videoStatus, QToolButton#videoStart {
-            background: ${mediaScrim};
-            border-radius: ${radiusLg}px;
-        }
+        QLabel#videoHeading, QLabel#videoStatus, QToolButton#videoStart { background: ${mediaScrim}; }
         QLabel { color: ${textPrimary}; font-size: ${fontCaption}px; }
         QLabel#videoHeading { font-size: ${fontBody}px; font-weight: ${fontWeightEmphasis}; }
         QToolButton {
             background: transparent;
             border: ${borderWidth}px solid transparent;
-            border-radius: ${radiusMd}px;
         }
         QToolButton:hover { background: ${stateHover}; }
-        QToolButton:pressed { background: ${stateSelected}; }
+        QToolButton:pressed, QToolButton:checked { background: ${stateSelected}; }
         QToolButton:focus { border-color: ${borderFocus}; }
-        QSlider::groove:horizontal { background: ${borderControl}; height: 4px; border-radius: 2px; }
-        QSlider::sub-page:horizontal { background: ${accent}; border-radius: 2px; }
+        QSlider::groove:horizontal { background: ${borderControl}; height: 4px; }
+        QSlider::sub-page:horizontal { background: ${accent}; }
         QSlider::handle:horizontal {
             background: ${primaryAction};
             width: ${iconTiny}px;
             margin: -4px 0;
-            border-radius: 6px;
         }
         QSlider::handle:horizontal:disabled { background: ${borderControl}; }
     )"));
