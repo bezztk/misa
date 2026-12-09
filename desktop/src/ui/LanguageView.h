@@ -5,12 +5,16 @@
 
 #include <QWidget>
 
+#include <optional>
+
 class ApiClient;
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QScrollArea;
 class QTableWidget;
+class QToolButton;
+class QVBoxLayout;
 
 class LanguageView final : public QWidget {
 public:
@@ -20,9 +24,10 @@ public:
 private:
     void refresh();
     void renderTable();
-    void applyFilters();
-    void renderDetails();
-    QWidget *createDetails(const Expression &expression, bool selected, QWidget *parent);
+    void applyFilters(bool refreshDetails = false);
+    void loadSelection(bool reload = false, bool edit = false);
+    void renderDetails(qint64 relatedCount);
+    void addExpressionDetails(QVBoxLayout &layout, QWidget *parent, const Expression &expression, bool selected);
     void editExpression(Expression expression);
 
     ApiClient &apiClient;
@@ -35,9 +40,15 @@ private:
     QLabel *listMessage;
     QTableWidget *table;
     QScrollArea *details;
+    QToolButton *editButton;
+    QToolButton *deleteButton;
+    QToolButton *meaningActions;
 
     LanguageData data;
+    std::optional<Expression> selectedExpression;
     int requestId = 0;
+    int detailRequestId = 0;
+    int selectedId = 0;
     bool loading = false;
     bool loaded = false;
     bool createAfterLoad = false;

@@ -257,6 +257,9 @@ public:
     void deleteJournalVariant(int id, const QString &language);
 
     void getLanguageData(QObject &context, std::function<void(std::optional<LanguageData>)> received);
+    void getExpression(int id, QObject &context, std::function<void(std::optional<ExpressionDetails>)> received);
+    void getRelatedExpressions(int id, QObject &context,
+                               std::function<void(std::optional<std::vector<Expression>>)> received);
     void updateMeaning(int id, const QString &title);
     void deleteMeaning(int id);
     void saveExpression(const Expression &expression, const QString &newMeaningTitle,

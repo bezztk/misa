@@ -1,6 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::language::{
-    ExpressionInput, LanguageData, MeaningInput, WORD_EXPRESSION_TYPE_ID,
+    Expression, ExpressionDetails, ExpressionInput, LanguageData, MeaningInput,
+    WORD_EXPRESSION_TYPE_ID,
 };
 use crate::repositories::language_repository;
 use axum::Json;
@@ -10,6 +11,25 @@ use sqlx::PgPool;
 
 pub async fn get_expressions(State(pool): State<PgPool>) -> ApiResult<Json<LanguageData>> {
     Ok(Json(language_repository::get_language_data(&pool).await?))
+}
+
+pub async fn get_expression(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<Json<ExpressionDetails>> {
+    language_repository::get_expression(&pool, id)
+        .await?
+        .map(Json)
+        .ok_or(ApiError::NotFound)
+}
+
+pub async fn get_related_expressions(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<Json<Vec<Expression>>> {
+    Ok(Json(
+        language_repository::get_related_expressions(&pool, id).await?,
+    ))
 }
 
 pub async fn update_meaning(

@@ -87,6 +87,7 @@ namespace Icons {
     inline constexpr Resource ShoppingCart{.path = ":/assets/icons/features/shopping-cart.png"};
     inline constexpr Resource ShoppingList{.path = ":/assets/icons/features/shopping-list.png"};
     inline constexpr Resource Shuffle{.path = ":/assets/icons/features/shuffle.png"};
+    inline constexpr Resource Star{.path = ":/assets/icons/features/star.png"};
     inline constexpr Resource Sprout{.path = ":/assets/icons/features/sprout.png"};
     inline constexpr Resource Thoughts{.path = ":/assets/icons/features/thoughts.png"};
     inline constexpr Resource Volume{.path = ":/assets/icons/features/volume.png"};

@@ -94,7 +94,13 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         )
         .route(
             "/expressions/{id}",
-            put(language_handler::update_expression).delete(language_handler::delete_expression),
+            get(language_handler::get_expression)
+                .put(language_handler::update_expression)
+                .delete(language_handler::delete_expression),
+        )
+        .route(
+            "/expressions/{id}/related",
+            get(language_handler::get_related_expressions),
         )
         .route(
             "/journal/relation-targets",

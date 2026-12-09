@@ -42,8 +42,29 @@ struct Expression {
     std::array<ExpressionTranslation, std::size(expressionLanguages)> translations;
 };
 
+struct ExpressionTranslationRow {
+    QString content;
+    bool noDirectTranslation;
+    int usageGoalId;
+    bool isFavorite;
+    bool hasExampleSentence;
+};
+
+struct ExpressionRow {
+    int id;
+    int expressionTypeId;
+    int partOfSpeechId;
+    bool hasExplanation;
+    std::array<ExpressionTranslationRow, std::size(expressionLanguages)> translations;
+};
+
+struct ExpressionDetails {
+    Expression expression;
+    qint64 relatedCount;
+};
+
 struct LanguageData {
-    std::vector<Expression> expressions;
+    std::vector<ExpressionRow> expressions;
     std::vector<Meaning> meanings;
     std::vector<LanguageOption> expressionTypes;
     std::vector<LanguageOption> partsOfSpeech;

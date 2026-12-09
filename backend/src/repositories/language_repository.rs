@@ -1,10 +1,17 @@
-use crate::models::language::{ExpressionInput, LanguageData};
+use crate::models::language::{Expression, ExpressionDetails, ExpressionInput, LanguageData};
 use sqlx::PgPool;
 
 pub async fn get_language_data(pool: &PgPool) -> Result<LanguageData, sqlx::Error> {
     Ok(LanguageData {
         expressions: sqlx::query_as(
-            "SELECT * FROM expressions
+            "SELECT id, expression_type_id, part_of_speech_id, explanation IS NOT NULL AS has_explanation,
+                    de_content, de_example_sentence IS NOT NULL AS de_has_example_sentence,
+                    de_no_direct_translation, de_usage_goal_id, de_is_favorite,
+                    en_content, en_example_sentence IS NOT NULL AS en_has_example_sentence,
+                    en_no_direct_translation, en_usage_goal_id, en_is_favorite,
+                    tr_content, tr_example_sentence IS NOT NULL AS tr_has_example_sentence,
+                    tr_no_direct_translation, tr_usage_goal_id, tr_is_favorite
+             FROM expressions
              ORDER BY lower(COALESCE(de_content, en_content, tr_content)), id",
         )
         .fetch_all(pool)
@@ -22,6 +29,36 @@ pub async fn get_language_data(pool: &PgPool) -> Result<LanguageData, sqlx::Erro
             .fetch_all(pool)
             .await?,
     })
+}
+
+pub async fn get_expression(
+    pool: &PgPool,
+    id: i32,
+) -> Result<Option<ExpressionDetails>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT selected.*, (
+             SELECT count(*) FROM expressions related
+             WHERE related.meaning_id = selected.meaning_id AND related.id <> selected.id
+         ) AS related_count
+         FROM expressions selected WHERE selected.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn get_related_expressions(
+    pool: &PgPool,
+    id: i32,
+) -> Result<Vec<Expression>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT * FROM expressions
+         WHERE meaning_id = (SELECT meaning_id FROM expressions WHERE id = $1) AND id <> $1
+         ORDER BY lower(COALESCE(de_content, en_content, tr_content)), id",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn update_meaning(pool: &PgPool, id: i32, title: &str) -> Result<bool, sqlx::Error> {
