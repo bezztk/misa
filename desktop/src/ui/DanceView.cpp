@@ -4,24 +4,20 @@
 #include "Theme.h"
 #include "VideoPlayer.h"
 #include "WorkspaceSplitter.h"
-#include "resources/Icons.h"
 
-#include <QFontMetrics>
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLinearGradient>
 #include <QListWidget>
 #include <QPainter>
 #include <QPainterPath>
-#include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
-#include <QTabBar>
-#include <QToolButton>
 
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -58,27 +54,17 @@ public:
         const QRect row(0, option.rect.top(), list.viewport()->width(), genreRowHeight);
         const bool selected = option.state.testFlag(QStyle::State_Selected);
         if (selected) {
-            QLinearGradient background(row.topLeft(), row.topRight());
-            background.setColorAt(0, Theme::color("stateSelected"));
-            background.setColorAt(1, Theme::color("surfaceRaised"));
-            painter->fillRect(row, background);
-            painter->fillRect(QRect(row.topLeft(), QSize(Theme::metric("accentBorderWidth"), row.height())),
-                              Theme::color("accent"));
+            painter->fillRect(row, Theme::color("stateSelected"));
         } else if (option.state.testFlag(QStyle::State_MouseOver)) {
             painter->fillRect(row, Theme::color("surfaceRaised"));
         }
 
         const int inset = Theme::metric("spaceMd");
         auto font = option.font;
-        if (selected) font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        if (selected || index.row() == 0) font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         painter->setFont(font);
         painter->setPen(Theme::color(selected ? "textPrimary" : "textSecondary"));
         painter->drawText(row.adjusted(inset, 0, -inset, 0), Qt::AlignVCenter | Qt::AlignLeft, index.data().toString());
-        if (index.row() == 0) {
-            const int separatorY = row.bottom() + Theme::metric("spaceXs");
-            painter->fillRect(row.left(), separatorY, row.width(), Theme::metric("borderWidth"),
-                              Theme::color("borderSubtle"));
-        }
         painter->restore();
     }
 
@@ -145,7 +131,7 @@ public:
             painter->setRenderHint(QPainter::SmoothPixmapTransform);
             painter->drawPixmap(square, pixmap);
         }
-        painter->fillRect(title, Theme::color(selected ? "stateSelected" : hovered ? "stateHover" : "surfaceRaised"));
+        painter->fillRect(title, Theme::color(selected ? "stateSelected" : hovered ? "stateHover" : "surfaceInput"));
         const int inset = Theme::metric("spaceSm");
         auto font = option.font;
         font.setPixelSize(Theme::metric("fontBody"));
@@ -172,56 +158,19 @@ private:
     ThumbnailLookup preview;
 };
 
-class TempoTabs final : public QTabBar {
-public:
-    explicit TempoTabs(QWidget *parent) : QTabBar(parent) {
-        setExpanding(true);
-        setUsesScrollButtons(false);
-        setDrawBase(false);
-        setAccessibleName("Tempo in BPM");
-        styleFont(*this, "fontTitle", "fontWeightMedium");
-        setStyleSheet(Theme::style(R"(
-            QTabBar::tab {
-                color: ${textSecondary};
-                padding: ${spaceSm}px 0;
-                min-height: ${compactFieldHeight}px;
-                border-bottom: ${accentBorderWidth}px solid ${borderSubtle};
-            }
-            QTabBar::tab:hover { background: ${surfaceRaised}; color: ${textPrimary}; }
-            QTabBar::tab:selected {
-                background: ${surfaceRaised};
-                color: ${textPrimary};
-                border-bottom-color: ${accent};
-            }
-        )"));
-    }
-
-protected:
-    QSize tabSizeHint(int index) const override {
-        auto size = QTabBar::tabSizeHint(index);
-        size.setWidth(44);
-        return size;
-    }
-    QSize minimumTabSizeHint(int index) const override {
-        auto size = tabSizeHint(index);
-        size.setWidth(24);
-        return size;
-    }
-};
-
 }
 
 DanceView::DanceView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
     const int gap = Theme::metric("spaceMd");
     auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(gap, gap, gap, gap);
-    layout->setSpacing(gap);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
     auto *sidebar = new QWidget(this);
     sidebar->setFixedWidth(196);
     auto *sidebarLayout = new QVBoxLayout(sidebar);
-    sidebarLayout->setContentsMargins(0, 0, 0, 0);
+    sidebarLayout->setContentsMargins(0, gap, 0, gap);
     genres = new QListWidget(sidebar);
     genres->setAccessibleName("Tanzgenres");
     genres->setFrameShape(QFrame::NoFrame);
@@ -245,10 +194,11 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     layout->addWidget(separator);
 
     splitter = new WorkspaceSplitter(Qt::Horizontal, this);
+    splitter->setOpaqueResize(true);
     layout->addWidget(splitter, 1);
     auto *overview = new QWidget(splitter);
     auto *overviewLayout = new QVBoxLayout(overview);
-    overviewLayout->setContentsMargins(0, 0, 0, 0);
+    overviewLayout->setContentsMargins(gap, gap, 0, gap);
     cardsNotice = notice(overview);
     overviewLayout->addWidget(cardsNotice);
     cards = new DanceGrid(overview);
@@ -265,29 +215,26 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     detail->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *content = new QWidget(detail);
     auto *detailLayout = new QVBoxLayout(content);
-    detailLayout->setContentsMargins(gap, 0, gap, gap);
+    detailLayout->setContentsMargins(0, 0, 0, gap);
     detailLayout->setSpacing(Theme::metric("spaceLg"));
-    tabs = new TempoTabs(content);
-    detailLayout->addWidget(tabs);
 
     auto *header = new QHBoxLayout;
+    header->setContentsMargins(gap, gap, gap, 0);
     danceName = new QLabel(content);
     danceName->setTextFormat(Qt::PlainText);
     danceName->setWordWrap(true);
-    styleFont(*danceName, "fontDocumentTitle", "fontWeightEmphasis");
+    styleFont(*danceName, "fontDetailTitle", "fontWeightEmphasis");
     header->addWidget(danceName, 1);
-    tempoLabel = new QLabel(content);
-    styleFont(*tempoLabel, "fontBody", "fontWeightMedium");
-    tempoLabel->setStyleSheet(Theme::style("color: ${textSecondary};"));
-    header->addWidget(tempoLabel);
-    auto *close = new QToolButton(content);
-    close->setIcon(Icons::get(Icons::Close));
-    close->setAutoRaise(true);
-    close->setToolTip("Details schließen");
-    close->setAccessibleName("Details schließen");
-    header->addWidget(close);
+    tempoSelector = new QComboBox(content);
+    tempoSelector->setAccessibleName("Tempo in BPM");
+    tempoSelector->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    tempoSelector->setMinimumHeight(Theme::metric("compactFieldHeight"));
+    tempoSelector->setStyleSheet(Theme::style(Theme::comboPopup));
+    tempoSelector->hide();
+    header->addWidget(tempoSelector);
     detailLayout->addLayout(header);
     detailNotice = notice(content);
+    detailNotice->setContentsMargins(gap, 0, gap, 0);
     detailLayout->addWidget(detailNotice);
     frontPlayer = new VideoPlayer(content);
     sidePlayer = new VideoPlayer(content);
@@ -300,8 +247,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     splitter->setStretchFactor(1, 1);
     detail->hide();
 
-    connect(close, &QToolButton::clicked, this, &DanceView::closeDetails);
-    connect(tabs, &QTabBar::currentChanged, this, &DanceView::showTempo);
+    connect(tempoSelector, &QComboBox::currentIndexChanged, this, &DanceView::showTempo);
     connect(genres, &QListWidget::currentItemChanged, this, &DanceView::loadCards);
     const auto open = [this](QListWidgetItem *item) { openDetails(*item); };
     connect(cards, &QListWidget::itemClicked, this, open);
@@ -350,10 +296,10 @@ void DanceView::openDetails(const QListWidgetItem &card) {
     showTempo(-1);
     tempos.clear();
     {
-        const QSignalBlocker blocked(tabs);
-        while (tabs->count()) tabs->removeTab(tabs->count() - 1);
+        const QSignalBlocker blocked(tempoSelector);
+        tempoSelector->clear();
     }
-    tabs->hide();
+    tempoSelector->hide();
     danceName->setText(card.text());
     detailNotice->setText("Tanzdetails werden geladen …");
     detailNotice->show();
@@ -378,12 +324,14 @@ void DanceView::openDetails(const QListWidgetItem &card) {
                 return;
             }
             detailNotice->hide();
-            {
-                const QSignalBlocker blocked(tabs);
-                for (const auto &tempo : tempos) tabs->addTab(QString::number(tempo.bpm));
-                tabs->setCurrentIndex(0);
+            std::ranges::sort(tempos, {}, &DanceTempo::bpm);
+            if (tempos.size() > 1) {
+                const QSignalBlocker blocked(tempoSelector);
+                for (const auto &tempo : tempos) {
+                    tempoSelector->addItem(QStringLiteral("%1 BPM").arg(tempo.bpm));
+                }
+                tempoSelector->show();
             }
-            tabs->show();
             showTempo(0);
         });
 }
@@ -400,10 +348,8 @@ void DanceView::closeDetails() {
 void DanceView::showTempo(const int index) {
     const DanceVideo *front = nullptr;
     const DanceVideo *side = nullptr;
-    tempoLabel->clear();
     if (index >= 0 && index < static_cast<int>(tempos.size())) {
         const auto &tempo = tempos[index];
-        tempoLabel->setText(QStringLiteral("%1 BPM").arg(tempo.bpm));
         for (const auto &video : tempo.videos) {
             if (video.camera == "c01") front = &video;
             else if (video.camera == "c02") side = &video;

@@ -7,10 +7,12 @@
 class QAudioOutput;
 class QCloseEvent;
 class QDialog;
+class QFrame;
 class QHideEvent;
 class QImage;
 class QLabel;
 class QMediaPlayer;
+class QResizeEvent;
 class QSlider;
 class QToolButton;
 class QVideoFrame;
@@ -27,6 +29,7 @@ public:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void hideEvent(QHideEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
 
@@ -55,7 +58,7 @@ private:
     QToolButton *play;
     QSlider *seek;
     QLabel *time;
-    QToolButton *mute;
+    QFrame *volumePopup;
     QToolButton *expand;
     bool started = false;
     bool clickedVideo = false;

@@ -49,6 +49,7 @@ const QHash<QString, QString> &tokens() {
         {"fontDocumentSource", "13"},
         {"fontDocumentReading", "15"},
         {"fontDocumentTitle", "26"},
+        {"fontDetailTitle", "30"},
         {"fontDocumentHeading", "22"},
         {"fontStudyAnswer", "26"},
         {"fontDisplay", "34"},

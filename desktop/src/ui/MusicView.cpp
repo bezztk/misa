@@ -7,6 +7,7 @@
 #include "Theme.h"
 #include "TrackInformationDialog.h"
 #include "TrackResearchUi.h"
+#include "VolumePopup.h"
 #include "resources/Icons.h"
 
 #include <QCloseEvent>
@@ -585,35 +586,7 @@ QWidget *MusicView::createPlayerBar() {
     controls->setColumnMinimumWidth(2, sideWidth);
     layout->addLayout(controls);
 
-    auto *volumePopup = new QFrame(volumeButton, Qt::Popup | Qt::FramelessWindowHint);
-    volumePopup->setObjectName("musicVolumePopup");
-    volumePopup->setStyleSheet(Theme::style(R"(
-        QFrame#musicVolumePopup {
-            background: ${surfaceRaised};
-            border: ${borderWidth}px solid ${borderControl};
-        }
-    )"));
-    auto *volumeLayout = new QVBoxLayout(volumePopup);
-    const int padding = Theme::metric("spaceSm");
-    volumeLayout->setContentsMargins(padding, padding, padding, padding);
-    auto *volumeSlider = new QSlider(Qt::Vertical, volumePopup);
-    volumeSlider->setAccessibleName("Lautstärke");
-    volumeSlider->setFixedHeight(110);
-    volumeSlider->setRange(0, 100);
-    volumeSlider->setValue(qRound(audioOutput.volume() * 100));
-    volumeLayout->addWidget(volumeSlider);
-
-    connect(volumeButton, &QToolButton::clicked, this, [volumeButton, volumePopup, volumeSlider] {
-        volumePopup->adjustSize();
-        volumePopup->move(volumeButton->mapToGlobal(QPoint(
-            (volumeButton->width() - volumePopup->width()) / 2, -volumePopup->height())));
-        volumePopup->setAttribute(Qt::WA_NoMouseReplay);
-        volumePopup->show();
-        volumeSlider->setFocus(Qt::PopupFocusReason);
-    });
-    connect(volumeSlider, &QSlider::valueChanged, this, [this](const int volume) {
-        audioOutput.setVolume(volume / 100.0f);
-    });
+    attachVolumePopup(*volumeButton, audioOutput);
     connect(shuffleButton, &QToolButton::toggled, this, [this](const bool enabled) {
         shuffleButton->setIcon(enabled ? Icons::get(Icons::Shuffle, Theme::color("accent")) : Icons::get(Icons::Shuffle));
         if (enabled) {

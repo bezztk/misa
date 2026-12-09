@@ -2,11 +2,13 @@
 
 #include "DialogUtils.h"
 #include "Theme.h"
+#include "VolumePopup.h"
 #include "resources/Icons.h"
 
 #include <QAudioOutput>
 #include <QCursor>
 #include <QDialog>
+#include <QFrame>
 #include <QFutureWatcher>
 #include <QLabel>
 #include <QMediaMetaData>
@@ -16,11 +18,13 @@
 #include <QProxyStyle>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QVideoFrame>
 #include <QVideoSink>
 #include <QtConcurrentRun>
+#include <QtMath>
 
 #include <utility>
 
@@ -60,7 +64,7 @@ void setButton(QToolButton &button, const Icons::Resource &icon, const QString &
 QToolButton *makeButton(QWidget *parent) {
     auto *button = new QToolButton(parent);
     button->setIconSize(Theme::iconSize("iconAction"));
-    button->setFixedSize(28, 28);
+    button->setFixedSize(24, 24);
     return button;
 }
 
@@ -139,13 +143,11 @@ VideoPlayer::VideoPlayer(QWidget *parent)
       audio(new QAudioOutput(this)), start(makeButton(surface)), heading(new QLabel(surface)),
       status(new QLabel(surface)), controls(new QWidget(surface)), play(makeButton(controls)),
       seek(makeSlider(controls, tr("Wiedergabeposition"), timelineSteps)), time(new QLabel(controls)),
-      mute(makeButton(controls)), expand(makeButton(controls)) {
-    QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+      expand(makeButton(controls)) {
+    QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     policy.setHeightForWidth(true);
     setSizePolicy(policy);
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(surface);
+    surface->setGeometry(rect());
 
     start->setObjectName("videoStart");
     start->setFixedSize(56, 44);
@@ -167,32 +169,31 @@ VideoPlayer::VideoPlayer(QWidget *parent)
     const int inset = Theme::metric("spaceXs");
     auto *controlLayout = new QVBoxLayout(controls);
     controlLayout->setSizeConstraint(QLayout::SetNoConstraint);
-    controlLayout->setContentsMargins(inset, inset, inset, inset);
+    controlLayout->setContentsMargins(0, 0, 0, 0);
     controlLayout->setSpacing(0);
-    auto *timeline = new QHBoxLayout;
-    timeline->setSpacing(inset);
-    timeline->addWidget(seek, 1);
-    timeline->addWidget(time);
-    controlLayout->addLayout(timeline);
+    seek->setFixedHeight(Theme::metric("spaceLg"));
+    seek->setTracking(false);
+    controlLayout->addWidget(seek);
     auto *row = new QHBoxLayout;
+    row->setContentsMargins(inset, 0, inset, 0);
     row->setSpacing(inset);
     row->addWidget(play);
+    row->addWidget(time);
     row->addStretch();
-    row->addWidget(mute);
-    auto *volume = makeSlider(controls, tr("Lautstärke"), 100);
-    volume->setMaximumWidth(64);
-    row->addWidget(volume, 1);
+    auto *volume = makeButton(controls);
+    row->addWidget(volume);
     row->addWidget(expand);
     controlLayout->addLayout(row);
-    seek->setTracking(false);
-    volume->setValue(qRound(audio->volume() * 100));
     setButton(*play, Icons::Play, tr("Wiedergabe"));
-    setButton(*mute, Icons::Volume, tr("Stummschalten"));
-    mute->setCheckable(true);
+    setButton(*volume, Icons::Volume, tr("Lautstärke"));
+    volumePopup = attachVolumePopup(*volume, *audio);
+    volumePopup->installEventFilter(this);
+    expand->setIconSize(Theme::iconSize("iconStandard"));
     setButton(*expand, Icons::Expand, tr("Vollbild"));
 
     surface->setStyleSheet(Theme::style(R"(
-        QWidget#videoControls, QLabel#videoHeading, QLabel#videoStatus, QToolButton#videoStart {
+        QWidget#videoControls { background: ${mediaScrim}; }
+        QLabel#videoHeading, QLabel#videoStatus, QToolButton#videoStart {
             background: ${mediaScrim};
             border-radius: ${radiusLg}px;
         }
@@ -204,7 +205,7 @@ VideoPlayer::VideoPlayer(QWidget *parent)
             border-radius: ${radiusMd}px;
         }
         QToolButton:hover { background: ${stateHover}; }
-        QToolButton:pressed, QToolButton:checked { background: ${stateSelected}; }
+        QToolButton:pressed { background: ${stateSelected}; }
         QToolButton:focus { border-color: ${borderFocus}; }
         QSlider::groove:horizontal { background: ${borderControl}; height: 4px; border-radius: 2px; }
         QSlider::sub-page:horizontal { background: ${accent}; border-radius: 2px; }
@@ -248,21 +249,12 @@ VideoPlayer::VideoPlayer(QWidget *parent)
     connect(player, &QMediaPlayer::positionChanged, this, &VideoPlayer::updateTime);
     connect(player, &QMediaPlayer::seekableChanged, this, &VideoPlayer::updateTime);
     connect(player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &error) {
+        volumePopup->hide();
         status->setText(tr("Das Video konnte nicht wiedergegeben werden. %1").arg(error));
         updateOverlays(surface->mouseOverVideo());
     });
     connect(seek, &QSlider::valueChanged, this, [this](int value) {
         player->setPosition(player->duration() * value / timelineSteps);
-    });
-    connect(volume, &QSlider::valueChanged, this, [this](int value) {
-        audio->setVolume(value / 100.0f);
-        audio->setMuted(false);
-    });
-    connect(mute, &QToolButton::toggled, audio, &QAudioOutput::setMuted);
-    connect(audio, &QAudioOutput::mutedChanged, this, [this](bool muted) {
-        mute->setChecked(muted);
-        setButton(*mute, muted ? Icons::Blocked : Icons::Volume,
-                  muted ? tr("Ton einschalten") : tr("Stummschalten"));
     });
     connect(start, &QToolButton::clicked, this, &VideoPlayer::togglePlayback);
     connect(play, &QToolButton::clicked, this, &VideoPlayer::togglePlayback);
@@ -274,6 +266,7 @@ VideoPlayer::VideoPlayer(QWidget *parent)
 
 void VideoPlayer::setSource(const QUrl &url, const QString &title, const QPixmap &thumbnail,
                             const QSize &videoSize) {
+    volumePopup->hide();
     if (fullscreen) fullscreen->reject();
     releaseThumbnailPlayer();
     delete std::exchange(thumbnailConversion, nullptr);
@@ -360,7 +353,7 @@ QSize VideoPlayer::sizeHint() const {
 
 int VideoPlayer::heightForWidth(int width) const {
     const auto size = surface->videoSize;
-    return qRound(width * double(size.height()) / size.width());
+    return qCeil(width * double(size.height()) / size.width());
 }
 
 void VideoPlayer::updateVideoSize(const QSize &size) {
@@ -391,6 +384,7 @@ void VideoPlayer::updateOverlays(bool hovered) {
     const QRect area = surface->videoRect();
     const bool failed = !status->text().isEmpty();
     const bool available = !player->source().isEmpty() && !failed;
+    const bool showControls = available && started && (hovered || volumePopup->isVisible());
     const int inset = Theme::metric("spaceSm");
     const QRect overlay = area.adjusted(inset, inset, -inset, -inset);
     surface->setCursor(available && hovered ? Qt::PointingHandCursor : Qt::ArrowCursor);
@@ -398,10 +392,10 @@ void VideoPlayer::updateOverlays(bool hovered) {
     start->setVisible(available && !started);
     heading->setGeometry(overlay.left(), overlay.top(), qMin(overlay.width(), heading->sizeHint().width()),
                          heading->sizeHint().height());
-    heading->setVisible(available && started && hovered && !heading->text().isEmpty());
+    heading->setVisible(showControls && !heading->text().isEmpty());
     const int controlHeight = controls->sizeHint().height();
-    controls->setGeometry(overlay.left(), overlay.bottom() + 1 - controlHeight, overlay.width(), controlHeight);
-    controls->setVisible(available && started && hovered);
+    controls->setGeometry(area.left(), area.bottom() + 1 - controlHeight, area.width(), controlHeight);
+    controls->setVisible(showControls);
     if (failed) {
         const int statusWidth = qMax(0, qMin(overlay.width(), 480));
         status->setGeometry(centeredRect(QSize(statusWidth, status->heightForWidth(statusWidth)), area));
@@ -410,6 +404,9 @@ void VideoPlayer::updateOverlays(bool hovered) {
 }
 
 bool VideoPlayer::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == volumePopup && event->type() == QEvent::Hide) {
+        QTimer::singleShot(0, this, [this] { updateOverlays(surface->mouseOverVideo()); });
+    }
     if (watched != surface) return QWidget::eventFilter(watched, event);
     switch (event->type()) {
         case QEvent::Enter:
@@ -441,6 +438,7 @@ bool VideoPlayer::eventFilter(QObject *watched, QEvent *event) {
 }
 
 void VideoPlayer::toggleFullscreen() {
+    volumePopup->hide();
     if (fullscreen) {
         fullscreen->reject();
         return;
@@ -454,7 +452,9 @@ void VideoPlayer::toggleFullscreen() {
     setButton(*expand, Icons::Close, tr("Vollbild verlassen"));
     connect(fullscreen, &QDialog::finished, this, [this] {
         auto *window = std::exchange(fullscreen, nullptr);
-        layout()->addWidget(surface);
+        volumePopup->hide();
+        surface->setParent(this);
+        surface->setGeometry(rect());
         surface->show();
         setButton(*expand, Icons::Expand, tr("Vollbild"));
         window->deleteLater();
@@ -463,7 +463,13 @@ void VideoPlayer::toggleFullscreen() {
     surface->show();
 }
 
+void VideoPlayer::resizeEvent(QResizeEvent *event) {
+    if (!fullscreen) surface->setGeometry(rect());
+    QWidget::resizeEvent(event);
+}
+
 void VideoPlayer::hideEvent(QHideEvent *event) {
+    volumePopup->hide();
     if (fullscreen) fullscreen->reject();
     if (!player->source().isEmpty()) player->pause();
     updateOverlays(false);

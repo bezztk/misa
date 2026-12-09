@@ -9,11 +9,11 @@
 #include <QWidget>
 
 class ApiClient;
+class QComboBox;
 class QLabel;
 class QListWidget;
 class QListWidgetItem;
 class QScrollArea;
-class QTabBar;
 class VideoPlayer;
 class WorkspaceSplitter;
 
@@ -35,9 +35,8 @@ private:
     QLabel *cardsNotice;
     WorkspaceSplitter *splitter;
     QScrollArea *detail;
-    QTabBar *tabs;
+    QComboBox *tempoSelector;
     QLabel *danceName;
-    QLabel *tempoLabel;
     QLabel *detailNotice;
     VideoPlayer *frontPlayer;
     VideoPlayer *sidePlayer;

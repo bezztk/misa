@@ -169,6 +169,8 @@ add_executable(desktop
         src/ui/DanceView.h
         src/ui/VideoPlayer.cpp
         src/ui/VideoPlayer.h
+        src/ui/VolumePopup.cpp
+        src/ui/VolumePopup.h
         src/ui/ArtworkDialog.cpp
         src/ui/ArtworkDialog.h
         src/ui/IconPicker.cpp
