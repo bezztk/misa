@@ -19,10 +19,14 @@ struct MediaAsset {
     QDate addedDate;
     QPixmap icon;
     QString artworkTitle;
+    QString title;
 
     bool isVideo() const { return mediaType == "video"; }
     bool isArtwork() const { return !artworkTitle.isEmpty(); }
-    const QString &displayName() const { return isArtwork() ? artworkTitle : filename; }
+    const QString &displayName() const {
+        if (!title.isEmpty()) return title;
+        return isArtwork() ? artworkTitle : filename;
+    }
 };
 
 struct MediaAssetPage {

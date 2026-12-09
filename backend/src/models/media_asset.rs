@@ -26,6 +26,7 @@ pub struct MediaAsset {
     pub media_type: String,
     pub album_id: Option<i32>,
     pub filename: String,
+    pub title: Option<String>,
     pub mime_type: String,
     pub size_bytes: i64,
     pub width: i32,
@@ -77,8 +78,5 @@ pub enum AssetFilter {
     Unassigned,
     Album(i32),
     Icons,
-    Artworks {
-        title: Option<String>,
-        person_id: Option<i32>,
-    },
+    Artworks { person_id: Option<i32> },
 }

@@ -74,6 +74,11 @@ pub struct RenameIcon {
 }
 
 #[derive(Deserialize)]
+pub struct MediaTitle {
+    title: String,
+}
+
+#[derive(Deserialize)]
 pub struct AssetIds {
     ids: Vec<i32>,
 }
@@ -130,12 +135,16 @@ pub async fn list(
         Filter::Album => AssetFilter::Album(query.album_id.ok_or(ApiError::BadRequest)?),
         Filter::Icons => AssetFilter::Icons,
         Filter::Artworks => AssetFilter::Artworks {
-            title: query.title,
             person_id: query.person_id,
         },
     };
     let icons = matches!(filter, AssetFilter::Icons);
-    let (mut assets, next) = repository::list(&pool, filter, query.before).await?;
+    let title = query
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty());
+    let (mut assets, next) = repository::list(&pool, filter, query.before, title).await?;
     if icons {
         for asset in &mut assets {
             asset.icon = service::read_icon(Some(asset.id)).await?;
@@ -231,6 +240,15 @@ pub async fn set_favorite(
     Json(change): Json<Favorite>,
 ) -> ApiResult<StatusCode> {
     changed(repository::set_favorite(&pool, id, change.is_favorite).await?)
+}
+
+pub async fn set_title(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(change): Json<MediaTitle>,
+) -> ApiResult<StatusCode> {
+    let title = change.title.trim();
+    changed(repository::set_title(&pool, id, (!title.is_empty()).then_some(title)).await?)
 }
 
 pub async fn assign(

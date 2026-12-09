@@ -7,13 +7,15 @@ const ICON_PAGE_SIZE: usize = 16;
 
 const SELECT_ASSET: &str =
     "SELECT id, media_type, album_id, filename, mime_type, size_bytes, width,
-    height, duration_ms, captured_at, added_at, is_favorite, artworks.title AS artwork_title
+    height, duration_ms, captured_at, added_at, is_favorite, media_assets.title,
+    artworks.title AS artwork_title
     FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id WHERE ";
 
 pub async fn list(
     pool: &PgPool,
     filter: AssetFilter,
     before: Option<i32>,
+    title: Option<&str>,
 ) -> Result<(Vec<MediaAsset>, Option<i32>), sqlx::Error> {
     let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
     let icons = matches!(filter, AssetFilter::Icons);
@@ -36,20 +38,20 @@ pub async fn list(
                 .push_bind(ICONS_ALBUM)
                 .push(")");
         }
-        AssetFilter::Artworks { title, person_id } => {
+        AssetFilter::Artworks { person_id } => {
             query.push("artworks.media_asset_id IS NOT NULL");
-            if let Some(title) = title {
-                query
-                    .push(" AND strpos(lower(artworks.title), lower(")
-                    .push_bind(title)
-                    .push(")) > 0");
-            }
             if let Some(person_id) = person_id {
                 query
                     .push(" AND artworks.person_id = ")
                     .push_bind(person_id);
             }
         }
+    }
+    if let Some(title) = title {
+        query
+            .push(" AND strpos(lower(COALESCE(media_assets.title, artworks.title, media_assets.filename)), lower(")
+            .push_bind(title)
+            .push(")) > 0");
     }
     if let Some(id) = before {
         query.push(" AND id < ").push_bind(id);
@@ -155,6 +157,15 @@ pub async fn rename_icon(pool: &PgPool, id: i32, filename: &str) -> Result<bool,
     .bind(ICONS_ALBUM)
     .execute(pool)
     .await?;
+    Ok(result.rows_affected() != 0)
+}
+
+pub async fn set_title(pool: &PgPool, id: i32, title: Option<&str>) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE media_assets SET title = $2 WHERE id = $1")
+        .bind(id)
+        .bind(title)
+        .execute(pool)
+        .await?;
     Ok(result.rows_affected() != 0)
 }
 

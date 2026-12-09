@@ -49,10 +49,8 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
     QUrlQuery query;
     query.addQueryItem("filter", filterValue(filter));
     if (filter == MediaAssetFilter::Album) query.addQueryItem("album_id", QString::number(albumId));
-    if (filter == MediaAssetFilter::Artworks) {
-        if (!title.isEmpty()) query.addQueryItem("title", QString::fromLatin1(QUrl::toPercentEncoding(title)));
-        if (personId) query.addQueryItem("person_id", QString::number(personId));
-    }
+    if (!title.isEmpty()) query.addQueryItem("title", QString::fromLatin1(QUrl::toPercentEncoding(title)));
+    if (filter == MediaAssetFilter::Artworks && personId) query.addQueryItem("person_id", QString::number(personId));
     if (before) query.addQueryItem("before", QString::number(before));
     url.setQuery(query);
     auto *reply = manager.get(QNetworkRequest(url));
@@ -77,7 +75,7 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
                 asset["media_type"].toString(),
                 asset["duration_ms"].toInteger(), asset["is_favorite"].toBool(),
                 QDateTime::fromString(asset["added_at"].toString(), Qt::ISODate).toLocalTime().date(),
-                std::move(icon), asset["artwork_title"].toString()});
+                std::move(icon), asset["artwork_title"].toString(), asset["title"].toString()});
         }
         received(std::move(page));
     });
@@ -186,6 +184,10 @@ void ApiClient::getMediaThumbnail(const int id, QObject &context, std::function<
 void ApiClient::renameMediaIcon(const int id, const QString &filename, QObject &context, LoadFinished finished) {
     sendFileChange(buildUrl(assetPath(id) + "/filename"), "PATCH", {{"filename", filename}},
                    context, std::move(finished));
+}
+
+void ApiClient::setMediaAssetTitle(const int id, const QString &title, QObject &context, LoadFinished finished) {
+    sendFileChange(buildUrl(assetPath(id) + "/title"), "PATCH", {{"title", title}}, context, std::move(finished));
 }
 
 QUrl ApiClient::mediaAssetUrl(const int id) {

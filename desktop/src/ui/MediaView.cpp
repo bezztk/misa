@@ -36,6 +36,7 @@
 namespace {
 constexpr CoverCardLayout mediaCardLayout{
     .imageSize = {220, 330},
+    .textHeight = 78,
     .twoLineTitle = true,
     .hoverOutline = true
 };
@@ -51,12 +52,21 @@ enum MediaRole {
     GenresRole
 };
 
+QColor mediaRatingColor(const MediaRating rating) {
+    switch (rating) {
+        case MediaRating::Disappointing: return Theme::color("ratingDisappointing");
+        case MediaRating::WorthWatching: return Theme::color("ratingWorthwhile");
+        case MediaRating::Outstanding: return Theme::color("ratingOutstanding");
+        case MediaRating::Average:
+        default: return Theme::color("textSecondary");
+    }
+}
+
 class MediaCardDelegate final : public QStyledItemDelegate {
 public:
-    MediaCardDelegate(QListWidget *grid, const std::vector<MetadataItem> &ratingOptions)
+    explicit MediaCardDelegate(QListWidget *grid)
         : QStyledItemDelegate(grid),
-          placeholder(grid->style()->standardIcon(QStyle::SP_MediaPlay)),
-          ratingOptions(ratingOptions) {}
+          placeholder(grid->style()->standardIcon(QStyle::SP_MediaPlay)) {}
 
     void clearPosters() { posters.clear(); }
 
@@ -75,38 +85,23 @@ public:
         const QString year = index.data(YearRole).toString();
         const QString mediaType = index.data(MediaTypeRole).toString() == "tv" ? "Serie" : "Film";
         const QString caption = year.isEmpty() ? mediaType : QString("%1 · %2").arg(year, mediaType);
+        const auto rating = static_cast<MediaRating>(index.data(RatingRole).toInt());
         paintCoverCard(*painter, option, poster, placeholder,
-            index.data(Qt::DisplayRole).toString(), caption, mediaCardLayout);
-
-        const QRect textArea = coverCardTextArea(option.rect.topLeft(), mediaCardLayout)
-            .translated(0, mediaCardLayout.extraTitleHeight());
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing);
-        QFont metaFont = option.font;
-        metaFont.setPixelSize(Theme::metric("fontCaption"));
-        painter->setFont(metaFont);
+            index.data(Qt::DisplayRole).toString(), caption, mediaCardLayout, mediaRatingColor(rating));
 
         const MediaWatchStatus status = mediaWatchStatus(index.data(WatchStatusRole).toInt());
-        const QRect statusRow(textArea.left(), textArea.top() + 52, textArea.width(), 17);
         if (!status.text.isEmpty()) {
-            painter->setBrush(status.color);
-            painter->setPen(Qt::NoPen);
-            painter->drawEllipse(QPointF(statusRow.left() + 3, statusRow.center().y()), 3, 3);
+            const QRect textArea = coverCardTextArea(option.rect.topLeft(), mediaCardLayout)
+                .translated(0, mediaCardLayout.extraTitleHeight());
+            const QRect statusRow(textArea.left(), textArea.top() + 52, textArea.width(), 17);
+            QFont statusFont = option.font;
+            statusFont.setPixelSize(Theme::metric("fontCaption") + 1);
+            painter->save();
+            painter->setFont(statusFont);
             painter->setPen(status.color);
-            painter->drawText(statusRow.adjusted(11, 0, 0, 0), coverCardTextFlags, status.text);
+            painter->drawText(statusRow, coverCardTextFlags, status.text);
+            painter->restore();
         }
-
-        const int ratingId = index.data(RatingRole).toInt();
-        const auto rating = std::find_if(ratingOptions.begin(), ratingOptions.end(),
-            [ratingId](const MetadataItem &option) { return option.id == ratingId; });
-        if (rating != ratingOptions.end()) {
-            painter->setPen(Theme::color("mediaWarning"));
-            painter->drawText(
-                QRect(textArea.left(), textArea.top() + 72, textArea.width(), 17),
-                coverCardTextFlags, rating->displayName.value()
-            );
-        }
-        painter->restore();
     }
 
 private:
@@ -134,7 +129,6 @@ private:
     }
 
     QIcon placeholder;
-    const std::vector<MetadataItem> &ratingOptions;
     mutable QCache<QString, QPixmap> posters{32 * 1024};
 };
 }
@@ -213,7 +207,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     grid->setEditTriggers(QAbstractItemView::NoEditTriggers);
     grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    grid->setItemDelegate(new MediaCardDelegate(grid, apiClient.metadata().mediaRatings));
+    grid->setItemDelegate(new MediaCardDelegate(grid));
     grid->setGridSize(mediaCardLayout.gridSize());
     grid->viewport()->setMouseTracking(true);
     grid->viewport()->installEventFilter(this);
@@ -230,9 +224,6 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     connect(typeFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
     connect(watchStatusFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
     connect(genreFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
-    connect(&apiClient, &ApiClient::metadataReceived, grid, [this] {
-        grid->viewport()->update();
-    });
     connect(grid, &QListWidget::customContextMenuRequested,
             this, &MediaView::showCardContextMenu);
     connect(&apiClient, &ApiClient::mediaReceived, this,
