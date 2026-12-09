@@ -810,7 +810,6 @@ CREATE TABLE products
     id            INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     category_id   INT REFERENCES product_categories (id) ON DELETE RESTRICT,
     name          text NOT NULL,
-    brand         text,
     image_id      INT REFERENCES media_assets (id) ON DELETE SET NULL,
     rating        INT CHECK (rating BETWEEN 1 AND 5),
     rating_reason text

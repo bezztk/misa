@@ -31,7 +31,6 @@ pub struct Product {
 pub struct ProductFields {
     pub category_id: Option<i32>,
     pub name: String,
-    pub brand: Option<String>,
     pub rating: Option<i32>,
     pub rating_reason: Option<String>,
 }
@@ -74,7 +73,6 @@ pub struct ShoppingListItem {
     pub id: i32,
     pub product_id: i32,
     pub name: String,
-    pub brand: Option<String>,
     pub quantity: Option<i32>,
     pub quantity_unit: Option<String>,
 }

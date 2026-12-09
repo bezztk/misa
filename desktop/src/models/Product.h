@@ -8,7 +8,6 @@ struct Product {
     int id = 0;
     int categoryId = 0;
     QString name;
-    QString brand;
     int imageId = 0;
     int rating = 0;
     QString ratingReason;
@@ -44,7 +43,6 @@ struct ShoppingListItem {
     int id;
     int productId;
     QString name;
-    QString brand;
     int quantity = 0;
     QString quantityUnit;
 };

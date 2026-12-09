@@ -2,7 +2,6 @@
 
 #include "../models/Product.h"
 
-#include <QHash>
 #include <QSet>
 #include <QWidget>
 
@@ -20,7 +19,6 @@ class ShoppingView final : public QWidget {
 public:
     explicit ShoppingView(ApiClient &apiClient, QWidget *parent = nullptr);
 
-    void createProduct();
     void createCategory();
     void createDecision();
 
@@ -42,14 +40,14 @@ private:
     void renderShoppingList();
     void renderDecisions(int selectedId);
     void renderDecisionDetail();
-    void appendCatalogProductRow(const ProductSummary &entry);
+    void appendCatalogProductRow(const ProductSummary &entry, const QString &categoryName);
     QWidget *createDecisionCard(const ProductSummary &entry, int decisionId, const QString &note, QWidget *parent);
     QWidget *createProductImage(int imageId, QWidget *parent, const QSize &size);
     void attachProductMenu(QWidget &row, const Product &product, int decisionId = 0, const QString &note = {});
     void showProductMenu(const Product &product, int decisionId, const QString &note, const QPoint &position);
     void changeProductImage(int productId, bool remove);
     void showDecisionMenu(const PurchaseDecision &decision, const QPoint &position);
-    void openProductEditor(int id);
+    void openProductEditor(int id, int categoryId = 0);
     void openProductSourcesEditor(int id);
     void showEditorWithCategories(Product product);
     void deleteProduct(const Product &product);
@@ -67,7 +65,6 @@ private:
     ApiClient &apiClient;
     std::vector<ProductSummary> products;
     std::vector<ProductCategory> categories;
-    QHash<int, QString> categoryPaths;
     std::vector<ShoppingListItem> shoppingItems;
     std::vector<PurchaseDecision> decisions;
     QSet<int> changingShoppingItems;
@@ -76,7 +73,6 @@ private:
     QVBoxLayout *shoppingRows;
     QVBoxLayout *decisionRows;
     QTreeWidget *decisionNav;
-    QWidget *productHeader;
     QLineEdit *search;
     QTreeWidget *categoryTree;
     QLabel *productStatus;

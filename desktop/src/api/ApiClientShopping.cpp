@@ -17,7 +17,6 @@ Product parseProduct(const QJsonObject &data) {
         .id = data.value("id").toInt(),
         .categoryId = data.value("category_id").toInt(),
         .name = data.value("name").toString(),
-        .brand = data.value("brand").toString(),
         .imageId = data.value("image_id").toInt(),
         .rating = data.value("rating").toInt(),
         .ratingReason = data.value("rating_reason").toString()
@@ -143,7 +142,6 @@ void ApiClient::saveProduct(const Product &product, QObject &context, std::funct
     const QJsonObject body{
         {"category_id", optionalId(product.categoryId)},
         {"name", product.name},
-        {"brand", optionalText(product.brand)},
         {"rating", optionalId(product.rating)},
         {"rating_reason", optionalText(product.ratingReason)}
     };
@@ -202,7 +200,7 @@ void ApiClient::getShoppingList(QObject &context,
         for (const auto &value : data.array()) {
             const auto item = value.toObject();
             items.push_back({item.value("id").toInt(), item.value("product_id").toInt(),
-                             item.value("name").toString(), item.value("brand").toString(),
+                             item.value("name").toString(),
                              item.value("quantity").toInt(), item.value("quantity_unit").toString()});
         }
         finished(std::move(items));

@@ -42,7 +42,6 @@ private:
     QDialogButtonBox *buttons;
     QLabel *status;
     QLineEdit *name;
-    QLineEdit *brand;
     QComboBox *category;
     QComboBox *rating;
     QPlainTextEdit *ratingReason;
@@ -65,15 +64,9 @@ ProductEditDialog::ProductEditDialog(QWidget *parent, ApiClient &apiClient, Prod
     auto *form = new QFormLayout;
     contentLayout->addLayout(form);
 
-    const auto textField = [this, form](const QString &label, const QString &initial) {
-        auto *field = new QLineEdit(initial, formContents);
-        field->setClearButtonEnabled(true);
-        form->addRow(label, field);
-        return field;
-    };
-
-    name = textField("Produktname", product.name);
-    brand = textField("Marke", product.brand);
+    name = new QLineEdit(product.name, formContents);
+    name->setClearButtonEnabled(true);
+    form->addRow("Produktname", name);
     category = new QComboBox(formContents);
     category->addItem("Keine Kategorie", 0);
     const auto paths = productCategoryPaths(categories);
@@ -141,7 +134,6 @@ void ProductEditDialog::save() {
         return;
     }
 
-    product.brand = brand->text().trimmed();
     product.categoryId = category->currentData().toInt();
     product.rating = rating->currentData().toInt();
     product.ratingReason = ratingReason->toPlainText();

@@ -41,7 +41,7 @@ pub async fn delete_category(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error
 
 pub async fn list_products(pool: &PgPool) -> Result<Vec<ProductSummary>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT product.id, product.category_id, product.name, product.brand,
+        "SELECT product.id, product.category_id, product.name,
                 product.rating, product.rating_reason, product.image_id,
                 sources.lowest_price, COALESCE(sources.entries, '[]'::jsonb) AS sources
          FROM products product
@@ -59,7 +59,7 @@ pub async fn list_products(pool: &PgPool) -> Result<Vec<ProductSummary>, sqlx::E
 
 pub async fn get_product(pool: &PgPool, id: i32) -> Result<Option<ProductDetails>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT product.id, product.category_id, product.name, product.brand,
+        "SELECT product.id, product.category_id, product.name,
                 product.rating, product.rating_reason, product.image_id,
                 COALESCE((
                     SELECT jsonb_agg(to_jsonb(source) || jsonb_build_object('price', source.price::text) ORDER BY source.id)
@@ -76,8 +76,8 @@ pub async fn create_product(pool: &PgPool, fields: &ProductFields) -> Result<i32
     let mut transaction = pool.begin().await?;
     let id = entity_repository::create_entity(&mut transaction, EntityType::Product).await?;
     sqlx::query(
-        "INSERT INTO products (id, category_id, name, brand, rating, rating_reason)
-         SELECT $1, category_id, name, brand, rating, rating_reason
+        "INSERT INTO products (id, category_id, name, rating, rating_reason)
+         SELECT $1, category_id, name, rating, rating_reason
          FROM jsonb_populate_record(NULL::products, $2)",
     )
     .bind(id)
@@ -107,7 +107,7 @@ pub async fn update_product(
 
     let saved = sqlx::query_scalar::<_, Json<Value>>(
         "UPDATE products
-         SET category_id = input.category_id, name = input.name, brand = input.brand,
+         SET category_id = input.category_id, name = input.name,
              rating = input.rating, rating_reason = input.rating_reason
          FROM jsonb_populate_record(NULL::products, $2) AS input
          WHERE products.id = $1
@@ -207,7 +207,7 @@ pub async fn update_product_sources(
 
 pub async fn list_shopping_items(pool: &PgPool) -> Result<Vec<ShoppingListItem>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT item.id, item.product_id, product.name, product.brand, item.quantity, item.quantity_unit
+        "SELECT item.id, item.product_id, product.name, item.quantity, item.quantity_unit
          FROM shopping_list_items item
          JOIN products product ON product.id = item.product_id
          WHERE item.status = 0
