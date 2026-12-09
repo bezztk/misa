@@ -23,13 +23,13 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QStyledItemDelegate>
 #include <QTableWidget>
 #include <QTabBar>
 #include <QTabWidget>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -188,26 +188,41 @@ void addDivider(QVBoxLayout &layout, QWidget *parent, const bool betweenExpressi
 
 LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
-    auto *layout = new QVBoxLayout(this);
     const int inset = Theme::metric("spaceLg");
-    layout->setContentsMargins(inset, inset, inset, inset);
+    auto *viewLayout = new QVBoxLayout(this);
+    viewLayout->setContentsMargins(inset, 0, 0, 0);
+    auto *splitter = new WorkspaceSplitter(Qt::Horizontal, this);
+    viewLayout->addWidget(splitter);
+
+    auto *left = new QWidget(splitter);
+    auto *layout = new QVBoxLayout(left);
+    layout->setContentsMargins(0, inset, 0, inset);
     layout->setSpacing(Theme::metric("spaceSm"));
+    splitter->addWidget(left);
 
     auto *toolbar = new QHBoxLayout;
+    toolbar->setContentsMargins(0, 0, inset, 0);
     search = addSearchField(*toolbar, "In Deutsch, Englisch und Türkisch suchen");
-    auto *toggle = new QToolButton(this);
-    toggle->setIcon(Icons::get(Icons::Sidebar));
-    toggle->setIconSize(Theme::iconSize("iconStandard"));
-    toggle->setFixedSize(Theme::iconSize("formFieldHeight"));
-    toggle->setAutoRaise(true);
-    toggle->setToolTip("Detailbereich ein- oder ausklappen");
-    toggle->setAccessibleName(toggle->toolTip());
-    toggle->setCheckable(true);
-    toggle->setChecked(true);
-    toolbar->addWidget(toggle);
+    search->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     layout->addLayout(toolbar);
 
-    auto *filters = new QHBoxLayout;
+    auto *filterScroll = new QScrollArea(left);
+    filterScroll->setWidgetResizable(true);
+    filterScroll->setFrameShape(QFrame::NoFrame);
+    filterScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    filterScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    filterScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
+    const int filterHeight = Theme::metric("formFieldHeight");
+    filterScroll->setFixedHeight(filterHeight);
+    auto *scrollBar = filterScroll->horizontalScrollBar();
+    connect(scrollBar, &QScrollBar::rangeChanged, filterScroll,
+            [filterScroll, scrollBar, filterHeight](const int min, const int max) {
+        filterScroll->setFixedHeight(filterHeight + (min < max ? scrollBar->sizeHint().height() : 0));
+    });
+
+    auto *filterContent = new QWidget;
+    auto *filters = new QHBoxLayout(filterContent);
+    filters->setContentsMargins(0, 0, inset, 0);
     filters->setSpacing(Theme::metric("spaceXs"));
     typeFilter = addFilterComboBox(*filters, "Ausdruckstyp");
     partOfSpeechFilter = addFilterComboBox(*filters, "Wortart");
@@ -230,14 +245,13 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
         connect(filter, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); });
     }
     filters->addStretch();
-    layout->addLayout(filters);
+    filterScroll->setWidget(filterContent);
+    layout->addWidget(filterScroll);
 
-    listMessage = detailLabel("Ausdrücke werden geladen …", this, "fontCaption", "textSecondary");
+    listMessage = detailLabel("Ausdrücke werden geladen …", left, "fontCaption", "textSecondary");
     layout->addWidget(listMessage);
 
-    auto *splitter = new WorkspaceSplitter(Qt::Horizontal, this);
-    layout->addWidget(splitter, 1);
-    table = new QTableWidget(0, headers.size(), splitter);
+    table = new QTableWidget(0, headers.size(), left);
     table->setHorizontalHeaderLabels(headers);
     table->setAccessibleName("Ausdrücke");
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -262,7 +276,7 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
         menu.addAction(Icons::get(Icons::Add), "Ausdruck erstellen", this, &LanguageView::createExpression);
         menu.exec(table->viewport()->mapToGlobal(position));
     });
-    splitter->addWidget(table);
+    layout->addWidget(table, 1);
 
     details = new QScrollArea(splitter);
     details->setMinimumWidth(245);
@@ -275,7 +289,6 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     splitter->setSizes({680, 330});
     splitter->setStretchFactor(0, 1);
     splitter->setStretchFactor(1, 0);
-    connect(toggle, &QToolButton::toggled, details, &QWidget::setVisible);
 
     connect(search, &QLineEdit::textChanged, this, [this] { applyFilters(); });
     connect(table, &QTableWidget::currentCellChanged, this, [this] { loadSelection(); });
