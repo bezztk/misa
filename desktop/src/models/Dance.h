@@ -4,6 +4,7 @@
 #include <QSize>
 #include <QString>
 
+#include <optional>
 #include <vector>
 
 struct DanceGenre {
@@ -12,7 +13,7 @@ struct DanceGenre {
 };
 
 struct DanceCard {
-    int id;
+    int entityId;
     QString name;
     int thumbnailAssetId;
 };
@@ -30,7 +31,12 @@ struct DanceTempo {
 };
 
 struct DanceDetails {
+    int entityId;
     QString name;
+    bool isFavorite;
+    int currentLevelId;
+    std::optional<int> targetLevelId;
+    std::optional<QString> notes;
     std::vector<DanceTempo> tempos;
 };
 

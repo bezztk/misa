@@ -1,5 +1,18 @@
-use crate::models::dance::{DanceCard, DanceDetails, DanceGenre, DanceTempo, DanceVideo};
+use crate::models::dance::{
+    DanceCard, DanceDetails, DanceFields, DanceGenre, DanceMasteryLevel, DanceTempo, DanceVideo,
+};
+use crate::models::entity::EntityType;
+use crate::repositories::entity_repository;
+use serde_json::json;
 use sqlx::{PgConnection, PgPool};
+
+const FIELD_NAMES: [&str; 5] = [
+    "name",
+    "is_favorite",
+    "current_level_id",
+    "target_level_id",
+    "notes",
+];
 
 pub async fn genres(pool: &PgPool) -> Result<Vec<DanceGenre>, sqlx::Error> {
     sqlx::query_as("SELECT id, name FROM dance_genres ORDER BY id")
@@ -7,9 +20,15 @@ pub async fn genres(pool: &PgPool) -> Result<Vec<DanceGenre>, sqlx::Error> {
         .await
 }
 
+pub async fn mastery_levels(pool: &PgPool) -> Result<Vec<DanceMasteryLevel>, sqlx::Error> {
+    sqlx::query_as("SELECT id, name, description FROM dance_mastery_levels ORDER BY id")
+        .fetch_all(pool)
+        .await
+}
+
 pub async fn cards(pool: &PgPool, genre_id: Option<i32>) -> Result<Vec<DanceCard>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT d.id, d.name, preview.asset_id AS thumbnail_asset_id
+        "SELECT d.entity_id, d.name, preview.asset_id AS thumbnail_asset_id
          FROM dances d
          LEFT JOIN LATERAL (
              SELECT a.id AS asset_id
@@ -17,24 +36,27 @@ pub async fn cards(pool: &PgPool, genre_id: Option<i32>) -> Result<Vec<DanceCard
              JOIN dance_videos v ON v.recording_id = r.id
              JOIN dance_cameras c ON c.id = v.camera_id
              JOIN media_assets a ON a.id = v.media_asset_id
-             WHERE r.dance_id = d.id AND c.code IN ('c01', 'c02')
+             WHERE r.dance_id = d.entity_id AND c.code IN ('c01', 'c02')
                AND a.media_type = 'video' AND a.thumbnail IS NOT NULL
              ORDER BY c.code, r.bpm, r.id
              LIMIT 1
          ) preview ON TRUE
          WHERE $1::integer IS NULL OR d.genre_id = $1
-         ORDER BY d.genre_id, d.dance_type_id, d.choreography_code, d.id",
+         ORDER BY d.genre_id, d.dance_type_id, d.choreography_code, d.entity_id",
     )
     .bind(genre_id)
     .fetch_all(pool)
     .await
 }
 
-pub async fn details(pool: &PgPool, id: i32) -> Result<Option<DanceDetails>, sqlx::Error> {
-    let Some(name) = sqlx::query_scalar("SELECT name FROM dances WHERE id = $1")
-        .bind(id)
-        .fetch_optional(pool)
-        .await?
+pub async fn details(pool: &PgPool, entity_id: i32) -> Result<Option<DanceDetails>, sqlx::Error> {
+    let Some(fields) = sqlx::query_as(
+        "SELECT name, is_favorite, current_level_id, target_level_id, notes
+         FROM dances WHERE entity_id = $1",
+    )
+    .bind(entity_id)
+    .fetch_optional(pool)
+    .await?
     else {
         return Ok(None);
     };
@@ -65,7 +87,7 @@ pub async fn details(pool: &PgPool, id: i32) -> Result<Option<DanceDetails>, sql
          FROM videos v JOIN selected s ON s.recording_id = v.recording_id
          ORDER BY v.bpm, v.camera",
     )
-    .bind(id)
+    .bind(entity_id)
     .fetch_all(pool)
     .await?;
 
@@ -80,14 +102,69 @@ pub async fn details(pool: &PgPool, id: i32) -> Result<Option<DanceDetails>, sql
             });
         }
     }
-    Ok(Some(DanceDetails { name, tempos }))
+    Ok(Some(DanceDetails {
+        entity_id,
+        fields,
+        tempos,
+    }))
+}
+
+pub async fn update(
+    pool: &PgPool,
+    entity_id: i32,
+    fields: &DanceFields,
+) -> Result<bool, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let Some(previous) = sqlx::query_as::<_, DanceFields>(
+        "SELECT name, is_favorite, current_level_id, target_level_id, notes
+         FROM dances WHERE entity_id = $1 FOR UPDATE",
+    )
+    .bind(entity_id)
+    .fetch_optional(&mut *transaction)
+    .await?
+    else {
+        return Ok(false);
+    };
+
+    sqlx::query(
+        "UPDATE dances
+         SET name = $2, is_favorite = $3, current_level_id = $4, target_level_id = $5, notes = $6
+         WHERE entity_id = $1",
+    )
+    .bind(entity_id)
+    .bind(&fields.name)
+    .bind(fields.is_favorite)
+    .bind(fields.current_level_id)
+    .bind(fields.target_level_id)
+    .bind(&fields.notes)
+    .execute(&mut *transaction)
+    .await?;
+
+    let old = json!(previous);
+    let new = json!(fields);
+    for (index, field) in FIELD_NAMES.into_iter().enumerate() {
+        if old[field] != new[field] {
+            entity_repository::create_field_version(
+                &mut transaction,
+                entity_id,
+                EntityType::Dance,
+                index as i32 + 1,
+                old[field].clone(),
+                new[field].clone(),
+            )
+            .await?;
+        }
+    }
+
+    transaction.commit().await?;
+    Ok(true)
 }
 
 #[derive(sqlx::FromRow)]
 pub struct CatalogEntry {
     pub genre_id: i32,
     pub dance_type_id: i32,
-    pub dance_id: Option<i32>,
+    pub dance_entity_id: Option<i32>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -104,7 +181,7 @@ pub async fn catalog_entry(
     choreography: &str,
 ) -> Result<Option<CatalogEntry>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT g.id AS genre_id, t.id AS dance_type_id, d.id AS dance_id
+        "SELECT g.id AS genre_id, t.id AS dance_type_id, d.entity_id AS dance_entity_id
          FROM dance_genres g CROSS JOIN dance_types t
          LEFT JOIN dances d ON d.genre_id = g.id AND d.dance_type_id = t.id
                            AND d.choreography_code = $3
@@ -125,14 +202,14 @@ pub async fn cameras(connection: &mut PgConnection) -> Result<Vec<(String, i32)>
 
 pub async fn find_recording(
     connection: &mut PgConnection,
-    dance_id: i32,
+    dance_entity_id: i32,
     dancer: &str,
     music: &str,
 ) -> Result<Option<i32>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT id FROM dance_recordings WHERE dance_id = $1 AND dancer_code = $2 AND music_code = $3",
     )
-    .bind(dance_id)
+    .bind(dance_entity_id)
     .bind(dancer)
     .bind(music)
     .fetch_optional(connection)
@@ -159,21 +236,24 @@ pub async fn insert_dance(
     choreography: &str,
     name: &str,
 ) -> Result<i32, sqlx::Error> {
-    sqlx::query_scalar(
-        "INSERT INTO dances (genre_id, dance_type_id, choreography_code, name)
-         VALUES ($1, $2, $3, $4) RETURNING id",
+    let entity_id = entity_repository::create_entity(connection, EntityType::Dance).await?;
+    sqlx::query(
+        "INSERT INTO dances (entity_id, genre_id, dance_type_id, choreography_code, name)
+         VALUES ($1, $2, $3, $4, $5)",
     )
+    .bind(entity_id)
     .bind(entry.genre_id)
     .bind(entry.dance_type_id)
     .bind(choreography)
     .bind(name)
-    .fetch_one(connection)
-    .await
+    .execute(connection)
+    .await?;
+    Ok(entity_id)
 }
 
 pub async fn insert_recording(
     connection: &mut PgConnection,
-    dance_id: i32,
+    dance_entity_id: i32,
     dancer: &str,
     music: &str,
     bpm: i32,
@@ -182,7 +262,7 @@ pub async fn insert_recording(
         "INSERT INTO dance_recordings (dance_id, dancer_code, music_code, bpm)
          VALUES ($1, $2, $3, $4) RETURNING id",
     )
-    .bind(dance_id)
+    .bind(dance_entity_id)
     .bind(dancer)
     .bind(music)
     .bind(bpm)

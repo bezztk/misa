@@ -45,15 +45,15 @@ void ApiClient::getDanceCards(const int genreId, QObject &context,
         std::vector<DanceCard> cards;
         for (const auto &value : response.array()) {
             const auto item = value.toObject();
-            cards.push_back({item["id"].toInt(), item["name"].toString(), item["thumbnail_asset_id"].toInt()});
+            cards.push_back({item["entity_id"].toInt(), item["name"].toString(), item["thumbnail_asset_id"].toInt()});
         }
         received(std::move(cards));
     });
 }
 
-void ApiClient::getDanceDetails(const int id, QObject &context,
+void ApiClient::getDanceDetails(const int entityId, QObject &context,
                                 std::function<void(std::optional<DanceDetails>)> received) {
-    auto *reply = manager.get(QNetworkRequest(buildUrl("/dances/" + QString::number(id))));
+    auto *reply = manager.get(QNetworkRequest(buildUrl("/dances/" + QString::number(entityId))));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
         QJsonDocument response;
@@ -62,7 +62,17 @@ void ApiClient::getDanceDetails(const int id, QObject &context,
             return;
         }
         const auto item = response.object();
-        DanceDetails details{.name = item["name"].toString(), .tempos = {}};
+        const auto targetLevel = item["target_level_id"];
+        const auto notes = item["notes"];
+        DanceDetails details{
+            .entityId = item["entity_id"].toInt(),
+            .name = item["name"].toString(),
+            .isFavorite = item["is_favorite"].toBool(),
+            .currentLevelId = item["current_level_id"].toInt(),
+            .targetLevelId = targetLevel.isDouble() ? std::optional{targetLevel.toInt()} : std::nullopt,
+            .notes = notes.isString() ? std::optional{notes.toString()} : std::nullopt,
+            .tempos = {},
+        };
         for (const auto &value : item["tempos"].toArray()) {
             const auto row = value.toObject();
             DanceTempo tempo{.bpm = row["bpm"].toInt(), .videos = {}};

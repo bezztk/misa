@@ -311,16 +311,16 @@ void DanceView::loadCards() {
         cardsNotice->hide();
         for (const auto &card : *result) {
             auto *item = new QListWidgetItem(card.name, cards);
-            item->setData(Qt::UserRole, card.id);
+            item->setData(Qt::UserRole, card.entityId);
             item->setData(thumbnailRole, card.thumbnailAssetId);
         }
     });
 }
 
 void DanceView::openDetails(const QListWidgetItem &card) {
-    const int id = card.data(Qt::UserRole).toInt();
-    if (activeDanceId == id) return;
-    activeDanceId = id;
+    const int entityId = card.data(Qt::UserRole).toInt();
+    if (activeDanceEntityId == entityId) return;
+    activeDanceEntityId = entityId;
     showTempo(-1);
     tempos.clear();
     {
@@ -337,11 +337,11 @@ void DanceView::openDetails(const QListWidgetItem &card) {
         splitter->setSizes({splitter->width() - width, width});
     }
     detail->verticalScrollBar()->setValue(0);
-    apiClient.getDanceDetails(id, *this,
+    apiClient.getDanceDetails(entityId, *this,
         [this, revision = ++detailRevision](std::optional<DanceDetails> result) {
             if (revision != detailRevision) return;
             if (!result) {
-                activeDanceId = 0;
+                activeDanceEntityId = 0;
                 detailNotice->setText("Tanzdetails konnten nicht geladen werden.");
                 return;
             }
@@ -366,7 +366,7 @@ void DanceView::openDetails(const QListWidgetItem &card) {
 
 void DanceView::closeDetails() {
     ++detailRevision;
-    activeDanceId = 0;
+    activeDanceEntityId = 0;
     showTempo(-1);
     tempos.clear();
     if (!detail->isHidden()) detailWidth = splitter->sizes().at(1);

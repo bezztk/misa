@@ -244,16 +244,16 @@ async fn process_recording(
                 key.genre, key.dance_type
             )
         })?;
-    if key.dance_type == "sBM" && catalog.dance_id.is_none() {
+    if key.dance_type == "sBM" && catalog.dance_entity_id.is_none() {
         return Err(format!(
             "Basic-Tanz {}/{} fehlt im Katalog.",
             key.genre, key.choreography
         )
         .into());
     }
-    let recording_id = match catalog.dance_id {
-        Some(dance_id) => {
-            dances::find_recording(connection, dance_id, &key.dancer, &key.music).await?
+    let recording_id = match catalog.dance_entity_id {
+        Some(entity_id) => {
+            dances::find_recording(connection, entity_id, &key.dancer, &key.music).await?
         }
         None => None,
     };
@@ -322,7 +322,7 @@ async fn publish_recording(
     prepared: Vec<PreparedVideo>,
 ) -> ImportResult<()> {
     let mut tx = connection.begin().await?;
-    let dance_id = match catalog.dance_id {
+    let entity_id = match catalog.dance_entity_id {
         Some(id) => id,
         None => {
             dances::insert_dance(
@@ -337,7 +337,7 @@ async fn publish_recording(
     let recording_id = match recording_id {
         Some(id) => id,
         None => {
-            dances::insert_recording(&mut tx, dance_id, &key.dancer, &key.music, key.bpm).await?
+            dances::insert_recording(&mut tx, entity_id, &key.dancer, &key.music, key.bpm).await?
         }
     };
 

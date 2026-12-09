@@ -58,7 +58,7 @@ private:
     QSet<int> thumbnailRequests;
     quint64 cardsRevision = 0;
     quint64 detailRevision = 0;
-    int activeDanceId = 0;
+    int activeDanceEntityId = 0;
     int detailWidth = 0;
 };
 

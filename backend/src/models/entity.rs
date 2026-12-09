@@ -37,6 +37,7 @@ pub enum EntityType {
     Track = 14,
     JournalEntry = 15,
     Product = 17,
+    Dance = 18,
 }
 
 #[repr(i32)]

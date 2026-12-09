@@ -16,7 +16,8 @@ VALUES (1, 'domain_node'),
        (13, 'person'),
        (14, 'track'),
        (15, 'journal_entry'),
-       (17, 'product');
+       (17, 'product'),
+       (18, 'dance');
 
 CREATE TABLE importance_levels
 (
@@ -175,7 +176,12 @@ VALUES (1, 1, 1, 'name'),
        (65, 17, 3, 'rating_reason'),
        (66, 13, 17, 'birth_date_text'),
        (67, 13, 18, 'death_date_text'),
-       (68, 13, 19, 'deathplace');
+       (68, 13, 19, 'deathplace'),
+       (69, 18, 1, 'name'),
+       (70, 18, 2, 'is_favorite'),
+       (71, 18, 3, 'current_level_id'),
+       (72, 18, 4, 'target_level_id'),
+       (73, 18, 5, 'notes');
 
 CREATE TABLE entity_field_versions
 (
@@ -1208,22 +1214,37 @@ INSERT INTO dance_types (code, name)
 VALUES ('sBM', 'Basic'),
        ('sFM', 'Advanced');
 
+CREATE TABLE dance_mastery_levels
+(
+    id          INT PRIMARY KEY,
+    name        text NOT NULL UNIQUE,
+    description text NOT NULL
+);
+
+INSERT INTO dance_mastery_levels (id, name, description)
+VALUES (0, 'Ungeübt', 'Bewegung noch nicht erlernt.'),
+       (1, 'Nachahmend', 'Ausführung mithilfe einer visuellen Vorlage.'),
+       (2, 'Selbstständig', 'Ausführung ohne Vorlage, aber noch unsicher.'),
+       (3, 'Sicher', 'Kontrollierte, präzise und rhythmische Ausführung.'),
+       (4, 'Routiniert', 'Flüssige, weitgehend automatisierte Ausführung.'),
+       (5, 'Intuitiv', 'Freie Variation, Anpassung und Kombination mit anderen Bewegungen.');
+
 CREATE TABLE dances
 (
-    id                INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    genre_id          INT NOT NULL REFERENCES dance_genres (id),
-    dance_type_id     INT NOT NULL REFERENCES dance_types (id),
-    name              text NOT NULL,
-    choreography_code text NOT NULL,
+    entity_id         INT     PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    genre_id          INT     NOT NULL REFERENCES dance_genres (id),
+    dance_type_id     INT     NOT NULL REFERENCES dance_types (id),
+    name              text    NOT NULL,
+    choreography_code text    NOT NULL,
+    is_favorite       BOOLEAN NOT NULL DEFAULT FALSE,
+    current_level_id  INT     NOT NULL DEFAULT 0 REFERENCES dance_mastery_levels (id),
+    target_level_id   INT     REFERENCES dance_mastery_levels (id),
+    notes             text,
     UNIQUE (genre_id, dance_type_id, choreography_code)
 );
 
-INSERT INTO dances (genre_id, dance_type_id, name, choreography_code)
-SELECT (SELECT id FROM dance_genres WHERE code = seed.genre_code),
-       (SELECT id FROM dance_types WHERE code = 'sBM'),
-       seed.name,
-       seed.choreography_code
-FROM (VALUES ('gBR', 'ch01', 'indian step'),
+WITH catalog_seed (genre_code, choreography_code, name) AS (
+     VALUES ('gBR', 'ch01', 'indian step'),
              ('gBR', 'ch02', 'twist'),
              ('gBR', 'ch03', 'two step'),
              ('gBR', 'ch04', 'roll two step'),
@@ -1322,7 +1343,24 @@ FROM (VALUES ('gBR', 'ch01', 'indian step'),
              ('gJB', 'ch07', 'grand jete'),
              ('gJB', 'ch08', 'passe'),
              ('gJB', 'ch09', 'entrelace'),
-             ('gJB', 'ch10', 'airplane')) AS seed (genre_code, choreography_code, name);
+             ('gJB', 'ch10', 'airplane')
+), dance_seed AS (
+    SELECT nextval(pg_get_serial_sequence('entities', 'id'))::INT AS entity_id,
+           genre.id AS genre_id, dance_type.id AS dance_type_id, seed.name, seed.choreography_code
+    FROM catalog_seed seed
+    JOIN dance_genres genre ON genre.code = seed.genre_code
+    CROSS JOIN dance_types dance_type
+    WHERE dance_type.code = 'sBM'
+), new_entities AS (
+    INSERT INTO entities (id, type_id) OVERRIDING SYSTEM VALUE
+    SELECT dance_seed.entity_id, entity_types.id
+    FROM dance_seed CROSS JOIN entity_types
+    WHERE entity_types.name = 'dance'
+    RETURNING id
+)
+INSERT INTO dances (entity_id, genre_id, dance_type_id, name, choreography_code)
+SELECT seed.entity_id, seed.genre_id, seed.dance_type_id, seed.name, seed.choreography_code
+FROM dance_seed seed JOIN new_entities ON new_entities.id = seed.entity_id;
 
 CREATE TABLE dance_cameras
 (
@@ -1338,7 +1376,7 @@ VALUES ('c01', 'Kamera 01'),
 CREATE TABLE dance_recordings
 (
     id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    dance_id    INT NOT NULL REFERENCES dances (id) ON DELETE CASCADE,
+    dance_id    INT NOT NULL REFERENCES dances (entity_id) ON DELETE CASCADE,
     dancer_code text NOT NULL,
     music_code  text NOT NULL,
     bpm         INT NOT NULL CHECK (bpm > 0),

@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct DanceGenre {
@@ -8,9 +8,25 @@ pub struct DanceGenre {
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct DanceCard {
-    pub id: i32,
+    pub entity_id: i32,
     pub name: String,
     pub thumbnail_asset_id: Option<i32>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct DanceMasteryLevel {
+    pub id: i32,
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Deserialize, Serialize, sqlx::FromRow)]
+pub struct DanceFields {
+    pub name: String,
+    pub is_favorite: bool,
+    pub current_level_id: i32,
+    pub target_level_id: Option<i32>,
+    pub notes: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -30,6 +46,8 @@ pub struct DanceTempo {
 
 #[derive(Serialize)]
 pub struct DanceDetails {
-    pub name: String,
+    pub entity_id: i32,
+    #[serde(flatten)]
+    pub fields: DanceFields,
     pub tempos: Vec<DanceTempo>,
 }

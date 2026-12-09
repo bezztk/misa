@@ -23,8 +23,12 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         )
         .route("/media-assets/album", put(media_asset_handler::assign))
         .route("/dance-genres", get(dance_handler::genres))
+        .route("/dance-mastery-levels", get(dance_handler::mastery_levels))
         .route("/dances", get(dance_handler::cards))
-        .route("/dances/{id}", get(dance_handler::details))
+        .route(
+            "/dances/{entity_id}",
+            get(dance_handler::details).put(dance_handler::update),
+        )
         .route(
             "/artworks",
             post(artwork_handler::create).layer(DefaultBodyLimit::disable()),
