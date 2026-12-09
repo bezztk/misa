@@ -49,7 +49,6 @@ namespace {
 constexpr int trackIdRole = Qt::UserRole;
 constexpr int trackThumbnailSize = 40;
 constexpr int trackLineHeight = 20;
-constexpr int trackDetailsWidth = 120;
 constexpr int uncertainGenreRatingId = 1;
 constexpr int partiallyCertainGenreRatingId = 2;
 
@@ -57,7 +56,6 @@ enum TrackRole {
     TrackChannelRole = Qt::UserRole + 1,
     TrackGenresRole,
     TrackDurationRole,
-    TrackRatingRole,
     TrackRatingIdRole,
     TrackTaskTagsRole,
 };
@@ -78,7 +76,6 @@ QString formatPlaybackTime(const qint64 milliseconds) {
 
 QColor trackRatingColor(const int ratingId) {
     switch (ratingId) {
-        case 1: return Theme::color("trackRatingAverage");
         case 2: return Theme::color("trackRatingWorthListening");
         case 3: return Theme::color("trackRatingOutstanding");
         default: return Theme::color("textSecondary");
@@ -92,7 +89,7 @@ QFont trackDetailFont(QFont font) {
 
 QRect trackRowBounds(const QRect &row) {
     const int padding = Theme::metric("spaceSm");
-    return row.adjusted(Theme::metric("spaceXl"), padding, -padding, -padding);
+    return row.adjusted(Theme::metric("spaceXl"), padding, -Theme::metric("spaceMd"), -padding);
 }
 
 int trackChipInset() {
@@ -133,9 +130,9 @@ void paintTrackChips(QPainter &painter, const TrackChips &chips, const QFontMetr
     }
 }
 
-QRect trackTextRect(const QRect &bounds) {
+QRect trackTextRect(const QRect &bounds, const int durationWidth) {
     const int left = bounds.left() + trackThumbnailSize + Theme::metric("spaceMd");
-    const int right = bounds.right() + 1 - trackDetailsWidth - Theme::metric("spaceSm");
+    const int right = bounds.right() + 1 - durationWidth - Theme::metric("spaceSm");
     return {left, bounds.top(), qMax(0, right - left), trackLineHeight};
 }
 
@@ -186,21 +183,15 @@ public:
         const auto detailFont = trackDetailFont(option.font);
         const QFontMetrics detailMetrics(detailFont);
         const QString duration = index.data(TrackDurationRole).toString();
-        const QString rating = index.data(TrackRatingRole).toString();
+        const int durationWidth = detailMetrics.horizontalAdvance(duration);
         const int lineOffset = trackLineHeight + Theme::metric("spaceTight");
-        const QRect durationRect(bounds.right() + 1 - trackDetailsWidth, bounds.top(),
-                                 trackDetailsWidth, trackLineHeight);
-        const auto detailFlags = Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine;
+        const QRect durationRect(bounds.right() + 1 - durationWidth, bounds.top(),
+                                 durationWidth, bounds.height());
         painter->setFont(detailFont);
         painter->setPen(Theme::color("textSecondary"));
-        painter->drawText(durationRect, detailFlags, duration);
-        auto ratingFont = detailFont;
-        ratingFont.setPixelSize(Theme::metric("fontBody"));
-        painter->setFont(ratingFont);
-        painter->setPen(trackRatingColor(index.data(TrackRatingIdRole).toInt()));
-        painter->drawText(durationRect.translated(0, lineOffset), detailFlags, rating);
+        painter->drawText(durationRect, Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine, duration);
 
-        const QRect titleRow = trackTextRect(bounds);
+        const QRect titleRow = trackTextRect(bounds, durationWidth);
         const auto tags = index.data(TrackTaskTagsRole).value<TrackChips>();
         const int chipGap = Theme::metric("spaceXs");
         const int titleGap = Theme::metric("spaceSm");
@@ -218,7 +209,7 @@ public:
         const int titleLimit = titleRow.width() - reservedForTags;
         const QString title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, titleLimit);
         painter->setFont(titleFont);
-        painter->setPen(option.palette.text().color());
+        painter->setPen(trackRatingColor(index.data(TrackRatingIdRole).toInt()));
         painter->drawText(titleRow, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, title);
 
         painter->setFont(detailFont);
@@ -925,9 +916,13 @@ void MusicView::renderPlaybackOrder() {
         item->setData(trackIdRole, track.id);
         item->setData(TrackChannelRole, track.channelName);
         item->setData(TrackDurationRole, formatPlaybackTime(qint64(track.durationSeconds) * 1000));
+        item->setData(TrackRatingIdRole, track.ratingId.value_or(0));
 
         TrackChips genres;
         QStringList labels;
+        if (const int ratingIndex = ratingFilter->findData(track.ratingId.value_or(0)); track.ratingId && ratingIndex >= 0) {
+            labels.append(ratingFilter->itemText(ratingIndex));
+        }
         for (const auto &genre : track.genres) {
             const int group = GenreChipStyle::groupForParent(genre.parentName);
             QColor accent(GenreChipStyle::groups[group].accent);
@@ -966,10 +961,6 @@ void MusicView::renderPlaybackOrder() {
         if (!labels.isEmpty()) {
             item->setData(Qt::AccessibleDescriptionRole, labels.join(" · "));
             item->setToolTip(track.title + '\n' + labels.join('\n'));
-        }
-        if (const int ratingIndex = ratingFilter->findData(track.ratingId.value_or(0)); track.ratingId && ratingIndex >= 0) {
-            item->setData(TrackRatingRole, ratingFilter->itemText(ratingIndex));
-            item->setData(TrackRatingIdRole, *track.ratingId);
         }
         item->setData(Qt::DecorationRole, track.thumbnail);
         visibleTracks.insert(track.id, item);
