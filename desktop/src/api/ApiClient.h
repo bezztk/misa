@@ -260,8 +260,10 @@ public:
 
     void getLanguageData(QObject &context, std::function<void(std::optional<LanguageData>)> received);
     void getDanceGenres(QObject &context, std::function<void(std::optional<std::vector<DanceGenre>>)> received);
+    void getDanceMasteryLevels(QObject &context, std::function<void(std::optional<std::vector<DanceMasteryLevel>>)> received);
     void getDanceCards(int genreId, QObject &context, std::function<void(std::optional<std::vector<DanceCard>>)> received);
     void getDanceDetails(int entityId, QObject &context, std::function<void(std::optional<DanceDetails>)> received);
+    void updateDance(int entityId, const DanceFields &fields, QObject &context, std::function<void(bool)> finished);
     void getExpression(int id, QObject &context, std::function<void(std::optional<ExpressionDetails>)> received);
     void getRelatedExpressions(int id, QObject &context,
                                std::function<void(std::optional<std::vector<Expression>>)> received);

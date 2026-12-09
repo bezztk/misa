@@ -8,6 +8,21 @@
 
 #include <utility>
 
+namespace {
+DanceFields parseDanceFields(const QJsonObject &item) {
+    const auto currentLevel = item["current_level_id"];
+    const auto targetLevel = item["target_level_id"];
+    const auto notes = item["notes"];
+    return {
+        .name = item["name"].toString(),
+        .isFavorite = item["is_favorite"].toBool(),
+        .currentLevelId = currentLevel.isDouble() ? std::optional{currentLevel.toInt()} : std::nullopt,
+        .targetLevelId = targetLevel.isDouble() ? std::optional{targetLevel.toInt()} : std::nullopt,
+        .notes = notes.isString() ? std::optional{notes.toString()} : std::nullopt,
+    };
+}
+}
+
 void ApiClient::getDanceGenres(QObject &context, std::function<void(std::optional<std::vector<DanceGenre>>)> received) {
     auto *reply = manager.get(QNetworkRequest(buildUrl("/dance-genres")));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
@@ -23,6 +38,25 @@ void ApiClient::getDanceGenres(QObject &context, std::function<void(std::optiona
             genres.push_back({item["id"].toInt(), item["name"].toString()});
         }
         received(std::move(genres));
+    });
+}
+
+void ApiClient::getDanceMasteryLevels(QObject &context,
+                                     std::function<void(std::optional<std::vector<DanceMasteryLevel>>)> received) {
+    auto *reply = manager.get(QNetworkRequest(buildUrl("/dance-mastery-levels")));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Beherrschungsgrade laden", response) || !response.isArray()) {
+            received(std::nullopt);
+            return;
+        }
+        std::vector<DanceMasteryLevel> levels;
+        for (const auto &value : response.array()) {
+            const auto item = value.toObject();
+            levels.push_back({item["id"].toInt(), item["name"].toString()});
+        }
+        received(std::move(levels));
     });
 }
 
@@ -45,7 +79,7 @@ void ApiClient::getDanceCards(const int genreId, QObject &context,
         std::vector<DanceCard> cards;
         for (const auto &value : response.array()) {
             const auto item = value.toObject();
-            cards.push_back({item["entity_id"].toInt(), item["name"].toString(), item["thumbnail_asset_id"].toInt()});
+            cards.push_back({item["entity_id"].toInt(), item["thumbnail_asset_id"].toInt(), parseDanceFields(item)});
         }
         received(std::move(cards));
     });
@@ -62,15 +96,9 @@ void ApiClient::getDanceDetails(const int entityId, QObject &context,
             return;
         }
         const auto item = response.object();
-        const auto targetLevel = item["target_level_id"];
-        const auto notes = item["notes"];
         DanceDetails details{
             .entityId = item["entity_id"].toInt(),
-            .name = item["name"].toString(),
-            .isFavorite = item["is_favorite"].toBool(),
-            .currentLevelId = item["current_level_id"].toInt(),
-            .targetLevelId = targetLevel.isDouble() ? std::optional{targetLevel.toInt()} : std::nullopt,
-            .notes = notes.isString() ? std::optional{notes.toString()} : std::nullopt,
+            .fields = parseDanceFields(item),
             .tempos = {},
         };
         for (const auto &value : item["tempos"].toArray()) {
@@ -86,5 +114,24 @@ void ApiClient::getDanceDetails(const int entityId, QObject &context,
             details.tempos.push_back(std::move(tempo));
         }
         received(std::move(details));
+    });
+}
+
+void ApiClient::updateDance(const int entityId, const DanceFields &fields, QObject &context,
+                            std::function<void(bool)> finished) {
+    const QJsonObject body{
+        {"name", fields.name},
+        {"is_favorite", fields.isFavorite},
+        {"current_level_id", fields.currentLevelId ? QJsonValue(*fields.currentLevelId) : QJsonValue::Null},
+        {"target_level_id", fields.targetLevelId ? QJsonValue(*fields.targetLevelId) : QJsonValue::Null},
+        {"notes", fields.notes ? QJsonValue(*fields.notes) : QJsonValue::Null},
+    };
+    QNetworkRequest request(buildUrl(QStringLiteral("/dances/%1").arg(entityId)));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    auto *reply = manager.put(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [reply, finished = std::move(finished)] {
+        finished(reply->error() == QNetworkReply::NoError &&
+                 reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 204);
     });
 }

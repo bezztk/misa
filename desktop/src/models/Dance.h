@@ -12,10 +12,23 @@ struct DanceGenre {
     QString name;
 };
 
+struct DanceMasteryLevel {
+    int id;
+    QString name;
+};
+
+struct DanceFields {
+    QString name;
+    bool isFavorite;
+    std::optional<int> currentLevelId;
+    std::optional<int> targetLevelId;
+    std::optional<QString> notes;
+};
+
 struct DanceCard {
     int entityId;
-    QString name;
     int thumbnailAssetId;
+    DanceFields fields;
 };
 
 struct DanceVideo {
@@ -32,11 +45,7 @@ struct DanceTempo {
 
 struct DanceDetails {
     int entityId;
-    QString name;
-    bool isFavorite;
-    int currentLevelId;
-    std::optional<int> targetLevelId;
-    std::optional<QString> notes;
+    DanceFields fields;
     std::vector<DanceTempo> tempos;
 };
 

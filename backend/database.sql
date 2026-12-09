@@ -1237,7 +1237,7 @@ CREATE TABLE dances
     name              text    NOT NULL,
     choreography_code text    NOT NULL,
     is_favorite       BOOLEAN NOT NULL DEFAULT FALSE,
-    current_level_id  INT     NOT NULL DEFAULT 0 REFERENCES dance_mastery_levels (id),
+    current_level_id  INT     REFERENCES dance_mastery_levels (id),
     target_level_id   INT     REFERENCES dance_mastery_levels (id),
     notes             text,
     UNIQUE (genre_id, dance_type_id, choreography_code)

@@ -9,8 +9,10 @@ pub struct DanceGenre {
 #[derive(Serialize, sqlx::FromRow)]
 pub struct DanceCard {
     pub entity_id: i32,
-    pub name: String,
     pub thumbnail_asset_id: Option<i32>,
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub fields: DanceFields,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -24,7 +26,7 @@ pub struct DanceMasteryLevel {
 pub struct DanceFields {
     pub name: String,
     pub is_favorite: bool,
-    pub current_level_id: i32,
+    pub current_level_id: Option<i32>,
     pub target_level_id: Option<i32>,
     pub notes: Option<String>,
 }

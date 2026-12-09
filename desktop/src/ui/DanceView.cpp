@@ -1,6 +1,7 @@
 #include "DanceView.h"
 
 #include "../api/ApiClient.h"
+#include "DanceEditDialog.h"
 #include "Theme.h"
 #include "VideoPlayer.h"
 #include "WorkspaceSplitter.h"
@@ -10,6 +11,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QResizeEvent>
@@ -22,11 +25,24 @@
 #include <algorithm>
 #include <utility>
 
+Q_DECLARE_METATYPE(DanceFields)
+
 namespace {
 constexpr int thumbnailRole = Qt::UserRole + 1;
+constexpr int danceFieldsRole = Qt::UserRole + 2;
 constexpr int preferredTileWidth = 176;
 constexpr int genreRowHeight = 40;
+constexpr int favoriteSize = 20;
 using ThumbnailLookup = std::function<QPixmap(int)>;
+
+int tileFooterHeight() {
+    return Theme::metric("formActionHeight") + Theme::metric("spaceXs");
+}
+
+void setDanceFields(QListWidgetItem &item, const DanceFields &fields) {
+    item.setText(fields.name);
+    item.setData(danceFieldsRole, QVariant::fromValue(fields));
+}
 
 void styleFont(QWidget &widget, const char *size, const char *weight = "fontWeightNormal") {
     auto font = widget.font();
@@ -99,7 +115,7 @@ protected:
         const int available = qMax(1, viewport()->width() - 1);
         const int columns = qMax(1, available / preferredTileWidth);
         const int cellWidth = available / columns;
-        setGridSize(QSize(cellWidth, cellWidth + Theme::metric("formActionHeight")));
+        setGridSize(QSize(cellWidth, cellWidth + tileFooterHeight()));
     }
 };
 
@@ -117,11 +133,12 @@ public:
         const int radius = Theme::metric("radiusMd");
         const int side = qMax(1, option.rect.width() - gap);
         const QRect square(option.rect.topLeft(), QSize(side, side));
-        const QRect title(square.left(), square.bottom() + 1, side, Theme::metric("formActionHeight"));
-        const QRect card = square.united(title);
+        const QRect footer(square.left(), square.bottom() + 1, side, tileFooterHeight());
+        const QRect card = square.united(footer);
         const bool selected = option.state.testFlag(QStyle::State_Selected);
         const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
         const auto pixmap = preview(index.data(thumbnailRole).toInt());
+        const auto fields = index.data(danceFieldsRole).value<DanceFields>();
 
         QPainterPath outline;
         outline.addRoundedRect(QRectF(card), radius, radius);
@@ -133,15 +150,9 @@ public:
             painter->setRenderHint(QPainter::SmoothPixmapTransform);
             painter->drawPixmap(square, pixmap);
         }
-        painter->fillRect(title, Theme::color(selected ? "stateSelected" : hovered ? "stateHover" : "surfaceInput"));
-        const int inset = Theme::metric("spaceSm");
-        auto font = option.font;
-        font.setPixelSize(Theme::metric("fontBody"));
-        font.setWeight(Theme::fontWeight("fontWeightMedium"));
-        painter->setFont(font);
-        painter->setPen(Theme::color("textPrimary"));
-        painter->drawText(title.adjusted(inset, 0, -inset, 0),
-                          Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, index.data().toString());
+        paintLevel(*painter, option.font, square, fields);
+        painter->fillRect(footer, Theme::color(selected ? "stateSelected" : hovered ? "stateHover" : "surfaceInput"));
+        paintFooter(*painter, option.font, footer, fields);
         painter->restore();
 
         if (selected || hovered || option.state.testFlag(QStyle::State_HasFocus)) {
@@ -156,6 +167,56 @@ public:
     }
 
 private:
+    static void paintLevel(QPainter &painter, QFont font, const QRect &square, const DanceFields &fields) {
+        if (!fields.currentLevelId && !fields.targetLevelId) return;
+        QString level = fields.currentLevelId ? QString::number(*fields.currentLevelId) : QStringLiteral("–");
+        if (fields.targetLevelId) level += QStringLiteral(" → %1").arg(*fields.targetLevelId);
+        font.setPixelSize(Theme::metric("fontCaption"));
+        font.setWeight(Theme::fontWeight("fontWeightMedium"));
+        painter.setFont(font);
+        const QFontMetrics metrics(font);
+        const int inset = Theme::metric("spaceXs");
+        const int radius = Theme::metric("radiusSm");
+        const QRect badge(square.topLeft() + QPoint(inset, inset),
+                          QSize(metrics.horizontalAdvance(level) + 2 * inset, metrics.height() + inset));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0, 0, 0, 175));
+        painter.drawRoundedRect(badge, radius, radius);
+        painter.setPen(Qt::white);
+        painter.drawText(badge, Qt::AlignCenter, level);
+    }
+
+    static void paintFooter(QPainter &painter, QFont font, const QRect &footer, const DanceFields &fields) {
+        const int inset = Theme::metric("spaceSm");
+        const int rowHeight = footer.height() / 2;
+        const auto content = footer.adjusted(inset, 0, -inset, 0);
+        QRect title(content.topLeft(), QSize(content.width(), rowHeight));
+        if (fields.isFavorite) {
+            static const auto heart = Icons::get(Icons::Like);
+            const QRect icon(title.right() + 1 - favoriteSize, title.top() + (rowHeight - favoriteSize) / 2,
+                             favoriteSize, favoriteSize);
+            heart.paint(&painter, icon);
+            title.setRight(icon.left() - Theme::metric("spaceXs") - 1);
+        }
+
+        const int textFlags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine;
+        font.setPixelSize(Theme::metric("fontBody"));
+        font.setWeight(Theme::fontWeight("fontWeightMedium"));
+        painter.setFont(font);
+        painter.setPen(Theme::color("textPrimary"));
+        painter.drawText(title, textFlags, QFontMetrics(font).elidedText(fields.name, Qt::ElideRight, title.width()));
+
+        if (fields.notes) {
+            const auto note = content.adjusted(0, rowHeight, 0, 0);
+            font.setPixelSize(Theme::metric("fontCaption"));
+            font.setWeight(Theme::fontWeight("fontWeightNormal"));
+            painter.setFont(font);
+            painter.setPen(Theme::color("textSecondary"));
+            painter.drawText(note, textFlags,
+                             QFontMetrics(font).elidedText(fields.notes->simplified(), Qt::ElideRight, note.width()));
+        }
+    }
+
     QListWidget &grid;
     ThumbnailLookup preview;
 };
@@ -204,6 +265,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     cardsNotice = notice(overview);
     overviewLayout->addWidget(cardsNotice);
     cards = new DanceGrid(overview);
+    cards->setContextMenuPolicy(Qt::CustomContextMenu);
     cards->setItemDelegate(new DanceTile(*cards, [this](const int id) { return thumbnail(id); }));
     overviewLayout->addWidget(cards, 1);
     splitter->addWidget(overview);
@@ -263,7 +325,9 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
         cameraLayout->addWidget(camera.player);
         detailLayout->addWidget(camera.section);
         connect(open, &QToolButton::clicked, this, [this, &camera] {
-            emit videoRequested(camera.assetId, camera.tabTitle);
+            auto tabTitle = danceName->text();
+            if (tempoSelector->isVisible()) tabTitle += QStringLiteral(" · ") + tempoSelector->currentText();
+            emit videoRequested(camera.assetId, tabTitle + QStringLiteral(" · ") + camera.cameraTitle);
         });
     };
     addCamera(frontCamera, "Vorderansicht – Kamera 1");
@@ -280,6 +344,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     const auto open = [this](QListWidgetItem *item) { openDetails(*item); };
     connect(cards, &QListWidget::itemClicked, this, open);
     connect(cards, &QListWidget::itemActivated, this, open);
+    connect(cards, &QListWidget::customContextMenuRequested, this, &DanceView::showCardMenu);
 
     apiClient.getDanceGenres(*this, [this](std::optional<std::vector<DanceGenre>> result) {
         if (!result) {
@@ -310,10 +375,43 @@ void DanceView::loadCards() {
         }
         cardsNotice->hide();
         for (const auto &card : *result) {
-            auto *item = new QListWidgetItem(card.name, cards);
+            auto *item = new QListWidgetItem(cards);
+            setDanceFields(*item, card.fields);
             item->setData(Qt::UserRole, card.entityId);
             item->setData(thumbnailRole, card.thumbnailAssetId);
         }
+    });
+}
+
+void DanceView::showCardMenu(const QPoint &position) {
+    const auto *item = cards->itemAt(position);
+    if (!item || openingEditor) return;
+    const int entityId = item->data(Qt::UserRole).toInt();
+    const auto fields = item->data(danceFieldsRole).value<DanceFields>();
+
+    QMenu menu(this);
+    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Tanz bearbeiten");
+    if (menu.exec(cards->viewport()->mapToGlobal(position)) != edit) return;
+
+    openingEditor = true;
+    apiClient.getDanceMasteryLevels(*this, [this, entityId, fields](auto levels) {
+        if (!levels) {
+            openingEditor = false;
+            QMessageBox::warning(this, "Tanz bearbeiten", "Die Beherrschungsgrade konnten nicht geladen werden.");
+            return;
+        }
+        const auto saved = showDanceEditDialog(this, apiClient, entityId, fields, *levels);
+        openingEditor = false;
+        if (!saved) return;
+
+        for (int row = 0; row < cards->count(); ++row) {
+            auto *card = cards->item(row);
+            if (card->data(Qt::UserRole).toInt() == entityId) {
+                setDanceFields(*card, *saved);
+                break;
+            }
+        }
+        if (activeDanceEntityId == entityId) danceName->setText(saved->name);
     });
 }
 
@@ -345,7 +443,6 @@ void DanceView::openDetails(const QListWidgetItem &card) {
                 detailNotice->setText("Tanzdetails konnten nicht geladen werden.");
                 return;
             }
-            danceName->setText(result->name);
             tempos = std::move(result->tempos);
             if (tempos.empty()) {
                 detailNotice->setText("Für diesen Tanz sind keine Videos vorhanden.");
@@ -376,23 +473,18 @@ void DanceView::closeDetails() {
 void DanceView::showTempo(const int index) {
     const DanceVideo *front = nullptr;
     const DanceVideo *side = nullptr;
-    QString tabTitle = danceName->text();
     if (index >= 0 && index < static_cast<int>(tempos.size())) {
-        const auto &tempo = tempos[index];
-        if (tempos.size() > 1) tabTitle += QStringLiteral(" · %1 BPM").arg(tempo.bpm);
-        for (const auto &video : tempo.videos) {
+        for (const auto &video : tempos[index].videos) {
             if (video.camera == "c01") front = &video;
             else if (video.camera == "c02") side = &video;
         }
     }
-    const auto setVideo = [&tabTitle](CameraPanel &camera, const DanceVideo *video) {
+    const auto setVideo = [](CameraPanel &camera, const DanceVideo *video) {
         if (video) {
             camera.assetId = video->assetId;
-            camera.tabTitle = tabTitle + QStringLiteral(" · ") + camera.cameraTitle;
             camera.player->setSource(ApiClient::mediaAssetUrl(video->assetId), camera.cameraTitle, {}, video->size);
         } else {
             camera.assetId = 0;
-            camera.tabTitle.clear();
             camera.player->setSource({});
         }
         camera.section->setVisible(video != nullptr);

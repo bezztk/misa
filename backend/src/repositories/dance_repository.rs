@@ -28,7 +28,8 @@ pub async fn mastery_levels(pool: &PgPool) -> Result<Vec<DanceMasteryLevel>, sql
 
 pub async fn cards(pool: &PgPool, genre_id: Option<i32>) -> Result<Vec<DanceCard>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT d.entity_id, d.name, preview.asset_id AS thumbnail_asset_id
+        "SELECT d.entity_id, d.name, d.is_favorite, d.current_level_id, d.target_level_id, d.notes,
+                preview.asset_id AS thumbnail_asset_id
          FROM dances d
          LEFT JOIN LATERAL (
              SELECT a.id AS asset_id

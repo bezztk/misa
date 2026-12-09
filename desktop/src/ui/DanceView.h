@@ -31,11 +31,11 @@ private:
         QWidget *section = nullptr;
         VideoPlayer *player = nullptr;
         QString cameraTitle;
-        QString tabTitle;
         int assetId = 0;
     };
 
     void loadCards();
+    void showCardMenu(const QPoint &position);
     void openDetails(const QListWidgetItem &card);
     void closeDetails();
     void showTempo(int index);
@@ -60,6 +60,7 @@ private:
     quint64 detailRevision = 0;
     int activeDanceEntityId = 0;
     int detailWidth = 0;
+    bool openingEditor = false;
 };
 
 #endif // DESKTOP_DANCEVIEW_H
