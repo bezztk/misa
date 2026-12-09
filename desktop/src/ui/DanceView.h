@@ -9,20 +9,17 @@
 #include <QWidget>
 
 class ApiClient;
-class DanceVideoPlayer;
 class QLabel;
 class QListWidget;
 class QListWidgetItem;
 class QScrollArea;
 class QTabBar;
+class VideoPlayer;
 class WorkspaceSplitter;
 
 class DanceView final : public QWidget {
 public:
     explicit DanceView(ApiClient &apiClient, QWidget *parent = nullptr);
-
-protected:
-    void hideEvent(QHideEvent *event) override;
 
 private:
     void loadCards();
@@ -42,8 +39,8 @@ private:
     QLabel *danceName;
     QLabel *tempoLabel;
     QLabel *detailNotice;
-    DanceVideoPlayer *frontPlayer;
-    DanceVideoPlayer *sidePlayer;
+    VideoPlayer *frontPlayer;
+    VideoPlayer *sidePlayer;
     std::vector<DanceTempo> tempos;
     QCache<int, QPixmap> thumbnails{256};
     QSet<int> thumbnailRequests;

@@ -16,7 +16,6 @@ find_package(Qt6 COMPONENTS
         Widgets
         Network
         Multimedia
-        MultimediaWidgets
         REQUIRED)
 
 set(MISA_WINDOWS_ICON assets/icons/app/misa.ico)
@@ -168,6 +167,8 @@ add_executable(desktop
         src/ui/GalleryView.h
         src/ui/DanceView.cpp
         src/ui/DanceView.h
+        src/ui/VideoPlayer.cpp
+        src/ui/VideoPlayer.h
         src/ui/ArtworkDialog.cpp
         src/ui/ArtworkDialog.h
         src/ui/IconPicker.cpp
@@ -246,7 +247,6 @@ target_link_libraries(desktop
         Qt6::Widgets
         Qt6::Network
         Qt6::Multimedia
-        Qt6::MultimediaWidgets
 )
 
 if (WIN32)

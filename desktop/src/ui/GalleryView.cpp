@@ -8,10 +8,10 @@
 #include "MediaImages.h"
 #include "Theme.h"
 #include "UiLocale.h"
+#include "VideoPlayer.h"
 #include "resources/Icons.h"
 
 #include <QApplication>
-#include <QAudioOutput>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -24,7 +24,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QMediaPlayer>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
@@ -34,11 +33,9 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
-#include <QSlider>
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <QVideoWidget>
 
 #include <optional>
 
@@ -760,59 +757,12 @@ void GalleryView::playVideo(const MediaAsset &asset) {
     QDialog dialog(window());
     dialog.setWindowTitle(asset.displayName());
     auto *layout = new QVBoxLayout(&dialog);
-    auto *video = new QVideoWidget(&dialog);
-    video->setAspectRatioMode(Qt::KeepAspectRatio);
+    auto *video = new VideoPlayer(&dialog);
     layout->addWidget(video, 1);
-
-    auto *status = new QLabel(&dialog);
-    status->setWordWrap(true);
-    status->hide();
-    layout->addWidget(status);
-
-    auto *controls = new QHBoxLayout;
-    auto *play = new QPushButton(Icons::get(Icons::Play), "Wiedergabe", &dialog);
-    auto *seek = new QSlider(Qt::Horizontal, &dialog);
-    seek->setAccessibleName("Wiedergabeposition");
-    seek->setRange(0, 1000);
-    seek->setEnabled(false);
-    auto *time = new QLabel("00:00 / " + durationText(asset.durationMs), &dialog);
-    controls->addWidget(play);
-    controls->addWidget(seek, 1);
-    controls->addWidget(time);
-    layout->addLayout(controls);
-
-    QAudioOutput audio;
-    QMediaPlayer player;
-    player.setAudioOutput(&audio);
-    player.setVideoOutput(video);
-    connect(play, &QPushButton::clicked, &dialog, [&player] {
-        if (player.isPlaying()) player.pause();
-        else player.play();
-    });
-    connect(&player, &QMediaPlayer::playingChanged, &dialog, [play](const bool playing) {
-        play->setText(playing ? "Pause" : "Wiedergabe");
-        play->setIcon(Icons::get(playing ? Icons::Pause : Icons::Play));
-    });
-    const auto updateTime = [&player, time, seek, duration = asset.durationMs] {
-        const qint64 total = player.duration() > 0 ? player.duration() : duration;
-        time->setText(durationText(player.position()) + " / " + durationText(total));
-        if (!seek->isSliderDown() && total > 0) seek->setValue(int(player.position() * 1000 / total));
-    };
-    connect(&player, &QMediaPlayer::positionChanged, &dialog, updateTime);
-    connect(&player, &QMediaPlayer::durationChanged, &dialog, updateTime);
-    connect(&player, &QMediaPlayer::seekableChanged, seek, &QSlider::setEnabled);
-    connect(seek, &QSlider::actionTriggered, &dialog, [&player, seek] {
-        player.setPosition(player.duration() * seek->sliderPosition() / 1000);
-    });
-    connect(&player, &QMediaPlayer::errorOccurred, &dialog, [status, play](QMediaPlayer::Error, const QString &error) {
-        status->setText("Das Video konnte nicht wiedergegeben werden. " + error);
-        status->show();
-        play->setEnabled(false);
-    });
+    const auto *poster = thumbnails.object(asset.id);
+    video->setSource(ApiClient::mediaAssetUrl(asset.id), asset.displayName(), poster ? *poster : QPixmap{});
 
     prepareDialog(dialog);
     dialog.resize((window()->size() * 0.8).boundedTo(QSize(1100, 780)));
-    player.setSource(ApiClient::mediaAssetUrl(asset.id));
-    player.play();
     execDialog(dialog);
 }

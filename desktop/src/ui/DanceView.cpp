@@ -2,16 +2,15 @@
 
 #include "../api/ApiClient.h"
 #include "Theme.h"
+#include "VideoPlayer.h"
 #include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
 
-#include <QAudioOutput>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLinearGradient>
 #include <QListWidget>
-#include <QMediaPlayer>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
@@ -19,12 +18,9 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
-#include <QSlider>
 #include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QToolButton>
-#include <QVideoFrame>
-#include <QVideoSink>
 
 #include <utility>
 
@@ -39,12 +35,6 @@ void styleFont(QWidget &widget, const char *size, const char *weight = "fontWeig
     font.setPixelSize(Theme::metric(size));
     font.setWeight(Theme::fontWeight(weight));
     widget.setFont(font);
-}
-
-QString videoTime(const qint64 milliseconds) {
-    const auto seconds = milliseconds / 1000;
-    return QStringLiteral("%1:%2").arg(seconds / 60, 2, 10, QLatin1Char('0'))
-                                   .arg(seconds % 60, 2, 10, QLatin1Char('0'));
 }
 
 QLabel *notice(QWidget *parent) {
@@ -219,220 +209,7 @@ protected:
     }
 };
 
-class DanceVideoDisplay final : public QWidget {
-public:
-    DanceVideoDisplay(ThumbnailLookup preview, QWidget *parent)
-        : QWidget(parent), sink(new QVideoSink(this)), preview(std::move(preview)) {
-        QSizePolicy policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        policy.setHeightForWidth(true);
-        setSizePolicy(policy);
-    }
-
-    QVideoSink *videoSink() const { return sink; }
-
-    void setPreview(const int id, const QSize &size) {
-        assetId = id;
-        videoSize = size;
-        frame = {};
-        sink->setVideoFrame({});
-        updateGeometry();
-        update();
-    }
-
-    void presentFrame(const QVideoFrame &next, const bool playing) {
-        // Keep the poster until playback starts, then also display frames from paused seeks.
-        if (!next.isValid() || (!playing && !frame.isValid())) return;
-        frame = next;
-        update();
-    }
-
-    void refreshPreview(const int id) {
-        if (assetId == id && !frame.isValid()) update();
-    }
-
-    QSize sizeHint() const override { return {320, heightForWidth(320)}; }
-    QSize minimumSizeHint() const override { return {0, 0}; }
-    int heightForWidth(int width) const override {
-        return videoSize.width() > 0 ? qRound(width * double(videoSize.height()) / videoSize.width()) : 0;
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override {
-        const int radius = Theme::metric("radiusMd");
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        QPainterPath outline;
-        outline.addRoundedRect(QRectF(rect()), radius, radius);
-        painter.setClipPath(outline);
-        const auto background = Theme::color("surfaceInput");
-        painter.fillRect(rect(), background);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-
-        if (frame.isValid()) {
-            frame.paint(&painter, QRectF(rect()), {.backgroundColor = background});
-            return;
-        }
-
-        const auto pixmap = preview(assetId);
-        if (pixmap.isNull()) return;
-
-        QRect target(QPoint(), pixmap.deviceIndependentSize().toSize().scaled(size(), Qt::KeepAspectRatio));
-        target.moveCenter(rect().center());
-        painter.drawPixmap(target, pixmap);
-    }
-
-private:
-    QVideoSink *sink;
-    ThumbnailLookup preview;
-    int assetId = 0;
-    QSize videoSize;
-    QVideoFrame frame;
-};
 }
-
-class DanceVideoPlayer final : public QWidget {
-public:
-    DanceVideoPlayer(const QString &title, ThumbnailLookup preview, QWidget *parent)
-        : QWidget(parent), player(new QMediaPlayer(this)) {
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(Theme::metric("spaceSm"));
-        auto *heading = new QLabel(title, this);
-        styleFont(*heading, "fontTitle", "fontWeightEmphasis");
-        layout->addWidget(heading);
-
-        auto *frame = new QWidget(this);
-        frame->setObjectName("dancePlayerFrame");
-        frame->setAttribute(Qt::WA_StyledBackground);
-        frame->setStyleSheet(Theme::style(R"(
-            QWidget#dancePlayerFrame {
-                background: ${surfaceRaised};
-                border: ${borderWidth}px solid ${borderSubtle};
-                border-radius: ${radiusLg}px;
-            }
-            QPushButton {
-                background: ${surfaceInput};
-                color: ${textPrimary};
-                border: ${borderWidth}px solid ${borderSubtle};
-                border-radius: ${radiusMd}px;
-                padding: ${spaceXs}px ${spaceSm}px;
-            }
-            QPushButton:hover:enabled { background: ${stateHover}; }
-            QPushButton:pressed { background: ${statePressed}; }
-            QPushButton:focus { border-color: ${borderFocus}; }
-            QPushButton:disabled { color: ${textDisabled}; }
-            QSlider::groove:horizontal {
-                background: ${borderControl};
-                height: ${spaceXs}px;
-                border-radius: ${radiusSm}px;
-            }
-            QSlider::sub-page:horizontal {
-                background: ${accent};
-                border-radius: ${radiusSm}px;
-            }
-            QSlider::handle:horizontal {
-                background: ${primaryAction};
-                width: ${iconTiny}px;
-                margin: -${spaceXs}px 0;
-                border-radius: ${radiusLg}px;
-            }
-            QSlider::handle:horizontal:disabled { background: ${borderControl}; }
-        )"));
-        auto *frameLayout = new QVBoxLayout(frame);
-        const int inset = Theme::metric("spaceXs");
-        frameLayout->setContentsMargins(inset, inset, inset, inset);
-        frameLayout->setSpacing(Theme::metric("spaceXs"));
-        display = new DanceVideoDisplay(std::move(preview), frame);
-        frameLayout->addWidget(display);
-        status = notice(frame);
-        frameLayout->addWidget(status);
-
-        play = new QPushButton(frame);
-        seek = new QSlider(Qt::Horizontal, frame);
-        time = new QLabel(frame);
-        styleFont(*time, "fontCaption");
-        time->setStyleSheet(Theme::style("color: ${textSecondary};"));
-        auto *controls = new QHBoxLayout;
-        controls->setContentsMargins(inset, inset, inset, inset);
-        controls->setSpacing(Theme::metric("spaceMd"));
-        controls->addWidget(play);
-        controls->addWidget(seek, 1);
-        controls->addWidget(time);
-        frameLayout->addLayout(controls);
-        layout->addWidget(frame);
-
-        seek->setAccessibleName(title + " – Wiedergabeposition");
-        seek->setRange(0, 1000);
-        player->setAudioOutput(new QAudioOutput(this));
-        auto *sink = display->videoSink();
-        player->setVideoSink(sink);
-        connect(play, &QPushButton::clicked, this, [this] {
-            if (player->isPlaying()) player->pause();
-            else player->play();
-        });
-        connect(player, &QMediaPlayer::playingChanged, this, [this, sink](const bool playing) {
-            updateButton(playing);
-            if (playing) display->presentFrame(sink->videoFrame(), true);
-        });
-        connect(sink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &frame) {
-            display->presentFrame(frame, player->isPlaying());
-        });
-        connect(player, &QMediaPlayer::durationChanged, this, &DanceVideoPlayer::updateTime);
-        connect(player, &QMediaPlayer::positionChanged, this, &DanceVideoPlayer::updateTime);
-        connect(player, &QMediaPlayer::seekableChanged, seek, &QSlider::setEnabled);
-        connect(seek, &QSlider::actionTriggered, this, [this] {
-            player->setPosition(player->duration() * seek->sliderPosition() / 1000);
-        });
-        connect(player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &error) {
-            if (player->source().isEmpty()) return;
-            status->setText("Das Video konnte nicht wiedergegeben werden. " + error);
-            status->show();
-            play->setEnabled(false);
-        });
-        setVideo(nullptr);
-    }
-
-    void setVideo(const DanceVideo *video) {
-        player->stop();
-        player->setSource({});
-        display->setPreview(video ? video->assetId : 0, video ? video->size : QSize());
-        status->hide();
-        seek->setEnabled(false);
-        updateButton(false);
-        if (!video) {
-            hide();
-            return;
-        }
-        durationMs = video->durationMs;
-        updateTime();
-        play->setEnabled(true);
-        show();
-        player->setSource(ApiClient::mediaAssetUrl(video->assetId));
-    }
-
-    void pause() { player->pause(); }
-    void refreshPreview(const int assetId) { display->refreshPreview(assetId); }
-
-private:
-    void updateButton(bool playing) {
-        play->setText(playing ? "Pause" : "Wiedergabe");
-        play->setIcon(Icons::get(playing ? Icons::Pause : Icons::Play));
-    }
-
-    void updateTime() {
-        const qint64 total = player->duration() > 0 ? player->duration() : durationMs;
-        time->setText(videoTime(player->position()) + " / " + videoTime(total));
-        if (!seek->isSliderDown()) seek->setValue(total > 0 ? int(player->position() * 1000 / total) : 0);
-    }
-
-    QMediaPlayer *player;
-    DanceVideoDisplay *display;
-    QPushButton *play;
-    QSlider *seek;
-    QLabel *time;
-    QLabel *status;
-    qint64 durationMs = 0;
-};
 
 DanceView::DanceView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
@@ -512,9 +289,8 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     detailLayout->addLayout(header);
     detailNotice = notice(content);
     detailLayout->addWidget(detailNotice);
-    const auto preview = [this](const int id) { return thumbnail(id); };
-    frontPlayer = new DanceVideoPlayer("Vorderansicht – Kamera 1", preview, content);
-    sidePlayer = new DanceVideoPlayer("Seitenansicht – Kamera 2", preview, content);
+    frontPlayer = new VideoPlayer(content);
+    sidePlayer = new VideoPlayer(content);
     detailLayout->addWidget(frontPlayer);
     detailLayout->addWidget(sidePlayer);
     detailLayout->addStretch();
@@ -633,8 +409,16 @@ void DanceView::showTempo(const int index) {
             else if (video.camera == "c02") side = &video;
         }
     }
-    frontPlayer->setVideo(front);
-    sidePlayer->setVideo(side);
+    const auto setVideo = [](VideoPlayer &player, const DanceVideo *video, const QString &title) {
+        if (video) {
+            player.setSource(ApiClient::mediaAssetUrl(video->assetId), title, {}, video->size);
+        } else {
+            player.setSource({});
+        }
+        player.setVisible(video != nullptr);
+    };
+    setVideo(*frontPlayer, front, "Vorderansicht – Kamera 1");
+    setVideo(*sidePlayer, side, "Seitenansicht – Kamera 2");
 }
 
 QPixmap DanceView::thumbnail(const int assetId) {
@@ -646,14 +430,6 @@ QPixmap DanceView::thumbnail(const int assetId) {
         thumbnailRequests.remove(assetId);
         thumbnails.insert(assetId, new QPixmap(pixmap));
         cards->viewport()->update();
-        frontPlayer->refreshPreview(assetId);
-        sidePlayer->refreshPreview(assetId);
     });
     return {};
-}
-
-void DanceView::hideEvent(QHideEvent *event) {
-    frontPlayer->pause();
-    sidePlayer->pause();
-    QWidget::hideEvent(event);
 }
