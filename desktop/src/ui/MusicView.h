@@ -56,7 +56,6 @@ private:
     ApiClient &apiClient;
     QLineEdit *search;
     QComboBox *ratingFilter;
-    QComboBox *researchFilter;
     QListWidget *list;
     QLabel *trackTitle;
     QLabel *trackTime;

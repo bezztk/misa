@@ -30,7 +30,6 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRandomGenerator>
-#include <QResizeEvent>
 #include <QScrollBar>
 #include <QSet>
 #include <QSignalBlocker>
@@ -51,8 +50,6 @@ constexpr int trackIdRole = Qt::UserRole;
 constexpr int trackThumbnailSize = 40;
 constexpr int trackLineHeight = 20;
 constexpr int trackDetailsWidth = 120;
-constexpr int allResearchTasks = -2;
-constexpr int anyResearchTask = -1;
 constexpr int uncertainGenreRatingId = 1;
 constexpr int partiallyCertainGenreRatingId = 2;
 
@@ -74,19 +71,6 @@ struct TrackChip {
 
 using TrackChips = QList<TrackChip>;
 
-class TrackListWidget final : public QListWidget {
-public:
-    using QListWidget::QListWidget;
-
-protected:
-    void resizeEvent(QResizeEvent *event) override {
-        QListWidget::resizeEvent(event);
-        if (event->size().width() != event->oldSize().width()) {
-            scheduleDelayedItemsLayout();
-        }
-    }
-};
-
 QString formatPlaybackTime(const qint64 milliseconds) {
     const qint64 seconds = milliseconds / 1000;
     return QString("%1:%2").arg(seconds / 60, 2, 10, QChar('0')).arg(seconds % 60, 2, 10, QChar('0'));
@@ -101,18 +85,6 @@ QColor trackRatingColor(const int ratingId) {
     }
 }
 
-bool matchesResearchFilter(const TrackResearchTasks &tasks, const int filter) {
-    if (filter == allResearchTasks) {
-        return true;
-    }
-    if (filter == anyResearchTask) {
-        return std::ranges::any_of(trackResearchTaskOptions, [&tasks](const auto &option) {
-            return tasks.*option.enabled;
-        });
-    }
-    return tasks.*trackResearchTaskOptions[filter].enabled;
-}
-
 QFont trackDetailFont(QFont font) {
     font.setPixelSize(Theme::metric("fontCaption"));
     return font;
@@ -120,88 +92,76 @@ QFont trackDetailFont(QFont font) {
 
 QRect trackRowBounds(const QRect &row) {
     const int padding = Theme::metric("spaceSm");
-    return row.adjusted(Theme::metric("spaceXl"), padding, -Theme::metric("spaceLg"), -padding);
+    return row.adjusted(Theme::metric("spaceXl"), padding, -padding, -padding);
 }
 
-int layoutTrackChips(const TrackChips &chips, const QFontMetrics &metrics, const QRect &area,
-                     const int firstRowOffset, QPainter *painter) {
-    if (chips.isEmpty() || area.width() <= 0) {
-        return 0;
-    }
+int trackChipInset() {
+    return Theme::metric("spaceXs") + Theme::metric("spaceTight");
+}
+
+void paintTrackChips(QPainter &painter, const TrackChips &chips, const QFontMetrics &metrics,
+                    const QRect &area) {
     const int gap = Theme::metric("spaceXs");
-    const int inset = Theme::metric("spaceXs") + Theme::metric("spaceTight");
+    const int inset = trackChipInset();
     const QSize iconSize = Theme::iconSize("iconSmall");
-    const int height = qMax(trackLineHeight, qMax(metrics.height(), iconSize.height()) + 2 * Theme::metric("spaceTight"));
-    int x = firstRowOffset;
-    int y = 0;
+    const int radius = Theme::metric("radiusMd");
+    int left = area.left();
     for (const auto &[label, foreground, background, icon] : chips) {
         const int iconSpace = icon.isNull() ? 0 : iconSize.width() + gap;
-        const int width = qMin(area.width(), metrics.horizontalAdvance(label) + 2 * inset + iconSpace);
-        if (x + width > area.width()) {
-            x = 0;
-            y += height + gap;
+        const int labelSpace = area.right() + 1 - left - 2 * inset - iconSpace;
+        if (labelSpace <= 0) {
+            break;
         }
-        if (painter) {
-            const QRect chip(area.topLeft() + QPoint(x, y), QSize(width, height));
-            const int radius = Theme::metric("radiusMd");
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(background);
-            painter->drawRoundedRect(chip, radius, radius);
-            if (iconSpace > 0 && width >= 2 * inset + iconSize.width()) {
-                icon.paint(painter, QRect(chip.left() + inset, chip.top() + (height - iconSize.height()) / 2,
-                                          iconSize.width(), iconSize.height()));
-            }
-            const QRect labelRect = chip.adjusted(inset + iconSpace, 0, -inset, 0);
-            painter->setPen(foreground);
-            painter->drawText(labelRect, Qt::AlignVCenter | Qt::TextSingleLine,
-                              metrics.elidedText(label, Qt::ElideRight, qMax(0, labelRect.width())));
+        const QString text = metrics.elidedText(label, Qt::ElideRight, labelSpace);
+        if (text.isEmpty()) {
+            break;
         }
-        x += width + gap;
+
+        const int width = qMin(labelSpace, metrics.horizontalAdvance(text)) + 2 * inset + iconSpace;
+        const QRect chip(left, area.top(), width, area.height());
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(background);
+        painter.drawRoundedRect(chip, radius, radius);
+        if (iconSpace > 0) {
+            icon.paint(&painter, QRect(chip.left() + inset, chip.top() + (chip.height() - iconSize.height()) / 2,
+                                       iconSize.width(), iconSize.height()));
+        }
+        const QRect labelRect = chip.adjusted(inset + iconSpace, 0, -inset, 0);
+        painter.setPen(foreground);
+        painter.drawText(labelRect, Qt::AlignVCenter | Qt::TextSingleLine, text);
+        left += width + gap;
     }
-    return y + height;
 }
 
-QRect trackTitleRect(const QRect &bounds) {
-    const int gap = Theme::metric("spaceMd");
-    const int left = bounds.left() + trackThumbnailSize + gap;
-    return {left, bounds.top(), qMax(0, bounds.right() + 1 - trackDetailsWidth - gap - left), trackLineHeight};
+QRect trackTextRect(const QRect &bounds) {
+    const int left = bounds.left() + trackThumbnailSize + Theme::metric("spaceMd");
+    const int right = bounds.right() + 1 - trackDetailsWidth - Theme::metric("spaceSm");
+    return {left, bounds.top(), qMax(0, right - left), trackLineHeight};
 }
 
-int layoutTrackMetadata(const QModelIndex &index, const QRect &bounds, const QFontMetrics &metrics,
-                        QPainter *painter = nullptr) {
-    const int metadataOffset = trackLineHeight + Theme::metric("spaceTight");
-    const QRect metadata = trackTitleRect(bounds).translated(0, metadataOffset);
+void paintTrackMetadata(QPainter &painter, const QModelIndex &index, const QRect &metadata,
+                       const QFontMetrics &metrics) {
     const auto genres = index.data(TrackGenresRole).value<TrackChips>();
     const QString channel = index.data(TrackChannelRole).toString();
     const int channelWidth = qMin(metrics.horizontalAdvance(channel),
                                  genres.isEmpty() ? metadata.width() : metadata.width() / 2);
-    if (painter && channelWidth > 0) {
-        painter->setPen(Theme::color("textSecondary"));
-        painter->drawText(QRect(metadata.topLeft(), QSize(channelWidth, trackLineHeight)),
-                          Qt::AlignVCenter | Qt::TextSingleLine,
-                          metrics.elidedText(channel, Qt::ElideRight, channelWidth));
+    if (channelWidth > 0) {
+        painter.setPen(Theme::color("textSecondary"));
+        painter.drawText(QRect(metadata.topLeft(), QSize(channelWidth, trackLineHeight)),
+                         Qt::AlignVCenter | Qt::TextSingleLine,
+                         metrics.elidedText(channel, Qt::ElideRight, channelWidth));
     }
 
     const int genreOffset = channelWidth > 0 ? channelWidth + Theme::metric("spaceSm") : 0;
-    const int genreHeight = layoutTrackChips(genres, metrics, metadata, genreOffset, painter);
-    int height = qMax(trackThumbnailSize, metadataOffset + qMax(trackLineHeight, genreHeight));
-    const auto tags = index.data(TrackTaskTagsRole).value<TrackChips>();
-    const int gap = Theme::metric("spaceSm");
-    const QRect tagArea(metadata.left(), bounds.top() + height + gap, bounds.right() + 1 - metadata.left(), 0);
-    const int tagHeight = layoutTrackChips(tags, metrics, tagArea, 0, painter);
-    if (tagHeight > 0) {
-        height += gap + tagHeight;
-    }
-    return height;
+    paintTrackChips(painter, genres, metrics, metadata.adjusted(genreOffset, 0, 0, 0));
 }
 
 class TrackRowDelegate final : public QStyledItemDelegate {
 public:
-    explicit TrackRowDelegate(QListWidget *list) : QStyledItemDelegate(list), list(*list) {}
+    using QStyledItemDelegate::QStyledItemDelegate;
 
-    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        const auto bounds = trackRowBounds(QRect(0, 0, list.viewport()->width(), 0));
-        const int height = layoutTrackMetadata(index, bounds, QFontMetrics(trackDetailFont(option.font)));
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
+        const int height = qMax(trackThumbnailSize, 2 * trackLineHeight + Theme::metric("spaceTight"));
         return {0, height + 2 * Theme::metric("spaceSm")};
     }
 
@@ -227,31 +187,45 @@ public:
         const QFontMetrics detailMetrics(detailFont);
         const QString duration = index.data(TrackDurationRole).toString();
         const QString rating = index.data(TrackRatingRole).toString();
+        const int lineOffset = trackLineHeight + Theme::metric("spaceTight");
         const QRect durationRect(bounds.right() + 1 - trackDetailsWidth, bounds.top(),
                                  trackDetailsWidth, trackLineHeight);
-        const QRect ratingRect = durationRect.translated(0, trackLineHeight + Theme::metric("spaceTight"));
+        const auto detailFlags = Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine;
         painter->setFont(detailFont);
         painter->setPen(Theme::color("textSecondary"));
-        painter->drawText(durationRect, Qt::AlignCenter | Qt::TextSingleLine, duration);
+        painter->drawText(durationRect, detailFlags, duration);
         auto ratingFont = detailFont;
         ratingFont.setPixelSize(Theme::metric("fontBody"));
         painter->setFont(ratingFont);
         painter->setPen(trackRatingColor(index.data(TrackRatingIdRole).toInt()));
-        painter->drawText(ratingRect, Qt::AlignCenter | Qt::TextSingleLine, rating);
+        painter->drawText(durationRect.translated(0, lineOffset), detailFlags, rating);
 
-        const QRect titleRect = trackTitleRect(bounds);
-        const auto textFlags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine;
+        const QRect titleRow = trackTextRect(bounds);
+        const auto tags = index.data(TrackTaskTagsRole).value<TrackChips>();
+        const int chipGap = Theme::metric("spaceXs");
+        const int titleGap = Theme::metric("spaceSm");
+        const int chipPadding = 2 * trackChipInset();
+        int tagsWidth = 0;
+        for (const auto &tag : tags) {
+            tagsWidth += detailMetrics.horizontalAdvance(tag.label) + chipPadding + chipGap;
+        }
+        const int reservedForTags = tags.isEmpty() ? 0
+            : qMin(titleRow.width() / 2, tagsWidth - chipGap + titleGap);
         auto titleFont = option.font;
         titleFont.setPixelSize(Theme::metric("fontTitle"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        const QFontMetrics titleMetrics(titleFont);
+        const int titleLimit = titleRow.width() - reservedForTags;
+        const QString title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, titleLimit);
         painter->setFont(titleFont);
         painter->setPen(option.palette.text().color());
-        painter->drawText(titleRect, textFlags,
-            QFontMetrics(titleFont).elidedText(index.data().toString(), Qt::ElideRight, titleRect.width()));
+        painter->drawText(titleRow, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, title);
 
         painter->setFont(detailFont);
         painter->setRenderHint(QPainter::Antialiasing);
-        layoutTrackMetadata(index, bounds, detailMetrics, painter);
+        const int tagsOffset = title.isEmpty() ? 0 : titleMetrics.horizontalAdvance(title) + titleGap;
+        paintTrackChips(*painter, tags, detailMetrics, titleRow.adjusted(tagsOffset, 0, 0, 0));
+        paintTrackMetadata(*painter, index, titleRow.translated(0, lineOffset), detailMetrics);
 
         if (index.row() + 1 < index.model()->rowCount()) {
             auto divider = Theme::color("borderSubtle");
@@ -262,9 +236,6 @@ public:
         }
         painter->restore();
     }
-
-private:
-    const QListWidget &list;
 };
 
 class MusicImportProgressBar final : public QProgressBar {
@@ -433,7 +404,7 @@ private:
 }
 
 MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), list(new TrackListWidget(this)) {
+    : QWidget(parent), apiClient(apiClient), list(new QListWidget(this)) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -448,12 +419,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     ratingFilter = addFilterComboBox(*toolbar, "Bewertung");
     ratingFilter->addItem("Alle Bewertungen");
     ratingFilter->addItem("Keine Bewertung", 0);
-    researchFilter = addFilterComboBox(*toolbar, "Rechercheaufgaben filtern");
-    researchFilter->addItem("Recherche: Alle Titel", allResearchTasks);
-    researchFilter->addItem("Mit Rechercheaufgabe", anyResearchTask);
-    for (size_t index = 0; index < trackResearchTaskOptions.size(); ++index) {
-        researchFilter->addItem(trackResearchTaskOptions[index].label, static_cast<int>(index));
-    }
+    ratingFilter->setMinimumWidth(ratingFilter->sizeHint().width() + Theme::metric("spaceSm"));
 
     list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     list->setFrameShape(QFrame::NoFrame);
@@ -464,6 +430,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     list->setResizeMode(QListView::Adjust);
     list->setItemDelegate(new TrackRowDelegate(list));
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(list, 1);
@@ -515,7 +482,6 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     connect(list, &QListWidget::customContextMenuRequested, this, &MusicView::showTrackMenu);
     connect(search, &QLineEdit::textChanged, this, [this] { renderTracks(); });
     connect(ratingFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
-    connect(researchFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
 
     connect(&apiClient, &ApiClient::musicChanged, this, &MusicView::refresh);
     apiClient.getMusicRatings(*this, [this](const std::vector<TrackOption> &ratings) {
@@ -925,14 +891,12 @@ void MusicView::showTime(const qint64 position) {
 void MusicView::renderTracks(const bool resetPlaybackOrder) {
     const QString query = search->text().trimmed();
     const QVariant rating = ratingFilter->currentData();
-    const int research = researchFilter->currentData().toInt();
     QList<int> matches;
     const auto &trackOrder = shuffleButton->isChecked() ? shuffledTrackIds : sortedTrackIds;
     for (const int id : trackOrder) {
         const auto &track = *tracks.constFind(id);
         if (track.title.contains(query, Qt::CaseInsensitive)
-            && (!rating.isValid() || track.ratingId.value_or(0) == rating.toInt())
-            && matchesResearchFilter(track.researchTasks, research)) {
+            && (!rating.isValid() || track.ratingId.value_or(0) == rating.toInt())) {
             matches.append(id);
         }
     }
@@ -1001,7 +965,7 @@ void MusicView::renderPlaybackOrder() {
         }
         if (!labels.isEmpty()) {
             item->setData(Qt::AccessibleDescriptionRole, labels.join(" · "));
-            item->setToolTip(labels.join('\n'));
+            item->setToolTip(track.title + '\n' + labels.join('\n'));
         }
         if (const int ratingIndex = ratingFilter->findData(track.ratingId.value_or(0)); track.ratingId && ratingIndex >= 0) {
             item->setData(TrackRatingRole, ratingFilter->itemText(ratingIndex));
