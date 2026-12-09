@@ -70,6 +70,7 @@ private:
     MediaView *openMedia();
     GalleryView *openGallery();
     DanceView *openDance();
+    void openVideo(int assetId, const QString &title);
     MusicView *openMusic();
     void openDomainNotes();
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);

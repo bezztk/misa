@@ -4,6 +4,7 @@
 #include "Theme.h"
 #include "VideoPlayer.h"
 #include "WorkspaceSplitter.h"
+#include "resources/Icons.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -16,6 +17,7 @@
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
+#include <QToolButton>
 
 #include <algorithm>
 #include <utility>
@@ -236,10 +238,36 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     detailNotice = notice(content);
     detailNotice->setContentsMargins(gap, 0, gap, 0);
     detailLayout->addWidget(detailNotice);
-    frontPlayer = new VideoPlayer(content);
-    sidePlayer = new VideoPlayer(content);
-    detailLayout->addWidget(frontPlayer);
-    detailLayout->addWidget(sidePlayer);
+    const auto addCamera = [this, content, detailLayout, gap](CameraPanel &camera, const QString &title) {
+        camera.cameraTitle = title;
+        camera.section = new QWidget(content);
+        auto *cameraLayout = new QVBoxLayout(camera.section);
+        cameraLayout->setContentsMargins(0, 0, 0, 0);
+        cameraLayout->setSpacing(Theme::metric("spaceXs"));
+        auto *cameraHeader = new QHBoxLayout;
+        cameraHeader->setContentsMargins(gap, 0, gap, 0);
+        auto *label = new QLabel(title, camera.section);
+        label->setWordWrap(true);
+        styleFont(*label, "fontBody", "fontWeightMedium");
+        cameraHeader->addWidget(label, 1);
+        auto *open = new QToolButton(camera.section);
+        open->setAutoRaise(true);
+        open->setIcon(Icons::get(Icons::Open));
+        open->setIconSize(Theme::iconSize("iconStandard"));
+        open->setText("Im Tab öffnen");
+        open->setAccessibleName(QStringLiteral("%1 im Tab öffnen").arg(title));
+        open->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        cameraHeader->addWidget(open);
+        cameraLayout->addLayout(cameraHeader);
+        camera.player = new VideoPlayer(camera.section);
+        cameraLayout->addWidget(camera.player);
+        detailLayout->addWidget(camera.section);
+        connect(open, &QToolButton::clicked, this, [this, &camera] {
+            emit videoRequested(camera.assetId, camera.tabTitle);
+        });
+    };
+    addCamera(frontCamera, "Vorderansicht – Kamera 1");
+    addCamera(sideCamera, "Seitenansicht – Kamera 2");
     detailLayout->addStretch();
     detail->setWidget(content);
     splitter->addWidget(detail);
@@ -348,23 +376,29 @@ void DanceView::closeDetails() {
 void DanceView::showTempo(const int index) {
     const DanceVideo *front = nullptr;
     const DanceVideo *side = nullptr;
+    QString tabTitle = danceName->text();
     if (index >= 0 && index < static_cast<int>(tempos.size())) {
         const auto &tempo = tempos[index];
+        if (tempos.size() > 1) tabTitle += QStringLiteral(" · %1 BPM").arg(tempo.bpm);
         for (const auto &video : tempo.videos) {
             if (video.camera == "c01") front = &video;
             else if (video.camera == "c02") side = &video;
         }
     }
-    const auto setVideo = [](VideoPlayer &player, const DanceVideo *video, const QString &title) {
+    const auto setVideo = [&tabTitle](CameraPanel &camera, const DanceVideo *video) {
         if (video) {
-            player.setSource(ApiClient::mediaAssetUrl(video->assetId), title, {}, video->size);
+            camera.assetId = video->assetId;
+            camera.tabTitle = tabTitle + QStringLiteral(" · ") + camera.cameraTitle;
+            camera.player->setSource(ApiClient::mediaAssetUrl(video->assetId), camera.cameraTitle, {}, video->size);
         } else {
-            player.setSource({});
+            camera.assetId = 0;
+            camera.tabTitle.clear();
+            camera.player->setSource({});
         }
-        player.setVisible(video != nullptr);
+        camera.section->setVisible(video != nullptr);
     };
-    setVideo(*frontPlayer, front, "Vorderansicht – Kamera 1");
-    setVideo(*sidePlayer, side, "Seitenansicht – Kamera 2");
+    setVideo(frontCamera, front);
+    setVideo(sideCamera, side);
 }
 
 QPixmap DanceView::thumbnail(const int assetId) {

@@ -18,10 +18,23 @@ class VideoPlayer;
 class WorkspaceSplitter;
 
 class DanceView final : public QWidget {
+    Q_OBJECT
+
 public:
     explicit DanceView(ApiClient &apiClient, QWidget *parent = nullptr);
 
+signals:
+    void videoRequested(int assetId, const QString &title);
+
 private:
+    struct CameraPanel {
+        QWidget *section = nullptr;
+        VideoPlayer *player = nullptr;
+        QString cameraTitle;
+        QString tabTitle;
+        int assetId = 0;
+    };
+
     void loadCards();
     void openDetails(const QListWidgetItem &card);
     void closeDetails();
@@ -38,8 +51,8 @@ private:
     QComboBox *tempoSelector;
     QLabel *danceName;
     QLabel *detailNotice;
-    VideoPlayer *frontPlayer;
-    VideoPlayer *sidePlayer;
+    CameraPanel frontCamera;
+    CameraPanel sideCamera;
     std::vector<DanceTempo> tempos;
     QCache<int, QPixmap> thumbnails{256};
     QSet<int> thumbnailRequests;

@@ -677,16 +677,7 @@ GalleryView *MainWindow::openGallery() {
         "gallery", "Galerie", Icons::get(Icons::Gallery),
         [this] {
             auto *gallery = new GalleryView(apiClient);
-            connect(gallery, &GalleryView::videoRequested, this, [this](int assetId, const QString &title) {
-                workspaceManager->openView(
-                    QStringLiteral("gallery:video:%1").arg(assetId), title, Icons::get(Icons::Media),
-                    [assetId, title] {
-                        auto *video = new VideoPlayer;
-                        video->setSource(ApiClient::mediaAssetUrl(assetId), title);
-                        return video;
-                    }
-                );
-            });
+            connect(gallery, &GalleryView::videoRequested, this, &MainWindow::openVideo);
             return gallery;
         }
     ));
@@ -695,8 +686,23 @@ GalleryView *MainWindow::openGallery() {
 DanceView *MainWindow::openDance() {
     return static_cast<DanceView *>(workspaceManager->openView(
         "dance", "Tanz", Icons::get(Icons::Dance),
-        [this] { return new DanceView(apiClient); }
+        [this] {
+            auto *dance = new DanceView(apiClient);
+            connect(dance, &DanceView::videoRequested, this, &MainWindow::openVideo);
+            return dance;
+        }
     ));
+}
+
+void MainWindow::openVideo(int assetId, const QString &title) {
+    workspaceManager->openView(
+        QStringLiteral("video:%1").arg(assetId), title, Icons::get(Icons::Media),
+        [assetId, title] {
+            auto *video = new VideoPlayer;
+            video->setSource(ApiClient::mediaAssetUrl(assetId), title);
+            return video;
+        }
+    );
 }
 
 MusicView *MainWindow::openMusic() {
