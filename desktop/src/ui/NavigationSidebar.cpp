@@ -300,7 +300,7 @@ RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent
 }
 
 MediaNavigationSection::MediaNavigationSection(QWidget *parent)
-    : NavigationCard("Filme und Serien",
+    : NavigationCard("Filmwerke",
                      Icons::get(Icons::Media), parent) {
     connect(this, &NavigationCard::activated, this, &MediaNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {

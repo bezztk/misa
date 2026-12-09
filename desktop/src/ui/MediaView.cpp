@@ -171,7 +171,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
 
     typeFilter = addFilterComboBox(*toolbar, "Medientyp");
     typeFilter->setObjectName("mediaFilter");
-    typeFilter->addItem("Filme und Serien", QString());
+    typeFilter->addItem("Alle Filmwerke", QString());
     typeFilter->addItem("Filme", "movie");
     typeFilter->addItem("Serien", "tv");
     typeFilter->setMinimumWidth(100);

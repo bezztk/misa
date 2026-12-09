@@ -658,7 +658,7 @@ void MainWindow::openFiles() {
 
 MediaView *MainWindow::openMedia() {
     auto *view = static_cast<MediaView *>(workspaceManager->openView(
-        "media", "Filme und Serien", Icons::get(Icons::Media), [this] {
+        "media", "Filmwerke", Icons::get(Icons::Media), [this] {
             return new MediaView(apiClient);
         }
     ));
