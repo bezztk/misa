@@ -25,7 +25,6 @@
 #include <QToolButton>
 #include <QVideoFrame>
 #include <QVideoSink>
-#include <QVideoWidget>
 
 #include <utility>
 
@@ -223,30 +222,32 @@ protected:
 class DanceVideoDisplay final : public QWidget {
 public:
     DanceVideoDisplay(ThumbnailLookup preview, QWidget *parent)
-        : QWidget(parent), output(new QVideoWidget(this)), preview(std::move(preview)) {
-        output->setAspectRatioMode(Qt::KeepAspectRatio);
-        output->hide();
-
+        : QWidget(parent), sink(new QVideoSink(this)), preview(std::move(preview)) {
         QSizePolicy policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         policy.setHeightForWidth(true);
         setSizePolicy(policy);
     }
 
-    QVideoWidget *videoOutput() const { return output; }
+    QVideoSink *videoSink() const { return sink; }
 
     void setPreview(const int id, const QSize &size) {
         assetId = id;
         videoSize = size;
-        output->hide();
+        frame = {};
+        sink->setVideoFrame({});
         updateGeometry();
         update();
     }
 
-    void showVideo() {
-        if (output->isHidden()) output->show();
+    void presentFrame(const QVideoFrame &next, const bool playing) {
+        // Keep the poster until playback starts, then also display frames from paused seeks.
+        if (!next.isValid() || (!playing && !frame.isValid())) return;
+        frame = next;
+        update();
     }
+
     void refreshPreview(const int id) {
-        if (assetId == id && output->isHidden()) update();
+        if (assetId == id && !frame.isValid()) update();
     }
 
     QSize sizeHint() const override { return {320, heightForWidth(320)}; }
@@ -256,35 +257,36 @@ public:
     }
 
 protected:
-    void resizeEvent(QResizeEvent *event) override {
-        QWidget::resizeEvent(event);
-        output->setGeometry(rect());
-    }
-
     void paintEvent(QPaintEvent *) override {
-        if (!output->isHidden()) return;
-
         const int radius = Theme::metric("radiusMd");
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         QPainterPath outline;
         outline.addRoundedRect(QRectF(rect()), radius, radius);
         painter.setClipPath(outline);
-        painter.fillRect(rect(), Theme::color("surfaceInput"));
+        const auto background = Theme::color("surfaceInput");
+        painter.fillRect(rect(), background);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+
+        if (frame.isValid()) {
+            frame.paint(&painter, QRectF(rect()), {.backgroundColor = background});
+            return;
+        }
+
         const auto pixmap = preview(assetId);
         if (pixmap.isNull()) return;
 
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
         QRect target(QPoint(), pixmap.deviceIndependentSize().toSize().scaled(size(), Qt::KeepAspectRatio));
         target.moveCenter(rect().center());
         painter.drawPixmap(target, pixmap);
     }
 
 private:
-    QVideoWidget *output;
+    QVideoSink *sink;
     ThumbnailLookup preview;
     int assetId = 0;
     QSize videoSize;
+    QVideoFrame frame;
 };
 }
 
@@ -362,18 +364,18 @@ public:
         seek->setAccessibleName(title + " – Wiedergabeposition");
         seek->setRange(0, 1000);
         player->setAudioOutput(new QAudioOutput(this));
-        player->setVideoOutput(display->videoOutput());
-        auto *sink = display->videoOutput()->videoSink();
+        auto *sink = display->videoSink();
+        player->setVideoSink(sink);
         connect(play, &QPushButton::clicked, this, [this] {
             if (player->isPlaying()) player->pause();
             else player->play();
         });
         connect(player, &QMediaPlayer::playingChanged, this, [this, sink](const bool playing) {
             updateButton(playing);
-            if (playing && sink->videoFrame().isValid()) display->showVideo();
+            if (playing) display->presentFrame(sink->videoFrame(), true);
         });
         connect(sink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &frame) {
-            if (player->isPlaying() && frame.isValid()) display->showVideo();
+            display->presentFrame(frame, player->isPlaying());
         });
         connect(player, &QMediaPlayer::durationChanged, this, &DanceVideoPlayer::updateTime);
         connect(player, &QMediaPlayer::positionChanged, this, &DanceVideoPlayer::updateTime);
@@ -393,7 +395,6 @@ public:
     void setVideo(const DanceVideo *video) {
         player->stop();
         player->setSource({});
-        display->videoOutput()->videoSink()->setVideoFrame({});
         display->setPreview(video ? video->assetId : 0, video ? video->size : QSize());
         status->hide();
         seek->setEnabled(false);
