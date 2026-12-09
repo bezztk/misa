@@ -13,7 +13,6 @@ class QLabel;
 class QLineEdit;
 class QScrollArea;
 class QTableWidget;
-class QToolButton;
 class QVBoxLayout;
 
 class LanguageView final : public QWidget {
@@ -27,7 +26,9 @@ private:
     void applyFilters(bool refreshDetails = false);
     void loadSelection(bool reload = false, bool edit = false);
     void renderDetails(qint64 relatedCount);
-    void addExpressionDetails(QVBoxLayout &layout, QWidget *parent, const Expression &expression, bool selected);
+    void addExpressionDetails(QVBoxLayout &layout, QWidget *parent, const Expression &expression);
+    void showExpressionMenu(Expression expression, const QPoint &position);
+    void showMeaningMenu(Meaning meaning, const QPoint &position);
     void editExpression(Expression expression);
 
     ApiClient &apiClient;
@@ -40,9 +41,6 @@ private:
     QLabel *listMessage;
     QTableWidget *table;
     QScrollArea *details;
-    QToolButton *editButton;
-    QToolButton *deleteButton;
-    QToolButton *meaningActions;
 
     LanguageData data;
     std::optional<Expression> selectedExpression;
