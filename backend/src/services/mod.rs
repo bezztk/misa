@@ -9,4 +9,5 @@ pub mod media_service;
 pub mod music_service;
 pub mod routine_execution_service;
 pub mod rss_service;
+pub mod speech_service;
 pub mod tmdb_client;

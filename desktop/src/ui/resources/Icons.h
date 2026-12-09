@@ -68,7 +68,8 @@ namespace Icons {
     inline constexpr Resource Music{.path = ":/assets/icons/features/sound.png"};
     inline constexpr Resource GenreClassical{.path = ":/assets/icons/features/music-genre-classical-clef-note.png"};
     inline constexpr Resource GenreElectronic{.path = ":/assets/icons/features/music-genre-electronic-waveform-path.png"};
-    inline constexpr Resource GenreHipHop{.path = ":/assets/icons/features/music-genre-hiphop-microphone.png"};
+    inline constexpr Resource Microphone{.path = ":/assets/icons/features/music-genre-hiphop-microphone.png"};
+    inline constexpr Resource GenreHipHop = Microphone;
     inline constexpr Resource GenrePop{.path = ":/assets/icons/features/music-genre-pop-sparkler.png"};
     inline constexpr Resource GenreRock{.path = ":/assets/icons/features/music-genre-rock-guitar.png"};
     inline constexpr Resource GenreStandalone{.path = ":/assets/icons/features/music-genre-parentless-custom.png"};

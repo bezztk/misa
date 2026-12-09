@@ -34,6 +34,30 @@ const Metadata &ApiClient::metadata() const {
     return loadedMetadata;
 }
 
+QNetworkReply *ApiClient::transcribeSpeech(
+    const QByteArray &audio, QObject &context,
+    std::function<void(const QString &text, const QString &error)> finished
+) {
+    QNetworkRequest request(buildUrl("/speech/transcribe"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "audio/wav");
+    request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+    auto *reply = manager.post(request, audio);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, finished = std::move(finished)] {
+        const auto response = QJsonDocument::fromJson(reply->readAll()).object();
+        if (requestSucceeded(reply)) {
+            const auto text = response.value("text");
+            if (text.isString()) {
+                finished(text.toString(), {});
+                return;
+            }
+        }
+        const auto error = response.value("error").toString();
+        finished({}, error.isEmpty() ? QStringLiteral("Die Spracherkennung konnte nicht abgeschlossen werden.") : error);
+    });
+    return reply;
+}
+
 bool ApiClient::requestSucceeded(const QNetworkReply *reply) const {
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     return reply->error() == QNetworkReply::NoError && status >= 200 && status < 300;

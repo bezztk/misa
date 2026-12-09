@@ -156,6 +156,8 @@ add_executable(desktop
         src/ui/RssView.h
         src/ui/SourceView.cpp
         src/ui/SourceView.h
+        src/ui/DictationDialog.cpp
+        src/ui/DictationDialog.h
         src/ui/BookViews.cpp
         src/ui/BookViews.h
         src/ui/CoverCard.h

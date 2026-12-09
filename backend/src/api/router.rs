@@ -4,7 +4,7 @@ use crate::api::handlers::{
     goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
     media_handler, metadata_handler, music_handler, person_handler, product_handler,
     purchase_decision_handler, routine_handler, rss_handler, short_term_learning_handler,
-    source_handler, task_handler, text_entry_handler,
+    source_handler, speech_handler, task_handler, text_entry_handler,
 };
 use axum::{
     Router,
@@ -15,6 +15,11 @@ use sqlx::PgPool;
 
 pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
     let api_routes = Router::new()
+        .route(
+            "/speech/transcribe",
+            post(speech_handler::transcribe)
+                .layer(DefaultBodyLimit::max(speech_handler::MAX_AUDIO_BYTES)),
+        )
         .route(
             "/media-assets",
             get(media_asset_handler::list)

@@ -208,6 +208,8 @@ public:
     void getMusicGenreParents(QObject &context, std::function<void(const std::vector<TrackOption> &)> received);
     void createMusicGenre(const QString &name, std::optional<int> parentId, LoadFinished finished);
     QNetworkReply *getTrackAudio(int id, QObject &context, std::function<void(QByteArray)> received);
+    QNetworkReply *transcribeSpeech(const QByteArray &audio, QObject &context,
+                                    std::function<void(const QString &text, const QString &error)> finished);
     void logPlayback(const QJsonObject &event);
     void flushPlaybackEvents(std::function<void()> finished);
     void getTrackDetails(int id, QObject &context, std::function<void(const TrackEditDetails &)> received);
