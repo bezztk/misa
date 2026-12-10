@@ -7,10 +7,10 @@
 #include "FitnessLabels.h"
 #include "FlowLayout.h"
 #include "ListUi.h"
+#include "UiLocale.h"
 #include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
 
-#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -18,7 +18,6 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
-#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -62,9 +61,8 @@ QFont cardMetadataFont(QFont font) {
 
 QStringList cardMetadata(const QModelIndex &index) {
     return {
-        QStringLiteral("Zielmuskel · %1").arg(index.data(targetNameRole).toString()),
-        QStringLiteral("Sekundär · %1").arg(index.data(secondaryNamesRole).toString()),
-        QStringLiteral("Ausrüstung · %1").arg(index.data(equipmentNameRole).toString()),
+        index.data(targetNameRole).toString(),
+        index.data(secondaryNamesRole).toString(),
     };
 }
 
@@ -72,26 +70,9 @@ int metadataTextHeight(const QFontMetrics &metrics, const int width, const QStri
     return metrics.boundingRect(QRect(0, 0, qMax(1, width), 0), metadataTextFlags, text).height();
 }
 
-QFont cardTitleFont(QFont font, const QString &title, const int width) {
+QFont cardTitleFont(QFont font) {
     font.setPixelSize(Theme::metric("fontBody"));
     font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-    const int minimum = Theme::metric("fontCaption");
-    while (font.pixelSize() > minimum) {
-        QTextLayout layout(title, font);
-        QTextOption options;
-        options.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-        layout.setTextOption(options);
-        layout.beginLayout();
-        for (int lineIndex = 0; lineIndex < 2; ++lineIndex) {
-            auto line = layout.createLine();
-            if (!line.isValid()) break;
-            line.setLineWidth(width);
-        }
-        const bool fits = !layout.createLine().isValid();
-        layout.endLayout();
-        if (fits) break;
-        font.setPixelSize(font.pixelSize() - 1);
-    }
     return font;
 }
 
@@ -118,7 +99,8 @@ protected:
             }
             tallest = qMax(tallest, height);
         }
-        return {cellWidth, side + 2 * inset + 2 * coverCardTitleLineHeight + tallest + gap};
+        const int titleHeight = QFontMetrics(cardTitleFont(font())).height();
+        return {cellWidth, side + 2 * inset + titleHeight + tallest + gap};
     }
 };
 
@@ -158,22 +140,37 @@ public:
             painter->drawPixmap(image, pixmap);
         }
 
+        painter->setFont(cardMetadataFont(option.font));
+        const QFontMetrics chipMetrics(painter->font());
+        const QString equipment = index.data(equipmentNameRole).toString();
+        const int chipWidth = qMin(chipMetrics.horizontalAdvance(equipment) + 2 * inset, image.width() - 2 * inset);
+        if (chipWidth > 2 * inset && !equipment.isEmpty()) {
+            const QRect chip(image.right() + 1 - inset - chipWidth, image.top() + inset,
+                             chipWidth, chipMetrics.height() + 2 * spacing);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(Theme::color("surfaceRaised"));
+            painter->drawRoundedRect(chip, radius, radius);
+            painter->setPen(Theme::color("textPrimary"));
+            painter->drawText(chip, Qt::AlignCenter, chipMetrics.elidedText(equipment, Qt::ElideRight, chipWidth - 2 * inset));
+        }
+
         const int left = card.left() + inset;
         const int width = qMax(1, card.width() - 2 * inset);
         int y = image.bottom() + 1 + inset;
-        const QString title = index.data().toString();
-        painter->setFont(cardTitleFont(option.font, title, width));
+        painter->setFont(cardTitleFont(option.font));
         painter->setPen(Theme::color("textPrimary"));
-        paintCoverCardTitle(*painter, QRect(left, y, width, coverCardTitleLineHeight), title, true);
-        y += 2 * coverCardTitleLineHeight;
+        const int titleHeight = QFontMetrics(painter->font()).height();
+        paintCoverCardTitle(*painter, QRect(left, y, width, titleHeight), index.data().toString(), false);
+        y += titleHeight + spacing;
 
         painter->setFont(cardMetadataFont(option.font));
-        painter->setPen(Theme::color("textSecondary"));
+        painter->setPen(Theme::color("accent"));
         const QFontMetrics metrics(painter->font());
         for (const auto &text : cardMetadata(index)) {
             const int height = metadataTextHeight(metrics, width, text);
             painter->drawText(QRect(left, y, width, height), metadataTextFlags, text);
             y += height + spacing;
+            painter->setPen(Theme::color("textSecondary"));
         }
         painter->restore();
     }
@@ -250,11 +247,27 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     layout->addWidget(splitter, 1);
     auto *overview = new QWidget(splitter);
     auto *overviewLayout = new QVBoxLayout(overview);
-    overviewLayout->setContentsMargins(gap, gap, 0, gap);
+    overviewLayout->setContentsMargins(gap, gap, gap, gap);
+    overviewLayout->setSpacing(Theme::metric("spaceXs"));
     auto *searchRow = new QHBoxLayout;
     search = addSearchField(*searchRow, "Übungen nach Namen suchen");
-    search->setClearButtonEnabled(true);
     overviewLayout->addLayout(searchRow);
+
+    auto *catalogInfo = new QHBoxLayout;
+    exerciseCount = label(overview, "fontCaption");
+    exerciseCount->setStyleSheet(Theme::style("color: ${textSecondary};"));
+    exerciseCount->hide();
+    catalogInfo->addWidget(exerciseCount, 1);
+    auto *catalogCredit = label(overview, "fontCaption");
+    catalogCredit->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    catalogCredit->setTextFormat(Qt::RichText);
+    catalogCredit->setOpenExternalLinks(true);
+    catalogCredit->setText(QStringLiteral(
+        "<a style=\"color: %1;\" href=\"https://gymvisual.com/\">© Gym visual</a>")
+        .arg(Theme::color("textSecondary").name()));
+    catalogInfo->addWidget(catalogCredit);
+    overviewLayout->addLayout(catalogInfo);
+
     cardsNotice = label(overview);
     cardsNotice->setText("Fitnessübungen werden geladen …");
     overviewLayout->addWidget(cardsNotice);
@@ -279,40 +292,49 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     detailLayout->addWidget(detailName);
     detailNotice = label(detailContent);
     detailLayout->addWidget(detailNotice);
-    animationPreview = new FitnessAnimation(animation, detailContent);
-    detailLayout->addWidget(animationPreview);
-    credit = label(detailContent, "fontCaption");
-    credit->setAlignment(Qt::AlignCenter);
-    credit->setTextFormat(Qt::RichText);
-    credit->setOpenExternalLinks(true);
-    detailLayout->addWidget(credit);
 
     detailFacts = new QWidget(detailContent);
-    auto *facts = new QFormLayout(detailFacts);
+    auto *facts = new QVBoxLayout(detailFacts);
     facts->setContentsMargins(0, 0, 0, 0);
-    facts->setHorizontalSpacing(gap);
-    facts->setVerticalSpacing(Theme::metric("spaceXs"));
-    facts->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    const auto addFact = [this, facts](const QString &title) {
-        auto *name = label(detailFacts, "fontBody", "fontWeightEmphasis");
-        name->setText(title);
-        auto *value = label(detailFacts);
-        facts->addRow(name, value);
-        return value;
-    };
-    detailTarget = addFact("Zielmuskel");
-    detailMuscleGroup = addFact("Unterstützende Muskelgruppe");
-    detailSecondary = addFact("Sekundäre Muskeln");
-    detailEquipment = addFact("Ausrüstung");
+    facts->setSpacing(Theme::metric("spaceXs"));
+    detailTarget = label(detailFacts, "fontBody", "fontWeightEmphasis");
+    detailTarget->setStyleSheet(Theme::style("color: ${accent};"));
+    facts->addWidget(detailTarget);
+    detailMuscleGroup = label(detailFacts, "fontCaption");
+    detailSecondary = label(detailFacts, "fontCaption");
+    for (auto *muscle : {detailMuscleGroup, detailSecondary}) {
+        muscle->setStyleSheet(Theme::style("color: ${textSecondary};"));
+        facts->addWidget(muscle);
+    }
+    detailEquipment = label(detailFacts, "fontCaption");
+    detailEquipment->setStyleSheet(Theme::style(R"(
+        background: ${surfaceRaised};
+        color: ${textPrimary};
+        border-radius: ${radiusSm}px;
+        padding: ${spaceXs}px ${spaceSm}px;
+    )"));
+    facts->addSpacing(Theme::metric("spaceXs"));
+    facts->addWidget(detailEquipment, 0, Qt::AlignLeft);
     detailLayout->addWidget(detailFacts);
+    animationPreview = new FitnessAnimation(animation, detailContent);
+    detailLayout->addWidget(animationPreview);
 
-    instructions = label(detailContent);
+    instructionSection = new QWidget(detailContent);
+    auto *instructionLayout = new QVBoxLayout(instructionSection);
+    instructionLayout->setContentsMargins(0, 0, 0, 0);
+    instructionLayout->setSpacing(Theme::metric("spaceSm"));
+    auto *instructionHeading = label(instructionSection, "fontTitle", "fontWeightEmphasis");
+    instructionHeading->setText("Übungsanleitung");
+    instructionLayout->addWidget(instructionHeading);
+
+    instructions = label(instructionSection);
     auto instructionFont = instructions->font();
     instructionFont.setPixelSize(Theme::metric("fontBody") + 2);
     instructions->setFont(instructionFont);
     instructions->setTextFormat(Qt::RichText);
     instructions->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    detailLayout->addWidget(instructions);
+    instructionLayout->addWidget(instructions);
+    detailLayout->addWidget(instructionSection);
     detailLayout->addStretch();
     detail->setWidget(detailContent);
     splitter->addWidget(detail);
@@ -418,6 +440,7 @@ void FitnessView::updateTags(const TagGroup &group, const QSet<int> &available) 
 void FitnessView::updateFilters() {
     const int bodyPart = bodyParts->currentItem()->data(Qt::UserRole).toInt();
     const QString query = search->text().trimmed();
+    int total = 0;
     QSet<int> availableEquipment;
     QSet<int> availableTargets;
     QSet<int> availableSecondary;
@@ -425,6 +448,7 @@ void FitnessView::updateFilters() {
     QListWidgetItem *active = nullptr;
     for (const auto &exercise : catalog.exercises) {
         if (bodyPart != 0 && exercise.bodyPartId != bodyPart) continue;
+        ++total;
         if (!exercise.name.contains(query, Qt::CaseInsensitive)) continue;
 
         const bool equipmentMatches = equipment.selected.isEmpty() || equipment.selected.contains(exercise.equipmentId);
@@ -462,8 +486,14 @@ void FitnessView::updateFilters() {
     cards->updateGridSize();
     if (active) cards->setCurrentItem(active);
     else if (activeExerciseId != 0) closeExercise();
+    const int shown = cards->count();
+    const auto &locale = germanUiLocale();
+    exerciseCount->setText(shown == total
+        ? (shown == 1 ? QStringLiteral("1 Übung") : QStringLiteral("%1 Übungen").arg(locale.toString(shown)))
+        : QStringLiteral("%1 von %2 Übungen").arg(locale.toString(shown), locale.toString(total)));
+    exerciseCount->show();
     cardsNotice->setText("Keine passenden Fitnessübungen.");
-    cardsNotice->setVisible(cards->count() == 0);
+    cardsNotice->setVisible(shown == 0);
 }
 
 void FitnessView::openExercise(const QListWidgetItem *item) {
@@ -473,9 +503,9 @@ void FitnessView::openExercise(const QListWidgetItem *item) {
     activeExerciseId = id;
     const auto revision = detailRevision;
     detailName->setText(item->text());
-    detailTarget->setText(item->data(targetNameRole).toString());
-    detailSecondary->setText(item->data(secondaryNamesRole).toString());
-    detailEquipment->setText(item->data(equipmentNameRole).toString());
+    detailTarget->setText(QStringLiteral("Zielmuskel · %1").arg(item->data(targetNameRole).toString()));
+    detailSecondary->setText(QStringLiteral("Sekundäre Muskeln · %1").arg(item->data(secondaryNamesRole).toString()));
+    detailEquipment->setText(QStringLiteral("Ausrüstung · %1").arg(item->data(equipmentNameRole).toString()));
     detailNotice->setText("Übungsdetails werden geladen …");
     detailNotice->show();
     detail->verticalScrollBar()->setValue(0);
@@ -487,7 +517,8 @@ void FitnessView::openExercise(const QListWidgetItem *item) {
             detailNotice->setText("Übungsdetails konnten nicht geladen werden.");
             return;
         }
-        detailMuscleGroup->setText(catalog.muscles.value(exercise->muscleGroupId));
+        detailMuscleGroup->setText(QStringLiteral("Unterstützende Muskelgruppe · %1")
+            .arg(catalog.muscles.value(exercise->muscleGroupId)));
         detailFacts->show();
         QString steps = QStringLiteral("<ol style=\"margin: 0; -qt-list-indent: 1;\">");
         for (const auto &step : exercise->instructionSteps) {
@@ -495,20 +526,7 @@ void FitnessView::openExercise(const QListWidgetItem *item) {
                 .arg(Theme::metric("spaceSm")).arg(step.toHtmlEscaped());
         }
         instructions->setText(steps + QStringLiteral("</ol>"));
-        instructions->setVisible(!exercise->instructionSteps.isEmpty());
-        QString attribution = exercise->mediaTitle;
-        const QString namePrefix = exercise->name + QStringLiteral(" · ");
-        if (attribution.startsWith(namePrefix)) attribution.remove(0, namePrefix.size());
-        const auto separator = attribution.lastIndexOf(QStringLiteral(" — "));
-        const QUrl source(separator >= 0 ? attribution.mid(separator + 3).trimmed() : QString());
-        if (source.isValid() && (source.scheme() == "https" || source.scheme() == "http")) {
-            attribution = QStringLiteral("<a style=\"color: %1; text-decoration: none;\" href=\"%2\">%3</a>")
-                .arg(Theme::color("textSecondary").name(), source.toString(QUrl::FullyEncoded).toHtmlEscaped(),
-                     attribution.left(separator).toHtmlEscaped());
-        } else {
-            attribution = attribution.toHtmlEscaped();
-        }
-        credit->setText(attribution);
+        instructionSection->setVisible(!exercise->instructionSteps.isEmpty());
         detailNotice->setText("Animation wird geladen …");
         apiClient.getMediaAssetBytes(exercise->gifAssetId, *this, [this, revision](QByteArray data) {
             if (revision != detailRevision) return;
@@ -522,7 +540,6 @@ void FitnessView::openExercise(const QListWidgetItem *item) {
             }
             detailNotice->hide();
             animationPreview->show();
-            credit->setVisible(!credit->text().isEmpty());
             animation.start();
         });
     });
@@ -536,9 +553,8 @@ void FitnessView::closeExercise() {
     animationBuffer.close();
     animationBuffer.setData({});
     animationPreview->hide();
-    credit->hide();
     detailFacts->hide();
-    instructions->hide();
+    instructionSection->hide();
     detail->hide();
 }
 

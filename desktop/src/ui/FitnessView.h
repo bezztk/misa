@@ -46,6 +46,7 @@ private:
     QListWidget *bodyParts;
     CatalogGrid *cards;
     QLineEdit *search;
+    QLabel *exerciseCount;
     QLabel *cardsNotice;
     QScrollArea *detail;
     QLabel *detailName;
@@ -55,9 +56,9 @@ private:
     QLabel *detailMuscleGroup;
     QLabel *detailSecondary;
     QLabel *detailEquipment;
+    QWidget *instructionSection;
     QLabel *instructions;
     QWidget *animationPreview;
-    QLabel *credit;
     QBuffer animationBuffer;
     QMovie animation;
     QCache<int, QPixmap> thumbnails{256};
