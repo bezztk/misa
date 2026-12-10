@@ -249,22 +249,30 @@ void showMediaImage(QWidget *parent, const QString &file) {
 
 namespace {
 void showDownloadedImage(
-    QWidget *parent, const std::function<void(const QString &, ApiClient::LoadFinished)> &downloadImage
+    QWidget *parent, const std::function<void(const QString &, ApiClient::LoadFinished)> &downloadImage,
+    const bool animatedGif, const QString &caption
 ) {
     const auto download = std::make_shared<QTemporaryDir>();
     if (!download->isValid()) {
         QMessageBox::warning(parent, "Bild öffnen", download->errorString());
         return;
     }
-    const QString path = download->filePath(QStringLiteral("preview.webp"));
-    ImageLightbox lightbox(*parent);
+    const QString path = download->filePath(animatedGif ? QStringLiteral("preview.gif") : QStringLiteral("preview"));
+    ImageLightbox lightbox(*parent, caption);
     const QScreen *screen = parent->screen();
     const QSize maximum = screen->size() * screen->devicePixelRatio();
     const QPointer<ImageLightbox> dialog(&lightbox);
-    downloadImage(path, [dialog, path, download, maximum](const bool success) {
+    downloadImage(path, [dialog, path, download, maximum, animatedGif](const bool success) {
         if (!dialog) return;
         if (!success) {
             QTimer::singleShot(0, dialog, &QDialog::reject);
+            return;
+        }
+        if (animatedGif) {
+            if (!dialog->playGif(path)) {
+                dialog->reject();
+                QMessageBox::warning(dialog->parentWidget(), "Bild öffnen", "Das GIF konnte nicht angezeigt werden.");
+            }
             return;
         }
         loadMediaPixmap(*dialog, path, maximum, [dialog, download](const QPixmap &pixmap) {
@@ -281,10 +289,11 @@ void showDownloadedImage(
 }
 }
 
-void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id) {
+void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, const int id, const bool animatedGif,
+                         const QString &caption) {
     showDownloadedImage(parent, [&apiClient, id](const QString &path, ApiClient::LoadFinished finished) {
         apiClient.downloadMediaAsset(id, path, std::move(finished));
-    });
+    }, animatedGif, caption);
 }
 
 MediaGallery::MediaGallery(QWidget *parent) : QWidget(parent) {

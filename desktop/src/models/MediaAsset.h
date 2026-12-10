@@ -23,6 +23,7 @@ struct MediaAsset {
     QString sourceUrl;
 
     bool isVideo() const { return mediaType == "video"; }
+    bool isGif() const { return mimeType == "image/gif"; }
     bool isArtwork() const { return !artworkTitle.isEmpty(); }
     const QString &displayName() const {
         if (!title.isEmpty()) return title;

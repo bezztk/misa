@@ -59,6 +59,7 @@ private:
     void renameIcon(const MediaAsset &asset);
     void openMedia(const QModelIndex &index);
     void openImage(const MediaAsset &asset);
+    bool isFitnessAlbum() const { return fitnessAlbumId != 0 && activeAlbumId == fitnessAlbumId; }
     QUrl sourceAt(const QModelIndex &index, const QPoint &point) const;
     QPixmap thumbnail(const MediaAsset &asset);
 
@@ -81,6 +82,7 @@ private:
     QSet<int> thumbnailRequests;
     MediaAssetFilter activeFilter = MediaAssetFilter::All;
     int activeAlbumId = 0;
+    int fitnessAlbumId = 0;
     int mediaRevision = 0;
     int albumRevision = 0;
     int nextPage = 0;

@@ -4,10 +4,11 @@
 
 #include <QEvent>
 #include <QMouseEvent>
+#include <QMovie>
 #include <QPainter>
 
-ImageLightbox::ImageLightbox(QWidget &parent)
-    : QDialog(parent.window(), Qt::FramelessWindowHint) {
+ImageLightbox::ImageLightbox(QWidget &parent, const QString &caption)
+    : QDialog(parent.window(), Qt::FramelessWindowHint), caption(caption) {
     setAttribute(Qt::WA_TranslucentBackground);
     setWindowModality(Qt::WindowModal);
     setAccessibleName(tr("Bildansicht"));
@@ -18,6 +19,19 @@ ImageLightbox::ImageLightbox(QWidget &parent)
 void ImageLightbox::setPixmap(const QPixmap &pixmap) {
     image = pixmap;
     update();
+}
+
+bool ImageLightbox::playGif(const QString &file) {
+    auto *movie = new QMovie(file, "gif", this);
+    if (!movie->isValid()) {
+        delete movie;
+        return false;
+    }
+    connect(movie, &QMovie::frameChanged, this, [this, movie] {
+        setPixmap(movie->currentPixmap());
+    });
+    movie->start();
+    return true;
 }
 
 int ImageLightbox::exec() {
@@ -60,6 +74,14 @@ void ImageLightbox::paintEvent(QPaintEvent *) {
     painter.setPen(QPen(Theme::color("borderControl"), border));
     const qreal inset = border / 2.0;
     painter.drawRect(QRectF(frame).adjusted(inset, inset, -inset, -inset));
+    if (!caption.isEmpty()) {
+        const int margin = Theme::metric("spaceLg");
+        const int gap = Theme::metric("spaceSm");
+        const QRect captionRect(margin, frame.bottom() + 1 + gap, width() - 2 * margin, fontMetrics().height());
+        painter.setPen(Qt::white);
+        painter.drawText(captionRect, Qt::AlignHCenter | Qt::AlignVCenter,
+                         fontMetrics().elidedText(caption, Qt::ElideLeft, captionRect.width()));
+    }
 }
 
 void ImageLightbox::fitToParent() {
@@ -73,7 +95,8 @@ QRect ImageLightbox::imageFrame() const {
     const int border = Theme::metric("borderWidth");
     const int margin = Theme::metric("spaceLg");
     const int sideMargin = qMax(margin, width() / 10);
-    const int verticalMargin = qMax(margin, height() * 8 / 100);
+    const int captionHeight = caption.isEmpty() ? 0 : fontMetrics().height() + Theme::metric("spaceSm");
+    const int verticalMargin = qMax(qMax(margin, height() * 8 / 100), captionHeight);
     const QSize minimumSize(1, 1);
     const QSize framePadding(2 * border, 2 * border);
     const QSize available = (size() - QSize(2 * sideMargin, 2 * verticalMargin) - framePadding)

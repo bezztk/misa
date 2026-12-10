@@ -256,8 +256,9 @@ private:
         font.setWeight(QFont::Normal);
         painter.setFont(font);
         painter.setPen(Theme::color("textSecondary"));
-        painter.drawText(titleRow.translated(0, titleRow.height()), coverCardTextFlags,
-                         germanUiLocale().toString(asset.addedDate, "dd.MM.yyyy"));
+        const QRect dateRow = titleRow.translated(0, titleRow.height());
+        painter.drawText(dateRow, coverCardTextFlags, germanUiLocale().toString(asset.addedDate, "dd.MM.yyyy"));
+        if (asset.isGif()) painter.drawText(dateRow, Qt::AlignRight | Qt::AlignVCenter, "GIF");
     }
 
     GalleryView &view;
@@ -451,8 +452,10 @@ void GalleryView::refreshAlbums(const bool showIcons) {
         QPushButton *currentAlbum = nullptr;
         QPushButton *iconsButton = nullptr;
         int iconsAlbumId = 0;
+        fitnessAlbumId = 0;
         for (const MediaAlbum &album : albums) {
             const bool icons = album.systemKey == "icons";
+            if (album.systemKey == "fitness_exercises") fitnessAlbumId = album.id;
             const auto filter = icons ? MediaAssetFilter::Icons : MediaAssetFilter::Album;
             auto *group = album.isSystem ? systemAlbums : userAlbums;
             auto *button = addFilterButton(*group, album.name, filter, album.id, !album.isSystem);
@@ -775,6 +778,10 @@ void GalleryView::showMediaMenu(const QPoint &position) {
         const QString path = showSaveFileDialog(this, "Datei herunterladen", asset.filename);
         if (!path.isEmpty()) apiClient.downloadMediaAsset(asset.id, path);
     });
+    if (isFitnessAlbum()) {
+        menu.exec(grid->viewport()->mapToGlobal(position));
+        return;
+    }
     if (activeFilter == MediaAssetFilter::Icons) {
         menu.addAction(Icons::get(Icons::Edit), "Umbenennen", this, [this, asset] { renameIcon(asset); });
     } else {
@@ -889,5 +896,6 @@ void GalleryView::openMedia(const QModelIndex &index) {
 }
 
 void GalleryView::openImage(const MediaAsset &asset) {
-    showMediaAssetImage(this, apiClient, asset.id);
+    showMediaAssetImage(this, apiClient, asset.id, asset.isGif(),
+                        isFitnessAlbum() ? asset.displayName() : QString());
 }

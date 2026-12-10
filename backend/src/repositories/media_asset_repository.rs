@@ -1,6 +1,8 @@
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
-use crate::models::media_asset::{AssetFilter, ICONS_ALBUM, MediaAlbum, MediaAsset, NewMediaAsset};
+use crate::models::media_asset::{
+    AssetFilter, FITNESS_EXERCISES_ALBUM, ICONS_ALBUM, MediaAlbum, MediaAsset, NewMediaAsset,
+};
 
 const PAGE_SIZE: usize = 96;
 const ICON_PAGE_SIZE: usize = 16;
@@ -30,7 +32,10 @@ pub async fn list(
                 .push(IS_DANCE_VIDEO);
         }
         AssetFilter::Favorites => {
-            query.push("is_favorite");
+            query
+                .push("is_favorite AND NOT EXISTS (SELECT 1 FROM media_albums WHERE id = media_assets.album_id AND system_key = ")
+                .push_bind(FITNESS_EXERCISES_ALBUM)
+                .push(")");
         }
         AssetFilter::Unassigned => {
             query.push("album_id IS NULL AND NOT ").push(IS_DANCE_VIDEO);

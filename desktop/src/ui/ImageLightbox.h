@@ -6,8 +6,9 @@
 
 class ImageLightbox final : public QDialog {
 public:
-    explicit ImageLightbox(QWidget &parent);
+    explicit ImageLightbox(QWidget &parent, const QString &caption = {});
     void setPixmap(const QPixmap &pixmap);
+    bool playGif(const QString &file);
     int exec() override;
 
 protected:
@@ -21,6 +22,7 @@ private:
     QRect imageFrame() const;
 
     QPixmap image;
+    QString caption;
     bool pressedOutside = false;
 };
 

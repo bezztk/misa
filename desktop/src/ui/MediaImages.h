@@ -19,7 +19,8 @@ QString mediaImageFile(const QString &relativePath);
 void loadMediaPixmap(QObject &owner, const QString &file, const QSize &maximumSize,
                      std::function<void(const QPixmap &)> ready, bool orient = false);
 void showMediaImage(QWidget *parent, const QString &file);
-void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, int id);
+void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, int id, bool animatedGif = false,
+                         const QString &caption = {});
 
 QRect mediaImageCrop(const QPixmap &image, const QSize &target);
 
