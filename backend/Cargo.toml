@@ -32,4 +32,4 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 kamadak-exif = "0.6"
 symphonia = { version = "0.6", default-features = false, features = ["aac", "alac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
 rubato = "5.1"
-whisper-rs = "0.16"
+whisper-rs = { version = "0.16", features = ["cuda"] }

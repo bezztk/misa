@@ -1,7 +1,9 @@
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Resampler};
+use std::env;
 use std::io::{self, Cursor};
 use std::path::Path;
+use std::time::Instant;
 use symphonia::core::formats::{TrackType, probe::Hint};
 use symphonia::core::io::MediaSourceStream;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
@@ -94,10 +96,18 @@ fn decode(
 
 fn recognize(samples: &[f32]) -> Result<String, Box<dyn std::error::Error>> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../models/speech/ggml-medium-q5_0.bin");
+    let use_gpu =
+        !env::var("MISA_SPEECH_USE_GPU").is_ok_and(|value| value.eq_ignore_ascii_case("false"));
     let mut options = WhisperContextParameters::default();
-    options.use_gpu(false);
+    options.use_gpu(use_gpu);
+    let load_started = Instant::now();
     let context = WhisperContext::new_with_params(path, options)?;
     let mut state = context.create_state()?;
+    // Whisper protokolliert den zugewiesenen Modellpuffer und die Backend-Initialisierung.
+    eprintln!(
+        "Whisper: Modellladezeit einschließlich State: {} ms.",
+        load_started.elapsed().as_millis()
+    );
     let threads = std::thread::available_parallelism().map_or(1, |count| count.get().min(8) as i32);
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     params.set_language(Some("de"));
@@ -105,7 +115,12 @@ fn recognize(samples: &[f32]) -> Result<String, Box<dyn std::error::Error>> {
     params.set_print_progress(false);
     params.set_print_realtime(false);
     params.set_print_timestamps(false);
+    let transcription_started = Instant::now();
     state.full(params, samples)?;
+    eprintln!(
+        "Whisper: Transkriptionszeit: {} ms.",
+        transcription_started.elapsed().as_millis()
+    );
 
     let mut text = Vec::new();
     for segment in state.as_iter() {
