@@ -373,7 +373,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *mediaSection = new MediaNavigationSection(cardContainer);
     auto *gallerySection = new NavigationCard("Galerie", Icons::get(Icons::Gallery), cardContainer);
     auto *danceSection = new NavigationCard("Tanz", Icons::get(Icons::Dance), cardContainer);
-    auto *fitnessSection = new NavigationCard("Fitness", Icons::get(Icons::Pursuit), cardContainer);
+    auto *fitnessSection = new NavigationCard("Fitness", Icons::get(Icons::Fitness), cardContainer);
     auto *musicSection = new NavigationCard("Musik", Icons::get(Icons::Music), cardContainer);
     auto *filesSection = new NavigationCard("Dateien", Icons::get(Icons::Folder), cardContainer);
     const struct {

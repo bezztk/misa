@@ -70,6 +70,7 @@ void ApiClient::getFitnessExercise(const int entityId, QObject &context,
         }
         received(FitnessExerciseDetails{
             .name = object["name"].toString(),
+            .muscleGroupId = object["muscle_group_id"].toInt(),
             .gifAssetId = object["gif_media_asset_id"].toInt(),
             .instructionSteps = std::move(steps),
             .mediaTitle = object["media_title"].toString(),

@@ -700,7 +700,7 @@ DanceView *MainWindow::openDance() {
 
 void MainWindow::openFitness() {
     workspaceManager->openView(
-        "fitness", "Fitness", Icons::get(Icons::Pursuit),
+        "fitness", "Fitness", Icons::get(Icons::Fitness),
         [this] { return new FitnessView(apiClient); }
     );
 }

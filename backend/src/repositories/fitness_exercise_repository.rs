@@ -35,7 +35,7 @@ pub async fn details(
     entity_id: i32,
 ) -> Result<Option<FitnessExerciseDetails>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT exercise.entity_id, exercise.name, exercise.gif_media_asset_id,
+        "SELECT exercise.entity_id, exercise.name, exercise.muscle_group_id, exercise.gif_media_asset_id,
                 exercise.instruction_steps, asset.title AS media_title
          FROM fitness_exercises exercise
          JOIN media_assets asset ON asset.id = exercise.gif_media_asset_id

@@ -62,7 +62,7 @@ inline QListWidget *createCatalogSidebarList(QWidget *parent, const QString &nam
     return list;
 }
 
-class CatalogGrid final : public QListWidget {
+class CatalogGrid : public QListWidget {
 public:
     explicit CatalogGrid(QWidget *parent, const QString &name) : QListWidget(parent) {
         setViewMode(QListView::IconMode);
@@ -81,12 +81,20 @@ public:
         setAccessibleName(name);
     }
 
+    void updateGridSize() {
+        const int available = qMax(1, viewport()->width() - 1);
+        setGridSize(gridSizeForWidth(available));
+    }
+
 protected:
     void resizeEvent(QResizeEvent *event) override {
         QListWidget::resizeEvent(event);
-        const int available = qMax(1, viewport()->width() - 1);
+        updateGridSize();
+    }
+
+    virtual QSize gridSizeForWidth(const int available) const {
         const int columns = qMax(1, available / 176);
         const int cellWidth = available / columns;
-        setGridSize(QSize(cellWidth, cellWidth + catalogTileFooterHeight()));
+        return {cellWidth, cellWidth + catalogTileFooterHeight()};
     }
 };

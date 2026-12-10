@@ -10,7 +10,9 @@
 #include <QWidget>
 
 class ApiClient;
+class CatalogGrid;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QPushButton;
@@ -24,6 +26,7 @@ public:
 private:
     struct TagGroup {
         QWidget *section = nullptr;
+        QLabel *activeCount = nullptr;
         QHash<int, QPushButton *> buttons;
         QSet<int> selected;
     };
@@ -41,13 +44,19 @@ private:
     TagGroup targets;
     TagGroup secondaryMuscles;
     QListWidget *bodyParts;
-    QListWidget *cards;
+    CatalogGrid *cards;
+    QLineEdit *search;
     QLabel *cardsNotice;
     QScrollArea *detail;
     QLabel *detailName;
     QLabel *detailNotice;
+    QWidget *detailFacts;
+    QLabel *detailTarget;
+    QLabel *detailMuscleGroup;
+    QLabel *detailSecondary;
+    QLabel *detailEquipment;
     QLabel *instructions;
-    QLabel *animationLabel;
+    QWidget *animationPreview;
     QLabel *credit;
     QBuffer animationBuffer;
     QMovie animation;

@@ -25,6 +25,7 @@ struct FitnessCatalog {
 
 struct FitnessExerciseDetails {
     QString name;
+    int muscleGroupId;
     int gifAssetId;
     QStringList instructionSteps;
     QString mediaTitle;

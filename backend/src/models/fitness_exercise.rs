@@ -29,6 +29,7 @@ pub struct FitnessCatalog {
 pub struct FitnessExerciseDetails {
     pub entity_id: i32,
     pub name: String,
+    pub muscle_group_id: i32,
     pub gif_media_asset_id: i32,
     pub instruction_steps: Vec<String>,
     pub media_title: Option<String>,

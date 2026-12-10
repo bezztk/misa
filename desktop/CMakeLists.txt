@@ -173,6 +173,7 @@ add_executable(desktop
         src/ui/CatalogWidgets.h
         src/ui/FitnessView.cpp
         src/ui/FitnessView.h
+        src/ui/FitnessLabels.h
         src/ui/DanceEditDialog.cpp
         src/ui/DanceEditDialog.h
         src/ui/VideoPlayer.cpp
@@ -308,6 +309,7 @@ qt_add_resources(desktop "icons"
         assets/icons/navigation/split-down.png
         assets/icons/navigation/split-right.png
         assets/icons/features/arrows-up-pursuit.png
+        assets/icons/features/arm.png
         assets/icons/features/blueprint.png
         assets/icons/features/book.png
         assets/icons/features/box-product.png
