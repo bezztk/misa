@@ -10,6 +10,7 @@
 
 class QMainWindow;
 class QVBoxLayout;
+class SpeechController;
 class TabGroup;
 class WorkspaceSplitter;
 
@@ -20,7 +21,7 @@ public:
     using ViewFactory = std::function<QWidget *()>;
     using CloseHandler = std::function<void(std::function<void()>)>;
 
-    explicit WorkspaceManager(QWidget *parent = nullptr);
+    explicit WorkspaceManager(SpeechController &speech, QWidget *parent = nullptr);
 
     QWidget *openView(
         const QString &key,
@@ -66,6 +67,7 @@ private:
     );
     QString keyForView(QWidget *view) const;
 
+    SpeechController &speech;
     QVBoxLayout *workspaceLayout;
     QPointer<QWidget> root;
     QPointer<TabGroup> focusedGroup;

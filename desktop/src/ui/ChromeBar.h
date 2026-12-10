@@ -6,12 +6,14 @@
 class QHBoxLayout;
 class QLabel;
 class QToolButton;
+class SpeechController;
 
 class ChromeBar final : public QWidget {
 public:
     explicit ChromeBar(QWidget *window, bool showWindowTitle = false);
 
     void addControl(QWidget *control);
+    void addSpeechControls(SpeechController &speech);
 
 #ifdef Q_OS_WIN
     bool handleNativeEvent(void *message, qintptr *result);

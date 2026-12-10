@@ -122,7 +122,7 @@ private:
     ShortTermLearningView *shortTerm;
 };
 
-MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), speech(apiClient, *this) {
     setWindowTitle("Misa");
     resize(1600, 900);
 
@@ -144,6 +144,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     sidebarToggle->setCheckable(true);
     sidebarToggle->setFocusPolicy(Qt::TabFocus);
     chromeBar->addControl(sidebarToggle);
+    chromeBar->addSpeechControls(speech);
     sidebarToggle->hide();
     connect(pages, &QStackedWidget::currentChanged, sidebarToggle,
             [this, sidebarToggle] { sidebarToggle->setVisible(pages->currentWidget() == workspacePage); });
@@ -153,7 +154,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this) {
     bodyLayout->setSpacing(0);
 
     auto *navigation = new NavigationSidebar(apiClient, workspacePage);
-    workspaceManager = new WorkspaceManager(workspacePage);
+    workspaceManager = new WorkspaceManager(speech, workspacePage);
     bodyLayout->addWidget(navigation);
     bodyLayout->addWidget(workspaceManager, 1);
 

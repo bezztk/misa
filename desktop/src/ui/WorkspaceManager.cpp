@@ -20,12 +20,13 @@ constexpr auto transferringViewProperty = "misaTransferringView";
 
 class DetachedViewWindow final : public QMainWindow {
 public:
-    DetachedViewWindow(QWidget *parent, std::function<void()> onClose)
+    DetachedViewWindow(QWidget *parent, SpeechController &speech, std::function<void()> onClose)
         : QMainWindow(parent, Qt::Window), onClose(std::move(onClose)) {
         setAttribute(Qt::WA_DeleteOnClose);
         setAttribute(Qt::WA_QuitOnClose, false);
         setWindowIcon(QApplication::windowIcon());
         chromeBar = new ChromeBar(this, true);
+        chromeBar->addSpeechControls(speech);
         setMenuWidget(chromeBar);
     }
 
@@ -51,7 +52,7 @@ private:
 
 } // namespace
 
-WorkspaceManager::WorkspaceManager(QWidget *parent) : QWidget(parent) {
+WorkspaceManager::WorkspaceManager(SpeechController &speech, QWidget *parent) : QWidget(parent), speech(speech) {
     workspaceLayout = new QVBoxLayout(this);
     workspaceLayout->setContentsMargins(0, 0, 0, 0);
     workspaceLayout->setSpacing(0);
@@ -252,7 +253,7 @@ void WorkspaceManager::detachView(const QString &key) {
     TabGroup *source = record.group;
     const QPointer<QWidget> focus = view->focusWidget();
 
-    auto *detached = new DetachedViewWindow(this, [this, key] { restoreView(key); });
+    auto *detached = new DetachedViewWindow(this, speech, [this, key] { restoreView(key); });
     detached->setWindowTitle(record.title);
     detached->resize(view->size() + QSize(0, detached->menuWidget()->height()));
     record.detachedWindow = detached;

@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QStringList>
 #include "../api/ApiClient.h"
+#include "SpeechController.h"
 
 class QCloseEvent;
 class QLabel;
@@ -76,6 +77,7 @@ private:
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);
 
     ApiClient apiClient;
+    SpeechController speech;
     ChromeBar *chromeBar = nullptr;
     QStackedWidget *pages;
     QWidget *workspacePage;

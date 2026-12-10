@@ -1,4 +1,5 @@
 #include "ChromeBar.h"
+#include "SpeechController.h"
 #include "Theme.h"
 #include "resources/Icons.h"
 
@@ -6,6 +7,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
+#include <QProgressBar>
 #include <QStyle>
 #include <QToolButton>
 
@@ -89,6 +91,72 @@ ChromeBar::ChromeBar(QWidget *window, const bool showWindowTitle) : QWidget(wind
 
 void ChromeBar::addControl(QWidget *control) {
     barLayout->insertWidget(barLayout->indexOf(dragArea), control);
+}
+
+void ChromeBar::addSpeechControls(SpeechController &speech) {
+    auto *controls = new QWidget(this);
+    auto *layout = new QHBoxLayout(controls);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    const int size = Theme::metric("chromeBarHeight");
+    const auto addButton = [controls, layout, size](const Icons::Resource &icon, const QString &label) {
+        auto *button = new QToolButton(controls);
+        button->setFixedSize(size, size);
+        button->setIcon(Icons::get(icon));
+        button->setIconSize(Theme::iconSize("iconStandard"));
+        button->setAccessibleName(label);
+        button->setToolTip(label);
+        // A mouse click must leave the active editor focused until recording starts.
+        button->setFocusPolicy(Qt::TabFocus);
+        layout->addWidget(button);
+        return button;
+    };
+
+    auto *start = addButton(Icons::Dictate, "Diktieren (Ctrl + Shift + M)");
+    auto *duration = new QLabel(controls);
+    duration->setStyleSheet(Theme::style("color: ${destructiveIcon}; padding: 0 ${spaceSm}px;"));
+    duration->setAccessibleName("Aufnahmedauer");
+    layout->addWidget(duration);
+    auto *cancel = addButton(Icons::StopRecording, "Aufnahme verwerfen");
+    auto *send = addButton(Icons::Send, "Aufnahme transkribieren (Ctrl + Shift + M)");
+
+    auto *status = new QLabel("Wird transkribiert …", controls);
+    status->setStyleSheet(Theme::style("color: ${textSecondary}; padding: 0 ${spaceSm}px;"));
+    layout->addWidget(status);
+    auto *progress = new QProgressBar(controls);
+    progress->setRange(0, 0);
+    progress->setTextVisible(false);
+    progress->setFixedSize(32, 4);
+    layout->addWidget(progress);
+
+    connect(start, &QToolButton::clicked, &speech, &SpeechController::startRecording);
+    connect(cancel, &QToolButton::clicked, &speech, &SpeechController::cancelRecording);
+    connect(send, &QToolButton::clicked, &speech, &SpeechController::transcribe);
+
+    const auto updateDuration = [duration](const QString &text) { duration->setText("●  " + text); };
+    const auto updateState = [start, duration, cancel, send, status, progress, updateDuration, &speech](
+        const SpeechController::State state) {
+        const bool recording = state == SpeechController::State::Recording;
+        const bool transcribing = state == SpeechController::State::Transcribing;
+        if (recording) {
+            updateDuration(speech.recordingDuration());
+        }
+        const bool moveFocus = start->hasFocus() || cancel->hasFocus() || send->hasFocus();
+        start->setVisible(state == SpeechController::State::Ready);
+        duration->setVisible(recording);
+        cancel->setVisible(recording);
+        send->setVisible(recording);
+        status->setVisible(transcribing);
+        progress->setVisible(transcribing);
+        if (moveFocus && !transcribing) {
+            (recording ? send : start)->setFocus(Qt::OtherFocusReason);
+        }
+    };
+    connect(&speech, &SpeechController::stateChanged, controls, updateState);
+    connect(&speech, &SpeechController::recordingDurationChanged, duration, updateDuration);
+    updateState(speech.state());
+    addControl(controls);
 }
 
 QToolButton *ChromeBar::createWindowButton(const QString &label) {

@@ -2,7 +2,6 @@
 #include "WorkspaceManager.h"
 
 #include "../api/ApiClient.h"
-#include "DictationDialog.h"
 #include "DialogUtils.h"
 #include "EntryLink.h"
 #include "IconAppearanceEditor.h"
@@ -153,32 +152,6 @@ QToolButton *actionButton(const Icons::Resource &icon, const QString &label, QWi
         QToolButton:focus { border-color: ${borderFocus}; }
     )"));
     return button;
-}
-
-bool needsDictationSpace(QChar left, QChar right) {
-    return !left.isNull() && !right.isNull() && !left.isSpace() && !right.isSpace()
-        && !QStringLiteral("([{„«").contains(left)
-        && !QStringLiteral(".,;:!?…)]}“»").contains(right);
-}
-
-void insertDictation(QPlainTextEdit &input, const QString &transcript) {
-    auto text = transcript.trimmed();
-    if (text.isEmpty()) {
-        return;
-    }
-
-    auto cursor = input.textCursor();
-    cursor.clearSelection();
-    const int position = cursor.position();
-    auto *document = input.document();
-    if (position > 0 && needsDictationSpace(document->characterAt(position - 1), text.front())) {
-        text.prepend(' ');
-    }
-    if (needsDictationSpace(text.back(), document->characterAt(position))) {
-        text.append(' ');
-    }
-    cursor.insertText(text);
-    input.setTextCursor(cursor);
 }
 
 QToolButton *addAnswerButton(const QString &text, QWidget *parent) {
@@ -920,8 +893,6 @@ void JournalView::editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton 
     auto *actions = new QHBoxLayout;
     actions->setSpacing(Theme::metric("spaceSm"));
     actions->addStretch();
-    auto *dictate = actionButton(Icons::Microphone, "Diktieren", panel);
-    actions->addWidget(dictate);
     auto *cancel = new QPushButton("Abbrechen", panel);
     cancel->setProperty("formAction", true);
     actions->addWidget(cancel);
@@ -940,19 +911,7 @@ void JournalView::editEntry(QVBoxLayout &layout, QWidget *entryRow, QToolButton 
         }
     )"));
 
-    connect(dictate, &QToolButton::clicked, panel, [this, panel, input] {
-        auto *dialog = new DictationDialog(apiClient, panel);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        connect(dialog, &QDialog::finished, panel, [dialog, input](int result) {
-            if (result == QDialog::Accepted) {
-                insertDictation(*input, dialog->transcript());
-            }
-            input->setFocus();
-        });
-        dialog->open();
-    });
-    const auto updateSave = [input, save, dictate] {
-        dictate->setEnabled(!input->isReadOnly());
+    const auto updateSave = [input, save] {
         save->setEnabled(!input->isReadOnly() && !input->toPlainText().trimmed().isEmpty());
     };
     connect(input, &QPlainTextEdit::textChanged, panel, updateSave);

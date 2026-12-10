@@ -67,6 +67,8 @@ add_executable(desktop
         src/ui/MainWindow.h
         src/ui/ChromeBar.cpp
         src/ui/ChromeBar.h
+        src/ui/SpeechController.cpp
+        src/ui/SpeechController.h
         src/ui/ContextMenuStyle.cpp
         src/ui/ContextMenuStyle.h
         src/ui/NavigationSidebar.cpp
@@ -156,8 +158,6 @@ add_executable(desktop
         src/ui/RssView.h
         src/ui/SourceView.cpp
         src/ui/SourceView.h
-        src/ui/DictationDialog.cpp
-        src/ui/DictationDialog.h
         src/ui/BookViews.cpp
         src/ui/BookViews.h
         src/ui/CoverCard.h
@@ -366,8 +366,11 @@ qt_add_resources(desktop "icons"
         assets/icons/actions/download.png
         assets/icons/actions/edit.png
         assets/icons/actions/link.png
+        assets/icons/actions/mic.png
         assets/icons/actions/open.png
         assets/icons/actions/option.png
+        assets/icons/actions/send.png
         assets/icons/actions/speech-bubble.png
+        assets/icons/actions/stop-button.png
         assets/icons/actions/version_history.png
 )
