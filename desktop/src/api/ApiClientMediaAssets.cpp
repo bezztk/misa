@@ -207,6 +207,16 @@ void ApiClient::downloadMediaAsset(const int id, const QString &localFile, LoadF
     downloadLocalFile(mediaAssetUrl(id), localFile, std::move(finished));
 }
 
+void ApiClient::getMediaAssetBytes(const int id, QObject &context, std::function<void(QByteArray)> received) {
+    QNetworkRequest request(mediaAssetUrl(id));
+    request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+    auto *reply = manager.get(request);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        received(requestSucceeded(reply) ? reply->readAll() : QByteArray());
+    });
+}
+
 void ApiClient::setMediaAssetFavorite(const int id, const bool favorite, QObject &context, LoadFinished finished) {
     sendFileChange(buildUrl(assetPath(id)), "PATCH", {{"is_favorite", favorite}}, context, std::move(finished));
 }

@@ -22,6 +22,7 @@
 #include "FileView.h"
 #include "GalleryView.h"
 #include "DanceView.h"
+#include "FitnessView.h"
 #include "TaskView.h"
 #include "PersonView.h"
 #include "VideoPlayer.h"
@@ -222,6 +223,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, [this] { openMedia()->openImportDialog(); });
     connect(navigation, &NavigationSidebar::openGalleryRequested, this, &MainWindow::openGallery);
     connect(navigation, &NavigationSidebar::openDanceRequested, this, &MainWindow::openDance);
+    connect(navigation, &NavigationSidebar::openFitnessRequested, this, &MainWindow::openFitness);
     connect(navigation, &NavigationSidebar::importGalleryMediaRequested, this, [this] { openGallery()->importMedia(); });
     connect(navigation, &NavigationSidebar::addArtworkRequested, this, [this] { openGallery()->addArtwork(); });
     connect(navigation, &NavigationSidebar::importGalleryIconRequested, this, [this] { openGallery()->importIcon(); });
@@ -300,6 +302,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
         else if (key == "media") openMedia();
         else if (key == "gallery") openGallery();
         else if (key == "dance") openDance();
+        else if (key == "fitness") openFitness();
     });
     auto *routineClock = new QTimer(this);
     connect(routineClock, &QTimer::timeout, this, [this] {
@@ -693,6 +696,13 @@ DanceView *MainWindow::openDance() {
             return dance;
         }
     ));
+}
+
+void MainWindow::openFitness() {
+    workspaceManager->openView(
+        "fitness", "Fitness", Icons::get(Icons::Pursuit),
+        [this] { return new FitnessView(apiClient); }
+    );
 }
 
 void MainWindow::openVideo(int assetId, const QString &title) {

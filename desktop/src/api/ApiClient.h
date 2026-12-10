@@ -14,6 +14,7 @@
 #include "../models/Journal.h"
 #include "../models/Language.h"
 #include "../models/Dance.h"
+#include "../models/Fitness.h"
 #include "../models/Book.h"
 #include "../models/TextEntry.h"
 #include "../models/Media.h"
@@ -266,6 +267,10 @@ public:
     void getDanceCards(int genreId, QObject &context, std::function<void(std::optional<std::vector<DanceCard>>)> received);
     void getDanceDetails(int entityId, QObject &context, std::function<void(std::optional<DanceDetails>)> received);
     void updateDance(int entityId, const DanceFields &fields, QObject &context, std::function<void(bool)> finished);
+    void getFitnessCatalog(QObject &context, std::function<void(std::optional<FitnessCatalog>)> received);
+    void getFitnessExercise(int entityId, QObject &context,
+                            std::function<void(std::optional<FitnessExerciseDetails>)> received);
+    void getMediaAssetBytes(int assetId, QObject &context, std::function<void(QByteArray)> received);
     void getExpression(int id, QObject &context, std::function<void(std::optional<ExpressionDetails>)> received);
     void getRelatedExpressions(int id, QObject &context,
                                std::function<void(std::optional<std::vector<Expression>>)> received);

@@ -1,6 +1,6 @@
 use crate::api::handlers::{
     artwork_handler, book_handler, calendar_entry_handler, comment_handler, context_handler, dance_handler,
-    document_handler, domain_handler, entity_handler, file_handler, flashcard_handler,
+    document_handler, domain_handler, entity_handler, file_handler, fitness_exercise_handler, flashcard_handler,
     goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
     media_handler, metadata_handler, music_handler, person_handler, product_handler,
     purchase_decision_handler, routine_handler, rss_handler, short_term_learning_handler,
@@ -30,6 +30,8 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/dance-genres", get(dance_handler::genres))
         .route("/dance-mastery-levels", get(dance_handler::mastery_levels))
         .route("/dances", get(dance_handler::cards))
+        .route("/fitness-exercises", get(fitness_exercise_handler::catalog))
+        .route("/fitness-exercises/{entity_id}", get(fitness_exercise_handler::details))
         .route(
             "/dances/{entity_id}",
             get(dance_handler::details).put(dance_handler::update),

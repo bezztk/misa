@@ -1,6 +1,7 @@
 #include "DanceView.h"
 
 #include "../api/ApiClient.h"
+#include "CatalogWidgets.h"
 #include "DanceEditDialog.h"
 #include "Theme.h"
 #include "VideoPlayer.h"
@@ -15,7 +16,6 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
-#include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -30,14 +30,8 @@ Q_DECLARE_METATYPE(DanceFields)
 namespace {
 constexpr int thumbnailRole = Qt::UserRole + 1;
 constexpr int danceFieldsRole = Qt::UserRole + 2;
-constexpr int preferredTileWidth = 176;
-constexpr int genreRowHeight = 40;
 constexpr int favoriteSize = 20;
 using ThumbnailLookup = std::function<QPixmap(int)>;
-
-int tileFooterHeight() {
-    return Theme::metric("formActionHeight") + Theme::metric("spaceXs");
-}
 
 void setDanceFields(QListWidgetItem &item, const DanceFields &fields) {
     item.setText(fields.name);
@@ -59,66 +53,6 @@ QLabel *notice(QWidget *parent) {
     return label;
 }
 
-class GenreRow final : public QStyledItemDelegate {
-public:
-    explicit GenreRow(QListWidget &list) : QStyledItemDelegate(&list), list(list) {}
-
-    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &index) const override {
-        return {list.viewport()->width(), genreRowHeight + (index.row() == 0 ? Theme::metric("spaceSm") : 0)};
-    }
-
-    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        painter->save();
-        const QRect row(0, option.rect.top(), list.viewport()->width(), genreRowHeight);
-        const bool selected = option.state.testFlag(QStyle::State_Selected);
-        if (selected) {
-            painter->fillRect(row, Theme::color("stateSelected"));
-        } else if (option.state.testFlag(QStyle::State_MouseOver)) {
-            painter->fillRect(row, Theme::color("surfaceRaised"));
-        }
-
-        const int inset = Theme::metric("spaceMd");
-        auto font = option.font;
-        if (selected || index.row() == 0) font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-        painter->setFont(font);
-        painter->setPen(Theme::color(selected ? "textPrimary" : "textSecondary"));
-        painter->drawText(row.adjusted(inset, 0, -inset, 0), Qt::AlignVCenter | Qt::AlignLeft, index.data().toString());
-        painter->restore();
-    }
-
-private:
-    QListWidget &list;
-};
-
-class DanceGrid final : public QListWidget {
-public:
-    explicit DanceGrid(QWidget *parent) : QListWidget(parent) {
-        setViewMode(QListView::IconMode);
-        setFlow(QListView::LeftToRight);
-        setWrapping(true);
-        setResizeMode(QListView::Adjust);
-        setMovement(QListView::Static);
-        setUniformItemSizes(true);
-        setMouseTracking(true);
-        setEditTriggers(QAbstractItemView::NoEditTriggers);
-        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
-        setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-        setFrameShape(QFrame::NoFrame);
-        setMinimumWidth(145);
-        setAccessibleName("Tänze");
-    }
-
-protected:
-    void resizeEvent(QResizeEvent *event) override {
-        QListWidget::resizeEvent(event);
-        const int available = qMax(1, viewport()->width() - 1);
-        const int columns = qMax(1, available / preferredTileWidth);
-        const int cellWidth = available / columns;
-        setGridSize(QSize(cellWidth, cellWidth + tileFooterHeight()));
-    }
-};
-
 class DanceTile final : public QStyledItemDelegate {
 public:
     DanceTile(QListWidget &grid, ThumbnailLookup preview)
@@ -133,7 +67,7 @@ public:
         const int radius = Theme::metric("radiusMd");
         const int side = qMax(1, option.rect.width() - gap);
         const QRect square(option.rect.topLeft(), QSize(side, side));
-        const QRect footer(square.left(), square.bottom() + 1, side, tileFooterHeight());
+        const QRect footer(square.left(), square.bottom() + 1, side, catalogTileFooterHeight());
         const QRect card = square.united(footer);
         const bool selected = option.state.testFlag(QStyle::State_Selected);
         const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
@@ -231,19 +165,10 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     layout->setSpacing(0);
 
     auto *sidebar = new QWidget(this);
-    sidebar->setFixedWidth(196);
+    sidebar->setFixedWidth(catalogSidebarWidth);
     auto *sidebarLayout = new QVBoxLayout(sidebar);
     sidebarLayout->setContentsMargins(0, gap, 0, gap);
-    genres = new QListWidget(sidebar);
-    genres->setAccessibleName("Tanzgenres");
-    genres->setFrameShape(QFrame::NoFrame);
-    genres->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    genres->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    genres->setResizeMode(QListView::Adjust);
-    genres->setMouseTracking(true);
-    genres->setStyleSheet(Theme::style(Theme::transparentListBackground));
-    styleFont(*genres, "fontBody");
-    genres->setItemDelegate(new GenreRow(*genres));
+    genres = createCatalogSidebarList(sidebar, "Tanzgenres");
     auto *all = new QListWidgetItem("Alle Genres", genres);
     all->setData(Qt::UserRole, 0);
     genres->setCurrentItem(all);
@@ -264,7 +189,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     overviewLayout->setContentsMargins(gap, gap, 0, gap);
     cardsNotice = notice(overview);
     overviewLayout->addWidget(cardsNotice);
-    cards = new DanceGrid(overview);
+    cards = new CatalogGrid(overview, "Tänze");
     cards->setContextMenuPolicy(Qt::CustomContextMenu);
     cards->setItemDelegate(new DanceTile(*cards, [this](const int id) { return thumbnail(id); }));
     overviewLayout->addWidget(cards, 1);

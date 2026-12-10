@@ -68,6 +68,7 @@ private:
         int y = 0;
         int rowHeight = 0;
         for (auto *item : items) {
+            if (item->isEmpty()) continue;
             const QSize hint = item->sizeHint();
             const int width = qBound(1, hint.width(), qMax(1, bounds.width()));
             const int height = qMax(hint.height(), item->heightForWidth(width));

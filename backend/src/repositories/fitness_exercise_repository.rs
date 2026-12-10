@@ -1,9 +1,50 @@
 use std::collections::BTreeMap;
 
-use sqlx::{PgConnection, Postgres, QueryBuilder};
+use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder, types::Json};
 
 use crate::models::entity::EntityType;
+use crate::models::fitness_exercise::{FitnessCatalog, FitnessExerciseDetails};
 use crate::repositories::entity_repository;
+
+pub async fn catalog(pool: &PgPool) -> Result<FitnessCatalog, sqlx::Error> {
+    let Json(catalog) = sqlx::query_scalar(
+        "WITH cards AS (
+             SELECT entity_id, name, body_part_id, equipment_id, target_id, image_media_asset_id,
+                    ARRAY(SELECT muscle_id FROM fitness_exercise_secondary_muscles
+                          WHERE exercise_id = fitness_exercises.entity_id
+                          ORDER BY muscle_id) AS secondary_muscle_ids
+             FROM fitness_exercises
+         )
+         SELECT jsonb_build_object(
+             'exercises', (SELECT COALESCE(jsonb_agg(cards ORDER BY name, entity_id), '[]'::jsonb) FROM cards),
+             'body_parts', (SELECT COALESCE(jsonb_agg(part ORDER BY name, id), '[]'::jsonb)
+                            FROM fitness_body_parts part),
+             'equipment', (SELECT COALESCE(jsonb_agg(equipment ORDER BY name, id), '[]'::jsonb)
+                           FROM fitness_equipment equipment),
+             'muscles', (SELECT COALESCE(jsonb_agg(muscle ORDER BY name, id), '[]'::jsonb)
+                         FROM fitness_muscles muscle)
+         )",
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(catalog)
+}
+
+pub async fn details(
+    pool: &PgPool,
+    entity_id: i32,
+) -> Result<Option<FitnessExerciseDetails>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT exercise.entity_id, exercise.name, exercise.gif_media_asset_id,
+                exercise.instruction_steps, asset.title AS media_title
+         FROM fitness_exercises exercise
+         JOIN media_assets asset ON asset.id = exercise.gif_media_asset_id
+         WHERE exercise.entity_id = $1",
+    )
+    .bind(entity_id)
+    .fetch_optional(pool)
+    .await
+}
 
 pub struct NewFitnessExercise<'a> {
     pub name: &'a str,

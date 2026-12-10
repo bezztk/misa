@@ -7,6 +7,7 @@ pub mod dance;
 pub mod document;
 pub mod domain;
 pub mod entity;
+pub mod fitness_exercise;
 pub mod flashcard;
 pub mod goal;
 pub mod idea;

@@ -35,6 +35,7 @@ add_executable(desktop
         src/api/ApiClientBooks.cpp
         src/api/ApiClientContexts.cpp
         src/api/ApiClientDance.cpp
+        src/api/ApiClientFitness.cpp
         src/api/ApiClientFiles.cpp
         src/api/ApiClientMediaAssets.cpp
         src/api/ApiClientIdeas.cpp
@@ -169,6 +170,9 @@ add_executable(desktop
         src/ui/GalleryView.h
         src/ui/DanceView.cpp
         src/ui/DanceView.h
+        src/ui/CatalogWidgets.h
+        src/ui/FitnessView.cpp
+        src/ui/FitnessView.h
         src/ui/DanceEditDialog.cpp
         src/ui/DanceEditDialog.h
         src/ui/VideoPlayer.cpp
@@ -212,6 +216,7 @@ add_executable(desktop
         src/models/Journal.h
         src/models/Language.h
         src/models/Dance.h
+        src/models/Fitness.h
         src/models/Book.h
         src/models/TextEntry.h
         src/models/Media.h
