@@ -16,6 +16,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if command == "import-dance" {
             return services::dance_import::run(args.collect()).await;
         }
+        if command == "import-fitness-exercises" {
+            return services::fitness_exercise_import::run(args.collect()).await;
+        }
         return Err(format!("Unbekanntes Kommando: {}", command.to_string_lossy()).into());
     }
 

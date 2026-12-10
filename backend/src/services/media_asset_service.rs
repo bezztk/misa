@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use chrono::DateTime;
+use image::ImageFormat;
 use serde::Deserialize;
 use sqlx::PgPool;
 use tokio::fs;
@@ -68,7 +69,12 @@ fn video_format(filename: &str) -> ApiResult<(&'static str, &'static str, &'stat
 
 fn storage_name(id: i32, media_type: &str, filename: &str) -> ApiResult<String> {
     if media_type == "image" {
-        return Ok(format!("{id}.webp"));
+        let extension = match Path::new(filename).extension().and_then(|value| value.to_str()) {
+            Some("jpg") => "jpg",
+            Some("gif") => "gif",
+            _ => "webp",
+        };
+        return Ok(format!("{id}.{extension}"));
     }
     let (extension, _, _) = video_format(filename)?;
     Ok(format!("{id}.{extension}"))
@@ -182,6 +188,41 @@ pub fn prepare(
 
 pub fn prepare_artwork_image(directory: &Path, filename: String) -> ApiResult<NewMediaAsset> {
     prepare_upload(directory, filename, false, false)
+}
+
+pub(super) fn prepare_fitness_media(
+    directory: &Path,
+    filename: &str,
+    format: ImageFormat,
+) -> ApiResult<NewMediaAsset> {
+    let (extension, mime_type) = match format {
+        ImageFormat::Jpeg => ("jpg", "image/jpeg"),
+        ImageFormat::Gif => ("gif", "image/gif"),
+        _ => return Err(ApiError::BadRequest),
+    };
+    let file = std::fs::File::open(directory.join(ORIGINAL)).map_err(ApiError::internal)?;
+    let size = file.metadata().map_err(ApiError::internal)?.len();
+    let reader = image_service::reader(BufReader::new(file)).map_err(ApiError::internal)?;
+    if reader.format() != Some(format) {
+        return Err(ApiError::BadRequest);
+    }
+    let (image, captured_at) = image_service::decode(reader).map_err(ApiError::internal)?;
+    let thumbnail = image_service::encode_webp(&image).map_err(ApiError::internal)?;
+    Ok(NewMediaAsset {
+        media_type: "image",
+        filename: Path::new(filename)
+            .with_extension(extension)
+            .to_string_lossy()
+            .into_owned(),
+        mime_type,
+        size_bytes: size as i64,
+        width: image.width() as i32,
+        height: image.height() as i32,
+        duration_ms: None,
+        captured_at,
+        thumbnail: Some(thumbnail),
+        metadata: Default::default(),
+    })
 }
 
 fn prepare_upload(
@@ -340,7 +381,7 @@ pub(super) async fn publish_file(
     asset: &NewMediaAsset,
     destination: &Path,
 ) -> ApiResult<()> {
-    let source = if asset.media_type == "image" {
+    let source = if asset.mime_type == WEBP_MIME_TYPE {
         PROCESSED_IMAGE
     } else {
         ORIGINAL

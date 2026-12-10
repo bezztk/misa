@@ -17,7 +17,8 @@ VALUES (1, 'domain_node'),
        (14, 'track'),
        (15, 'journal_entry'),
        (17, 'product'),
-       (18, 'dance');
+       (18, 'dance'),
+       (19, 'fitness_exercise');
 
 CREATE TABLE importance_levels
 (
@@ -181,7 +182,8 @@ VALUES (1, 1, 1, 'name'),
        (70, 18, 2, 'is_favorite'),
        (71, 18, 3, 'current_level_id'),
        (72, 18, 4, 'target_level_id'),
-       (73, 18, 5, 'notes');
+       (73, 18, 5, 'notes'),
+       (74, 19, 1, 'name');
 
 CREATE TABLE entity_field_versions
 (
@@ -777,7 +779,8 @@ CREATE TABLE media_albums
 );
 
 INSERT INTO media_albums (name, is_system, system_key)
-VALUES ('Icons', TRUE, 'icons'), ('Produktbilder', TRUE, 'products');
+VALUES ('Icons', TRUE, 'icons'), ('Produktbilder', TRUE, 'products'),
+       ('Fitnessübungen', TRUE, 'fitness_exercises');
 
 CREATE TABLE media_assets
 (
@@ -1391,6 +1394,49 @@ CREATE TABLE dance_videos
     PRIMARY KEY (recording_id, camera_id)
 );
 --endregion Tanz
+
+--region Fitnessübungen
+CREATE TABLE fitness_body_parts
+(
+    id   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL UNIQUE
+);
+
+CREATE TABLE fitness_equipment
+(
+    id   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL UNIQUE
+);
+
+CREATE TABLE fitness_muscles
+(
+    id   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL UNIQUE
+);
+
+CREATE TABLE fitness_exercises
+(
+    entity_id            INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    name                 text NOT NULL,
+    body_part_id         INT NOT NULL REFERENCES fitness_body_parts (id),
+    equipment_id         INT NOT NULL REFERENCES fitness_equipment (id),
+    target_id            INT NOT NULL REFERENCES fitness_muscles (id),
+    muscle_group_id      INT NOT NULL REFERENCES fitness_muscles (id),
+    instruction_steps    TEXT[] NOT NULL,
+    image_media_asset_id INT NOT NULL REFERENCES media_assets (id) ON DELETE RESTRICT,
+    gif_media_asset_id   INT NOT NULL REFERENCES media_assets (id) ON DELETE RESTRICT,
+    media_id             text NOT NULL UNIQUE
+);
+
+CREATE TABLE fitness_exercise_secondary_muscles
+(
+    exercise_id INT NOT NULL REFERENCES fitness_exercises (entity_id) ON DELETE CASCADE,
+    muscle_id   INT NOT NULL REFERENCES fitness_muscles (id),
+    PRIMARY KEY (exercise_id, muscle_id)
+);
+CREATE INDEX idx_fitness_exercise_secondary_muscles_muscle_id
+    ON fitness_exercise_secondary_muscles (muscle_id);
+--endregion Fitnessübungen
 
 --region Sources
 CREATE TABLE source_categories
