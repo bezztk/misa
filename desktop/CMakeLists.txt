@@ -173,6 +173,8 @@ add_executable(desktop
         src/ui/CatalogWidgets.h
         src/ui/FitnessView.cpp
         src/ui/FitnessView.h
+        src/ui/WorkoutPlanView.cpp
+        src/ui/WorkoutPlanView.h
         src/ui/FitnessLabels.h
         src/ui/DanceEditDialog.cpp
         src/ui/DanceEditDialog.h

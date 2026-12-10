@@ -36,8 +36,14 @@ pub async fn details(
 ) -> Result<Option<FitnessExerciseDetails>, sqlx::Error> {
     sqlx::query_as(
         "SELECT exercise.entity_id, exercise.name, exercise.muscle_group_id, exercise.gif_media_asset_id,
-                exercise.instruction_steps, asset.title AS media_title
+                exercise.instruction_steps, asset.title AS media_title,
+                muscle_group.name AS muscle_group_name, target.name AS target_name,
+                ARRAY(SELECT muscle.name FROM fitness_exercise_secondary_muscles secondary
+                      JOIN fitness_muscles muscle ON muscle.id = secondary.muscle_id
+                      WHERE secondary.exercise_id = exercise.entity_id) AS secondary_muscle_names
          FROM fitness_exercises exercise
+         JOIN fitness_muscles muscle_group ON muscle_group.id = exercise.muscle_group_id
+         JOIN fitness_muscles target ON target.id = exercise.target_id
          JOIN media_assets asset ON asset.id = exercise.gif_media_asset_id
          WHERE exercise.entity_id = $1",
     )

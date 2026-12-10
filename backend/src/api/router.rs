@@ -4,7 +4,7 @@ use crate::api::handlers::{
     goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
     media_handler, metadata_handler, music_handler, person_handler, product_handler,
     purchase_decision_handler, routine_handler, rss_handler, short_term_learning_handler,
-    source_handler, speech_handler, task_handler, text_entry_handler,
+    source_handler, speech_handler, task_handler, text_entry_handler, workout_plan_handler,
 };
 use axum::{
     Router,
@@ -32,6 +32,18 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/dances", get(dance_handler::cards))
         .route("/fitness-exercises", get(fitness_exercise_handler::catalog))
         .route("/fitness-exercises/{entity_id}", get(fitness_exercise_handler::details))
+        .route("/workout-plans", get(workout_plan_handler::list).post(workout_plan_handler::create))
+        .route(
+            "/workout-plans/{id}",
+            put(workout_plan_handler::rename).delete(workout_plan_handler::delete),
+        )
+        .route("/workout-plans/{id}/exercises", get(workout_plan_handler::exercises))
+        .route(
+            "/workout-plans/{id}/exercises/{exercise_id}",
+            post(workout_plan_handler::add_exercise)
+                .put(workout_plan_handler::update_exercise)
+                .delete(workout_plan_handler::remove_exercise),
+        )
         .route(
             "/dances/{entity_id}",
             get(dance_handler::details).put(dance_handler::update),

@@ -59,6 +59,7 @@ QIcon calendarEntryIcon(const CalendarEntry &entry) {
         if (key == "ideas") return Icons::get(Icons::Thoughts);
         if (key == "learning") return Icons::get(Icons::Layers);
         if (key == "media") return Icons::get(Icons::Media);
+        if (key == "workout") return Icons::get(Icons::Fitness);
         return Icons::get(Icons::Routine);
     }
     return {};

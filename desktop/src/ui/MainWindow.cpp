@@ -6,6 +6,7 @@
 #include "BookViews.h"
 #include "ChromeBar.h"
 #include "ContextView.h"
+#include "DialogUtils.h"
 #include "DomainView.h"
 #include "IdeaView.h"
 #include "LearningView.h"
@@ -223,7 +224,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, [this] { openMedia()->openImportDialog(); });
     connect(navigation, &NavigationSidebar::openGalleryRequested, this, &MainWindow::openGallery);
     connect(navigation, &NavigationSidebar::openDanceRequested, this, &MainWindow::openDance);
-    connect(navigation, &NavigationSidebar::openFitnessRequested, this, &MainWindow::openFitness);
+    connect(navigation, &NavigationSidebar::openFitnessRequested, this, [this] { openFitness(); });
+    connect(navigation, &NavigationSidebar::createWorkoutPlanRequested, this, [this] {
+        const auto name = showTextInputDialog(this, "Trainingsplan erstellen", "Name");
+        if (name && !name->trimmed().isEmpty()) apiClient.createWorkoutPlan(name->trimmed());
+    });
+    connect(&apiClient, &ApiClient::workoutPlanCreated, this, &MainWindow::openFitness);
     connect(navigation, &NavigationSidebar::importGalleryMediaRequested, this, [this] { openGallery()->importMedia(); });
     connect(navigation, &NavigationSidebar::addArtworkRequested, this, [this] { openGallery()->addArtwork(); });
     connect(navigation, &NavigationSidebar::importGalleryIconRequested, this, [this] { openGallery()->importIcon(); });
@@ -295,14 +301,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(&apiClient, &ApiClient::routineCreated, this, refreshCalendarEntries);
     connect(&apiClient, &ApiClient::routineExecutionsGenerated, this, refreshCalendarEntries);
     connect(&apiClient, &ApiClient::routinesChanged, this, refreshCalendarEntries);
-    connect(&apiClient, &ApiClient::routineFeatureRequested, this, [this](const QString &key) {
+    connect(&apiClient, &ApiClient::routineFeatureRequested, this, [this](const QString &key, const int workoutPlanId) {
         if (key == "rss") openRss();
         else if (key == "ideas") openIdeas();
         else if (key == "learning") openLearning();
         else if (key == "media") openMedia();
         else if (key == "gallery") openGallery();
         else if (key == "dance") openDance();
-        else if (key == "fitness") openFitness();
+        else if (key == "fitness" || key == "workout") openFitness(workoutPlanId);
     });
     auto *routineClock = new QTimer(this);
     connect(routineClock, &QTimer::timeout, this, [this] {
@@ -698,11 +704,12 @@ DanceView *MainWindow::openDance() {
     ));
 }
 
-void MainWindow::openFitness() {
-    workspaceManager->openView(
+void MainWindow::openFitness(const int workoutPlanId) {
+    auto *view = static_cast<FitnessView *>(workspaceManager->openView(
         "fitness", "Fitness", Icons::get(Icons::Fitness),
         [this] { return new FitnessView(apiClient); }
-    );
+    ));
+    if (workoutPlanId != 0) view->openWorkoutPlan(workoutPlanId);
 }
 
 void MainWindow::openVideo(int assetId, const QString &title) {

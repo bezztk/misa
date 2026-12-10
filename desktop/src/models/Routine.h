@@ -12,6 +12,8 @@
 struct RoutineSettings {
     QString name;
     QString systemRoutineTypeKey;
+    int workoutPlanId = 0;
+    bool isActive = true;
     QString recurrenceRule;
     QDateTime startAt;
     std::optional<QDate> endOn;

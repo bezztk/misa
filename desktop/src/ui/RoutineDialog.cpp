@@ -40,7 +40,8 @@ uint recurrenceInterval(const QString &rule) {
 }
 
 std::optional<RoutineSettings> showRoutineForm(
-    QWidget *parent, const QString &title, const QString &acceptText, const RoutineSettings &initial
+    QWidget *parent, ApiClient &apiClient, const QString &title, const QString &acceptText,
+    const RoutineSettings &initial, const int routineId = 0
 ) {
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
@@ -48,8 +49,42 @@ std::optional<RoutineSettings> showRoutineForm(
 
     auto *name = new QLineEdit(initial.name, &dialog);
     name->setMaxLength(150);
-    name->setReadOnly(!initial.systemRoutineTypeKey.isEmpty());
+    const bool workout = initial.systemRoutineTypeKey == "workout";
+    name->setReadOnly(!initial.systemRoutineTypeKey.isEmpty() && !workout);
+    auto *plan = new QComboBox(&dialog);
+    if (workout) {
+        plan->addItem("Trainingspläne werden geladen …");
+        plan->setEnabled(false);
+        layout->addRow("Trainingsplan", plan);
+        apiClient.getWorkoutPlans(dialog, [plan, workoutPlanId = initial.workoutPlanId, routineId](auto plans) {
+            plan->clear();
+            if (plans) {
+                for (const auto &entry : *plans) {
+                    if (entry.routineId == 0 || entry.routineId == routineId) {
+                        plan->addItem(entry.name, entry.entityId);
+                    }
+                }
+            }
+            if (plan->count() == 0) {
+                plan->addItem(plans ? "Kein freier Trainingsplan verfügbar" : "Trainingspläne konnten nicht geladen werden");
+                return;
+            }
+            plan->setEnabled(true);
+            plan->setCurrentIndex(qMax(0, plan->findData(workoutPlanId)));
+        });
+        if (routineId == 0) {
+            QObject::connect(plan, &QComboBox::currentIndexChanged, name, [plan, name] {
+                if (plan->currentData().isValid() && !name->isModified()) name->setText(plan->currentText());
+            });
+        }
+    } else {
+        plan->hide();
+    }
     layout->addRow("Name", name);
+
+    auto *active = new QCheckBox("Aktiv", &dialog);
+    active->setChecked(initial.isActive);
+    layout->addRow("Status", active);
 
     auto *kind = new QComboBox(&dialog);
     kind->addItems({"Fest", "Flexibel"});
@@ -159,11 +194,13 @@ std::optional<RoutineSettings> showRoutineForm(
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     auto *save = buttons->button(QDialogButtonBox::Save);
     save->setText(acceptText);
-    save->setEnabled(!initial.name.trimmed().isEmpty());
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    QObject::connect(name, &QLineEdit::textChanged, save, [save](const QString &text) {
-        save->setEnabled(!text.trimmed().isEmpty());
-    });
+    const auto updateSave = [save, name, plan, workout] {
+        save->setEnabled(!name->text().trimmed().isEmpty() && (!workout || plan->currentData().isValid()));
+    };
+    QObject::connect(name, &QLineEdit::textChanged, save, updateSave);
+    QObject::connect(plan, &QComboBox::currentIndexChanged, save, updateSave);
+    updateSave();
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addRow(buttons);
@@ -176,6 +213,8 @@ std::optional<RoutineSettings> showRoutineForm(
     return RoutineSettings{
         .name = name->text().trimmed(),
         .systemRoutineTypeKey = initial.systemRoutineTypeKey,
+        .workoutPlanId = plan->currentData().toInt(),
+        .isActive = active->isChecked(),
         .recurrenceRule = QString("FREQ=%1;INTERVAL=%2")
             .arg(frequency->currentData().toString()).arg(static_cast<uint>(interval->value())),
         .startAt = (flexible ? startDate : start)->dateTime(),
@@ -192,15 +231,15 @@ std::optional<RoutineSettings> showRoutineForm(
 } // namespace
 
 std::optional<RoutineSettings> showRoutineDialog(
-    QWidget *parent, const QDate selectedDate, const std::optional<SystemRoutineType> systemType
+    QWidget *parent, ApiClient &apiClient, const QDate selectedDate, const std::optional<SystemRoutineType> systemType
 ) {
     const QTimeZone zone("Europe/Berlin");
     const QDateTime now = QDateTime::currentDateTime(zone);
     const QDateTime start = selectedDate == now.date()
         ? now.addSecs(3600 - now.time().minute() * 60 - now.time().second())
         : QDateTime(selectedDate, QTime(9, 0), zone);
-    return showRoutineForm(parent, systemType ? "Systemroutine erstellen" : "Routine erstellen", "Erstellen", {
-        .name = systemType ? systemType->name : QString(),
+    return showRoutineForm(parent, apiClient, systemType ? "Systemroutine erstellen" : "Routine erstellen", "Erstellen", {
+        .name = systemType && systemType->key != "workout" ? systemType->name : QString(),
         .systemRoutineTypeKey = systemType ? systemType->key : QString(),
         .recurrenceRule = "FREQ=DAILY;INTERVAL=1",
         .startAt = start,
@@ -209,7 +248,8 @@ std::optional<RoutineSettings> showRoutineDialog(
 }
 
 void showRoutineEditDialog(QWidget *parent, ApiClient &apiClient, const Routine &routine) {
-    if (const auto settings = showRoutineForm(parent, "Routine bearbeiten", "Speichern", routine.settings)) {
+    if (const auto settings = showRoutineForm(parent, apiClient, "Routine bearbeiten", "Speichern",
+                                              routine.settings, routine.id)) {
         apiClient.updateRoutine(routine.id, *settings);
     }
 }

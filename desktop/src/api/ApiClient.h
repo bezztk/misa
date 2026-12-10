@@ -65,7 +65,10 @@ signals:
     void routinesChanged();
     void systemRoutineTypesReceived(const std::vector<SystemRoutineType> &types);
     void routineExecutionsGenerated();
-    void routineFeatureRequested(const QString &key);
+    void routineFeatureRequested(const QString &key, int workoutPlanId);
+    void workoutPlanCreated(int planId);
+    void workoutPlansChanged();
+    void workoutPlanExercisesChanged(int planId);
     void taskOpenRequested(int id);
     void calendarEntryOpenRequested(int id);
     void ideaOpenRequested(int id);
@@ -268,6 +271,16 @@ public:
     void getDanceDetails(int entityId, QObject &context, std::function<void(std::optional<DanceDetails>)> received);
     void updateDance(int entityId, const DanceFields &fields, QObject &context, std::function<void(bool)> finished);
     void getFitnessCatalog(QObject &context, std::function<void(std::optional<FitnessCatalog>)> received);
+    void getWorkoutPlans(QObject &context, std::function<void(std::optional<std::vector<WorkoutPlan>>)> received,
+                         int excludeExerciseId = 0);
+    void getWorkoutPlanExercises(int planId, QObject &context,
+                                 std::function<void(std::optional<std::vector<WorkoutPlanExercise>>)> received);
+    void createWorkoutPlan(const QString &name);
+    void renameWorkoutPlan(int planId, const QString &name);
+    void deleteWorkoutPlan(int planId);
+    void addWorkoutPlanExercise(int planId, int exerciseId);
+    void updateWorkoutPlanExercise(int planId, const WorkoutPlanExercise &exercise, int targetPosition);
+    void removeWorkoutPlanExercise(int planId, int exerciseId);
     void getFitnessExercise(int entityId, QObject &context,
                             std::function<void(std::optional<FitnessExerciseDetails>)> received);
     void getMediaAssetBytes(int assetId, QObject &context, std::function<void(QByteArray)> received);

@@ -14,14 +14,16 @@ class CatalogGrid;
 class QLabel;
 class QLineEdit;
 class QListWidget;
-class QListWidgetItem;
 class QPushButton;
 class QScrollArea;
+class QTabBar;
+class WorkoutPlanView;
 class QVBoxLayout;
 
 class FitnessView final : public QWidget {
 public:
     explicit FitnessView(ApiClient &apiClient, QWidget *parent = nullptr);
+    void openWorkoutPlan(int planId);
 
 private:
     struct TagGroup {
@@ -31,15 +33,18 @@ private:
         QSet<int> selected;
     };
 
+    void showExerciseMenu(const QPoint &position);
     void addTags(QVBoxLayout &sidebar, TagGroup &group, const QString &title, const QHash<int, QString> &values);
     static void updateTags(const TagGroup &group, const QSet<int> &available);
     void updateFilters();
-    void openExercise(const QListWidgetItem *item);
+    void openExercise(int exerciseId, const QString &name);
     void closeExercise();
     QPixmap thumbnail(int assetId);
 
     ApiClient &apiClient;
     FitnessCatalog catalog;
+    QTabBar *tabs;
+    WorkoutPlanView *workoutPlans;
     TagGroup equipment;
     TagGroup targets;
     TagGroup secondaryMuscles;

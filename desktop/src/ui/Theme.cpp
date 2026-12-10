@@ -1100,8 +1100,8 @@ const char searchField[] = R"(
     QLineEdit:focus { border-color: ${borderFocus}; }
 )";
 
-const char shoppingCatalog[] = R"(
-    QTabBar#shoppingTabs::tab {
+const char sectionTabs[] = R"(
+    QTabBar::tab {
         background: transparent;
         color: ${textSecondary};
         border: none;
@@ -1109,12 +1109,15 @@ const char shoppingCatalog[] = R"(
         padding: ${spaceMd}px ${spaceMd}px;
         font-size: ${fontTitle}px;
     }
-    QTabBar#shoppingTabs::tab:hover, QTabBar#shoppingTabs::tab:selected {
+    QTabBar::tab:hover, QTabBar::tab:selected {
         color: ${textPrimary};
     }
-    QTabBar#shoppingTabs::tab:selected {
+    QTabBar::tab:selected {
         border-bottom-color: ${borderFocus};
     }
+)";
+
+const char shoppingCatalog[] = R"(
     QTreeWidget#productCategories, QTreeWidget#decisionNavigation {
         background: ${surfaceBase};
         border: none;

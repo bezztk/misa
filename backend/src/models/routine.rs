@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize)]
 pub struct CreateRoutineRequest {
     pub name: Option<String>,
+    pub is_active: Option<bool>,
+    pub workout_plan_id: Option<i32>,
     pub system_routine_type_key: Option<String>,
     pub recurrence_rule: Option<String>,
     pub flexible_period: Option<String>,
@@ -31,6 +33,7 @@ pub struct Routine {
     pub max_occurrences: Option<i32>,
     pub estimated_duration_minutes: Option<i32>,
     pub is_active: bool,
+    pub workout_plan_id: Option<i32>,
     #[sqlx(skip)]
     pub comments: Vec<Comment>,
 }

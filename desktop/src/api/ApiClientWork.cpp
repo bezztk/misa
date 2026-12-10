@@ -124,6 +124,7 @@ void ApiClient::requestTasks(
                     .executionId = object["routine_execution_id"].toInt(),
                     .routineId = object["routine_id"].toInt(),
                     .systemTypeKey = object["routine_system_type_key"].toString(),
+                    .workoutPlanId = object["workout_plan_id"].toInt(),
                     .windowStart = QDateTime::fromString(object["routine_window_start"].toString(), Qt::ISODate),
                     .windowEnd = QDateTime::fromString(object["routine_window_end"].toString(), Qt::ISODate),
                     .scheduledAt = QDateTime::fromString(object["routine_scheduled_at"].toString(), Qt::ISODate),

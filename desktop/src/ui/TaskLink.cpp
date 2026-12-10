@@ -71,7 +71,7 @@ void TaskLink::showMenu(QWidget *parent, ApiClient &apiClient, Task task, const 
     }
     QAction *feature = nullptr;
     if (task.routine && !task.routine->systemTypeKey.isEmpty()) {
-        feature = menu.addAction("Verknüpfte Funktion öffnen");
+        feature = menu.addAction(task.routine->workoutPlanId ? "Trainingsplan öffnen" : "Verknüpfte Funktion öffnen");
     }
     const auto *relations = menu.addAction(Icons::get(Icons::Link), "Beziehungen verwalten");
     const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
@@ -97,7 +97,7 @@ void TaskLink::showMenu(QWidget *parent, ApiClient &apiClient, Task task, const 
     } else if (selected == planning) {
         showTaskPlanningDialog(owner, apiClient, task);
     } else if (selected == feature) {
-        emit apiClient.routineFeatureRequested(task.routine->systemTypeKey);
+        emit apiClient.routineFeatureRequested(task.routine->systemTypeKey, task.routine->workoutPlanId);
         if (auto *dialog = qobject_cast<QDialog *>(owner.data())) {
             dialog->accept();
         }

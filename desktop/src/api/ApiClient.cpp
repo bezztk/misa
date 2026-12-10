@@ -980,6 +980,8 @@ void ApiClient::getRoutines() {
                     .settings = {
                         .name = object["name"].toString(),
                         .systemRoutineTypeKey = object["system_routine_type_key"].toString(),
+                        .workoutPlanId = object["workout_plan_id"].toInt(),
+                        .isActive = object["is_active"].toBool(),
                         .recurrenceRule = object["recurrence_rule"].toString(),
                         .startAt = QDateTime(QDate::fromString(start.section('T', 0, 0), Qt::ISODate),
                                              QTime::fromString(start.section('T', 1), Qt::ISODate), zone)
@@ -1031,6 +1033,7 @@ void ApiClient::getSystemRoutineTypes() {
 static QJsonObject routineJson(const RoutineSettings &routine) {
     QJsonObject json{
         {"name", routine.name},
+        {"is_active", routine.isActive},
         {"start_at", routine.startAt.toString("yyyy-MM-dd'T'HH:mm:ss")},
         {"expiration_policy", routine.expirationPolicy},
         {"estimated_duration_minutes", routine.estimatedDurationMinutes
@@ -1044,6 +1047,9 @@ static QJsonObject routineJson(const RoutineSettings &routine) {
     }
     if (!routine.systemRoutineTypeKey.isEmpty()) {
         json["system_routine_type_key"] = routine.systemRoutineTypeKey;
+    }
+    if (routine.workoutPlanId != 0) {
+        json["workout_plan_id"] = routine.workoutPlanId;
     }
     if (routine.endOn) {
         json["end_on"] = routine.endOn->toString(Qt::ISODate);

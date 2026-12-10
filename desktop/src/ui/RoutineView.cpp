@@ -86,7 +86,7 @@ void showRoutineManagementDialog(QWidget *parent, ApiClient &apiClient) {
     auto *layout = new QVBoxLayout(&dialog);
 
     const auto createRoutine = [&dialog, &apiClient](const std::optional<SystemRoutineType> &type) {
-        if (const auto settings = showRoutineDialog(&dialog, QDate::currentDate(), type)) {
+        if (const auto settings = showRoutineDialog(&dialog, apiClient, QDate::currentDate(), type)) {
             apiClient.createRoutine(*settings);
         }
     };
@@ -146,7 +146,7 @@ void showRoutineManagementDialog(QWidget *parent, ApiClient &apiClient) {
             const QString next = routine.nextScheduledAt.isValid()
                 ? "Nächste Ausführung " + germanUiLocale().toString(routine.nextScheduledAt.toLocalTime(), "ddd, dd.MM.yyyy, HH:mm")
                 : "Keine geplante Ausführung";
-            const QString details = type + " · " + next;
+            const QString details = type + " · " + (routine.settings.isActive ? next : "Inaktiv");
             const QString count = QString::number(routine.pastExecutionCount);
             auto *item = new QListWidgetItem(routine.settings.name, list);
             item->setData(routineDetailsRole, details);
@@ -174,7 +174,7 @@ void showRoutineMenu(QWidget *parent, ApiClient &apiClient, Routine routine, con
     QMenu menu(parent);
     const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
     const auto *feature = routine.settings.systemRoutineTypeKey.isEmpty()
-        ? nullptr : menu.addAction("Verknüpfte Funktion öffnen");
+        ? nullptr : menu.addAction(routine.settings.workoutPlanId ? "Trainingsplan öffnen" : "Verknüpfte Funktion öffnen");
     const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
     const auto *history = menu.addAction(Icons::get(Icons::VersionHistory), "Versionshistorie");
     menu.addSeparator();
@@ -188,7 +188,7 @@ void showRoutineMenu(QWidget *parent, ApiClient &apiClient, Routine routine, con
         showRoutineEditDialog(parent, apiClient, routine);
     } else if (selected == feature) {
         EntryLink::closeParentDialogs(parent);
-        emit apiClient.routineFeatureRequested(routine.settings.systemRoutineTypeKey);
+        emit apiClient.routineFeatureRequested(routine.settings.systemRoutineTypeKey, routine.settings.workoutPlanId);
     } else if (selected == comments) {
         showCommentsDialog(parent, apiClient, routine.entityId, "Kommentare – " + name, routine.comments);
         apiClient.getRoutines();

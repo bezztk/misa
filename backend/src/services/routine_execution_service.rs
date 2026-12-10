@@ -56,7 +56,12 @@ pub async fn save_routine(
         None => None,
     };
     let id = routine_repository::save_routine(&mut transaction, existing.as_ref(), settings, name)
-        .await?
+        .await
+        .map_err(|error| match error.as_database_error() {
+            Some(db) if db.is_unique_violation() => ApiError::Conflict,
+            Some(db) if db.is_foreign_key_violation() => ApiError::BadRequest,
+            _ => error.into(),
+        })?
         .ok_or(ApiError::Conflict)?;
 
     if let Some(before) = existing {
@@ -80,6 +85,11 @@ pub async fn save_routine(
                 json!(settings.estimated_duration_minutes),
             ),
             (
+                7,
+                json!(before.is_active),
+                json!(settings.is_active.unwrap_or(before.is_active)),
+            ),
+            (
                 9,
                 json!(before.flexible_period),
                 json!(settings.flexible_period),
@@ -94,10 +104,15 @@ pub async fn save_routine(
                 json!(before.expiration_policy),
                 json!(settings.expiration_policy),
             ),
+            (
+                12,
+                json!(before.workout_plan_id),
+                json!(settings.workout_plan_id),
+            ),
         ];
         if changes
             .iter()
-            .any(|(field, old, new)| *field != 11 && old != new)
+            .any(|(field, old, new)| *field < 11 && old != new)
         {
             routine_repository::delete_untouched_future_executions(&mut transaction, id).await?;
         }

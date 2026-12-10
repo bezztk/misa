@@ -4,6 +4,7 @@
 #include <QList>
 #include <QStringList>
 
+#include <optional>
 #include <vector>
 
 struct FitnessExerciseCard {
@@ -23,9 +24,26 @@ struct FitnessCatalog {
     QHash<int, QString> muscles;
 };
 
+struct WorkoutPlan {
+    int entityId;
+    QString name;
+    int routineId;
+};
+
+struct WorkoutPlanExercise {
+    int exerciseId;
+    QString name;
+    int imageAssetId;
+    int position;
+    QString prescription;
+    std::optional<double> weightKg;
+};
+
 struct FitnessExerciseDetails {
     QString name;
-    int muscleGroupId;
+    QString muscleGroupName;
+    QString targetName;
+    QStringList secondaryMuscleNames;
     int gifAssetId;
     QStringList instructionSteps;
     QString mediaTitle;

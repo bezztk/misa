@@ -19,6 +19,7 @@ struct RoutineTask {
     int executionId;
     int routineId;
     QString systemTypeKey;
+    int workoutPlanId;
     QDateTime windowStart;
     QDateTime windowEnd;
     QDateTime scheduledAt;

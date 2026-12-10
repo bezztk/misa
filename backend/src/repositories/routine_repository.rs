@@ -52,7 +52,8 @@ pub async fn save_routine(
         (
             "UPDATE routines SET name = $1, recurrence_rule = $2, start_at = $3, end_on = $4,
              max_occurrences = $5, estimated_duration_minutes = $6, flexible_period = $7,
-             occurrences_per_period = $8, expiration_policy = $9
+             occurrences_per_period = $8, expiration_policy = $9,
+             workout_plan_id = $12, is_active = COALESCE($13, is_active)
           WHERE id = $10 AND system_routine_type_key IS NOT DISTINCT FROM $11
           RETURNING id",
             existing.id,
@@ -61,9 +62,10 @@ pub async fn save_routine(
         let entity_id = entity_repository::create_entity(transaction, EntityType::Routine).await?;
         ("INSERT INTO routines
             (name, recurrence_rule, start_at, end_on, max_occurrences, estimated_duration_minutes,
-             flexible_period, occurrences_per_period, expiration_policy, entity_id, system_routine_type_key)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-          ON CONFLICT (system_routine_type_key) DO NOTHING RETURNING id", entity_id)
+             flexible_period, occurrences_per_period, expiration_policy, entity_id, system_routine_type_key,
+             workout_plan_id, is_active)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, COALESCE($13, true))
+          ON CONFLICT DO NOTHING RETURNING id", entity_id)
     };
     sqlx::query_scalar(query)
         .bind(name)
@@ -77,6 +79,8 @@ pub async fn save_routine(
         .bind(&routine.expiration_policy)
         .bind(identity)
         .bind(&routine.system_routine_type_key)
+        .bind(routine.workout_plan_id)
+        .bind(routine.is_active)
         .fetch_optional(&mut **transaction)
         .await
 }
@@ -146,9 +150,10 @@ pub async fn get_system_routine_types(
     pool: &PgPool,
 ) -> Result<Vec<SystemRoutineType>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT system_type.key, system_type.name, routine.id IS NOT NULL AS is_created
+        "SELECT system_type.key, system_type.name, system_type.key <> 'workout' AND EXISTS (
+             SELECT 1 FROM routines routine WHERE routine.system_routine_type_key = system_type.key
+         ) AS is_created
          FROM system_routine_types system_type
-         LEFT JOIN routines routine ON routine.system_routine_type_key = system_type.key
          ORDER BY system_type.name, system_type.key",
     )
     .fetch_all(pool)

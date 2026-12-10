@@ -438,6 +438,12 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         menu.addAction("Kategorien verwalten", this, &NavigationSidebar::manageSourceCategoriesRequested);
         menu.exec(position);
     };
+    const auto showFitnessMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Add), "Trainingsplan erstellen", this,
+                       &NavigationSidebar::createWorkoutPlanRequested);
+        menu.exec(position);
+    };
     const auto showShoppingMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Category), "Kategorie erstellen", this,
@@ -485,6 +491,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             connect(button, &QToolButton::customContextMenuRequested, this,
                     [button, showMusicMenu](const QPoint &position) {
                         showMusicMenu(button->mapToGlobal(position));
+                    });
+        }
+        if (section == fitnessSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showFitnessMenu](const QPoint &position) {
+                        showFitnessMenu(button->mapToGlobal(position));
                     });
         }
         if (section == sourcesSection) {
@@ -566,6 +579,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(gallerySection, &NavigationCard::activated, this, &NavigationSidebar::openGalleryRequested);
     connect(danceSection, &NavigationCard::activated, this, &NavigationSidebar::openDanceRequested);
     connect(fitnessSection, &NavigationCard::activated, this, &NavigationSidebar::openFitnessRequested);
+    connect(fitnessSection, &NavigationCard::contextMenuRequested, this, showFitnessMenu);
     connect(gallerySection, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Medium hinzufügen", this, &NavigationSidebar::importGalleryMediaRequested);

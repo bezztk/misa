@@ -29,3 +29,4 @@ pub mod short_term_learning_repository;
 pub mod source_repository;
 pub mod task_repository;
 pub mod text_entry_repository;
+pub mod workout_plan_repository;

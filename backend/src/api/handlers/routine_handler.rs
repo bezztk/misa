@@ -117,6 +117,13 @@ async fn validate_settings(pool: &PgPool, payload: &mut CreateRoutineRequest) ->
         return Err(ApiError::BadRequest);
     }
 
+    let workout = payload.system_routine_type_key.as_deref() == Some("workout");
+    if workout != payload.workout_plan_id.is_some() {
+        return Err(ApiError::BadRequest);
+    }
+    if workout {
+        return requested_name(payload).map(str::to_owned);
+    }
     if let Some(key) = &payload.system_routine_type_key {
         routine_repository::get_system_routine_name(pool, key)
             .await?

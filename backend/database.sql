@@ -18,7 +18,8 @@ VALUES (1, 'domain_node'),
        (15, 'journal_entry'),
        (17, 'product'),
        (18, 'dance'),
-       (19, 'fitness_exercise');
+       (19, 'fitness_exercise'),
+       (20, 'workout_plan');
 
 CREATE TABLE importance_levels
 (
@@ -183,7 +184,8 @@ VALUES (1, 1, 1, 'name'),
        (71, 18, 3, 'current_level_id'),
        (72, 18, 4, 'target_level_id'),
        (73, 18, 5, 'notes'),
-       (74, 19, 1, 'name');
+       (74, 19, 1, 'name'),
+       (75, 11, 12, 'workout_plan_id');
 
 CREATE TABLE entity_field_versions
 (
@@ -591,7 +593,8 @@ INSERT INTO system_routine_types (key, name)
 VALUES ('rss', 'RSS-Feeds lesen'),
        ('ideas', 'Gedanken prüfen'),
        ('learning', 'Mit Lernkarten lernen'),
-       ('media', 'Filme und Serien schauen');
+       ('media', 'Filme und Serien schauen'),
+       ('workout', 'Workout');
 
 CREATE TABLE routines
 (
@@ -606,7 +609,7 @@ CREATE TABLE routines
     max_occurrences            integer CHECK (max_occurrences > 0),
     estimated_duration_minutes integer CHECK (estimated_duration_minutes > 0),
     is_active                  boolean        NOT NULL DEFAULT true,
-    system_routine_type_key    text UNIQUE REFERENCES system_routine_types (key),
+    system_routine_type_key    text REFERENCES system_routine_types (key),
     entity_id                  integer UNIQUE NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
     CHECK (end_on IS NULL OR end_on >= start_at:: date
 ) ,
@@ -617,6 +620,9 @@ CREATE TABLE routines
             AND occurrences_per_period IS NOT NULL AND occurrences_per_period > 0
             AND estimated_duration_minutes IS NOT NULL AND max_occurrences IS NULL))
 );
+
+CREATE UNIQUE INDEX idx_routines_single_system_type
+    ON routines (system_routine_type_key) WHERE system_routine_type_key <> 'workout';
 
 CREATE TABLE routine_executions
 (
@@ -1437,6 +1443,31 @@ CREATE TABLE fitness_exercise_secondary_muscles
 CREATE INDEX idx_fitness_exercise_secondary_muscles_muscle_id
     ON fitness_exercise_secondary_muscles (muscle_id);
 --endregion Fitnessübungen
+
+CREATE TABLE workout_plans
+(
+    entity_id INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    name      varchar(150) NOT NULL
+);
+
+CREATE TABLE workout_plan_exercises
+(
+    workout_plan_id  INT NOT NULL REFERENCES workout_plans (entity_id) ON DELETE CASCADE,
+    exercise_id      INT NOT NULL REFERENCES fitness_exercises (entity_id) ON DELETE RESTRICT,
+    position         INT NOT NULL CHECK (position > 0),
+    prescription     varchar(150) NOT NULL DEFAULT '',
+    weight_kg        numeric(10, 2) CHECK (weight_kg >= 0),
+    PRIMARY KEY (workout_plan_id, exercise_id),
+    UNIQUE (workout_plan_id, position) DEFERRABLE INITIALLY IMMEDIATE
+);
+
+CREATE INDEX idx_workout_plan_exercises_exercise_id
+    ON workout_plan_exercises (exercise_id);
+
+ALTER TABLE routines
+    ADD COLUMN workout_plan_id INT UNIQUE REFERENCES workout_plans (entity_id) ON DELETE RESTRICT,
+    ADD CONSTRAINT routines_workout_plan_required
+        CHECK ((system_routine_type_key IS NOT DISTINCT FROM 'workout') = (workout_plan_id IS NOT NULL));
 
 --region Sources
 CREATE TABLE source_categories

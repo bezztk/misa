@@ -261,7 +261,7 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     const int inset = Theme::metric("spaceMd");
     navigation->setContentsMargins(inset, 0, inset, 0);
     auto *tabs = new QTabBar(this);
-    tabs->setObjectName("shoppingTabs");
+    tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
     tabs->setAccessibleName("Einkauf");
     tabs->setDrawBase(false);
     tabs->setExpanding(false);

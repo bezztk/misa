@@ -9,15 +9,19 @@
 #include "ListUi.h"
 #include "UiLocale.h"
 #include "WorkspaceSplitter.h"
+#include "WorkoutPlanView.h"
 #include "resources/Icons.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QStackedWidget>
+#include <QTabBar>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -193,11 +197,44 @@ private:
 
 FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), apiClient(client) {
     const int gap = Theme::metric("spaceMd");
-    auto *layout = new QHBoxLayout(this);
+    auto *body = new QVBoxLayout(this);
+    body->setContentsMargins(0, 0, 0, 0);
+    body->setSpacing(0);
+    auto *navigation = new QHBoxLayout;
+    navigation->setContentsMargins(gap, 0, gap, 0);
+    tabs = new QTabBar(this);
+    tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
+    tabs->setAccessibleName("Fitness");
+    tabs->setDrawBase(false);
+    tabs->setExpanding(false);
+    tabs->setIconSize(Theme::iconSize("iconStandard"));
+    tabs->addTab(Icons::get(Icons::Fitness), "Übungskatalog");
+    tabs->addTab(Icons::get(Icons::Checklist), "Trainingspläne");
+    navigation->addWidget(tabs);
+    body->addLayout(navigation);
+    auto *divider = new QWidget(this);
+    divider->setFixedHeight(Theme::metric("borderWidth"));
+    divider->setStyleSheet(Theme::style("background: ${borderSubtle};"));
+    body->addWidget(divider);
+
+    auto *splitter = new WorkspaceSplitter(Qt::Horizontal, this);
+    splitter->setOpaqueResize(true);
+    splitter->setChildrenCollapsible(false);
+    body->addWidget(splitter, 1);
+    auto *pages = new QStackedWidget(splitter);
+    splitter->addWidget(pages);
+    auto *catalogPage = new QWidget(pages);
+    pages->addWidget(catalogPage);
+    workoutPlans = new WorkoutPlanView(apiClient, pages);
+    pages->addWidget(workoutPlans);
+    connect(tabs, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
+    connect(tabs, &QTabBar::currentChanged, this, &FitnessView::closeExercise);
+    connect(workoutPlans, &WorkoutPlanView::exerciseRequested, this, &FitnessView::openExercise);
+
+    auto *layout = new QHBoxLayout(catalogPage);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-
-    auto *sidebar = new QScrollArea(this);
+    auto *sidebar = new QScrollArea(catalogPage);
     sidebar->setFixedWidth(fitnessSidebarWidth);
     sidebar->setWidgetResizable(true);
     sidebar->setFrameShape(QFrame::NoFrame);
@@ -217,16 +254,13 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     sidebar->setWidget(sidebarContent);
     layout->addWidget(sidebar);
 
-    auto *separator = new QWidget(this);
+    auto *separator = new QWidget(catalogPage);
     separator->setFixedWidth(Theme::metric("borderWidth"));
     separator->setStyleSheet(Theme::style("background: ${borderSubtle};"));
     layout->addWidget(separator);
 
-    auto *splitter = new WorkspaceSplitter(Qt::Horizontal, this);
-    splitter->setOpaqueResize(true);
-    splitter->setChildrenCollapsible(false);
-    layout->addWidget(splitter, 1);
-    auto *overview = new QWidget(splitter);
+    auto *overview = new QWidget(catalogPage);
+    layout->addWidget(overview, 1);
     auto *overviewLayout = new QVBoxLayout(overview);
     overviewLayout->setContentsMargins(gap, gap, gap, gap);
     overviewLayout->setSpacing(Theme::metric("spaceXs"));
@@ -246,7 +280,6 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     cards->setLayoutMode(QListView::Batched);
     cards->setItemDelegate(new FitnessTile(*cards, [this](const int id) { return thumbnail(id); }));
     overviewLayout->addWidget(cards, 1);
-    splitter->addWidget(overview);
 
     detail = new QScrollArea(splitter);
     detail->setAccessibleName("Übungsdetails");
@@ -307,8 +340,13 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     auto *close = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     close->setContext(Qt::WidgetWithChildrenShortcut);
     connect(close, &QShortcut::activated, this, &FitnessView::closeExercise);
-    connect(cards, &QListWidget::itemClicked, this, &FitnessView::openExercise);
-    connect(cards, &QListWidget::itemActivated, this, &FitnessView::openExercise);
+    const auto openCatalogExercise = [this](const QListWidgetItem *item) {
+        openExercise(item->data(Qt::UserRole).toInt(), item->text());
+    };
+    connect(cards, &QListWidget::itemClicked, this, openCatalogExercise);
+    connect(cards, &QListWidget::itemActivated, this, openCatalogExercise);
+    cards->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(cards, &QListWidget::customContextMenuRequested, this, &FitnessView::showExerciseMenu);
     apiClient.getFitnessCatalog(*this, [this, sidebarLayout](std::optional<FitnessCatalog> loaded) {
         if (!loaded) {
             cardsNotice->setText("Fitnessübungen konnten nicht geladen werden.");
@@ -330,6 +368,34 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
         connect(search, &QLineEdit::textChanged, this, &FitnessView::updateFilters);
         updateFilters();
     });
+}
+
+void FitnessView::openWorkoutPlan(const int planId) {
+    tabs->setCurrentIndex(1);
+    workoutPlans->selectPlan(planId);
+}
+
+void FitnessView::showExerciseMenu(const QPoint &position) {
+    const auto *item = cards->itemAt(position);
+    if (!item) return;
+    const int exerciseId = item->data(Qt::UserRole).toInt();
+    QMenu menu(this);
+    auto *plans = menu.addMenu("Zu Trainingsplan hinzufügen");
+    plans->addAction("Trainingspläne werden geladen …")->setEnabled(false);
+    apiClient.getWorkoutPlans(*plans, [this, plans, exerciseId](auto entries) {
+        plans->clear();
+        if (!entries || entries->empty()) {
+            plans->addAction(entries ? "Kein Trainingsplan verfügbar" : "Trainingspläne konnten nicht geladen werden")
+                ->setEnabled(false);
+            return;
+        }
+        for (const auto &plan : *entries) {
+            plans->addAction(plan.name, this, [this, planId = plan.entityId, exerciseId] {
+                apiClient.addWorkoutPlanExercise(planId, exerciseId);
+            });
+        }
+    }, exerciseId);
+    menu.exec(cards->viewport()->mapToGlobal(position));
 }
 
 void FitnessView::addTags(QVBoxLayout &sidebar, TagGroup &group, const QString &title,
@@ -447,7 +513,7 @@ void FitnessView::updateFilters() {
     updateTags(secondaryMuscles, availableSecondary);
     cards->updateGridSize();
     if (active) cards->setCurrentItem(active);
-    else if (activeExerciseId != 0) closeExercise();
+    else if (activeExerciseId != 0 && tabs->currentIndex() == 0) closeExercise();
     const int shown = cards->count();
     const auto &locale = germanUiLocale();
     exerciseCount->setText(shown == total
@@ -458,28 +524,33 @@ void FitnessView::updateFilters() {
     cardsNotice->setVisible(shown == 0);
 }
 
-void FitnessView::openExercise(const QListWidgetItem *item) {
-    const int id = item->data(Qt::UserRole).toInt();
-    if (id == activeExerciseId) return;
+void FitnessView::openExercise(const int exerciseId, const QString &name) {
+    if (exerciseId == activeExerciseId) return;
     closeExercise();
-    activeExerciseId = id;
+    activeExerciseId = exerciseId;
     const auto revision = detailRevision;
-    detailName->setText(item->text());
-    detailTarget->setText(QStringLiteral("Zielmuskel · %1").arg(item->data(targetNameRole).toString()));
-    detailSecondary->setText(QStringLiteral("Sekundäre Muskeln · %1").arg(item->data(secondaryNamesRole).toString()));
+    detailName->setText(name);
     detailNotice->setText("Übungsdetails werden geladen …");
     detailNotice->show();
     detail->verticalScrollBar()->setValue(0);
     detail->show();
 
-    apiClient.getFitnessExercise(id, *this, [this, revision](std::optional<FitnessExerciseDetails> exercise) {
+    apiClient.getFitnessExercise(exerciseId, *this, [this, revision](std::optional<FitnessExerciseDetails> exercise) {
         if (revision != detailRevision) return;
         if (!exercise) {
             detailNotice->setText("Übungsdetails konnten nicht geladen werden.");
             return;
         }
+        auto secondary = exercise->secondaryMuscleNames;
+        for (auto &name : secondary) name = fitnessDisplayName(name);
+        std::sort(secondary.begin(), secondary.end(), [](const QString &left, const QString &right) {
+            return QString::localeAwareCompare(left, right) < 0;
+        });
+        detailTarget->setText(QStringLiteral("Zielmuskel · %1").arg(fitnessDisplayName(exercise->targetName)));
         detailMuscleGroup->setText(QStringLiteral("Unterstützende Muskelgruppe · %1")
-            .arg(catalog.muscles.value(exercise->muscleGroupId)));
+            .arg(fitnessDisplayName(exercise->muscleGroupName)));
+        detailSecondary->setText(QStringLiteral("Sekundäre Muskeln · %1")
+            .arg(secondary.isEmpty() ? QStringLiteral("–") : secondary.join(", ")));
         detailFacts->show();
         QString steps = QStringLiteral("<ol style=\"margin: 0; -qt-list-indent: 1;\">");
         for (const auto &step : exercise->instructionSteps) {
