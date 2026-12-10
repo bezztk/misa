@@ -32,7 +32,6 @@ constexpr int imageAssetRole = Qt::UserRole + 1;
 constexpr int equipmentNameRole = Qt::UserRole + 2;
 constexpr int targetNameRole = Qt::UserRole + 3;
 constexpr int secondaryNamesRole = Qt::UserRole + 4;
-constexpr int metadataTextFlags = Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap | Qt::TextWrapAnywhere;
 
 QLabel *label(QWidget *parent, const char *size = "fontBody", const char *weight = "fontWeightNormal") {
     auto *result = new QLabel(parent);
@@ -59,17 +58,6 @@ QFont cardMetadataFont(QFont font) {
     return font;
 }
 
-QStringList cardMetadata(const QModelIndex &index) {
-    return {
-        index.data(targetNameRole).toString(),
-        index.data(secondaryNamesRole).toString(),
-    };
-}
-
-int metadataTextHeight(const QFontMetrics &metrics, const int width, const QString &text) {
-    return metrics.boundingRect(QRect(0, 0, qMax(1, width), 0), metadataTextFlags, text).height();
-}
-
 QFont cardTitleFont(QFont font) {
     font.setPixelSize(Theme::metric("fontBody"));
     font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
@@ -87,20 +75,10 @@ protected:
         const int cellWidth = qMin(maxCardWidth + gap, available / columns);
         const int side = qMax(1, cellWidth - gap);
         const int inset = Theme::metric("spaceSm");
-        const int textWidth = side - 2 * inset;
         const int spacing = Theme::metric("spaceXs");
-        const QFontMetrics metrics(cardMetadataFont(font()));
-
-        int tallest = 0;
-        for (int row = 0; row < count(); ++row) {
-            int height = 0;
-            for (const auto &text : cardMetadata(model()->index(row, 0))) {
-                height += metadataTextHeight(metrics, textWidth, text) + spacing;
-            }
-            tallest = qMax(tallest, height);
-        }
         const int titleHeight = QFontMetrics(cardTitleFont(font())).height();
-        return {cellWidth, side + 2 * inset + titleHeight + tallest + gap};
+        const int metadataHeight = QFontMetrics(cardMetadataFont(font())).height();
+        return {cellWidth, side + 2 * inset + titleHeight + 2 * (metadataHeight + spacing) + gap};
     }
 };
 
@@ -140,20 +118,6 @@ public:
             painter->drawPixmap(image, pixmap);
         }
 
-        painter->setFont(cardMetadataFont(option.font));
-        const QFontMetrics chipMetrics(painter->font());
-        const QString equipment = index.data(equipmentNameRole).toString();
-        const int chipWidth = qMin(chipMetrics.horizontalAdvance(equipment) + 2 * inset, image.width() - 2 * inset);
-        if (chipWidth > 2 * inset && !equipment.isEmpty()) {
-            const QRect chip(image.right() + 1 - inset - chipWidth, image.top() + inset,
-                             chipWidth, chipMetrics.height() + 2 * spacing);
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(Theme::color("surfaceRaised"));
-            painter->drawRoundedRect(chip, radius, radius);
-            painter->setPen(Theme::color("textPrimary"));
-            painter->drawText(chip, Qt::AlignCenter, chipMetrics.elidedText(equipment, Qt::ElideRight, chipWidth - 2 * inset));
-        }
-
         const int left = card.left() + inset;
         const int width = qMax(1, card.width() - 2 * inset);
         int y = image.bottom() + 1 + inset;
@@ -164,14 +128,31 @@ public:
         y += titleHeight + spacing;
 
         painter->setFont(cardMetadataFont(option.font));
-        painter->setPen(Theme::color("accent"));
         const QFontMetrics metrics(painter->font());
-        for (const auto &text : cardMetadata(index)) {
-            const int height = metadataTextHeight(metrics, width, text);
-            painter->drawText(QRect(left, y, width, height), metadataTextFlags, text);
-            y += height + spacing;
-            painter->setPen(Theme::color("textSecondary"));
+        const int rowHeight = metrics.height() + spacing;
+        const QString target = index.data(targetNameRole).toString();
+        const QString equipment = index.data(equipmentNameRole).toString();
+        const int targetSpace = qMin(metrics.horizontalAdvance(target), width / 2);
+        const int chipWidth = qMin(metrics.horizontalAdvance(equipment) + 2 * inset, width - targetSpace - spacing);
+        int targetWidth = width;
+        if (!equipment.isEmpty() && chipWidth > 2 * inset) {
+            const QRect chip(left + width - chipWidth, y, chipWidth, rowHeight);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(Theme::color("statePressed"));
+            painter->drawRoundedRect(chip, radius, radius);
+            painter->setPen(Theme::color("textPrimary"));
+            painter->drawText(chip, Qt::AlignCenter,
+                              metrics.elidedText(equipment, Qt::ElideRight, chipWidth - 2 * inset));
+            targetWidth -= chipWidth + spacing;
         }
+        painter->setPen(Theme::color("accent"));
+        painter->drawText(QRect(left, y, targetWidth, rowHeight), coverCardTextFlags,
+                          metrics.elidedText(target, Qt::ElideRight, targetWidth));
+
+        painter->setPen(Theme::color("textSecondary"));
+        const QString secondary = index.data(secondaryNamesRole).toString();
+        painter->drawText(QRect(left, y + rowHeight, width, metrics.height()), coverCardTextFlags,
+                          metrics.elidedText(secondary, Qt::ElideRight, width));
         painter->restore();
     }
 
@@ -253,20 +234,10 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     search = addSearchField(*searchRow, "Übungen nach Namen suchen");
     overviewLayout->addLayout(searchRow);
 
-    auto *catalogInfo = new QHBoxLayout;
     exerciseCount = label(overview, "fontCaption");
     exerciseCount->setStyleSheet(Theme::style("color: ${textSecondary};"));
     exerciseCount->hide();
-    catalogInfo->addWidget(exerciseCount, 1);
-    auto *catalogCredit = label(overview, "fontCaption");
-    catalogCredit->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    catalogCredit->setTextFormat(Qt::RichText);
-    catalogCredit->setOpenExternalLinks(true);
-    catalogCredit->setText(QStringLiteral(
-        "<a style=\"color: %1;\" href=\"https://gymvisual.com/\">© Gym visual</a>")
-        .arg(Theme::color("textSecondary").name()));
-    catalogInfo->addWidget(catalogCredit);
-    overviewLayout->addLayout(catalogInfo);
+    overviewLayout->addWidget(exerciseCount);
 
     cardsNotice = label(overview);
     cardsNotice->setText("Fitnessübungen werden geladen …");
@@ -306,15 +277,6 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
         muscle->setStyleSheet(Theme::style("color: ${textSecondary};"));
         facts->addWidget(muscle);
     }
-    detailEquipment = label(detailFacts, "fontCaption");
-    detailEquipment->setStyleSheet(Theme::style(R"(
-        background: ${surfaceRaised};
-        color: ${textPrimary};
-        border-radius: ${radiusSm}px;
-        padding: ${spaceXs}px ${spaceSm}px;
-    )"));
-    facts->addSpacing(Theme::metric("spaceXs"));
-    facts->addWidget(detailEquipment, 0, Qt::AlignLeft);
     detailLayout->addWidget(detailFacts);
     animationPreview = new FitnessAnimation(animation, detailContent);
     detailLayout->addWidget(animationPreview);
@@ -505,7 +467,6 @@ void FitnessView::openExercise(const QListWidgetItem *item) {
     detailName->setText(item->text());
     detailTarget->setText(QStringLiteral("Zielmuskel · %1").arg(item->data(targetNameRole).toString()));
     detailSecondary->setText(QStringLiteral("Sekundäre Muskeln · %1").arg(item->data(secondaryNamesRole).toString()));
-    detailEquipment->setText(QStringLiteral("Ausrüstung · %1").arg(item->data(equipmentNameRole).toString()));
     detailNotice->setText("Übungsdetails werden geladen …");
     detailNotice->show();
     detail->verticalScrollBar()->setValue(0);

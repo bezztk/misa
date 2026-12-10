@@ -55,7 +55,6 @@ private:
     QLabel *detailTarget;
     QLabel *detailMuscleGroup;
     QLabel *detailSecondary;
-    QLabel *detailEquipment;
     QWidget *instructionSection;
     QLabel *instructions;
     QWidget *animationPreview;
