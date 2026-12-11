@@ -221,7 +221,8 @@ public:
                             std::function<void(std::vector<MusicGenre>)> received);
     void updateTrack(int id, const TrackEditFields &fields, LoadFinished finished);
     void deleteTrack(int id, LoadFinished finished);
-    void importMusic(const QString &url, QObject &context, std::function<void(int, const QString &)> finished);
+    void importMusic(const QString &url, bool useFirefoxCookies, QObject &context,
+                     std::function<void(int, const QString &)> finished);
     int getMediaSeasons(int entityId);
     int getMediaEpisodes(int entityId, int seasonId);
     int getMediaSeriesProgress(int entityId);

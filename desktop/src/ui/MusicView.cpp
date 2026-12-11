@@ -10,6 +10,7 @@
 #include "VolumePopup.h"
 #include "resources/Icons.h"
 
+#include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDialog>
@@ -58,7 +59,7 @@ enum TrackRole {
     TrackGenresRole,
     TrackDurationRole,
     TrackRatingIdRole,
-    TrackTaskTagsRole,
+    TrackTagsRole,
 };
 
 struct TrackChip {
@@ -193,7 +194,7 @@ public:
         painter->drawText(durationRect, Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine, duration);
 
         const QRect titleRow = trackTextRect(bounds, durationWidth);
-        const auto tags = index.data(TrackTaskTagsRole).value<TrackChips>();
+        const auto tags = index.data(TrackTagsRole).value<TrackChips>();
         const int chipGap = Theme::metric("spaceXs");
         const int titleGap = Theme::metric("spaceSm");
         const int chipPadding = 2 * trackChipInset();
@@ -290,6 +291,9 @@ public:
         urlField->setClearButtonEnabled(true);
         form->addRow("&YouTube-Link", urlField);
 
+        firefoxCookies = new QCheckBox("&Firefox-Sitzungscookies verwenden", this);
+        form->addRow(firefoxCookies);
+
         activity = new QWidget(this);
         auto *activityLayout = new QHBoxLayout(activity);
         activityLayout->setContentsMargins(0, 0, 0, 0);
@@ -347,6 +351,8 @@ private:
             return;
         }
 
+        const bool useFirefoxCookies = firefoxCookies->isChecked();
+        firefoxCookies->setChecked(false);
         importing = true;
         updateControls();
         errorLabel->hide();
@@ -355,7 +361,7 @@ private:
         activity->show();
         timer.start(1000);
 
-        apiClient.importMusic(url, *this, [this](const int id, const QString &error) {
+        apiClient.importMusic(url, useFirefoxCookies, *this, [this](const int id, const QString &error) {
             timer.stop();
             importing = false;
             activity->hide();
@@ -377,12 +383,14 @@ private:
 
     void updateControls() {
         urlField->setEnabled(!importing);
+        firefoxCookies->setEnabled(!importing);
         cancelButton->setEnabled(!importing);
         importButton->setEnabled(!importing && !urlField->text().trimmed().isEmpty());
     }
 
     ApiClient &apiClient;
     QLineEdit *urlField;
+    QCheckBox *firefoxCookies;
     QWidget *activity;
     QLabel *elapsedLabel;
     QLabel *errorLabel;
@@ -412,6 +420,12 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     ratingFilter->addItem("Alle Bewertungen");
     ratingFilter->addItem("Keine Bewertung", 0);
     ratingFilter->setMinimumWidth(ratingFilter->sizeHint().width() + Theme::metric("spaceSm"));
+
+    trackCount = new QLabel("0 Tracks", this);
+    trackCount->setContentsMargins(horizontal, 0, horizontal, vertical);
+    trackCount->setFont(trackDetailFont(trackCount->font()));
+    trackCount->setStyleSheet(Theme::style("color: ${textSecondary};"));
+    layout->addWidget(trackCount);
 
     list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     list->setFrameShape(QFrame::NoFrame);
@@ -875,6 +889,8 @@ void MusicView::renderTracks(const bool resetPlaybackOrder) {
 }
 
 void MusicView::renderPlaybackOrder() {
+    const QColor variantForeground = Theme::color("textOnAction");
+    const QColor variantBackground = Theme::color("accent");
     const QColor missingColor = Theme::color("trackMissingMetadata");
     const QColor uncertainColor = Theme::color("trackUncertainGenre");
     const QColor researchColor = Theme::color("mediaInProgress");
@@ -891,8 +907,14 @@ void MusicView::renderPlaybackOrder() {
         item->setData(TrackDurationRole, formatPlaybackTime(qint64(track.durationSeconds) * 1000));
         item->setData(TrackRatingIdRole, track.ratingId.value_or(0));
 
-        TrackChips genres;
+        TrackChips tags;
         QStringList labels;
+        if (!track.variantName.isEmpty()) {
+            tags.append({track.variantName, variantForeground, variantBackground, {}});
+            labels.append(track.variantName);
+        }
+
+        TrackChips genres;
         if (const int ratingIndex = ratingFilter->findData(track.ratingId.value_or(0)); track.ratingId && ratingIndex >= 0) {
             labels.append(ratingFilter->itemText(ratingIndex));
         }
@@ -906,7 +928,6 @@ void MusicView::renderPlaybackOrder() {
         }
         item->setData(TrackGenresRole, QVariant::fromValue(genres));
 
-        TrackChips tags;
         const auto addTag = [&](const QString &label, const QColor &color) {
             auto background = color;
             background.setAlpha(38);
@@ -929,7 +950,7 @@ void MusicView::renderPlaybackOrder() {
             }
         }
         if (!tags.isEmpty()) {
-            item->setData(TrackTaskTagsRole, QVariant::fromValue(tags));
+            item->setData(TrackTagsRole, QVariant::fromValue(tags));
         }
         if (!labels.isEmpty()) {
             item->setData(Qt::AccessibleDescriptionRole, labels.join(" · "));
@@ -938,6 +959,8 @@ void MusicView::renderPlaybackOrder() {
         item->setData(Qt::DecorationRole, track.thumbnail);
         visibleTracks.insert(track.id, item);
     }
+    const int count = list->count();
+    trackCount->setText(count == 1 ? QStringLiteral("1 Track") : QString("%1 Tracks").arg(count));
     if (auto *item = visibleTracks.value(selectedId)) {
         list->setCurrentItem(item);
     }

@@ -3,9 +3,11 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use axum::extract::Multipart;
 use reqwest::Url;
 use serde::Deserialize;
 use sqlx::PgPool;
+use tokio::io::AsyncWriteExt;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::entity::EntityType;
@@ -13,19 +15,88 @@ use crate::models::music::{NewTrack, Track};
 use crate::repositories::{entity_repository, music_repository};
 use crate::services::file_storage::{self, StagingDirectory, temporary_name};
 
-pub async fn import_track(pool: &PgPool, url: &str) -> ApiResult<Track> {
+pub async fn import_track(pool: &PgPool, url: &str, use_firefox_cookies: bool) -> ApiResult<Track> {
     let youtube_id = youtube_id(url).ok_or(ApiError::BadRequest)?;
     if music_repository::track_exists(pool, &youtube_id).await? {
         return Err(ApiError::Conflict);
     }
 
-    let download = tokio::task::spawn_blocking(move || download_track(youtube_id))
-        .await
-        .map_err(ApiError::internal)??;
+    let download =
+        tokio::task::spawn_blocking(move || download_track(youtube_id, use_firefox_cookies))
+            .await
+            .map_err(ApiError::internal)??;
 
+    publish_track(pool, download).await
+}
+
+pub async fn import_local_track(pool: &PgPool, mut multipart: Multipart) -> ApiResult<Track> {
+    let mut metadata = multipart
+        .next_field()
+        .await
+        .map_err(|_| ApiError::BadRequest)?
+        .filter(|field| field.name() == Some("metadata"))
+        .ok_or(ApiError::BadRequest)?;
+    let mut json = Vec::new();
+    while let Some(chunk) = metadata.chunk().await.map_err(|_| ApiError::BadRequest)? {
+        if json.len() + chunk.len() > 64 * 1024 {
+            return Err(ApiError::BadRequest);
+        }
+        json.extend_from_slice(&chunk);
+    }
+    drop(metadata);
+    let mut info: TrackImportInfo =
+        serde_json::from_slice(&json).map_err(|_| ApiError::BadRequest)?;
+    let duration = info.duration.ceil();
+    if !valid_youtube_id(&info.youtube_id)
+        || info.title.trim().is_empty()
+        || !(1.0..=f64::from(i32::MAX)).contains(&duration)
+        || info.view_count.is_some_and(|count| count < 0)
+        || info.like_count.is_some_and(|count| count < 0)
+    {
+        return Err(ApiError::BadRequest);
+    }
+    if music_repository::track_exists(pool, &info.youtube_id).await? {
+        return Err(ApiError::Conflict);
+    }
+
+    let mut audio = multipart
+        .next_field()
+        .await
+        .map_err(|_| ApiError::BadRequest)?
+        .filter(|field| field.name() == Some("audio"))
+        .ok_or(ApiError::BadRequest)?;
+    let (music_root, directory) = stage_track()?;
+    let path = directory.path().join(format!("{}.m4a", info.youtube_id));
+    let mut file = tokio::fs::File::create(&path)
+        .await
+        .map_err(ApiError::internal)?;
+    while let Some(chunk) = audio.chunk().await.map_err(|_| ApiError::BadRequest)? {
+        file.write_all(&chunk).await.map_err(ApiError::internal)?;
+    }
+    file.flush().await.map_err(ApiError::internal)?;
+    drop(file);
+
+    let prepared = tokio::task::spawn_blocking(move || {
+        validate_local_audio(&path)?;
+        let thumbnail = extract_thumbnail(&path).map_err(ApiError::internal)?;
+        complete_youtube_metadata(&mut info);
+        Ok::<_, ApiError>(PreparedTrack {
+            directory,
+            music_root,
+            info,
+            duration: duration as i32,
+            thumbnail,
+        })
+    })
+    .await
+    .map_err(ApiError::internal)??;
+    publish_track(pool, prepared).await
+}
+
+async fn publish_track(pool: &PgPool, prepared: PreparedTrack) -> ApiResult<Track> {
     // Let file publication and the transaction finish if the request is cancelled.
     let pool = pool.clone();
-    tokio::spawn(async move { store_track(&pool, download).await })
+    tokio::spawn(async move { store_track(&pool, prepared).await })
         .await
         .map_err(ApiError::internal)?
 }
@@ -61,28 +132,34 @@ fn youtube_id(input: &str) -> Option<String> {
         _ => return None,
     };
 
-    (id.len() == 11
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')))
-    .then_some(id)
+    valid_youtube_id(&id).then_some(id)
 }
 
-struct DownloadedTrack {
+fn valid_youtube_id(id: &str) -> bool {
+    id.len() == 11
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+struct PreparedTrack {
     directory: StagingDirectory,
     music_root: PathBuf,
-    info: DownloadInfo,
+    info: TrackImportInfo,
     duration: i32,
     thumbnail: Option<Vec<u8>>,
 }
 
 #[derive(Deserialize)]
-struct DownloadInfo {
-    id: String,
+struct TrackImportInfo {
+    #[serde(alias = "id")]
+    youtube_id: String,
     title: String,
+    original_title: Option<String>,
     duration: f64,
     channel_url: Option<String>,
-    channel: Option<String>,
+    #[serde(alias = "channel")]
+    channel_name: Option<String>,
     upload_date: Option<String>,
     view_count: Option<i64>,
     like_count: Option<i64>,
@@ -91,13 +168,19 @@ struct DownloadInfo {
 const METADATA_OUTPUT: &str =
     "after_move:%(.{id,title,duration,channel_url,channel,upload_date,view_count,like_count})j";
 
-fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
+fn stage_track() -> ApiResult<(PathBuf, StagingDirectory)> {
     let music_root = file_storage::app_data_path()
         .map_err(ApiError::internal)?
         .join("music");
     let directory = StagingDirectory::new(&music_root).map_err(ApiError::internal)?;
+    Ok((music_root, directory))
+}
+
+fn download_track(youtube_id: String, use_firefox_cookies: bool) -> ApiResult<PreparedTrack> {
+    let (music_root, directory) = stage_track()?;
     let url = format!("https://www.youtube.com/watch?v={youtube_id}");
-    let output = Command::new("yt-dlp")
+    let mut command = Command::new("yt-dlp");
+    command
         .current_dir(directory.path())
         .stdin(Stdio::null())
         .args([
@@ -126,9 +209,13 @@ fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
             METADATA_OUTPUT,
             "-o",
             "%(id)s.%(ext)s",
-            "--",
-            &url,
-        ])
+        ]);
+    if use_firefox_cookies {
+        command.args(["--cookies-from-browser", "firefox"]);
+    }
+    let output = command
+        .arg("--")
+        .arg(url)
         .output()
         .map_err(ApiError::internal)?;
     if !output.status.success() {
@@ -141,10 +228,10 @@ fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
     let (Some(filepath), Some(json), None) = (lines.next(), lines.next(), lines.next()) else {
         return Err(ApiError::BadGateway);
     };
-    let info: DownloadInfo = serde_json::from_str(json).map_err(|_| ApiError::BadGateway)?;
+    let info: TrackImportInfo = serde_json::from_str(json).map_err(|_| ApiError::BadGateway)?;
     let duration = info.duration.ceil();
     let filename = format!("{youtube_id}.m4a");
-    if info.id != youtube_id
+    if info.youtube_id != youtube_id
         || !(1.0..=f64::from(i32::MAX)).contains(&duration)
         || Path::new(filepath).file_name() != Some(filename.as_ref())
     {
@@ -162,13 +249,94 @@ fn download_track(youtube_id: String) -> ApiResult<DownloadedTrack> {
     }
 
     let thumbnail = extract_thumbnail(&path).map_err(ApiError::internal)?;
-    Ok(DownloadedTrack {
+    Ok(PreparedTrack {
         directory,
         music_root,
         info,
         duration: duration as i32,
         thumbnail,
     })
+}
+
+fn validate_local_audio(path: &Path) -> ApiResult<()> {
+    let output = Command::new("ffprobe")
+        .stdin(Stdio::null())
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "mov",
+            "-protocol_whitelist",
+            "file",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=codec_type",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(path)
+        .output()
+        .map_err(ApiError::internal)?;
+    if !output.status.success() || String::from_utf8_lossy(&output.stdout).trim() != "audio" {
+        return Err(ApiError::BadRequest);
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct YouTubeMetadata {
+    upload_date: Option<String>,
+    view_count: Option<i64>,
+    like_count: Option<i64>,
+}
+
+fn complete_youtube_metadata(info: &mut TrackImportInfo) {
+    if info
+        .upload_date
+        .as_ref()
+        .is_some_and(|date| date.trim().is_empty())
+    {
+        info.upload_date = None;
+    }
+    if info.upload_date.is_some() && info.view_count.is_some() && info.like_count.is_some() {
+        return;
+    }
+
+    let url = format!("https://www.youtube.com/watch?v={}", info.youtube_id);
+    let output = Command::new("yt-dlp")
+        .stdin(Stdio::null())
+        .args([
+            "--ignore-config",
+            "--no-cache-dir",
+            "--no-playlist",
+            "--skip-download",
+            "--js-runtimes",
+            "node",
+            "--socket-timeout",
+            "5",
+            "--retries",
+            "0",
+            "--extractor-retries",
+            "0",
+            "--print",
+            "%(.{upload_date,view_count,like_count})j",
+            "--",
+            &url,
+        ])
+        .output();
+    if let Ok(output) = output
+        && output.status.success()
+        && let Ok(metadata) = serde_json::from_slice::<YouTubeMetadata>(&output.stdout)
+    {
+        info.upload_date = info.upload_date.take().or(metadata.upload_date);
+        info.view_count = info
+            .view_count
+            .or(metadata.view_count.filter(|count| *count >= 0));
+        info.like_count = info
+            .like_count
+            .or(metadata.like_count.filter(|count| *count >= 0));
+    }
 }
 
 fn extract_thumbnail(path: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -204,23 +372,25 @@ fn extract_thumbnail(path: &Path) -> io::Result<Option<Vec<u8>>> {
     Ok((!output.stdout.is_empty()).then_some(output.stdout))
 }
 
-async fn store_track(pool: &PgPool, download: DownloadedTrack) -> ApiResult<Track> {
-    let filename = format!("{}.m4a", download.info.id);
-    let path = download.music_root.join(&filename);
+async fn store_track(pool: &PgPool, prepared: PreparedTrack) -> ApiResult<Track> {
+    let info = &prepared.info;
+    let filename = format!("{}.m4a", info.youtube_id);
+    let path = prepared.music_root.join(&filename);
     let mut transaction = pool.begin().await?;
     let track = music_repository::create_track(
         &mut transaction,
         &NewTrack {
-            youtube_id: &download.info.id,
-            title: &download.info.title,
-            duration: download.duration,
+            youtube_id: &info.youtube_id,
+            title: &info.title,
+            original_title: info.original_title.as_deref().unwrap_or(&info.title),
+            duration: prepared.duration,
             file_path: &format!("music/{filename}"),
-            channel_url: download.info.channel_url.as_deref(),
-            channel_name: download.info.channel.as_deref(),
-            thumbnail: download.thumbnail.as_deref(),
-            upload_date: download.info.upload_date.as_deref(),
-            view_count: download.info.view_count,
-            like_count: download.info.like_count,
+            channel_url: info.channel_url.as_deref(),
+            channel_name: info.channel_name.as_deref(),
+            thumbnail: prepared.thumbnail.as_deref(),
+            upload_date: info.upload_date.as_deref(),
+            view_count: info.view_count,
+            like_count: info.like_count,
         },
     )
     .await?
@@ -231,7 +401,7 @@ async fn store_track(pool: &PgPool, download: DownloadedTrack) -> ApiResult<Trac
         Err(error) if error.kind() == ErrorKind::NotFound => (),
         Err(error) => return Err(ApiError::internal(error)),
     }
-    tokio::fs::rename(download.directory.path().join(&filename), &path)
+    tokio::fs::rename(prepared.directory.path().join(&filename), &path)
         .await
         .map_err(ApiError::internal)?;
     if let Err(error) = transaction.commit().await {
@@ -243,6 +413,10 @@ async fn store_track(pool: &PgPool, download: DownloadedTrack) -> ApiResult<Trac
         }
         return Err(error.into());
     }
+    println!(
+        "Track importiert: {}",
+        track.title.replace(['\r', '\n'], " ")
+    );
     Ok(track)
 }
 

@@ -88,6 +88,7 @@ void ApiClient::getMusicTracks(QObject &context,
             tracks.push_back({
                 .id = track["entity_id"].toInt(),
                 .title = track["title"].toString(),
+                .variantName = track["variant_name"].toString(),
                 .durationSeconds = track["duration"].toInt(),
                 .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
                 .genreClassificationRatingId = track["genre_classification_rating_id"].toInt(),
@@ -342,12 +343,13 @@ void ApiClient::deleteTrack(const int id, LoadFinished finished) {
     sendChange(QString("%1/%2").arg(PATH_MUSIC).arg(id), "DELETE", {}, &ApiClient::musicChanged, std::move(finished));
 }
 
-void ApiClient::importMusic(const QString &url, QObject &context,
+void ApiClient::importMusic(const QString &url, const bool useFirefoxCookies, QObject &context,
                             std::function<void(int, const QString &)> finished) {
     QNetworkRequest request(buildUrl(QString(PATH_MUSIC) + "/import"));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
-    auto *reply = manager.post(request, QJsonDocument(QJsonObject{{"url", url}}).toJson(QJsonDocument::Compact));
+    const QJsonObject payload{{"url", url}, {"use_firefox_cookies", useFirefoxCookies}};
+    auto *reply = manager.post(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
 
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, finished = std::move(finished)] {

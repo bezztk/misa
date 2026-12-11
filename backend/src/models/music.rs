@@ -6,12 +6,15 @@ use sqlx::types::Json;
 #[derive(Debug, Deserialize)]
 pub struct ImportTrackRequest {
     pub url: String,
+    #[serde(default)]
+    pub use_firefox_cookies: bool,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct TrackListItem {
     pub entity_id: i32,
     pub title: String,
+    pub variant_name: Option<String>,
     pub duration: i32,
     pub rating_id: Option<i32>,
     pub genre_classification_rating_id: i32,
@@ -60,6 +63,7 @@ pub struct Track {
 pub struct NewTrack<'a> {
     pub youtube_id: &'a str,
     pub title: &'a str,
+    pub original_title: &'a str,
     pub duration: i32,
     pub file_path: &'a str,
     pub channel_url: Option<&'a str>,

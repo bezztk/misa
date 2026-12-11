@@ -21,6 +21,7 @@ struct TrackListGenre {
 struct TrackListItem {
     int id;
     QString title;
+    QString variantName;
     int durationSeconds;
     std::optional<int> ratingId;
     int genreClassificationRatingId;

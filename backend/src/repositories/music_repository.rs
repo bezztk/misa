@@ -17,7 +17,8 @@ pub enum TrackUpdate {
 
 pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT tracks.entity_id, tracks.title, tracks.duration, tracks.rating_id,
+        "SELECT tracks.entity_id, tracks.title, track_variants.name AS variant_name,
+                tracks.duration, tracks.rating_id,
                 tracks.genre_classification_rating_id,
                 EXISTS (
                     SELECT 1 FROM entity_relations AS relation
@@ -40,6 +41,7 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
                     WHERE track_genre_assignments.track_id = tracks.entity_id
                 ), '[]'::jsonb) AS genres
          FROM tracks LEFT JOIN music_channels ON music_channels.id = tracks.channel_id
+         LEFT JOIN track_variants ON track_variants.id = tracks.variant_id
          ORDER BY tracks.title, tracks.entity_id",
     )
     .fetch_all(pool)
@@ -305,7 +307,7 @@ pub async fn create_track(
     .bind(track.title)
     .bind(track.duration)
     .bind(track.file_path)
-    .bind(json!({"original_title": track.title, "upload_date": track.upload_date}))
+    .bind(json!({"original_title": track.original_title, "upload_date": track.upload_date}))
     .bind(channel_id)
     .bind(track.view_count)
     .bind(track.like_count)

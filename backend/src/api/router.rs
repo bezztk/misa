@@ -242,6 +242,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         )
         .route("/music/import", post(music_handler::import_track))
         .route(
+            "/music/import/local",
+            post(music_handler::import_local_track).layer(DefaultBodyLimit::disable()),
+        )
+        .route(
             "/music/playback/ids/{kind}",
             post(music_handler::reserve_playback_id),
         )

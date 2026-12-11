@@ -10,8 +10,8 @@ use crate::services::{file_storage, music_service};
 use axum::{
     Json,
     body::Body,
-    extract::{Path, State},
-    http::{StatusCode, header},
+    extract::{Multipart, Path, State},
+    http::{HeaderMap, StatusCode, header},
     response::Response,
 };
 use serde_json::{Value, json};
@@ -155,6 +155,22 @@ pub async fn import_track(
     State(pool): State<PgPool>,
     Json(payload): Json<ImportTrackRequest>,
 ) -> ApiResult<(StatusCode, Json<Track>)> {
-    let track = music_service::import_track(&pool, &payload.url).await?;
+    let track =
+        music_service::import_track(&pool, &payload.url, payload.use_firefox_cookies).await?;
+    Ok((StatusCode::CREATED, Json(track)))
+}
+
+pub async fn import_local_track(
+    State(pool): State<PgPool>,
+    headers: HeaderMap,
+    multipart: Multipart,
+) -> ApiResult<(StatusCode, Json<Track>)> {
+    if headers
+        .get("x-resona-import")
+        .is_none_or(|value| value != "1")
+    {
+        return Err(ApiError::Forbidden);
+    }
+    let track = music_service::import_local_track(&pool, multipart).await?;
     Ok((StatusCode::CREATED, Json(track)))
 }
