@@ -199,16 +199,23 @@ void ApiClient::getShoppingList(QObject &context,
         std::vector<ShoppingListItem> items;
         for (const auto &value : data.array()) {
             const auto item = value.toObject();
-            items.push_back({item.value("id").toInt(), item.value("product_id").toInt(),
-                             item.value("name").toString(),
-                             item.value("quantity").toInt(), item.value("quantity_unit").toString()});
+            items.push_back({
+                .id = item.value("id").toInt(),
+                .productId = item.value("product_id").toInt(),
+                .blsFoodId = item.value("bls_food_id").toInt(),
+                .name = item.value("name").toString(),
+                .quantity = item.value("quantity").toInt(),
+                .quantityUnit = item.value("quantity_unit").toString(),
+            });
         }
         finished(std::move(items));
     });
 }
 
-void ApiClient::addShoppingListItem(const int productId, QObject &context, std::function<void(int)> finished) {
-    sendShoppingChange("/shopping-list", "POST", {{"product_id", productId}}, context,
+void ApiClient::addShoppingListItem(const int id, const ShoppingListSource source, QObject &context,
+                                   std::function<void(int)> finished) {
+    const auto *key = source == ShoppingListSource::BlsFood ? "bls_food_id" : "product_id";
+    sendShoppingChange("/shopping-list", "POST", {{key, id}}, context,
         [finished = std::move(finished)](const int status, const QJsonDocument &) { finished(status); });
 }
 

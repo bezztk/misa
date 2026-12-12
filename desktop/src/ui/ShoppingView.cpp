@@ -729,6 +729,7 @@ void ShoppingView::renderShoppingList() {
     double total = 0;
     int missingPrices = 0;
     const auto appendItem = [&](const ShoppingListItem &item) {
+        const bool isFood = item.blsFoodId != 0;
         const auto *entry = byProduct.value(item.productId);
         const QString price = entry ? entry->lowestPrice : QString();
         if (price.isEmpty()) {
@@ -740,32 +741,38 @@ void ShoppingView::renderShoppingList() {
         auto *row = new ListRow(*shoppingRows);
         row->setObjectName("shoppingItemRow");
         row->setAttribute(Qt::WA_StyledBackground);
-        row->body().addWidget(createProductImage(entry ? entry->product.imageId : 0, row, shoppingImageSize),
-                              0, Qt::AlignVCenter);
+        if (!isFood) {
+            row->body().addWidget(createProductImage(entry ? entry->product.imageId : 0, row, shoppingImageSize),
+                                  0, Qt::AlignVCenter);
+        }
         auto *name = singleLine(row, item.name, "productName");
         name->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
         name->setMinimumWidth(1);
         row->body().addWidget(name, 0, Qt::AlignVCenter);
-        if (item.quantity) {
+        if (!isFood && item.quantity) {
             const auto unit = item.quantityUnit == "piece" ? QString("Stk.") : item.quantityUnit;
             auto *quantity = new QLabel(QString("%1 %2").arg(item.quantity).arg(unit), row);
             quantity->setObjectName("shoppingQuantity");
             row->body().addWidget(quantity, 0, Qt::AlignVCenter);
         }
         row->body().addStretch(1);
-        auto *priceLabel = new QLabel(price.isEmpty() ? "—" : euroPrice(price), row);
-        priceLabel->setObjectName("productPrice");
-        priceLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        row->body().addWidget(priceLabel);
+        if (!isFood) {
+            auto *priceLabel = new QLabel(price.isEmpty() ? "—" : euroPrice(price), row);
+            priceLabel->setObjectName("productPrice");
+            priceLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            row->body().addWidget(priceLabel);
+        }
 
         row->setFocusPolicy(Qt::StrongFocus);
         row->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(row, &QWidget::customContextMenuRequested, this, [this, row, item](const QPoint &position) {
             QMenu menu(this);
             const bool enabled = !changingShoppingItems.contains(item.id);
-            auto *edit = menu.addAction(Icons::get(Icons::Edit), "Menge bearbeiten",
-                                        this, [this, item] { editShoppingQuantity(item); });
-            edit->setEnabled(enabled);
+            if (!item.blsFoodId) {
+                auto *edit = menu.addAction(Icons::get(Icons::Edit), "Menge bearbeiten",
+                                            this, [this, item] { editShoppingQuantity(item); });
+                edit->setEnabled(enabled);
+            }
             auto *purchase = menu.addAction(Icons::get(Icons::CheckAction), "Als gekauft markieren", this, [this, id = item.id] {
                 finishShoppingItem(id, ShoppingListStatus::Purchased);
             });
@@ -910,7 +917,7 @@ void ShoppingView::showProductMenu(const Product &product, const int decisionId,
     };
     auto *add = menu.addAction(Icons::get(Icons::ShoppingList), "Zur Einkaufsliste hinzufügen", this,
                                [this, id = product.id] {
-        addProductToShoppingList(id);
+        addToShoppingList(id, ShoppingListSource::Product);
     });
     add->setEnabled(!addingToShopping);
     if (decisionId && note.isEmpty()) {
@@ -1042,6 +1049,66 @@ void ShoppingView::showEditorWithCategories(Product product) {
     });
 }
 
+void ShoppingView::addFood() {
+    int requestId = 0;
+    QDialog dialog(this);
+    dialog.setWindowTitle("Lebensmittel hinzufügen");
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *searchRow = new QHBoxLayout;
+    layout->addLayout(searchRow);
+    auto *searchField = addSearchField(*searchRow, "Lebensmittel suchen");
+    auto *foodRow = new QHBoxLayout;
+    layout->addLayout(foodRow);
+    auto *selection = addFilterComboBox(*foodRow, "Lebensmittel");
+    selection->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    selection->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    foodRow->setStretch(0, 1);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto *accept = buttons->button(QDialogButtonBox::Ok);
+    accept->setText("Hinzufügen");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(selection, &QComboBox::currentIndexChanged, &dialog, [selection, accept] {
+        accept->setEnabled(selection->currentIndex() >= 0);
+    });
+
+    const auto load = [this, &dialog, &requestId, searchField, selection, accept] {
+        selection->clear();
+        selection->setEnabled(false);
+        selection->setPlaceholderText("Lebensmittel werden geladen …");
+        accept->setEnabled(false);
+        apiClient.getFoods(searchField->text().trimmed(), dialog,
+            [&requestId, request = ++requestId, selection](auto foods) {
+                if (request != requestId) {
+                    return;
+                }
+                if (!foods || foods->empty()) {
+                    selection->setPlaceholderText(foods ? "Keine Lebensmittel gefunden"
+                                                        : "Lebensmittel konnten nicht geladen werden");
+                    return;
+                }
+                const QSignalBlocker blocker(selection);
+                for (const auto &food : *foods) {
+                    selection->addItem(food.name, food.id);
+                }
+                selection->setPlaceholderText("Lebensmittel auswählen");
+                selection->setCurrentIndex(-1);
+                selection->setEnabled(true);
+            });
+    };
+    connect(searchField, &QLineEdit::textChanged, &dialog, load);
+    prepareFormDialog(dialog, *buttons, 520);
+    searchField->setFocus();
+    load();
+    if (execDialog(dialog) == QDialog::Accepted) {
+        if (const int foodId = selection->currentData().toInt()) {
+            addToShoppingList(foodId, ShoppingListSource::BlsFood);
+        }
+    }
+}
+
 void ShoppingView::createCategory() {
     editCategory(0, 0, {});
 }
@@ -1124,19 +1191,20 @@ void ShoppingView::deleteProduct(const Product &product) {
     });
 }
 
-void ShoppingView::addProductToShoppingList(const int id) {
+void ShoppingView::addToShoppingList(const int id, const ShoppingListSource source) {
     if (addingToShopping) {
         return;
     }
     addingToShopping = true;
-    apiClient.addShoppingListItem(id, *this, [this](const int status) {
+    apiClient.addShoppingListItem(id, source, *this, [this, source](const int status) {
         addingToShopping = false;
+        const QString name = source == ShoppingListSource::BlsFood ? "Das Lebensmittel" : "Das Produkt";
         if (status == 201) {
             emit toastRequested("Zur Einkaufsliste hinzugefügt.");
         } else if (status == 409) {
-            emit toastRequested("Das Produkt steht bereits auf der Einkaufsliste.");
+            emit toastRequested(name + " steht bereits auf der Einkaufsliste.");
         } else {
-            emit toastRequested("Das Produkt konnte nicht zur Einkaufsliste hinzugefügt werden.");
+            emit toastRequested(name + " konnte nicht zur Einkaufsliste hinzugefügt werden.");
         }
         if (status == 201 || status == 409) {
             loadShoppingList();

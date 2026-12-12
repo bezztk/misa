@@ -142,7 +142,10 @@ pub async fn add_shopping_item(
     State(pool): State<PgPool>,
     Json(item): Json<AddShoppingListItem>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    let id = product_repository::add_shopping_item(&pool, item.product_id)
+    if item.product_id.is_some() == item.bls_food_id.is_some() {
+        return Err(ApiError::BadRequest);
+    }
+    let id = product_repository::add_shopping_item(&pool, item.product_id, item.bls_food_id)
         .await
         .map_err(product_write_error)?
         .ok_or(ApiError::Conflict)?;

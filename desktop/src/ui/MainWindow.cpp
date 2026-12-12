@@ -177,6 +177,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, &MainWindow::openTasks);
     connect(navigation, &NavigationSidebar::openPersonsRequested, this, &MainWindow::openPersons);
     connect(navigation, &NavigationSidebar::openShoppingRequested, this, &MainWindow::openShopping);
+    connect(navigation, &NavigationSidebar::addShoppingFoodRequested, this,
+            [this] { openShopping()->addFood(); });
     connect(navigation, &NavigationSidebar::createProductCategoryRequested, this,
             [this] { openShopping()->createCategory(); });
     connect(navigation, &NavigationSidebar::createPurchaseDecisionRequested, this,

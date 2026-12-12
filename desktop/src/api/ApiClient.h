@@ -393,7 +393,7 @@ public:
     void deleteProduct(int id, QObject &context, std::function<void(int)> finished);
     void setProductImage(int id, const QString &localFile, QObject &context, LoadFinished finished);
     void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
-    void addShoppingListItem(int productId, QObject &context, std::function<void(int)> finished);
+    void addShoppingListItem(int id, ShoppingListSource source, QObject &context, std::function<void(int)> finished);
     void setShoppingListQuantity(int itemId, int quantity, const QString &unit, QObject &context, LoadFinished finished);
     void getPurchaseDecisions(QObject &context,
                               std::function<void(std::optional<std::vector<PurchaseDecision>>)> finished);

@@ -42,11 +42,13 @@ struct ProductDetails {
 struct ShoppingListItem {
     int id;
     int productId;
+    int blsFoodId;
     QString name;
     int quantity = 0;
     QString quantityUnit;
 };
 
+enum class ShoppingListSource { Product, BlsFood };
 enum class ShoppingListStatus { Purchased = 1, Removed = 2 };
 
 enum class PurchaseDecisionStatus { Open = 0, Decided = 1, Discarded = 2 };

@@ -71,7 +71,8 @@ pub struct ProductSource {
 #[derive(Serialize, sqlx::FromRow)]
 pub struct ShoppingListItem {
     pub id: i32,
-    pub product_id: i32,
+    pub product_id: Option<i32>,
+    pub bls_food_id: Option<i32>,
     pub name: String,
     pub quantity: Option<i32>,
     pub quantity_unit: Option<String>,
@@ -85,7 +86,8 @@ pub struct SetShoppingListQuantity {
 
 #[derive(Deserialize)]
 pub struct AddShoppingListItem {
-    pub product_id: i32,
+    pub product_id: Option<i32>,
+    pub bls_food_id: Option<i32>,
 }
 
 #[derive(Deserialize)]

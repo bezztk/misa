@@ -19,6 +19,7 @@ class ShoppingView final : public QWidget {
 public:
     explicit ShoppingView(ApiClient &apiClient, QWidget *parent = nullptr);
 
+    void addFood();
     void createCategory();
     void createDecision();
 
@@ -51,7 +52,7 @@ private:
     void openProductSourcesEditor(int id);
     void showEditorWithCategories(Product product);
     void deleteProduct(const Product &product);
-    void addProductToShoppingList(int id);
+    void addToShoppingList(int id, ShoppingListSource source);
     void editShoppingQuantity(const ShoppingListItem &item);
     void finishShoppingItem(int id, ShoppingListStatus status);
     void editDecision(PurchaseDecision decision);

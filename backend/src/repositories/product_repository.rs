@@ -207,9 +207,11 @@ pub async fn update_product_sources(
 
 pub async fn list_shopping_items(pool: &PgPool) -> Result<Vec<ShoppingListItem>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT item.id, item.product_id, product.name, item.quantity, item.quantity_unit
+        "SELECT item.id, item.product_id, item.bls_food_id, COALESCE(product.name, food.name_de) AS name,
+                item.quantity, item.quantity_unit
          FROM shopping_list_items item
-         JOIN products product ON product.id = item.product_id
+         LEFT JOIN products product ON product.id = item.product_id
+         LEFT JOIN bls_foods food ON food.id = item.bls_food_id
          WHERE item.status = 0
          ORDER BY item.id DESC",
     )
@@ -217,12 +219,17 @@ pub async fn list_shopping_items(pool: &PgPool) -> Result<Vec<ShoppingListItem>,
     .await
 }
 
-pub async fn add_shopping_item(pool: &PgPool, product_id: i32) -> Result<Option<i32>, sqlx::Error> {
+pub async fn add_shopping_item(
+    pool: &PgPool,
+    product_id: Option<i32>,
+    bls_food_id: Option<i32>,
+) -> Result<Option<i32>, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO shopping_list_items (product_id) VALUES ($1)
-         ON CONFLICT (product_id) WHERE status = 0 DO NOTHING RETURNING id",
+        "INSERT INTO shopping_list_items (product_id, bls_food_id) VALUES ($1, $2)
+         ON CONFLICT DO NOTHING RETURNING id",
     )
     .bind(product_id)
+    .bind(bls_food_id)
     .fetch_optional(pool)
     .await
 }

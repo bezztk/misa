@@ -869,10 +869,12 @@ CREATE INDEX idx_product_sources_product_id ON product_sources (product_id);
 CREATE TABLE shopping_list_items
 (
     id            INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    product_id    INT NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
+    product_id    INT REFERENCES products (id) ON DELETE RESTRICT,
+    bls_food_id   INT,
     status        INT NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2)),
     quantity      INT,
     quantity_unit text,
+    CONSTRAINT shopping_list_items_reference_check CHECK (num_nonnulls(product_id, bls_food_id) = 1),
     CONSTRAINT shopping_list_items_quantity_check CHECK (
         (quantity IS NULL AND quantity_unit IS NULL)
         OR (quantity IS NOT NULL AND quantity > 0 AND quantity_unit IS NOT NULL
@@ -882,6 +884,7 @@ CREATE TABLE shopping_list_items
 CREATE INDEX idx_shopping_list_items_product_id ON shopping_list_items (product_id);
 CREATE INDEX idx_shopping_list_items_active ON shopping_list_items (id DESC) WHERE status = 0;
 CREATE UNIQUE INDEX idx_shopping_list_items_active_product ON shopping_list_items (product_id) WHERE status = 0;
+CREATE UNIQUE INDEX idx_shopping_list_items_active_bls_food ON shopping_list_items (bls_food_id) WHERE status = 0;
 
 CREATE TABLE purchase_decisions
 (
@@ -911,6 +914,10 @@ CREATE TABLE bls_foods
     name_en  text NOT NULL,
     note     text
 );
+
+ALTER TABLE shopping_list_items
+    ADD CONSTRAINT shopping_list_items_bls_food_id_fkey
+        FOREIGN KEY (bls_food_id) REFERENCES bls_foods (id) ON DELETE RESTRICT;
 
 CREATE TABLE bls_nutrients
 (

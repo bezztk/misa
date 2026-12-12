@@ -448,6 +448,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     };
     const auto showShoppingMenu = [this](const QPoint &position) {
         QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Sprout), "Lebensmittel hinzufügen …", this,
+                       &NavigationSidebar::addShoppingFoodRequested);
         menu.addAction(Icons::get(Icons::Category), "Kategorie erstellen", this,
                        &NavigationSidebar::createProductCategoryRequested);
         menu.addAction(Icons::get(Icons::Add), "Kaufentscheidung erstellen", this,
