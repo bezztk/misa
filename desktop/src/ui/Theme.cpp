@@ -1217,6 +1217,12 @@ const char nutritionDetail[] = R"(
         font-size: ${fontDocumentHeading}px;
         font-weight: ${fontWeightEmphasis};
     }
+    QLabel#nutritionSectionHeading {
+        color: ${textPrimary};
+        padding: ${spaceSm}px ${spaceMd}px;
+        font-size: ${fontTitle}px;
+        font-weight: ${fontWeightEmphasis};
+    }
     QPushButton#nutritionGroupHeading {
         color: ${textPrimary};
         background: transparent;

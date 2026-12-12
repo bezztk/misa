@@ -20,6 +20,7 @@ pub mod metadata;
 pub mod music;
 pub mod person;
 pub mod product;
+pub mod recipe;
 pub mod purchase_decision;
 pub mod routine;
 pub mod rss;

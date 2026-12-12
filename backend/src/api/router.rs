@@ -3,7 +3,7 @@ use crate::api::handlers::{
     document_handler, domain_handler, entity_handler, file_handler, fitness_exercise_handler, flashcard_handler,
     food_handler, goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
     media_handler, metadata_handler, music_handler, person_handler, product_handler,
-    purchase_decision_handler, routine_handler, rss_handler, short_term_learning_handler,
+    purchase_decision_handler, recipe_handler, routine_handler, rss_handler, short_term_learning_handler,
     source_handler, speech_handler, task_handler, text_entry_handler, workout_plan_handler,
 };
 use axum::{
@@ -35,6 +35,13 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/fitness-exercises/{entity_id}", get(fitness_exercise_handler::details))
         .route("/foods", get(food_handler::list))
         .route("/foods/{id}", get(food_handler::details))
+        .route("/recipes", get(recipe_handler::list).post(recipe_handler::create))
+        .route(
+            "/recipes/{id}",
+            get(recipe_handler::details)
+                .put(recipe_handler::update)
+                .delete(recipe_handler::delete),
+        )
         .route("/workout-plans", get(workout_plan_handler::list).post(workout_plan_handler::create))
         .route(
             "/workout-plans/{id}",

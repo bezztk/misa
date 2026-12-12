@@ -176,6 +176,8 @@ add_executable(desktop
         src/ui/FitnessView.h
         src/ui/NutritionView.cpp
         src/ui/NutritionView.h
+        src/ui/RecipeDialog.cpp
+        src/ui/RecipeDialog.h
         src/ui/WorkoutPlanView.cpp
         src/ui/WorkoutPlanView.h
         src/ui/FitnessLabels.h
@@ -224,6 +226,7 @@ add_executable(desktop
         src/models/Dance.h
         src/models/Fitness.h
         src/models/Food.h
+        src/models/Recipe.h
         src/models/Book.h
         src/models/TextEntry.h
         src/models/Media.h
