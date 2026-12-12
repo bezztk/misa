@@ -6,16 +6,18 @@
 #include "WorkspaceSplitter.h"
 #include "../api/ApiClient.h"
 
+#include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMap>
 #include <QPainter>
+#include <QPushButton>
 #include <QScrollArea>
-#include <QStringList>
+#include <QStyle>
 #include <QStyledItemDelegate>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -24,8 +26,8 @@ namespace {
 constexpr int MacrosRole = Qt::UserRole;
 constexpr int FoodIdRole = Qt::UserRole + 1;
 
-QString grams(const std::optional<double> value) {
-    return value ? germanUiLocale().toString(*value, 'g', 4) + " g" : QStringLiteral("–");
+QString formatAmount(const std::optional<double> value, const QString &unit, const int precision) {
+    return value ? germanUiLocale().toString(*value, 'g', precision) + " " + unit : QStringLiteral("–");
 }
 
 class FoodDelegate final : public QStyledItemDelegate {
@@ -66,52 +68,19 @@ public:
     }
 };
 
-QLabel *addText(QVBoxLayout &layout, const QString &text) {
-    auto *label = new QLabel(text, layout.parentWidget());
+QLabel *detailLabel(const QString &text, QWidget *parent) {
+    auto *label = new QLabel(text, parent);
     label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout.addWidget(label);
     return label;
 }
 
-QVBoxLayout &addSection(QVBoxLayout &layout, const QString &title, const QString &value = {}) {
-    auto *row = new QHBoxLayout;
-    auto *button = new QToolButton(layout.parentWidget());
-    button->setText(title);
-    button->setToolTip(title);
-    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    button->setArrowType(Qt::RightArrow);
-    button->setAutoRaise(true);
-    button->setCheckable(true);
-    button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    row->addWidget(button, 1);
-    if (!value.isEmpty()) {
-        auto *label = new QLabel(value, layout.parentWidget());
-        label->setTextFormat(Qt::PlainText);
-        label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        row->addWidget(label);
+QString displayValue(const FoodComponent &component, const int precision = 15) {
+    if (!component.valueMarker.isEmpty() && component.valueMarker != "-") {
+        return component.valueMarker;
     }
-    layout.addLayout(row);
-
-    auto *content = new QWidget(layout.parentWidget());
-    auto *children = new QVBoxLayout(content);
-    const int inset = Theme::metric("spaceLg");
-    children->setContentsMargins(inset, 0, 0, inset);
-    layout.addWidget(content);
-    content->hide();
-    QObject::connect(button, &QToolButton::toggled, content, [button, content](const bool expanded) {
-        button->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        content->setVisible(expanded);
-    });
-    return *children;
-}
-
-QString displayValue(const FoodComponent &component) {
-    if (component.amountPer100g) {
-        return germanUiLocale().toString(*component.amountPer100g, 'g', 15) + " " + component.unit;
-    }
-    return component.valueMarker.isEmpty() ? QStringLiteral("–") : component.valueMarker;
+    return formatAmount(component.amountPer100g, component.unit, precision);
 }
 
 QString valueExplanation(const FoodComponent &component) {
@@ -123,38 +92,107 @@ QString valueExplanation(const FoodComponent &component) {
     return QStringLiteral("Kein Mess- oder Zahlenwert angegeben");
 }
 
-void addComponent(QVBoxLayout &layout, const FoodComponent &component) {
-    auto &details = addSection(layout, component.nameDe, displayValue(component));
-    QStringList groupNames;
-    for (const auto &group : component.groups) {
-        groupNames.append(QStringLiteral("%1 (%2)").arg(group.nameDe, group.nameEn));
-    }
-    QStringList fields{
-        QStringLiteral("Englischer Name · %1").arg(component.nameEn),
-        QStringLiteral("Komponenten-Code · %1").arg(component.code),
-        QStringLiteral("Einheit · %1").arg(component.unit),
-        QStringLiteral("Sortierposition · %1").arg(component.sortOrder),
-        QStringLiteral("Gruppen · %1").arg(groupNames.join(QStringLiteral("; "))),
-    };
+void addNutrient(QVBoxLayout &layout, const FoodComponent &component) {
+    auto *row = new QFrame(layout.parentWidget());
+    row->setObjectName("nutritionNutrientRow");
+    auto *line = new QHBoxLayout(row);
+    const int horizontal = Theme::metric("spaceMd");
+    const int vertical = Theme::metric("spaceXs");
+    line->setContentsMargins(horizontal, vertical, horizontal, vertical);
+    line->setSpacing(horizontal);
+
+    line->addWidget(detailLabel(component.nameDe, row), 1);
+    auto *amount = detailLabel(displayValue(component), row);
+    amount->setWordWrap(false);
+    amount->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     if (!component.amountPer100g) {
-        fields.append(valueExplanation(component));
+        amount->setToolTip(valueExplanation(component));
+        amount->setAccessibleDescription(valueExplanation(component));
     }
-    if (!component.valueMarker.isEmpty()) {
-        fields.append(QStringLiteral("Originalkennzeichen · %1").arg(component.valueMarker));
+    line->addWidget(amount);
+    layout.addWidget(row);
+}
+
+QFrame *nutrientGroup(QWidget *parent, const QString &name,
+                      const std::vector<const FoodComponent *> &components) {
+    auto *card = new QFrame(parent);
+    card->setObjectName("nutritionGroup");
+    auto *layout = new QVBoxLayout(card);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    auto *heading = new QPushButton(name, card);
+    heading->setObjectName("nutritionGroupHeading");
+    heading->setCheckable(true);
+    heading->setChecked(true);
+    heading->setIcon(heading->style()->standardIcon(QStyle::SP_ArrowDown));
+    layout->addWidget(heading);
+
+    auto *body = new QWidget(card);
+    auto *rows = new QVBoxLayout(body);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(0);
+    for (const auto *component : components) {
+        addNutrient(*rows, *component);
     }
-    if (!component.provenance.isEmpty()) {
-        fields.append(QStringLiteral("Datenherkunft · %1").arg(component.provenance));
+    layout->addWidget(body);
+    QObject::connect(heading, &QPushButton::toggled, body, [heading, body](const bool expanded) {
+        heading->setIcon(heading->style()->standardIcon(expanded ? QStyle::SP_ArrowDown : QStyle::SP_ArrowRight));
+        body->setVisible(expanded);
+    });
+    return card;
+}
+
+void addOverview(QVBoxLayout &layout, const FoodDetails &food) {
+    const struct {
+        const char *code;
+        const char *label;
+    } metrics[] = {
+        {"ENERCC", "Energie"},
+        {"PROT625", "Protein"},
+        {"FAT", "Fett"},
+        {"CHO", "Kohlenhydrate"},
+        {"FIBT", "Ballaststoffe"},
+    };
+
+    auto *grid = new QGridLayout;
+    const int padding = Theme::metric("spaceSm");
+    grid->setSpacing(padding);
+    auto captionFont = layout.parentWidget()->font();
+    captionFont.setPixelSize(Theme::metric("fontCaption"));
+    const int tileWidth = QFontMetrics(captionFont).horizontalAdvance(QStringLiteral("Kohlenhydrate")) + 2 * padding;
+
+    int column = 0;
+    for (const auto &[code, label] : metrics) {
+        const auto component = std::ranges::find_if(food.components, [code](const auto &entry) {
+            return entry.code == QLatin1String(code);
+        });
+        auto *tile = new QFrame(layout.parentWidget());
+        tile->setObjectName("nutritionSummaryTile");
+        tile->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        auto *texts = new QVBoxLayout(tile);
+        texts->setContentsMargins(padding, padding, padding, padding);
+        texts->setSpacing(Theme::metric("spaceTight"));
+
+        auto *value = detailLabel(component == food.components.end() ?
+            QStringLiteral("–") : displayValue(*component, 4), tile);
+        value->setObjectName("nutritionSummaryValue");
+        value->setAlignment(Qt::AlignCenter);
+        if (component != food.components.end() && !component->amountPer100g) {
+            value->setToolTip(valueExplanation(*component));
+        }
+        texts->addWidget(value, 1);
+
+        auto *caption = detailLabel(QString::fromLatin1(label), tile);
+        caption->setObjectName("nutritionSummaryCaption");
+        caption->setAlignment(Qt::AlignCenter);
+        texts->addWidget(caption);
+
+        grid->setColumnMinimumWidth(column, tileWidth);
+        grid->setColumnStretch(column, 1);
+        grid->addWidget(tile, 0, column++);
     }
-    if (!component.reference.isEmpty()) {
-        fields.append(QStringLiteral("Referenz · %1").arg(component.reference));
-    }
-    if (!component.formula.isEmpty()) {
-        fields.append(QStringLiteral("Formel · %1").arg(component.formula));
-    }
-    if (!component.formulaApplication.isEmpty()) {
-        fields.append(QStringLiteral("Formelanwendung · %1").arg(component.formulaApplication));
-    }
-    addText(details, fields.join(u'\n'));
+    layout.addLayout(grid);
 }
 }
 
@@ -163,21 +201,26 @@ NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent) : QWidget(pa
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
+    splitter = new WorkspaceSplitter(Qt::Horizontal, this);
+    layout->addWidget(splitter, 1);
+    auto *catalog = new QWidget(splitter);
+    auto *catalogLayout = new QVBoxLayout(catalog);
+    catalogLayout->setContentsMargins(0, 0, 0, 0);
+    catalogLayout->setSpacing(0);
+
     auto *toolbar = new QHBoxLayout;
     const int horizontal = Theme::metric("spaceXl");
     const int vertical = Theme::metric("spaceSm");
     toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
     toolbar->setSpacing(vertical);
-    layout->addLayout(toolbar);
+    catalogLayout->addLayout(toolbar);
     search = addSearchField(*toolbar, "Lebensmittel suchen");
 
-    count = new QLabel(this);
+    count = new QLabel(catalog);
     count->setContentsMargins(horizontal, 0, horizontal, vertical);
-    layout->addWidget(count);
+    catalogLayout->addWidget(count);
 
-    splitter = new WorkspaceSplitter(Qt::Horizontal, this);
-    layout->addWidget(splitter, 1);
-    list = new QListWidget(splitter);
+    list = new QListWidget(catalog);
     list->setFrameShape(QFrame::NoFrame);
     list->setStyleSheet(Theme::style(Theme::flatList));
     list->setMouseTracking(true);
@@ -186,7 +229,8 @@ NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent) : QWidget(pa
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setItemDelegate(new FoodDelegate(list));
-    splitter->addWidget(list);
+    catalogLayout->addWidget(list, 1);
+    splitter->addWidget(catalog);
 
     detail = new QScrollArea(splitter);
     detail->setAccessibleName("Lebensmitteldetails");
@@ -218,8 +262,9 @@ void NutritionView::loadFoods() {
 
         count->setText(QStringLiteral("%1 Lebensmittel").arg(foods->size()));
         for (const auto &food : *foods) {
-            const auto macros = QStringLiteral("Protein %1 · Fett %2 · Kohlenhydrate %3")
-                .arg(grams(food.protein), grams(food.fat), grams(food.carbohydrates));
+            const auto macros = QStringLiteral("%1 · Protein %2 · Fett %3 · Kohlenhydrate %4")
+                .arg(formatAmount(food.kilocalories, "kcal", 4), formatAmount(food.protein, "g", 4),
+                     formatAmount(food.fat, "g", 4), formatAmount(food.carbohydrates, "g", 4));
             auto *item = new QListWidgetItem(food.name, list);
             item->setData(FoodIdRole, food.id);
             item->setData(MacrosRole, macros);
@@ -258,52 +303,38 @@ void NutritionView::selectFood(const int foodId) {
 
 void NutritionView::showDetails(const FoodDetails &food) {
     auto *content = new QWidget;
+    content->setStyleSheet(Theme::style(Theme::nutritionDetail));
     auto *layout = new QVBoxLayout(content);
-    const int inset = Theme::metric("spaceXl");
+    const int inset = Theme::metric("spaceLg");
     layout->setContentsMargins(inset, inset, inset, inset);
+    layout->setSpacing(Theme::metric("spaceMd"));
     layout->setSizeConstraint(QLayout::SetMinimumSize);
 
-    auto *title = addText(*layout, food.nameDe);
-    auto font = title->font();
-    font.setPixelSize(Theme::metric("fontTitle"));
-    font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-    title->setFont(font);
-    addText(*layout, food.nameEn);
-    addText(*layout, QStringLiteral("BLS-Code %1 · BLS 4.0 · Max Rubner-Institut").arg(food.blsCode));
-    addText(*layout, "Je 100 g essbarer Anteil");
+    auto *header = new QFrame(content);
+    header->setObjectName("nutritionHeader");
+    auto *heading = new QVBoxLayout(header);
+    heading->setContentsMargins(inset, inset, inset, inset);
+    heading->setSpacing(Theme::metric("spaceXs"));
+    auto *title = detailLabel(food.nameDe, header);
+    title->setObjectName("nutritionTitle");
+    heading->addWidget(title);
+    auto *basis = detailLabel("Nährwerte je 100 g essbarer Anteil", header);
+    basis->setObjectName("nutritionBasis");
+    heading->addWidget(basis);
     if (!food.note.isEmpty()) {
-        addText(*layout, food.note);
+        heading->addWidget(detailLabel(food.note, header));
     }
+    layout->addWidget(header);
+    addOverview(*layout, food);
 
-    QStringList overview;
-    for (const auto *code : {"ENERCC", "ENERCJ", "PROT625", "FAT", "CHO", "FIBT"}) {
-        const auto component = std::ranges::find_if(food.components, [code](const auto &entry) {
-            return entry.code == QLatin1String(code);
-        });
-        if (component != food.components.end()) {
-            overview.append(QStringLiteral("%1 · %2").arg(component->nameDe, displayValue(*component)));
-        }
-    }
-    addText(*layout, overview.join(u'\n'));
-
-    struct Group {
-        QString nameEn;
-        std::vector<const FoodComponent *> components;
-    };
-    QMap<QString, Group> groups;
+    QMap<QString, std::vector<const FoodComponent *>> groups;
     for (const auto &component : food.components) {
         for (const auto &membership : component.groups) {
-            auto &group = groups[membership.nameDe];
-            group.nameEn = membership.nameEn;
-            group.components.push_back(&component);
+            groups[membership.nameDe].push_back(&component);
         }
     }
     for (auto group = groups.cbegin(); group != groups.cend(); ++group) {
-        auto &section = addSection(*layout, group.key());
-        addText(section, group->nameEn);
-        for (const auto *component : group->components) {
-            addComponent(section, *component);
-        }
+        layout->addWidget(nutrientGroup(content, group.key(), group.value()));
     }
     layout->addStretch();
     detail->setWidget(content);

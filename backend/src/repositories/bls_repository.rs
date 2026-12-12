@@ -16,11 +16,13 @@ pub async fn list_foods(
              ORDER BY name_de, bls_code
              LIMIT 100
          )
-         SELECT food.id, food.name_de AS name,
+         SELECT food.id, food.name_de AS name, energy.amount_per_100_g AS kilocalories,
                 protein.amount_per_100_g AS protein,
                 fat.amount_per_100_g AS fat,
                 carbohydrates.amount_per_100_g AS carbohydrates
          FROM matches food
+         LEFT JOIN bls_food_nutrients energy ON energy.food_id = food.id
+             AND energy.nutrient_id = (SELECT id FROM bls_nutrients WHERE code = 'ENERCC')
          LEFT JOIN bls_food_nutrients protein ON protein.food_id = food.id
              AND protein.nutrient_id = (SELECT id FROM bls_nutrients WHERE code = 'PROT625')
          LEFT JOIN bls_food_nutrients fat ON fat.food_id = food.id

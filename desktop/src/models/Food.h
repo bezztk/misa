@@ -9,6 +9,7 @@
 struct FoodSummary {
     int id;
     QString name;
+    std::optional<double> kilocalories;
     std::optional<double> protein;
     std::optional<double> fat;
     std::optional<double> carbohydrates;

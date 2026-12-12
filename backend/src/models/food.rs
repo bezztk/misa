@@ -6,6 +6,7 @@ use sqlx::types::Json;
 pub struct FoodSummary {
     pub id: i32,
     pub name: String,
+    pub kilocalories: Option<f64>,
     pub protein: Option<f64>,
     pub fat: Option<f64>,
     pub carbohydrates: Option<f64>,

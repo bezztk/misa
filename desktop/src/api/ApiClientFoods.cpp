@@ -36,6 +36,7 @@ void ApiClient::getFoods(const QString &query, QObject &context,
             foods.push_back({
                 .id = food["id"].toInt(),
                 .name = food["name"].toString(),
+                .kilocalories = amount(food["kilocalories"]),
                 .protein = amount(food["protein"]),
                 .fat = amount(food["fat"]),
                 .carbohydrates = amount(food["carbohydrates"]),

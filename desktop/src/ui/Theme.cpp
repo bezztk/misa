@@ -1194,6 +1194,40 @@ const char shoppingCatalog[] = R"(
 
 const char splitter[] = "QSplitter::handle { background: ${borderSubtle}; }";
 
+const char nutritionDetail[] = R"(
+    QFrame#nutritionHeader, QFrame#nutritionSummaryTile, QFrame#nutritionGroup {
+        background: ${surfaceRaised};
+        border: ${borderWidth}px solid ${borderSubtle};
+        border-radius: ${radiusMd}px;
+    }
+    QLabel#nutritionTitle {
+        color: ${textPrimary};
+        font-size: ${fontDetailTitle}px;
+        font-weight: ${fontWeightEmphasis};
+    }
+    QLabel#nutritionBasis, QLabel#nutritionSummaryCaption {
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+    }
+    QLabel#nutritionSummaryValue {
+        color: ${textPrimary};
+        font-size: ${fontDocumentHeading}px;
+        font-weight: ${fontWeightEmphasis};
+    }
+    QPushButton#nutritionGroupHeading {
+        color: ${textPrimary};
+        background: transparent;
+        border: ${borderWidth}px solid transparent;
+        padding: ${spaceSm}px ${spaceMd}px;
+        font-size: ${fontTitle}px;
+        font-weight: ${fontWeightEmphasis};
+        text-align: left;
+    }
+    QPushButton#nutritionGroupHeading:hover { background: ${stateHover}; }
+    QPushButton#nutritionGroupHeading:focus { border-color: ${borderFocus}; }
+    QFrame#nutritionNutrientRow { border-top: ${borderWidth}px solid ${borderSubtle}; }
+)";
+
 const char startLearning[] = R"(
     QPushButton { font-size: ${fontTitle}px; }
     QPushButton:enabled {

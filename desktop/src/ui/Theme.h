@@ -66,6 +66,7 @@ extern const char mediaLibrary[];
 extern const char navigationList[];
 extern const char galleryNavigation[];
 extern const char numberPicker[];
+extern const char nutritionDetail[];
 extern const char navigationSegments[];
 extern const char rssSeparator[];
 extern const char searchField[];
