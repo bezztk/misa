@@ -66,7 +66,7 @@ IdeaView::IdeaView(ApiClient &client, QWidget *parent)
     phaseContent->setStyleSheet(Theme::style(Theme::ideaPhases));
     phaseLayout = new QVBoxLayout(phaseContent);
     phaseLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceXl"));
-    phaseLayout->setSpacing(Theme::metric("spaceLg"));
+    phaseLayout->setSpacing(Theme::metric("spaceMd"));
     phaseLayout->setAlignment(Qt::AlignTop);
     scroll->setWidget(phaseContent);
     phaseContent->setAutoFillBackground(false);
@@ -127,17 +127,16 @@ void IdeaView::renderIdeas() {
         delete item;
     }
 
-    constexpr std::array phaseIcons{
-        std::pair{1, Icons::Inbox},
-        std::pair{2, Icons::Sprout},
-        std::pair{3, Icons::Blueprint},
-        std::pair{5, Icons::Search},
+    constexpr std::array phaseDescriptions{
+        std::pair{1, "Müssen noch vollständig erfasst werden"},
+        std::pair{2, "Benötigen Zeit und weitere Überlegungen"},
+        std::pair{3, "Müssen konkretisiert und ausgearbeitet werden"},
+        std::pair{5, "Müssen abschließend bewertet werden"},
     };
     const auto &phases = apiClient.metadata().ideaPhases;
     QWidget *rowToReveal = nullptr;
-    for (const auto &[phaseId, icon] : phaseIcons) {
-        const auto phase = std::ranges::find(phases, phaseId, &MetadataItem::id);
-        if (phase == phases.end()) {
+    for (const auto &[phaseId, description] : phaseDescriptions) {
+        if (std::ranges::find(phases, phaseId, &MetadataItem::id) == phases.end()) {
             continue;
         }
         auto *section = new QWidget;
@@ -153,20 +152,22 @@ void IdeaView::renderIdeas() {
         const int verticalInset = Theme::metric("spaceMd");
         heading->setContentsMargins(horizontalInset, verticalInset, horizontalInset, verticalInset);
         heading->setSpacing(Theme::metric("spaceSm"));
-        auto *phaseIcon = new QLabel(header);
-        phaseIcon->setPixmap(Icons::get(icon, Theme::color("textSecondary")).pixmap(Theme::iconSize("iconNavigation")));
-        heading->addWidget(phaseIcon, 0, Qt::AlignVCenter);
-        auto *name = new QLabel(phase->name, header);
-        name->setObjectName("ideaPhaseName");
-        heading->addWidget(name, 1);
+        auto *label = new QLabel(QString::fromUtf8(description), header);
+        label->setObjectName("ideaPhaseDescription");
+        label->setWordWrap(true);
+        heading->addWidget(label, 1);
+        auto *count = new QLabel(header);
+        count->setObjectName("ideaPhaseCount");
+        heading->addWidget(count, 0, Qt::AlignRight | Qt::AlignVCenter);
         sectionLayout->addWidget(header);
 
+        int ideaCount = 0;
         for (const Idea &idea : ideas) {
             const bool linked = linkedIdeaId == idea.id;
             if (idea.phaseId != phaseId || (idea.stateId != 1 && !linked)) {
                 continue;
             }
-            if (sectionLayout->count() > 1) {
+            if (ideaCount > 0) {
                 auto *separator = new QFrame(section);
                 separator->setObjectName("ideaSeparator");
                 separator->setFixedHeight(Theme::metric("borderWidth"));
@@ -174,6 +175,7 @@ void IdeaView::renderIdeas() {
             }
             auto *row = createRow(idea, section);
             sectionLayout->addWidget(row);
+            ++ideaCount;
             if (linked) {
                 row->setProperty("linkedIdea", true);
                 if (revealLinkedIdea) {
@@ -181,12 +183,8 @@ void IdeaView::renderIdeas() {
                 }
             }
         }
-        if (sectionLayout->count() == 1) {
-            auto *empty = new QLabel(QString("Kein Gedanke in %1").arg(phase->name), section);
-            empty->setObjectName("ideaPhaseEmpty");
-            empty->setContentsMargins(horizontalInset, verticalInset, horizontalInset, verticalInset);
-            sectionLayout->addWidget(empty);
-        }
+        count->setText(QString::number(ideaCount));
+        count->setAccessibleName(ideaCount == 1 ? "1 Gedanke" : QString("%1 Gedanken").arg(ideaCount));
         phaseLayout->addWidget(section);
     }
     if (rowToReveal) {
@@ -204,33 +202,44 @@ QWidget *IdeaView::createRow(const Idea &idea, QWidget *parent) {
     ideaRow->setAccessibleName("Idee bearbeiten: " + idea.title);
     auto *row = new QGridLayout(ideaRow);
     const int horizontalInset = Theme::metric("spaceLg");
-    const int verticalInset = Theme::metric("spaceMd");
+    const int verticalInset = Theme::metric("spaceSm");
     row->setContentsMargins(horizontalInset, verticalInset, horizontalInset, verticalInset);
     row->setHorizontalSpacing(Theme::metric("spaceSm"));
     row->setVerticalSpacing(Theme::metric("spaceXs"));
     row->setColumnStretch(0, 1);
 
-    int titleRow = 0;
+    auto *title = new ElidedLabel(idea.title, ideaRow);
+    title->setObjectName("ideaTitle");
+    auto titleFont = title->font();
+    titleFont.setPixelSize(Theme::metric("fontTitle"));
+    titleFont.setWeight(Theme::fontWeight("fontWeightNormal"));
+    title->setFont(titleFont);
+    row->addWidget(title, 0, 0, 1, 2);
+
+    int metadataRow = 1;
+    const QString content = idea.content.trimmed();
+    if (!content.isEmpty()) {
+        auto *description = new QLabel(content, ideaRow);
+        description->setObjectName("ideaDescription");
+        description->setTextFormat(Qt::PlainText);
+        description->setTextInteractionFlags(Qt::NoTextInteraction);
+        description->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        description->setWordWrap(true);
+        row->addWidget(description, metadataRow++, 0, 1, 2);
+    }
+
     const auto context = std::ranges::find(contexts, idea.contextId.value_or(0), &Context::id);
     if (context != contexts.end() && !context->title.trimmed().isEmpty()) {
         auto *link = new ContextLink(apiClient, *context, ideaRow);
         auto linkFont = link->font();
         linkFont.setPixelSize(Theme::metric("fontCaption"));
         link->setFont(linkFont);
-        row->addWidget(link, 0, 0, 1, 2, Qt::AlignLeft);
-        titleRow = 1;
+        row->addWidget(link, metadataRow, 0, Qt::AlignLeft | Qt::AlignVCenter);
     }
-
-    auto *title = new ElidedLabel(idea.title, ideaRow);
-    auto titleFont = title->font();
-    titleFont.setPixelSize(Theme::metric("fontTitle"));
-    titleFont.setWeight(Theme::fontWeight("fontWeightNormal"));
-    title->setFont(titleFont);
-    row->addWidget(title, titleRow, 0);
 
     auto *metadata = new QHBoxLayout;
     metadata->setSpacing(Theme::metric("spaceSm"));
-    row->addLayout(metadata, titleRow, 1, Qt::AlignRight);
+    row->addLayout(metadata, metadataRow, 1, Qt::AlignRight | Qt::AlignVCenter);
     if (!idea.comments.empty()) {
         auto *comments = new QHBoxLayout;
         comments->setSpacing(Theme::metric("spaceTight"));

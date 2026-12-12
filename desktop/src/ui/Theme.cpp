@@ -95,10 +95,11 @@ const QHash<QString, QString> &tokens() {
         {"ratingOutstanding", "#DBBBFF"},
         {"trackMissingMetadata", "#E4AB7C"},
         {"trackUncertainGenre", "#DFCA81"},
-        {"ideaInitial", "rgba(170, 184, 204, 100)"},
-        {"ideaExploration", "rgba(195, 174, 216, 100)"},
-        {"ideaDevelopment", "rgba(216, 190, 145, 100)"},
-        {"ideaCompleted", "rgba(168, 197, 176, 100)"},
+        {"ideaTitleText", "rgba(243, 244, 249, 230)"},
+        {"ideaInitial", "rgba(170, 184, 204, 55)"},
+        {"ideaExploration", "rgba(195, 174, 216, 55)"},
+        {"ideaDevelopment", "rgba(216, 190, 145, 55)"},
+        {"ideaCompleted", "rgba(168, 197, 176, 55)"},
         {"calendarRoutineSurface", "#344934"},
         {"calendarReminder", "#D39A55"},
         {"calendarRoutineAccent", "#819D78"},
@@ -762,23 +763,31 @@ const char ideaPhases[] = R"(
     QFrame#ideaPhaseHeader[phaseId="2"] { background: ${ideaExploration}; }
     QFrame#ideaPhaseHeader[phaseId="3"] { background: ${ideaDevelopment}; }
     QFrame#ideaPhaseHeader[phaseId="5"] { background: ${ideaCompleted}; }
-    QLabel#ideaPhaseName {
+    QLabel#ideaPhaseDescription {
         color: ${textPrimary};
-        font-size: 22px;
-        font-weight: ${fontWeightEmphasis};
+        font-size: ${fontSection}px;
+        font-weight: ${fontWeightMedium};
+    }
+    QLabel#ideaPhaseCount {
+        color: ${textSecondary};
+        font-size: ${fontBody}px;
     }
     QFrame#ideaSeparator {
-        background: ${borderSubtle};
+        background: ${textCollectionDivider};
     }
     QAbstractButton#ideaRow:hover, QAbstractButton#ideaRow:focus {
         background: ${stateHover};
     }
     QAbstractButton#ideaRow[linkedIdea="true"] { background: ${stateSelected}; }
-    QLabel#ideaDate, QLabel#ideaCommentCount, QLabel#ideaMetadataSeparator,
-    QLabel#ideaPhaseEmpty {
+    QLabel#ideaTitle { color: ${ideaTitleText}; }
+    QLabel#ideaDescription {
         color: ${textSecondary};
+        font-size: ${fontBody}px;
     }
-    QLabel#ideaDate { font-size: ${fontCaption}px; }
+    QLabel#ideaDate, QLabel#ideaCommentCount, QLabel#ideaMetadataSeparator {
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+    }
 )";
 
 const char learningAnswer[] = "font-size: ${fontStudyAnswer}px;";
