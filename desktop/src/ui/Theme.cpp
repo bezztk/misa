@@ -1195,7 +1195,9 @@ const char shoppingCatalog[] = R"(
 const char splitter[] = "QSplitter::handle { background: ${borderSubtle}; }";
 
 const char nutritionDetail[] = R"(
-    QFrame#nutritionHeader, QFrame#nutritionSummaryTile, QFrame#nutritionGroup {
+    QWidget#nutritionDetailContent { background: ${surfaceBase}; }
+    QFrame#nutritionHeader { background: ${surfaceRaised}; }
+    QFrame#nutritionGroup {
         background: ${surfaceRaised};
         border: ${borderWidth}px solid ${borderSubtle};
         border-radius: ${radiusMd}px;
@@ -1205,7 +1207,8 @@ const char nutritionDetail[] = R"(
         font-size: ${fontDetailTitle}px;
         font-weight: ${fontWeightEmphasis};
     }
-    QLabel#nutritionBasis, QLabel#nutritionSummaryCaption {
+    QFrame#nutritionSummarySeparator { background: ${borderSubtle}; }
+    QLabel#nutritionSummaryCaption {
         color: ${textSecondary};
         font-size: ${fontCaption}px;
     }

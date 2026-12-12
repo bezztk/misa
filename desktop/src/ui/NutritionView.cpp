@@ -7,7 +7,6 @@
 #include "../api/ApiClient.h"
 
 #include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -147,52 +146,59 @@ void addOverview(QVBoxLayout &layout, const FoodDetails &food) {
     const struct {
         const char *code;
         const char *label;
+        bool followedBySeparator = false;
     } metrics[] = {
-        {"ENERCC", "Energie"},
+        {"ENERCC", "Energie", true},
         {"PROT625", "Protein"},
         {"FAT", "Fett"},
         {"CHO", "Kohlenhydrate"},
         {"FIBT", "Ballaststoffe"},
     };
 
-    auto *grid = new QGridLayout;
-    const int padding = Theme::metric("spaceSm");
-    grid->setSpacing(padding);
-    auto captionFont = layout.parentWidget()->font();
+    auto *overview = new QWidget(layout.parentWidget());
+    overview->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+    auto *row = new QHBoxLayout(overview);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(Theme::metric("spaceSm"));
+    auto captionFont = overview->font();
     captionFont.setPixelSize(Theme::metric("fontCaption"));
-    const int tileWidth = QFontMetrics(captionFont).horizontalAdvance(QStringLiteral("Kohlenhydrate")) + 2 * padding;
+    const int columnWidth = QFontMetrics(captionFont).horizontalAdvance(QStringLiteral("Kohlenhydrate"))
+        + Theme::metric("spaceXs");
 
-    int column = 0;
-    for (const auto &[code, label] : metrics) {
+    for (const auto &[code, label, followedBySeparator] : metrics) {
         const auto component = std::ranges::find_if(food.components, [code](const auto &entry) {
             return entry.code == QLatin1String(code);
         });
-        auto *tile = new QFrame(layout.parentWidget());
-        tile->setObjectName("nutritionSummaryTile");
-        tile->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        auto *texts = new QVBoxLayout(tile);
-        texts->setContentsMargins(padding, padding, padding, padding);
+        auto *column = new QWidget(overview);
+        column->setMinimumWidth(columnWidth);
+        column->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Maximum);
+        auto *texts = new QVBoxLayout(column);
+        texts->setContentsMargins(0, 0, 0, 0);
         texts->setSpacing(Theme::metric("spaceTight"));
 
         auto *value = detailLabel(component == food.components.end() ?
-            QStringLiteral("–") : displayValue(*component, 4), tile);
+            QStringLiteral("–") : displayValue(*component, 4), column);
         value->setObjectName("nutritionSummaryValue");
         value->setAlignment(Qt::AlignCenter);
         if (component != food.components.end() && !component->amountPer100g) {
             value->setToolTip(valueExplanation(*component));
         }
-        texts->addWidget(value, 1);
+        texts->addWidget(value);
 
-        auto *caption = detailLabel(QString::fromLatin1(label), tile);
+        auto *caption = detailLabel(QString::fromLatin1(label), column);
         caption->setObjectName("nutritionSummaryCaption");
         caption->setAlignment(Qt::AlignCenter);
         texts->addWidget(caption);
 
-        grid->setColumnMinimumWidth(column, tileWidth);
-        grid->setColumnStretch(column, 1);
-        grid->addWidget(tile, 0, column++);
+        row->addWidget(column, 1, Qt::AlignVCenter);
+        if (followedBySeparator) {
+            auto *separator = new QFrame(overview);
+            separator->setObjectName("nutritionSummarySeparator");
+            separator->setFixedSize(Theme::metric("borderWidth"), Theme::metric("spaceXl"));
+            row->addWidget(separator, 0, Qt::AlignVCenter);
+        }
     }
-    layout.addLayout(grid);
+    layout.addWidget(overview);
 }
 }
 
@@ -303,29 +309,34 @@ void NutritionView::selectFood(const int foodId) {
 
 void NutritionView::showDetails(const FoodDetails &food) {
     auto *content = new QWidget;
+    content->setObjectName("nutritionDetailContent");
+    content->setAttribute(Qt::WA_StyledBackground);
     content->setStyleSheet(Theme::style(Theme::nutritionDetail));
     auto *layout = new QVBoxLayout(content);
     const int inset = Theme::metric("spaceLg");
-    layout->setContentsMargins(inset, inset, inset, inset);
-    layout->setSpacing(Theme::metric("spaceMd"));
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     layout->setSizeConstraint(QLayout::SetMinimumSize);
 
     auto *header = new QFrame(content);
     header->setObjectName("nutritionHeader");
+    header->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     auto *heading = new QVBoxLayout(header);
     heading->setContentsMargins(inset, inset, inset, inset);
     heading->setSpacing(Theme::metric("spaceXs"));
     auto *title = detailLabel(food.nameDe, header);
     title->setObjectName("nutritionTitle");
     heading->addWidget(title);
-    auto *basis = detailLabel("Nährwerte je 100 g essbarer Anteil", header);
-    basis->setObjectName("nutritionBasis");
-    heading->addWidget(basis);
     if (!food.note.isEmpty()) {
         heading->addWidget(detailLabel(food.note, header));
     }
     layout->addWidget(header);
-    addOverview(*layout, food);
+
+    auto *body = new QWidget(content);
+    auto *bodyLayout = new QVBoxLayout(body);
+    bodyLayout->setContentsMargins(inset, inset, inset, inset);
+    bodyLayout->setSpacing(Theme::metric("spaceMd"));
+    addOverview(*bodyLayout, food);
 
     QMap<QString, std::vector<const FoodComponent *>> groups;
     for (const auto &component : food.components) {
@@ -334,8 +345,9 @@ void NutritionView::showDetails(const FoodDetails &food) {
         }
     }
     for (auto group = groups.cbegin(); group != groups.cend(); ++group) {
-        layout->addWidget(nutrientGroup(content, group.key(), group.value()));
+        bodyLayout->addWidget(nutrientGroup(body, group.key(), group.value()));
     }
-    layout->addStretch();
+    bodyLayout->addStretch(1);
+    layout->addWidget(body, 1);
     detail->setWidget(content);
 }
