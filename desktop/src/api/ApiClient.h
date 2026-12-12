@@ -15,6 +15,7 @@
 #include "../models/Language.h"
 #include "../models/Dance.h"
 #include "../models/Fitness.h"
+#include "../models/Food.h"
 #include "../models/Book.h"
 #include "../models/TextEntry.h"
 #include "../models/Media.h"
@@ -272,6 +273,10 @@ public:
     void getDanceDetails(int entityId, QObject &context, std::function<void(std::optional<DanceDetails>)> received);
     void updateDance(int entityId, const DanceFields &fields, QObject &context, std::function<void(bool)> finished);
     void getFitnessCatalog(QObject &context, std::function<void(std::optional<FitnessCatalog>)> received);
+    void getFoods(const QString &query, QObject &context,
+                  std::function<void(std::optional<std::vector<FoodSummary>>)> received);
+    void getFoodDetails(int foodId, QObject &context,
+                        std::function<void(std::optional<FoodDetails>)> received);
     void getWorkoutPlans(QObject &context, std::function<void(std::optional<std::vector<WorkoutPlan>>)> received,
                          int excludeExerciseId = 0);
     void getWorkoutPlanExercises(int planId, QObject &context,

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 
-use crate::models::food::FoodSummary;
+use crate::models::food::{FoodDetails, FoodIdentity, FoodSummary};
 
 pub async fn list_foods(
     pool: &PgPool,
@@ -16,7 +16,7 @@ pub async fn list_foods(
              ORDER BY name_de, bls_code
              LIMIT 100
          )
-         SELECT food.name_de AS name,
+         SELECT food.id, food.name_de AS name,
                 protein.amount_per_100_g AS protein,
                 fat.amount_per_100_g AS fat,
                 carbohydrates.amount_per_100_g AS carbohydrates
@@ -32,6 +32,37 @@ pub async fn list_foods(
     .bind(query)
     .fetch_all(pool)
     .await
+}
+
+pub async fn food_details(pool: &PgPool, id: i32) -> Result<Option<FoodDetails>, sqlx::Error> {
+    let food = sqlx::query_as::<_, FoodIdentity>(
+        "SELECT id, bls_code, name_de, name_en, note FROM bls_foods WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    let Some(food) = food else {
+        return Ok(None);
+    };
+
+    let components = sqlx::query_as(
+        "SELECT n.code, n.name_de, n.name_en, n.unit, n.sort_order, n.formula, n.formula_application,
+                v.amount_per_100_g, v.value_marker, v.provenance, v.reference,
+                COALESCE((
+                    SELECT jsonb_agg(jsonb_build_object('name_de', g.name_de, 'name_en', g.name_en)
+                                     ORDER BY g.name_de)
+                    FROM bls_nutrient_group_memberships m
+                    JOIN bls_nutrient_groups g ON g.id = m.nutrient_group_id
+                    WHERE m.nutrient_id = n.id
+                ), '[]'::jsonb) AS groups
+         FROM bls_nutrients n
+         LEFT JOIN bls_food_nutrients v ON v.nutrient_id = n.id AND v.food_id = $1
+         ORDER BY n.sort_order, n.code",
+    )
+    .bind(food.id)
+    .fetch_all(pool)
+    .await?;
+    Ok(Some(FoodDetails { food, components }))
 }
 
 pub struct Food<'a> {
