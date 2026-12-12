@@ -146,7 +146,7 @@ fn run(command: &mut Command) -> ApiResult<Output> {
     }
 }
 
-fn ffmpeg(directory: &Path, demuxer: &str, input: &Path, seek: Option<f64>) -> Command {
+fn ffmpeg(directory: &Path, demuxer: &str) -> Command {
     let mut command = Command::new("ffmpeg");
     command.current_dir(directory).args([
         "-nostdin",
@@ -160,11 +160,8 @@ fn ffmpeg(directory: &Path, demuxer: &str, input: &Path, seek: Option<f64>) -> C
         "file",
         "-f",
         demuxer,
-    ]);
-    if let Some(seconds) = seek {
-        command.args(["-ss", &format!("{seconds:.4}")]);
-    }
-    command.arg("-i").arg(input).args([
+        "-i",
+        ORIGINAL,
         "-map",
         "0:V:0",
         "-frames:v",
@@ -346,8 +343,20 @@ pub(super) fn prepare_video(directory: &Path, filename: String) -> ApiResult<New
     let filter = format!(
         "scale={size}:{size}:force_original_aspect_ratio=increase:reset_sar=1,crop={size}:{size}"
     );
-    let mut command = ffmpeg(directory, demuxer, Path::new(ORIGINAL), None);
-    let thumbnail = video_thumbnail(&mut command, &filter)?;
+    let frame = run(ffmpeg(directory, demuxer).args([
+        "-vf",
+        &filter,
+        "-c:v",
+        "bmp",
+        "-threads",
+        "1",
+        "-f",
+        "image2pipe",
+        "pipe:1",
+    ]))?;
+    let reader = image_service::reader(Cursor::new(frame.stdout)).map_err(ApiError::internal)?;
+    let (image, _) = image_service::decode(reader).map_err(|_| ApiError::BadRequest)?;
+    let thumbnail = image_service::encode_webp(&image).map_err(ApiError::internal)?;
     let size = directory
         .join(ORIGINAL)
         .metadata()
@@ -365,32 +374,6 @@ pub(super) fn prepare_video(directory: &Path, filename: String) -> ApiResult<New
         thumbnail: Some(thumbnail),
         metadata: Default::default(),
     })
-}
-
-pub(super) fn dance_thumbnail(id: i32, filename: &str, duration_ms: i64) -> ApiResult<Vec<u8>> {
-    let (_, _, demuxer) = video_format(filename)?;
-    let input = PathBuf::from(storage_name(id, "video", filename)?);
-    // Keep about two thirds of the centered 16:9 frame.
-    let filter = "scale=704:396:force_original_aspect_ratio=increase:reset_sar=1,crop=480:270";
-    let mut command = ffmpeg(&root()?, demuxer, &input, Some(duration_ms as f64 / 2000.0));
-    video_thumbnail(&mut command, filter)
-}
-
-fn video_thumbnail(command: &mut Command, filter: &str) -> ApiResult<Vec<u8>> {
-    let frame = run(command.args([
-        "-vf",
-        filter,
-        "-c:v",
-        "bmp",
-        "-threads",
-        "1",
-        "-f",
-        "image2pipe",
-        "pipe:1",
-    ]))?;
-    let reader = image_service::reader(Cursor::new(frame.stdout)).map_err(ApiError::internal)?;
-    let (image, _) = image_service::decode(reader).map_err(|_| ApiError::BadRequest)?;
-    image_service::encode_webp(&image).map_err(ApiError::internal)
 }
 
 pub(super) async fn publish_file(

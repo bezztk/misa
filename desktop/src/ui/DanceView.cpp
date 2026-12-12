@@ -4,13 +4,14 @@
 #include "CatalogWidgets.h"
 #include "DanceEditDialog.h"
 #include "FlowLayout.h"
+#include "ListUi.h"
 #include "Theme.h"
 #include "VideoPlayer.h"
 #include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
 
-#include <QCollator>
 #include <QComboBox>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -33,7 +34,7 @@ namespace {
 constexpr int cardRole = Qt::UserRole + 1;
 constexpr int countRole = Qt::UserRole + 2;
 constexpr int sidebarRowHeight = catalogSidebarRowHeight + 2;
-constexpr int defaultCardWidth = 174;
+constexpr int cardWidth = 230;
 using ThumbnailLookup = std::function<QPixmap(const DanceCard &)>;
 
 void styleFont(QWidget &widget, const char *size, const char *weight = "fontWeightNormal") {
@@ -91,6 +92,12 @@ bool targetReached(const DanceFields &fields) {
     return fields.currentLevelId && fields.targetLevelId && *fields.currentLevelId >= *fields.targetLevelId;
 }
 
+QString openTargetText(const DanceFields &fields, const QHash<int, QString> &levels) {
+    if (!fields.targetLevelId || targetReached(fields)) return {};
+    const auto name = levels.value(*fields.targetLevelId);
+    return name.isEmpty() ? QString() : QStringLiteral("Ziel: %1").arg(name);
+}
+
 class DanceStyleRow final : public QStyledItemDelegate {
 public:
     explicit DanceStyleRow(QListWidget &list) : QStyledItemDelegate(&list), list(list) {}
@@ -110,18 +117,13 @@ public:
         if (selected || option.state.testFlag(QStyle::State_MouseOver)) {
             painter->fillRect(row, Theme::color(selected ? "statePressed" : "surfaceRaised"));
         }
-        if (selected) {
-            painter->fillRect(row.left(), row.top(), Theme::metric("accentBorderWidth"), row.height(),
-                              Theme::color("accent"));
-        }
         auto font = option.font;
-        font.setPixelSize(Theme::metric("fontDocumentReading"));
+        font.setPixelSize(Theme::metric("fontCaption"));
         painter->setFont(font);
-        painter->setPen(Theme::color("textSecondary"));
+        painter->setPen(Theme::color("textDisabled"));
         painter->drawText(content, Qt::AlignVCenter | Qt::AlignRight, count);
         const int countWidth = QFontMetrics(font).horizontalAdvance(count);
         font.setPixelSize(Theme::metric("fontDocumentReading") + 1);
-        if (selected) font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         painter->setFont(font);
         painter->setPen(Theme::color("textPrimary"));
         const auto label = content.adjusted(0, 0, -countWidth - inset, 0);
@@ -152,11 +154,6 @@ public:
         setStyleSheet(Theme::style(Theme::transparentListBackground));
     }
 
-    void setPreferredWidth(const int width) {
-        preferredWidth = width;
-        fitRows();
-    }
-
     void fitRows() {
         updateGridSize();
         const int columns = qMax(1, (viewport()->width() - 1) / gridSize().width());
@@ -173,13 +170,10 @@ protected:
 
     QSize gridSizeForWidth(const int available) const override {
         const int gap = Theme::metric("spaceMd");
-        const int columns = qMax(1, available / (preferredWidth + gap));
+        const int columns = qMax(1, available / (cardWidth + gap));
         const int width = available / columns;
         return {width, previewHeight(qMax(1, width - gap)) + footerHeight() + gap};
     }
-
-private:
-    int preferredWidth = defaultCardWidth;
 };
 
 namespace {
@@ -218,7 +212,7 @@ public:
                                       (pixmap.height() - sourceSize.height()) / 2), sourceSize);
             painter->drawPixmap(image, pixmap, source);
         }
-        if (card.fields.isFavorite) paintFavorite(*painter, image);
+        paintOpenTarget(*painter, option.font, image, card.fields);
         painter->fillRect(footer, Theme::color(hovered ? "surfaceInput" : "surfaceRaised"));
         paintFooter(*painter, option.font, footer, card.fields);
         painter->restore();
@@ -234,26 +228,43 @@ public:
     }
 
 private:
-    static void paintFavorite(QPainter &painter, const QRect &image) {
+    void paintOpenTarget(QPainter &painter, QFont font, const QRect &image, const DanceFields &fields) const {
+        const auto text = openTargetText(fields, levels);
+        if (text.isEmpty()) return;
+
+        font.setPixelSize(Theme::metric("fontCaption"));
+        font.setWeight(Theme::fontWeight("fontWeightMedium"));
+        painter.setFont(font);
+        const QFontMetrics metrics(font);
         const int inset = Theme::metric("spaceSm");
-        const int padding = Theme::metric("spaceXs");
-        const QSize iconSize = Theme::iconSize("iconStandard");
-        const QSize size = iconSize + QSize(2 * padding, 2 * padding);
-        const QRect backing(image.right() + 1 - inset - size.width(), image.top() + inset,
-                            size.width(), size.height());
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(27, 28, 34, 196));
-        const int radius = Theme::metric("radiusSm");
-        painter.drawRoundedRect(backing, radius, radius);
-        static const auto heart = Icons::get(Icons::Favorite, Theme::color("textPrimary"));
-        heart.paint(&painter, backing.adjusted(padding, padding, -padding, -padding));
+        const QSize size(qMin(image.width(), metrics.horizontalAdvance(text) + 2 * inset),
+                         metrics.height() + 2 * Theme::metric("spaceXs"));
+        const QRect corner(image.topLeft(), size);
+        const auto color = Theme::color("pursuitTarget");
+        auto tint = color;
+        tint.setAlpha(48);
+        painter.fillRect(corner, Theme::color("surfaceRaised"));
+        painter.fillRect(corner, tint);
+        painter.setPen(color);
+        const auto content = corner.adjusted(inset, 0, -inset, 0);
+        painter.drawText(content, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                         metrics.elidedText(text, Qt::ElideRight, content.width()));
     }
 
     void paintFooter(QPainter &painter, QFont font, const QRect &footer, const DanceFields &fields) const {
         const int inset = Theme::metric("spaceSm");
         const int rowHeight = Theme::metric("ratingBadgeRowHeight");
         const auto content = footer.adjusted(inset, inset, -inset, -inset);
-        const QRect title(content.topLeft(), QSize(content.width(), rowHeight));
+        QRect title(content.topLeft(), QSize(content.width(), rowHeight));
+        const QRect description = title.translated(0, rowHeight);
+        if (fields.isFavorite) {
+            static const auto heart = Icons::get(Icons::Like);
+            const auto size = Theme::iconSize("iconStandard");
+            const QRect icon(title.right() + 1 - size.width(), title.top() + (rowHeight - size.height()) / 2,
+                             size.width(), size.height());
+            heart.paint(&painter, icon);
+            title.setRight(icon.left() - Theme::metric("spaceXs") - 1);
+        }
         const int flags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine;
         font.setPixelSize(Theme::metric("fontTitle"));
         font.setWeight(Theme::fontWeight("fontWeightMedium"));
@@ -261,7 +272,6 @@ private:
         painter.setPen(Theme::color("textPrimary"));
         painter.drawText(title, flags, QFontMetrics(font).elidedText(fields.name, Qt::ElideRight, title.width()));
 
-        const QRect description = title.translated(0, rowHeight);
         font.setPixelSize(Theme::metric("fontCaption"));
         font.setWeight(Theme::fontWeight("fontWeightNormal"));
         painter.setFont(font);
@@ -270,50 +280,29 @@ private:
             painter.drawText(description, flags, QFontMetrics(font).elidedText(
                 fields.notes->simplified(), Qt::ElideRight, description.width()));
         }
-        paintLevels(painter, content.adjusted(0, 2 * rowHeight, 0, 0), fields);
+        paintCurrentLevel(painter, content.adjusted(0, 2 * rowHeight, 0, 0), fields);
     }
 
-    void paintLevels(QPainter &painter, const QRect &row, const DanceFields &fields) const {
-        const QString current = fields.currentLevelId ? levels.value(*fields.currentLevelId) : QString();
-        const QString target = fields.targetLevelId ? levels.value(*fields.targetLevelId) : QString();
+    void paintCurrentLevel(QPainter &painter, const QRect &row, const DanceFields &fields) const {
+        if (!fields.currentLevelId) return;
+        const auto name = levels.value(*fields.currentLevelId);
+        if (name.isEmpty()) return;
+
         const QFontMetrics metrics(painter.font());
         const int padding = Theme::metric("spaceXs");
         const int radius = Theme::metric("radiusSm");
-        const QString arrow = QStringLiteral(" → ");
-        const int arrowWidth = current.isEmpty() || target.isEmpty() ? 0 : metrics.horizontalAdvance(arrow);
-        const auto labelWidth = [&](const QString &label) {
-            return label.isEmpty() ? 0 : metrics.horizontalAdvance(label) + 2 * padding;
-        };
-        int currentWidth = labelWidth(current);
-        int targetWidth = labelWidth(target);
-        const int available = row.width() - arrowWidth;
-        if (currentWidth + targetWidth > available) {
-            const int half = available / 2;
-            currentWidth = qMin(currentWidth, available - qMin(targetWidth, half));
-            targetWidth = qMin(targetWidth, available - currentWidth);
-        }
-
-        const auto badge = [&](const QString &name, const int left, const int width, QColor color) {
-            if (name.isEmpty() || width <= 2 * padding) return;
-            const QRect rect(left, row.top(), width, row.height());
-            auto fill = color;
-            fill.setAlpha(32);
-            painter.setBrush(fill);
-            painter.setPen(Qt::NoPen);
-            painter.drawRoundedRect(rect, radius, radius);
-            painter.setPen(color);
-            painter.drawText(rect.adjusted(padding, 0, -padding, 0), Qt::AlignCenter,
-                             metrics.elidedText(name, Qt::ElideRight, width - 2 * padding));
-        };
-
-        badge(current, row.left(), currentWidth, Theme::color("accent"));
-        if (arrowWidth > 0) {
-            painter.setPen(Theme::color("textSecondary"));
-            painter.drawText(QRect(row.left() + currentWidth, row.top(), arrowWidth, row.height()),
-                             Qt::AlignCenter | Qt::TextSingleLine, arrow);
-        }
-        badge(target, row.left() + currentWidth + arrowWidth, targetWidth,
-              Theme::color(targetReached(fields) ? "statusCompleted" : "pursuitTarget"));
+        const int width = qMin(row.width(), metrics.horizontalAdvance(name) + 2 * padding);
+        if (width <= 2 * padding) return;
+        const QRect badge(row.topLeft(), QSize(width, row.height()));
+        const auto color = Theme::color("accent");
+        auto fill = color;
+        fill.setAlpha(32);
+        painter.setBrush(fill);
+        painter.setPen(Qt::NoPen);
+        painter.drawRoundedRect(badge, radius, radius);
+        painter.setPen(color);
+        painter.drawText(badge.adjusted(padding, 0, -padding, 0), Qt::AlignCenter,
+                         metrics.elidedText(name, Qt::ElideRight, width - 2 * padding));
     }
 
     DanceGrid &grid;
@@ -333,12 +322,8 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     auto *sidebar = new QWidget(this);
     sidebar->setFixedWidth(catalogSidebarWidth);
     auto *sidebarLayout = new QVBoxLayout(sidebar);
-    sidebarLayout->setContentsMargins(0, gap, 0, gap);
+    sidebarLayout->setContentsMargins(0, 0, 0, gap);
     sidebarLayout->setSpacing(inset);
-    auto *sidebarTitle = new QLabel("Tanzstile", sidebar);
-    sidebarTitle->setContentsMargins(gap, 0, gap, 0);
-    styleFont(*sidebarTitle, "fontTitle", "fontWeightEmphasis");
-    sidebarLayout->addWidget(sidebarTitle);
     genres = createCatalogSidebarList(sidebar, "Tanzstile");
     auto *defaultDelegate = genres->itemDelegate();
     genres->setItemDelegate(new DanceStyleRow(*genres));
@@ -361,56 +346,50 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     layout->addWidget(splitter, 1);
     auto *overview = new QWidget(splitter);
     auto *overviewLayout = new QVBoxLayout(overview);
-    overviewLayout->setContentsMargins(gap, gap, 0, gap);
+    overviewLayout->setContentsMargins(0, 0, 0, gap);
     overviewLayout->setSpacing(inset);
 
-    auto *overviewHeader = new QWidget(overview);
-    auto *headerLayout = new QVBoxLayout(overviewHeader);
-    headerLayout->setContentsMargins(0, 0, gap, 0);
-    headerLayout->setSpacing(inset);
-    auto *heading = new QHBoxLayout;
-    styleName = new QLabel(all->text(), overviewHeader);
+    auto *titleBar = new QFrame(overview);
+    titleBar->setObjectName("danceTitleBar");
+    titleBar->setStyleSheet(Theme::style("QFrame#danceTitleBar { background: ${surfaceRaised}; }"));
+    auto *heading = new QHBoxLayout(titleBar);
+    heading->setContentsMargins(gap, inset, gap, inset);
+    heading->setSpacing(gap);
+    styleName = new QLabel(all->text(), titleBar);
     styleName->setTextFormat(Qt::PlainText);
     styleName->setWordWrap(true);
-    styleFont(*styleName, "fontHeading", "fontWeightEmphasis");
+    styleFont(*styleName, "fontDocumentHeading", "fontWeightEmphasis");
     heading->addWidget(styleName, 1);
-    moveCount = notice(overviewHeader);
+    moveCount = notice(titleBar);
+    moveCount->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    moveCount->setStyleSheet(Theme::style("color: ${textDisabled};"));
+    styleFont(*moveCount, "fontCaption");
     heading->addWidget(moveCount);
-    headerLayout->addLayout(heading);
+    overviewLayout->addWidget(titleBar);
 
-    auto *controls = new FlowLayout;
-    search = new QLineEdit(overviewHeader);
-    search->setStyleSheet(Theme::style(Theme::searchField));
-    search->setMinimumHeight(Theme::metric("compactFieldHeight"));
-    search->setPlaceholderText("Bewegung suchen");
-    search->setAccessibleName("Bewegungen suchen");
-    search->setClearButtonEnabled(true);
-    sortOrder = compactCombo(overviewHeader, "Sortierung");
-    sortOrder->addItems({"Katalogreihenfolge", "Name A–Z", "Name Z–A"});
-    gridSize = compactCombo(overviewHeader, "Rastergröße");
-    gridSize->addItem("Raster S", 150);
-    gridSize->addItem("Raster M", defaultCardWidth);
-    gridSize->addItem("Raster L", 230);
-    gridSize->setCurrentIndex(1);
-    controls->addWidget(search);
-    controls->addWidget(sortOrder);
-    controls->addWidget(gridSize);
-    headerLayout->addLayout(controls);
+    auto *controls = new QWidget(overview);
+    auto *controlsLayout = new QVBoxLayout(controls);
+    controlsLayout->setContentsMargins(gap, 0, gap, 0);
+    controlsLayout->setSpacing(inset);
+    auto *searchRow = new QHBoxLayout;
+    controlsLayout->addLayout(searchRow);
+    search = addSearchField(*searchRow, "Tanzbewegungen suchen");
 
     auto *filters = new FlowLayout;
-    favoritesOnly = toggle(overviewHeader, "Favoriten");
-    withTarget = toggle(overviewHeader, "Mit Ziel");
-    openTarget = toggle(overviewHeader, "Ziel offen");
-    reachedTarget = toggle(overviewHeader, "Ziel erreicht");
-    unrated = toggle(overviewHeader, "Nicht bewertet");
+    favoritesOnly = toggle(controls, "Favoriten");
+    withTarget = toggle(controls, "Mit Ziel");
+    openTarget = toggle(controls, "Ziel offen");
+    reachedTarget = toggle(controls, "Ziel erreicht");
+    unrated = toggle(controls, "Nicht bewertet");
     for (auto *filter : {favoritesOnly, withTarget, openTarget, reachedTarget, unrated}) {
         filters->addWidget(filter);
         connect(filter, &QToolButton::toggled, this, &DanceView::refreshCards);
     }
-    headerLayout->addLayout(filters);
-    overviewLayout->addWidget(overviewHeader);
+    controlsLayout->addLayout(filters);
+    overviewLayout->addWidget(controls);
 
     cardsNotice = notice(overview);
+    cardsNotice->setContentsMargins(gap, 0, gap, 0);
     cardsNotice->setText("Tänze werden geladen …");
     cardsNotice->show();
     overviewLayout->addWidget(cardsNotice);
@@ -423,7 +402,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     cardScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *cardContent = new QWidget(cardScroll);
     auto *cardLayout = new QVBoxLayout(cardContent);
-    cardLayout->setContentsMargins(0, 0, 0, 0);
+    cardLayout->setContentsMargins(gap, 0, 0, 0);
     cardLayout->setSpacing(0);
 
     const auto addGroup = [this, cardContent, cardLayout](const QString &type, const QString &label) {
@@ -559,12 +538,6 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
         refreshCards();
     });
     connect(search, &QLineEdit::textChanged, this, &DanceView::refreshCards);
-    connect(sortOrder, &QComboBox::currentIndexChanged, this, &DanceView::refreshCards);
-    connect(gridSize, &QComboBox::currentIndexChanged, this, [this] {
-        for (const auto &group : groups) {
-            group.grid->setPreferredWidth(gridSize->currentData().toInt());
-        }
-    });
 
     apiClient.getDanceGenres(*this, [this](std::optional<std::vector<DanceGenre>> result) {
         if (!result) {
@@ -645,17 +618,6 @@ void DanceView::refreshCards() {
     cardsNotice->setText(styleTotal == 0 ? "Keine Tänze vorhanden." : "Keine passenden Tanzbewegungen.");
     cardsNotice->setVisible(matches.empty());
 
-    if (sortOrder->currentIndex() != 0) {
-        QCollator collator;
-        collator.setCaseSensitivity(Qt::CaseInsensitive);
-        collator.setNumericMode(true);
-        const bool descending = sortOrder->currentIndex() == 2;
-        std::ranges::stable_sort(matches, [&](const DanceCard *left, const DanceCard *right) {
-            return descending ? collator.compare(right->fields.name, left->fields.name) < 0
-                              : collator.compare(left->fields.name, right->fields.name) < 0;
-        });
-    }
-
     const int scroll = cardScroll->verticalScrollBar()->value();
     bool activeVisible = false;
     for (auto &group : groups) {
@@ -669,14 +631,11 @@ void DanceView::refreshCards() {
             const auto &fields = card->fields;
             QStringList description;
             if (fields.notes) description.append(*fields.notes);
-            QStringList levels;
             if (fields.currentLevelId && levelNames.contains(*fields.currentLevelId)) {
-                levels.append(levelNames.value(*fields.currentLevelId));
+                description.append(levelNames.value(*fields.currentLevelId));
             }
-            if (fields.targetLevelId && levelNames.contains(*fields.targetLevelId)) {
-                levels.append(levelNames.value(*fields.targetLevelId));
-            }
-            if (!levels.isEmpty()) description.append(levels.join(QStringLiteral(" → ")));
+            const auto target = openTargetText(fields, levelNames);
+            if (!target.isEmpty()) description.append(target);
             if (!description.isEmpty()) {
                 item->setData(Qt::AccessibleDescriptionRole, description.join('\n'));
                 QStringList escaped;

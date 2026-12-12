@@ -13,7 +13,6 @@ pub struct DanceCard {
     pub dance_type_code: String,
     pub thumbnail_asset_id: Option<i32>,
     pub has_thumbnail: bool,
-    pub has_front_video: bool,
     #[serde(flatten)]
     #[sqlx(flatten)]
     pub fields: DanceFields,

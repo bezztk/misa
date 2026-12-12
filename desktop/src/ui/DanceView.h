@@ -61,8 +61,6 @@ private:
     QLabel *styleName;
     QLabel *moveCount;
     QLineEdit *search;
-    QComboBox *sortOrder;
-    QComboBox *gridSize;
     QToolButton *favoritesOnly;
     QToolButton *withTarget;
     QToolButton *openTarget;

@@ -85,7 +85,7 @@ void ApiClient::getDanceCards(const int genreId, QObject &context,
                 .genreId = item["genre_id"].toInt(),
                 .danceTypeCode = item["dance_type_code"].toString(),
                 .thumbnailAssetId = item["thumbnail_asset_id"].toInt(),
-                .hasDanceThumbnail = item["has_thumbnail"].toBool() || item["has_front_video"].toBool(),
+                .hasDanceThumbnail = item["has_thumbnail"].toBool(),
                 .fields = parseDanceFields(item),
             });
         }
