@@ -26,6 +26,10 @@ RecipeSummary recipeSummary(const QJsonObject &recipe) {
         .name = recipe["name"].toString(),
         .mediaAssetId = recipe["media_asset_id"].toInt(),
         .servings = recipe["servings"].toInt(),
+        .kilocalories = amount(recipe["kilocalories"]),
+        .protein = amount(recipe["protein"]),
+        .fat = amount(recipe["fat"]),
+        .carbohydrates = amount(recipe["carbohydrates"]),
     };
 }
 

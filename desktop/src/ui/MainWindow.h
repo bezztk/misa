@@ -30,6 +30,7 @@ class TextCollectionView;
 class MediaView;
 class GalleryView;
 class DanceView;
+class NutritionView;
 class MusicView;
 class RssView;
 class SourceView;
@@ -72,7 +73,7 @@ private:
     GalleryView *openGallery();
     DanceView *openDance();
     void openFitness(int workoutPlanId = 0);
-    void openNutrition();
+    NutritionView *openNutrition();
     void openVideo(int assetId, const QString &title);
     MusicView *openMusic();
     void openDomainNotes();

@@ -15,9 +15,9 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMap>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
-#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStackedWidget>
@@ -27,10 +27,12 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 constexpr int SubtitleRole = Qt::UserRole;
 constexpr int IdRole = Qt::UserRole + 1;
+constexpr int ServingsRole = Qt::UserRole + 2;
 constexpr int RecipesTab = 1;
 
 QString formatAmount(const std::optional<double> value, const QString &unit, const int precision) {
@@ -39,6 +41,13 @@ QString formatAmount(const std::optional<double> value, const QString &unit, con
 
 QString servingCount(const int servings) {
     return servings == 1 ? QStringLiteral("1 Portion") : QStringLiteral("%1 Portionen").arg(servings);
+}
+
+template<typename Summary>
+QString macroSummary(const Summary &summary) {
+    return QStringLiteral("%1 · Protein %2 · Fett %3 · Kohlenhydrate %4")
+        .arg(formatAmount(summary.kilocalories, "kcal", 4), formatAmount(summary.protein, "g", 4),
+             formatAmount(summary.fat, "g", 4), formatAmount(summary.carbohydrates, "g", 4));
 }
 
 class NutritionListDelegate final : public QStyledItemDelegate {
@@ -58,20 +67,33 @@ public:
         const int padding = Theme::metric("spaceXs");
         auto line = option.rect.adjusted(inset, padding, -inset, -padding);
         line.setHeight(line.height() / 2);
-        auto font = option.font;
-        font.setPixelSize(Theme::metric("fontBody"));
-        font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-        painter->setFont(font);
+        auto captionFont = option.font;
+        captionFont.setPixelSize(Theme::metric("fontCaption"));
+        const QFontMetrics captionMetrics(captionFont);
+        auto titleLine = line;
+        if (const auto servings = index.data(ServingsRole).toString(); !servings.isEmpty()) {
+            const int width = qMin(captionMetrics.horizontalAdvance(servings), line.width() / 2);
+            auto servingLine = line;
+            servingLine.setLeft(line.right() - width + 1);
+            painter->setFont(captionFont);
+            painter->setPen(Theme::color("textSecondary"));
+            painter->drawText(servingLine, Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine,
+                              captionMetrics.elidedText(servings, Qt::ElideRight, width));
+            titleLine.setRight(servingLine.left() - Theme::metric("spaceSm"));
+        }
+
+        auto titleFont = option.font;
+        titleFont.setPixelSize(Theme::metric("fontBody"));
+        titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        painter->setFont(titleFont);
         painter->setPen(option.palette.text().color());
-        const auto title = QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, line.width());
-        painter->drawText(line, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, title);
+        const auto title = QFontMetrics(titleFont).elidedText(index.data().toString(), Qt::ElideRight, titleLine.width());
+        painter->drawText(titleLine, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, title);
 
         line.translate(0, line.height());
-        font = option.font;
-        font.setPixelSize(Theme::metric("fontCaption"));
-        painter->setFont(font);
+        painter->setFont(captionFont);
         painter->setPen(Theme::color("textSecondary"));
-        const auto subtitle = QFontMetrics(font).elidedText(
+        const auto subtitle = captionMetrics.elidedText(
             index.data(SubtitleRole).toString(), Qt::ElideRight, line.width()
         );
         painter->drawText(line, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, subtitle);
@@ -87,11 +109,14 @@ QLabel *detailLabel(const QString &text, QWidget *parent) {
     return label;
 }
 
-void addListEntry(QListWidget &list, const int id, const QString &name, const QString &subtitle, const int selectedId) {
+void addListEntry(QListWidget &list, const int id, const QString &name, const QString &subtitle, const int selectedId,
+                  const QString &servings = {}) {
     auto *item = new QListWidgetItem(name, &list);
     item->setData(IdRole, id);
     item->setData(SubtitleRole, subtitle);
-    item->setData(Qt::AccessibleTextRole, name + "\n" + subtitle);
+    item->setData(ServingsRole, servings);
+    const auto title = servings.isEmpty() ? name : name + " · " + servings;
+    item->setData(Qt::AccessibleTextRole, title + "\n" + subtitle);
     item->setToolTip(subtitle);
     if (id == selectedId) list.setCurrentItem(item);
 }
@@ -334,8 +359,8 @@ NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent) : QWidget(pa
     auto *pages = new QStackedWidget(catalog);
     auto *foodPage = new QWidget(pages);
     auto *recipePage = new QWidget(pages);
-    foods = createCatalog(*foodPage, "Lebensmittel suchen");
-    recipes = createCatalog(*recipePage, "Rezepte suchen", true);
+    foods = createCatalog(*foodPage, "Lebensmittel");
+    recipes = createCatalog(*recipePage, "Rezepte");
     pages->addWidget(foodPage);
     pages->addWidget(recipePage);
     catalogLayout->addWidget(pages, 1);
@@ -365,10 +390,12 @@ NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent) : QWidget(pa
     };
     connect(recipes.list, &QListWidget::itemClicked, this, activateRecipe);
     connect(recipes.list, &QListWidget::itemActivated, this, activateRecipe);
+    recipes.list->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(recipes.list, &QListWidget::customContextMenuRequested, this, &NutritionView::showRecipeMenu);
     loadFoods();
 }
 
-NutritionView::Catalog NutritionView::createCatalog(QWidget &page, const QString &searchLabel, const bool recipeCatalog) {
+NutritionView::Catalog NutritionView::createCatalog(QWidget &page, const QString &name) {
     auto *layout = new QVBoxLayout(&page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -378,20 +405,14 @@ NutritionView::Catalog NutritionView::createCatalog(QWidget &page, const QString
     toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
     toolbar->setSpacing(vertical);
     layout->addLayout(toolbar);
-    auto *search = addSearchField(*toolbar, searchLabel);
-
-    if (recipeCatalog) {
-        auto *add = new QPushButton(Icons::get(Icons::Add), "Neues Rezept", &page);
-        toolbar->addWidget(add);
-        connect(add, &QPushButton::clicked, this, [this] { editRecipe({}); });
-    }
+    auto *search = addSearchField(*toolbar, name + " suchen");
 
     auto *count = new QLabel(&page);
     count->setContentsMargins(horizontal, 0, horizontal, vertical);
     layout->addWidget(count);
 
     auto *list = new QListWidget(&page);
-    list->setAccessibleName(recipeCatalog ? "Rezepte" : "Lebensmittel");
+    list->setAccessibleName(name);
     list->setFrameShape(QFrame::NoFrame);
     list->setStyleSheet(Theme::style(Theme::flatList));
     list->setMouseTracking(true);
@@ -427,10 +448,7 @@ void NutritionView::loadFoods() {
         }
         foods.count->setText(QStringLiteral("%1 Lebensmittel").arg(entries->size()));
         for (const auto &food : *entries) {
-            const auto macros = QStringLiteral("%1 · Protein %2 · Fett %3 · Kohlenhydrate %4")
-                .arg(formatAmount(food.kilocalories, "kcal", 4), formatAmount(food.protein, "g", 4),
-                     formatAmount(food.fat, "g", 4), formatAmount(food.carbohydrates, "g", 4));
-            addListEntry(*foods.list, food.id, food.name, macros, selectedFoodId);
+            addListEntry(*foods.list, food.id, food.name, macroSummary(food), selectedFoodId);
         }
     });
 }
@@ -447,7 +465,8 @@ void NutritionView::loadRecipes() {
         recipes.count->setText(entries->size() == 1 ? QStringLiteral("1 Rezept")
             : QStringLiteral("%1 Rezepte").arg(entries->size()));
         for (const auto &recipe : *entries) {
-            addListEntry(*recipes.list, recipe.id, recipe.name, servingCount(recipe.servings), selectedRecipeId);
+            addListEntry(*recipes.list, recipe.id, recipe.name, macroSummary(recipe), selectedRecipeId,
+                         servingCount(recipe.servings));
         }
     });
 }
@@ -495,21 +514,55 @@ void NutritionView::selectRecipe(const int recipeId) {
     });
 }
 
-void NutritionView::editRecipe(const RecipeDetails &recipe) {
-    if (const auto saved = showRecipeDialog(this, apiClient, recipe)) {
+void NutritionView::createRecipe() {
+    tabs->setCurrentIndex(RecipesTab);
+    showRecipeEditor({});
+}
+
+void NutritionView::showRecipeMenu(const QPoint &position) {
+    const auto *item = recipes.list->itemAt(position);
+    if (!item || recipeActionPending) return;
+    const int id = item->data(IdRole).toInt();
+    const auto name = item->text();
+    QMenu menu(this);
+    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Rezept bearbeiten");
+    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Rezept löschen");
+    const auto *selected = menu.exec(recipes.list->viewport()->mapToGlobal(position));
+    if (selected == edit) {
+        editRecipe(id);
+    } else if (selected == remove) {
+        deleteRecipe(id, name);
+    }
+}
+
+void NutritionView::editRecipe(const int id) {
+    recipeActionPending = true;
+    apiClient.getRecipeDetails(id, *this, [this](auto recipe) {
+        recipeActionPending = false;
+        if (!isVisible() || tabs->currentIndex() != RecipesTab) return;
+        if (recipe) {
+            showRecipeEditor(std::move(*recipe));
+        } else {
+            QMessageBox::warning(this, "Rezept bearbeiten", "Das Rezept konnte nicht geladen werden.");
+        }
+    });
+}
+
+void NutritionView::showRecipeEditor(RecipeDetails recipe) {
+    if (const auto saved = showRecipeDialog(this, apiClient, std::move(recipe))) {
         selectRecipe(*saved);
         loadRecipes();
     }
 }
 
-void NutritionView::deleteRecipe(const RecipeSummary &recipe, QWidget &button) {
+void NutritionView::deleteRecipe(const int id, const QString &name) {
     const auto answer = QMessageBox::question(this, "Rezept löschen",
-        QStringLiteral("„%1“ löschen?").arg(recipe.name), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        QStringLiteral("„%1“ löschen?").arg(name), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
     if (answer != QMessageBox::Yes) return;
-    button.setEnabled(false);
-    apiClient.deleteRecipe(recipe.id, *this, [this, id = recipe.id, control = QPointer(&button)](const bool success) {
+    recipeActionPending = true;
+    apiClient.deleteRecipe(id, *this, [this, id](const bool success) {
+        recipeActionPending = false;
         if (!success) {
-            if (control) control->setEnabled(true);
             QMessageBox::warning(this, "Rezept löschen", "Das Rezept konnte nicht gelöscht werden.");
             return;
         }
@@ -553,18 +606,6 @@ void NutritionView::showRecipeDetails(const RecipeDetails &recipe) {
     }
     page.heading->addWidget(detailLabel(QStringLiteral("%1 · Gesamtgewicht %2")
         .arg(servingCount(recipe.recipe.servings), formatAmount(recipe.totalWeightGrams, "g", 15)), header));
-
-    auto *actions = new QHBoxLayout;
-    auto *edit = new QPushButton(Icons::get(Icons::Edit), "Rezept bearbeiten", header);
-    auto *remove = new QPushButton(Icons::get(Icons::Delete), "Rezept löschen", header);
-    actions->addWidget(edit);
-    actions->addWidget(remove);
-    actions->addStretch();
-    page.heading->addLayout(actions);
-    connect(edit, &QPushButton::clicked, page.content, [this, recipe] { editRecipe(recipe); });
-    connect(remove, &QPushButton::clicked, page.content, [this, summary = recipe.recipe, remove] {
-        deleteRecipe(summary, *remove);
-    });
 
     auto *body = page.body->parentWidget();
     auto *basis = detailLabel("Nährwerte pro Portion", body);

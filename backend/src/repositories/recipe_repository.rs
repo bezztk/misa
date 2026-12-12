@@ -1,17 +1,53 @@
 use sqlx::PgPool;
 
 use crate::api::error::{ApiError, ApiResult};
-use crate::models::recipe::{Recipe, RecipeDetails, RecipeIngredient, SaveRecipe};
+use crate::models::recipe::{Recipe, RecipeDetails, RecipeIngredient, RecipeListEntry, SaveRecipe};
 
-pub async fn list(pool: &PgPool, query: Option<&str>) -> Result<Vec<Recipe>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT id, name, media_asset_id, servings FROM recipes
-         WHERE $1::text IS NULL OR strpos(lower(name), lower($1)) > 0
-         ORDER BY name, id",
-    )
-    .bind(query)
-    .fetch_all(pool)
-    .await
+macro_rules! with_nutrient_totals {
+    ($inputs:literal, $result:literal $(,)?) => {
+        concat!(
+            $inputs,
+            ", totals AS (
+                 SELECT i.recipe_id, n.id AS nutrient_id,
+                        sum(v.amount_per_100_g * (i.weight_g / 100.0)) AS amount
+                 FROM ingredients i
+                 CROSS JOIN nutrients n
+                 LEFT JOIN bls_food_nutrients v
+                   ON v.food_id = i.bls_food_id AND v.nutrient_id = n.id
+                 GROUP BY i.recipe_id, n.id
+                 HAVING count(v.amount_per_100_g) = count(*)
+             ) ",
+            $result
+        )
+    };
+}
+
+pub async fn list(pool: &PgPool, query: Option<&str>) -> Result<Vec<RecipeListEntry>, sqlx::Error> {
+    let sql = with_nutrient_totals!(
+        "WITH matches AS (
+             SELECT id, name, media_asset_id, servings FROM recipes
+             WHERE $1::text IS NULL OR strpos(lower(name), lower($1)) > 0
+         ), ingredients AS (
+             SELECT i.recipe_id, i.bls_food_id, i.weight_g
+             FROM recipe_ingredients i JOIN matches r ON r.id = i.recipe_id
+         ), nutrients AS (
+             SELECT id, code FROM bls_nutrients WHERE code IN ('ENERCC', 'PROT625', 'FAT', 'CHO')
+         )",
+        ", macros AS (
+             SELECT t.recipe_id,
+                    max(t.amount) FILTER (WHERE n.code = 'ENERCC') AS kilocalories,
+                    max(t.amount) FILTER (WHERE n.code = 'PROT625') AS protein,
+                    max(t.amount) FILTER (WHERE n.code = 'FAT') AS fat,
+                    max(t.amount) FILTER (WHERE n.code = 'CHO') AS carbohydrates
+             FROM totals t JOIN nutrients n ON n.id = t.nutrient_id
+             GROUP BY t.recipe_id
+         )
+         SELECT r.id, r.name, r.media_asset_id, r.servings,
+                m.kilocalories, m.protein, m.fat, m.carbohydrates
+         FROM matches r LEFT JOIN macros m ON m.recipe_id = r.id
+         ORDER BY r.name, r.id"
+    );
+    sqlx::query_as(sql).bind(query).fetch_all(pool).await
 }
 
 pub async fn details(pool: &PgPool, id: i32) -> ApiResult<RecipeDetails> {
@@ -35,17 +71,13 @@ pub async fn details(pool: &PgPool, id: i32) -> ApiResult<RecipeDetails> {
     .bind(id)
     .fetch_all(&mut *tx)
     .await?;
-    let components = sqlx::query_as(
+    let sql = with_nutrient_totals!(
         "WITH ingredients AS (
-             SELECT bls_food_id, weight_g FROM recipe_ingredients WHERE recipe_id = $1
-         ), totals AS (
-             SELECT v.nutrient_id, sum(v.amount_per_100_g * (i.weight_g / 100.0)) AS amount
-             FROM ingredients i
-             JOIN bls_food_nutrients v ON v.food_id = i.bls_food_id
-             GROUP BY v.nutrient_id
-             HAVING count(v.amount_per_100_g) = (SELECT count(*) FROM ingredients)
-         )
-         SELECT n.code, n.name_de, n.unit, t.amount AS amount_total,
+             SELECT recipe_id, bls_food_id, weight_g FROM recipe_ingredients WHERE recipe_id = $1
+         ), nutrients AS (
+             SELECT id FROM bls_nutrients
+         )",
+        "SELECT n.code, n.name_de, n.unit, t.amount AS amount_total,
                 t.amount / $2::int AS amount_per_serving,
                 COALESCE((
                     SELECT jsonb_agg(jsonb_build_object('name_de', g.name_de, 'name_en', g.name_en)
@@ -56,12 +88,13 @@ pub async fn details(pool: &PgPool, id: i32) -> ApiResult<RecipeDetails> {
                 ), '[]'::jsonb) AS groups
          FROM bls_nutrients n
          LEFT JOIN totals t ON t.nutrient_id = n.id
-         ORDER BY n.sort_order, n.code",
-    )
-    .bind(id)
-    .bind(recipe.servings)
-    .fetch_all(&mut *tx)
-    .await?;
+         ORDER BY n.sort_order, n.code"
+    );
+    let components = sqlx::query_as(sql)
+        .bind(id)
+        .bind(recipe.servings)
+        .fetch_all(&mut *tx)
+        .await?;
     tx.commit().await?;
 
     Ok(RecipeDetails {

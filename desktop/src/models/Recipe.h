@@ -8,6 +8,10 @@ struct RecipeSummary {
     QString name;
     int mediaAssetId = 0;
     int servings = 1;
+    std::optional<double> kilocalories;
+    std::optional<double> protein;
+    std::optional<double> fat;
+    std::optional<double> carbohydrates;
 };
 
 struct RecipeIngredient {

@@ -6,7 +6,7 @@ use sqlx::PgPool;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::recipe::{Recipe, RecipeDetails, SaveRecipe};
+use crate::models::recipe::{RecipeDetails, RecipeListEntry, SaveRecipe};
 use crate::repositories::recipe_repository as repository;
 use crate::validation::valid_name;
 
@@ -18,7 +18,7 @@ pub struct RecipeQuery {
 pub async fn list(
     State(pool): State<PgPool>,
     Query(params): Query<RecipeQuery>,
-) -> ApiResult<Json<Vec<Recipe>>> {
+) -> ApiResult<Json<Vec<RecipeListEntry>>> {
     let query = params
         .query
         .as_deref()

@@ -228,7 +228,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openGalleryRequested, this, &MainWindow::openGallery);
     connect(navigation, &NavigationSidebar::openDanceRequested, this, &MainWindow::openDance);
     connect(navigation, &NavigationSidebar::openFitnessRequested, this, [this] { openFitness(); });
-    connect(navigation, &NavigationSidebar::openNutritionRequested, this, &MainWindow::openNutrition);
+    connect(navigation, &NavigationSidebar::openNutritionRequested, this, [this] { openNutrition(); });
+    connect(navigation, &NavigationSidebar::createRecipeRequested, this, [this] { openNutrition()->createRecipe(); });
     connect(navigation, &NavigationSidebar::createWorkoutPlanRequested, this, [this] {
         const auto name = showTextInputDialog(this, "Trainingsplan erstellen", "Name");
         if (name && !name->trimmed().isEmpty()) apiClient.createWorkoutPlan(name->trimmed());
@@ -716,11 +717,11 @@ void MainWindow::openFitness(const int workoutPlanId) {
     if (workoutPlanId != 0) view->openWorkoutPlan(workoutPlanId);
 }
 
-void MainWindow::openNutrition() {
-    workspaceManager->openView(
+NutritionView *MainWindow::openNutrition() {
+    return static_cast<NutritionView *>(workspaceManager->openView(
         "nutrition", "Ernährung", Icons::get(Icons::Sprout),
         [this] { return new NutritionView(apiClient); }
-    );
+    ));
 }
 
 void MainWindow::openVideo(int assetId, const QString &title) {

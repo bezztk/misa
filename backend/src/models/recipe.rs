@@ -12,6 +12,17 @@ pub struct Recipe {
 }
 
 #[derive(FromRow, Serialize)]
+pub struct RecipeListEntry {
+    #[sqlx(flatten)]
+    #[serde(flatten)]
+    pub recipe: Recipe,
+    pub kilocalories: Option<f64>,
+    pub protein: Option<f64>,
+    pub fat: Option<f64>,
+    pub carbohydrates: Option<f64>,
+}
+
+#[derive(FromRow, Serialize)]
 pub struct RecipeIngredient {
     pub id: i32,
     pub bls_food_id: i32,

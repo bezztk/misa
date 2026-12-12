@@ -12,11 +12,11 @@ class QTabBar;
 class WorkspaceSplitter;
 struct FoodDetails;
 struct RecipeDetails;
-struct RecipeSummary;
 
 class NutritionView final : public QWidget {
 public:
     explicit NutritionView(ApiClient &apiClient, QWidget *parent = nullptr);
+    void createRecipe();
 
 private:
     struct Catalog {
@@ -25,14 +25,16 @@ private:
         QLabel *count;
     };
 
-    Catalog createCatalog(QWidget &page, const QString &searchLabel, bool recipes = false);
+    Catalog createCatalog(QWidget &page, const QString &name);
     void switchCatalog();
     void loadFoods();
     void loadRecipes();
     void selectFood(int foodId);
     void selectRecipe(int recipeId);
-    void editRecipe(const RecipeDetails &recipe);
-    void deleteRecipe(const RecipeSummary &recipe, QWidget &button);
+    void showRecipeMenu(const QPoint &position);
+    void editRecipe(int id);
+    void showRecipeEditor(RecipeDetails recipe);
+    void deleteRecipe(int id, const QString &name);
     void openDetail(QWidget *content);
     void clearDetail();
     void showFoodDetails(const FoodDetails &food);
@@ -49,6 +51,7 @@ private:
     quint64 foodListRequestId = 0;
     quint64 recipeListRequestId = 0;
     quint64 detailRequestId = 0;
+    bool recipeActionPending = false;
 };
 
 #endif // DESKTOP_NUTRITIONVIEW_H

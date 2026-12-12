@@ -446,6 +446,11 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
                        &NavigationSidebar::createWorkoutPlanRequested);
         menu.exec(position);
     };
+    const auto showNutritionMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Add), "Neues Rezept", this, &NavigationSidebar::createRecipeRequested);
+        menu.exec(position);
+    };
     const auto showShoppingMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Sprout), "Lebensmittel hinzufügen …", this,
@@ -502,6 +507,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             connect(button, &QToolButton::customContextMenuRequested, this,
                     [button, showFitnessMenu](const QPoint &position) {
                         showFitnessMenu(button->mapToGlobal(position));
+                    });
+        }
+        if (section == nutritionSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showNutritionMenu](const QPoint &position) {
+                        showNutritionMenu(button->mapToGlobal(position));
                     });
         }
         if (section == sourcesSection) {
@@ -584,6 +596,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(danceSection, &NavigationCard::activated, this, &NavigationSidebar::openDanceRequested);
     connect(fitnessSection, &NavigationCard::activated, this, &NavigationSidebar::openFitnessRequested);
     connect(nutritionSection, &NavigationCard::activated, this, &NavigationSidebar::openNutritionRequested);
+    connect(nutritionSection, &NavigationCard::contextMenuRequested, this, showNutritionMenu);
     connect(fitnessSection, &NavigationCard::contextMenuRequested, this, showFitnessMenu);
     connect(gallerySection, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
         QMenu menu(this);

@@ -157,6 +157,7 @@ signals:
     void openDanceRequested();
     void openFitnessRequested();
     void openNutritionRequested();
+    void createRecipeRequested();
     void createWorkoutPlanRequested();
     void importGalleryMediaRequested();
     void addArtworkRequested();
