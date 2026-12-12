@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 base64 = "0.22.1"
+calamine = { version = "0.40", default-features = false }
 dotenvy = "0.15.7"
 sqlx = { version = "0.9", default-features = false, features = [
     "runtime-tokio",

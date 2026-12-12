@@ -1,3 +1,4 @@
+pub mod bls_import;
 pub mod dance_import;
 pub mod favicon_service;
 pub mod file_storage;

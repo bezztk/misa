@@ -13,6 +13,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut args = std::env::args_os().skip(1);
     if let Some(command) = args.next() {
+        if command == "import-bls" {
+            return services::bls_import::run(args.collect()).await;
+        }
         if command == "import-dance" {
             return services::dance_import::run(args.collect()).await;
         }
