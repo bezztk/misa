@@ -1310,6 +1310,7 @@ CREATE TABLE dances
     current_level_id  INT     REFERENCES dance_mastery_levels (id),
     target_level_id   INT     REFERENCES dance_mastery_levels (id),
     notes             text,
+    thumbnail_path    text,
     UNIQUE (genre_id, dance_type_id, choreography_code)
 );
 

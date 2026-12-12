@@ -30,6 +30,7 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/dance-genres", get(dance_handler::genres))
         .route("/dance-mastery-levels", get(dance_handler::mastery_levels))
         .route("/dances", get(dance_handler::cards))
+        .route("/dances/{entity_id}/thumbnail", get(dance_handler::thumbnail))
         .route("/fitness-exercises", get(fitness_exercise_handler::catalog))
         .route("/fitness-exercises/{entity_id}", get(fitness_exercise_handler::details))
         .route("/foods", get(food_handler::list))

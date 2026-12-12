@@ -9,7 +9,11 @@ pub struct DanceGenre {
 #[derive(Serialize, sqlx::FromRow)]
 pub struct DanceCard {
     pub entity_id: i32,
+    pub genre_id: i32,
+    pub dance_type_code: String,
     pub thumbnail_asset_id: Option<i32>,
+    pub has_thumbnail: bool,
+    pub has_front_video: bool,
     #[serde(flatten)]
     #[sqlx(flatten)]
     pub fields: DanceFields,

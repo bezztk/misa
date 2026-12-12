@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QPixmap>
 #include <QUrlQuery>
 
 #include <utility>
@@ -79,9 +80,30 @@ void ApiClient::getDanceCards(const int genreId, QObject &context,
         std::vector<DanceCard> cards;
         for (const auto &value : response.array()) {
             const auto item = value.toObject();
-            cards.push_back({item["entity_id"].toInt(), item["thumbnail_asset_id"].toInt(), parseDanceFields(item)});
+            cards.push_back({
+                .entityId = item["entity_id"].toInt(),
+                .genreId = item["genre_id"].toInt(),
+                .danceTypeCode = item["dance_type_code"].toString(),
+                .thumbnailAssetId = item["thumbnail_asset_id"].toInt(),
+                .hasDanceThumbnail = item["has_thumbnail"].toBool() || item["has_front_video"].toBool(),
+                .fields = parseDanceFields(item),
+            });
         }
         received(std::move(cards));
+    });
+}
+
+void ApiClient::getDanceThumbnail(const int entityId, QObject &context,
+                                  std::function<void(const QPixmap &)> received) {
+    QNetworkRequest request(buildUrl(QStringLiteral("/dances/%1/thumbnail").arg(entityId)));
+    request.setAttribute(HANDLE_ERROR_LOCALLY, true);
+    request.setPriority(QNetworkRequest::LowPriority);
+    auto *reply = manager.get(request);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QPixmap thumbnail;
+        if (requestSucceeded(reply)) thumbnail.loadFromData(reply->readAll(), "WEBP");
+        received(thumbnail);
     });
 }
 

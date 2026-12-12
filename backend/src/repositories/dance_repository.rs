@@ -28,9 +28,21 @@ pub async fn mastery_levels(pool: &PgPool) -> Result<Vec<DanceMasteryLevel>, sql
 
 pub async fn cards(pool: &PgPool, genre_id: Option<i32>) -> Result<Vec<DanceCard>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT d.entity_id, d.name, d.is_favorite, d.current_level_id, d.target_level_id, d.notes,
-                preview.asset_id AS thumbnail_asset_id
+        "SELECT d.entity_id, d.genre_id, t.code AS dance_type_code,
+                d.name, d.is_favorite, d.current_level_id, d.target_level_id, d.notes,
+                preview.asset_id AS thumbnail_asset_id,
+                d.thumbnail_path IS NOT NULL AS has_thumbnail,
+                EXISTS (
+                    SELECT 1
+                    FROM dance_recordings r
+                    JOIN dance_videos v ON v.recording_id = r.id
+                    JOIN dance_cameras c ON c.id = v.camera_id
+                    JOIN media_assets a ON a.id = v.media_asset_id
+                    WHERE r.dance_id = d.entity_id AND c.code = 'c01'
+                      AND a.media_type = 'video' AND a.duration_ms > 0
+                ) AS has_front_video
          FROM dances d
+         JOIN dance_types t ON t.id = d.dance_type_id
          LEFT JOIN LATERAL (
              SELECT a.id AS asset_id
              FROM dance_recordings r
@@ -48,6 +60,55 @@ pub async fn cards(pool: &PgPool, genre_id: Option<i32>) -> Result<Vec<DanceCard
     .bind(genre_id)
     .fetch_all(pool)
     .await
+}
+
+pub async fn thumbnail_path(pool: &PgPool, entity_id: i32) -> Result<Option<String>, sqlx::Error> {
+    let path: Option<Option<String>> =
+        sqlx::query_scalar("SELECT thumbnail_path FROM dances WHERE entity_id = $1")
+            .bind(entity_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(path.flatten())
+}
+
+#[derive(sqlx::FromRow)]
+pub struct ThumbnailSource {
+    pub asset_id: i32,
+    pub filename: String,
+    pub duration_ms: i64,
+}
+
+pub async fn thumbnail_source(
+    pool: &PgPool,
+    entity_id: i32,
+) -> Result<Option<ThumbnailSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT a.id AS asset_id, a.filename, a.duration_ms
+         FROM dance_recordings r
+         JOIN dance_videos v ON v.recording_id = r.id
+         JOIN dance_cameras c ON c.id = v.camera_id
+         JOIN media_assets a ON a.id = v.media_asset_id
+         WHERE r.dance_id = $1 AND c.code = 'c01'
+           AND a.media_type = 'video' AND a.duration_ms > 0
+         ORDER BY r.bpm, r.id
+         LIMIT 1",
+    )
+    .bind(entity_id)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn set_thumbnail_path(
+    pool: &PgPool,
+    entity_id: i32,
+    path: &str,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE dances SET thumbnail_path = $2 WHERE entity_id = $1")
+        .bind(entity_id)
+        .bind(path)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() != 0)
 }
 
 pub async fn details(pool: &PgPool, entity_id: i32) -> Result<Option<DanceDetails>, sqlx::Error> {

@@ -27,7 +27,10 @@ struct DanceFields {
 
 struct DanceCard {
     int entityId;
+    int genreId;
+    QString danceTypeCode;
     int thumbnailAssetId;
+    bool hasDanceThumbnail;
     DanceFields fields;
 };
 

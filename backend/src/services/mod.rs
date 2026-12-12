@@ -1,5 +1,6 @@
 pub mod bls_import;
 pub mod dance_import;
+pub mod dance_thumbnail_service;
 pub mod favicon_service;
 pub mod file_storage;
 pub mod fitness_exercise_import;
