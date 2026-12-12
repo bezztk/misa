@@ -9,6 +9,7 @@ pub mod domain;
 pub mod entity;
 pub mod fitness_exercise;
 pub mod flashcard;
+pub mod food;
 pub mod goal;
 pub mod idea;
 pub mod journal;

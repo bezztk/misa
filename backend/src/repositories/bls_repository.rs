@@ -1,6 +1,38 @@
 use std::collections::{BTreeMap, HashMap};
 
-use sqlx::{PgConnection, Postgres, QueryBuilder};
+use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
+
+use crate::models::food::FoodSummary;
+
+pub async fn list_foods(
+    pool: &PgPool,
+    query: Option<&str>,
+) -> Result<Vec<FoodSummary>, sqlx::Error> {
+    sqlx::query_as(
+        "WITH matches AS (
+             SELECT id, bls_code, name_de
+             FROM bls_foods
+             WHERE $1::text IS NULL OR strpos(lower(name_de), lower($1)) > 0
+             ORDER BY name_de, bls_code
+             LIMIT 100
+         )
+         SELECT food.name_de AS name,
+                protein.amount_per_100_g AS protein,
+                fat.amount_per_100_g AS fat,
+                carbohydrates.amount_per_100_g AS carbohydrates
+         FROM matches food
+         LEFT JOIN bls_food_nutrients protein ON protein.food_id = food.id
+             AND protein.nutrient_id = (SELECT id FROM bls_nutrients WHERE code = 'PROT625')
+         LEFT JOIN bls_food_nutrients fat ON fat.food_id = food.id
+             AND fat.nutrient_id = (SELECT id FROM bls_nutrients WHERE code = 'FAT')
+         LEFT JOIN bls_food_nutrients carbohydrates ON carbohydrates.food_id = food.id
+             AND carbohydrates.nutrient_id = (SELECT id FROM bls_nutrients WHERE code = 'CHO')
+         ORDER BY food.name_de, food.bls_code",
+    )
+    .bind(query)
+    .fetch_all(pool)
+    .await
+}
 
 pub struct Food<'a> {
     pub code: &'a str,

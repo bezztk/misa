@@ -72,6 +72,7 @@ private:
     GalleryView *openGallery();
     DanceView *openDance();
     void openFitness(int workoutPlanId = 0);
+    void openNutrition();
     void openVideo(int assetId, const QString &title);
     MusicView *openMusic();
     void openDomainNotes();

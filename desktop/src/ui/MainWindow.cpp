@@ -24,6 +24,7 @@
 #include "GalleryView.h"
 #include "DanceView.h"
 #include "FitnessView.h"
+#include "NutritionView.h"
 #include "TaskView.h"
 #include "PersonView.h"
 #include "VideoPlayer.h"
@@ -225,6 +226,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openGalleryRequested, this, &MainWindow::openGallery);
     connect(navigation, &NavigationSidebar::openDanceRequested, this, &MainWindow::openDance);
     connect(navigation, &NavigationSidebar::openFitnessRequested, this, [this] { openFitness(); });
+    connect(navigation, &NavigationSidebar::openNutritionRequested, this, &MainWindow::openNutrition);
     connect(navigation, &NavigationSidebar::createWorkoutPlanRequested, this, [this] {
         const auto name = showTextInputDialog(this, "Trainingsplan erstellen", "Name");
         if (name && !name->trimmed().isEmpty()) apiClient.createWorkoutPlan(name->trimmed());
@@ -710,6 +712,13 @@ void MainWindow::openFitness(const int workoutPlanId) {
         [this] { return new FitnessView(apiClient); }
     ));
     if (workoutPlanId != 0) view->openWorkoutPlan(workoutPlanId);
+}
+
+void MainWindow::openNutrition() {
+    workspaceManager->openView(
+        "nutrition", "Ernährung", Icons::get(Icons::Sprout),
+        [this] { return new NutritionView(apiClient); }
+    );
 }
 
 void MainWindow::openVideo(int assetId, const QString &title) {

@@ -374,6 +374,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *gallerySection = new NavigationCard("Galerie", Icons::get(Icons::Gallery), cardContainer);
     auto *danceSection = new NavigationCard("Tanz", Icons::get(Icons::Dance), cardContainer);
     auto *fitnessSection = new NavigationCard("Fitness", Icons::get(Icons::Fitness), cardContainer);
+    auto *nutritionSection = new NavigationCard("Ernährung", Icons::get(Icons::Sprout), cardContainer);
     auto *musicSection = new NavigationCard("Musik", Icons::get(Icons::Music), cardContainer);
     auto *filesSection = new NavigationCard("Dateien", Icons::get(Icons::Folder), cardContainer);
     const struct {
@@ -403,6 +404,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"gallery", gallerySection},
         {"dance", danceSection},
         {"fitness", fitnessSection},
+        {"nutrition", nutritionSection},
         {"files", filesSection}
     };
 
@@ -579,6 +581,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(gallerySection, &NavigationCard::activated, this, &NavigationSidebar::openGalleryRequested);
     connect(danceSection, &NavigationCard::activated, this, &NavigationSidebar::openDanceRequested);
     connect(fitnessSection, &NavigationCard::activated, this, &NavigationSidebar::openFitnessRequested);
+    connect(nutritionSection, &NavigationCard::activated, this, &NavigationSidebar::openNutritionRequested);
     connect(fitnessSection, &NavigationCard::contextMenuRequested, this, showFitnessMenu);
     connect(gallerySection, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
         QMenu menu(this);
