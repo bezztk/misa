@@ -3,6 +3,7 @@
 #include "CommentUi.h"
 #include "DialogUtils.h"
 #include "ExpansionButton.h"
+#include "FlowLayout.h"
 #include "Theme.h"
 #include "VersionHistoryDialog.h"
 #include "resources/Icons.h"
@@ -10,21 +11,24 @@
 
 #include <QAction>
 #include <QComboBox>
+#include <QContextMenuEvent>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
-#include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
@@ -82,12 +86,17 @@ QLabel *textLabel(const QString &text, QWidget *parent, const char *style = "") 
     auto *label = new QLabel(text, parent);
     label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
+    label->setMinimumWidth(1);
+    label->setAttribute(Qt::WA_TransparentForMouseEvents);
     label->setStyleSheet(Theme::style(style));
     return label;
 }
 
-QLabel *sectionTitle(const QString &title, QWidget *parent) {
-    return textLabel(title, parent, "font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis};");
+QLabel *sectionTitle(const QString &title, QWidget *parent, const char *color = "textPrimary") {
+    auto *label = textLabel(title, parent);
+    label->setStyleSheet(QStringLiteral("color: %1; font-size: %2px; font-weight: %3;")
+        .arg(Theme::value(color), Theme::value("fontHeading"), Theme::value("fontWeightEmphasis")));
+    return label;
 }
 
 void addEmptySectionHint(QVBoxLayout &layout, QWidget *parent) {
@@ -107,6 +116,171 @@ EntryGroups groupEntries(const QJsonArray &entries, bool includeArchived) {
 
 QString entryPath(int id) {
     return QStringLiteral("/%1").arg(id);
+}
+
+class EntryRow final : public QFrame {
+public:
+    explicit EntryRow(QWidget *parent) : QFrame(parent) {
+        setObjectName("selfImageEntry");
+        setAttribute(Qt::WA_StyledBackground);
+        setAttribute(Qt::WA_Hover);
+        setFocusPolicy(Qt::StrongFocus);
+        setCursor(Qt::PointingHandCursor);
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override {
+        if (event->button() == Qt::LeftButton) {
+            event->accept();
+            return;
+        }
+        QFrame::mousePressEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override {
+        const auto position = event->position().toPoint();
+        if (event->button() == Qt::LeftButton && rect().contains(position)) {
+            event->accept();
+            emit customContextMenuRequested(position);
+            return;
+        }
+        QFrame::mouseReleaseEvent(event);
+    }
+
+    void contextMenuEvent(QContextMenuEvent *event) override {
+        event->accept();
+        emit customContextMenuRequested(event->reason() == QContextMenuEvent::Keyboard ? rect().bottomLeft()
+                                                                                        : event->pos());
+    }
+
+    void keyPressEvent(QKeyEvent *event) override {
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter || event->key() == Qt::Key_Space) {
+            event->accept();
+            if (!event->isAutoRepeat()) emit customContextMenuRequested(rect().bottomLeft());
+            return;
+        }
+        QFrame::keyPressEvent(event);
+    }
+};
+
+class CardColumns final : public QLayout {
+public:
+    explicit CardColumns(int preferredWidth, bool equalHeights = false)
+        : preferredWidth(preferredWidth), equalHeights(equalHeights) {
+        setContentsMargins(0, 0, 0, 0);
+        setSpacing(Theme::metric("spaceMd"));
+    }
+
+    ~CardColumns() override { qDeleteAll(items); }
+
+    void addItem(QLayoutItem *item) override {
+        items.append(item);
+        invalidate();
+    }
+
+    int count() const override { return static_cast<int>(items.size()); }
+    QLayoutItem *itemAt(int index) const override { return items.value(index); }
+    QLayoutItem *takeAt(int index) override {
+        if (index < 0 || index >= count()) return nullptr;
+        auto *item = items.takeAt(index);
+        invalidate();
+        return item;
+    }
+
+    QSize minimumSize() const override {
+        QSize minimum(0, 0);
+        for (auto *item : items) minimum = minimum.expandedTo(item->minimumSize());
+        return minimum;
+    }
+
+    QSize sizeHint() const override {
+        const int width = count() > 1 ? 2 * preferredWidth + spacing() : preferredWidth;
+        return {width, heightForWidth(width)};
+    }
+
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override { return arrange(QRect(0, 0, width, 0), false); }
+    void setGeometry(const QRect &bounds) override {
+        QLayout::setGeometry(bounds);
+        arrange(bounds, true);
+    }
+
+private:
+    int arrange(const QRect &bounds, bool placeItems) const {
+        if (items.isEmpty()) return 0;
+        const int gap = spacing();
+        const int width = qMax(1, bounds.width());
+        const int columns = qBound(1, (width + gap) / (preferredWidth + gap), count());
+        QList<int> bottoms(columns, 0);
+        QList<QRect> positions;
+        for (auto *item : items) {
+            auto shortest = std::min_element(bottoms.begin(), bottoms.end());
+            const int column = static_cast<int>(shortest - bottoms.begin());
+            const int left = column * (width + gap) / columns;
+            const int right = (column + 1) * (width + gap) / columns - gap;
+            const int cardWidth = right - left;
+            const int y = *shortest > 0 ? *shortest + gap : 0;
+            const int height = item->hasHeightForWidth() ? item->heightForWidth(cardWidth) : item->sizeHint().height();
+            const int cardHeight = qMax(height, item->minimumSize().height());
+            *shortest = y + cardHeight;
+            if (placeItems) positions.append(QRect(bounds.topLeft() + QPoint(left, y), QSize(cardWidth, cardHeight)));
+        }
+
+        const int height = *std::max_element(bottoms.cbegin(), bottoms.cend());
+        for (int i = 0; i < positions.size(); ++i) {
+            if (equalHeights && columns > 1) positions[i].setHeight(height);
+            items[i]->setGeometry(positions[i]);
+        }
+        return height;
+    }
+
+    QList<QLayoutItem *> items;
+    int preferredWidth;
+    bool equalHeights;
+};
+
+QFrame *panel(QWidget *parent) {
+    auto *frame = new QFrame(parent);
+    frame->setObjectName("selfImagePanel");
+    frame->setAttribute(Qt::WA_StyledBackground);
+    return frame;
+}
+
+QFrame *divider(QWidget *parent) {
+    auto *line = new QFrame(parent);
+    line->setObjectName("selfImageDivider");
+    line->setAttribute(Qt::WA_StyledBackground);
+    line->setAttribute(Qt::WA_TransparentForMouseEvents);
+    line->setFixedHeight(Theme::metric("borderWidth"));
+    return line;
+}
+
+QLabel *marker(const QString &text, const char *color, QWidget *parent) {
+    auto *label = textLabel(text, parent);
+    label->setWordWrap(false);
+    auto font = label->font();
+    font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+    label->setFont(font);
+    label->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::value(color)));
+    return label;
+}
+
+void addMarkedText(EntryRow &row, QLabel *prefix, const QString &text, int verticalPadding) {
+    auto *line = new QHBoxLayout(&row);
+    const int horizontalPadding = Theme::metric("spaceSm");
+    line->setContentsMargins(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding);
+    line->setSpacing(Theme::metric("spaceSm"));
+    line->addWidget(prefix, 0, Qt::AlignTop);
+    line->addWidget(textLabel(text, &row, "font-size: ${fontDocumentReading}px;"), 1);
+}
+
+const char *traitStatusColor(const QString &status) {
+    if (status == "aspired") return "pursuitTarget";
+    if (status == "developing") return "statusInProgress";
+    if (status == "established") return "statusCompleted";
+    if (status == "diminishing") return "mediaWarning";
+    if (status == "discarded") return "statusCancelled";
+    return "statusIdle";
 }
 
 class EntryForm final : public QDialog {
@@ -212,32 +386,13 @@ public:
                       RowMenu attachMenu, QWidget *parent);
 
 private:
-    void addPrinciple(QVBoxLayout &layout, const QJsonObject &entry,
+    void addPrinciple(CardColumns &columns, const QJsonObject &entry,
                       const QList<QJsonObject> &rules, const QList<QJsonObject> &boundaries);
+    void addGroups(QVBoxLayout &layout, const QList<QJsonObject> &rules, const QList<QJsonObject> &boundaries);
     void addEntries(QVBoxLayout &layout, Kind kind, const QList<QJsonObject> &entries);
 
     QSet<int> &collapsed;
     RowMenu attachMenu;
-};
-
-class StrengthsAndWeaknesses final : public QWidget {
-public:
-    StrengthsAndWeaknesses(QWidget *strengths, QWidget *weaknesses, QWidget *parent)
-        : QWidget(parent), columns(new QBoxLayout(QBoxLayout::TopToBottom, this)) {
-        columns->setContentsMargins(0, 0, 0, 0);
-        columns->setSpacing(Theme::metric("spaceLg"));
-        columns->addWidget(strengths, 1);
-        columns->addWidget(weaknesses, 1);
-    }
-
-protected:
-    void resizeEvent(QResizeEvent *event) override {
-        columns->setDirection(event->size().width() >= 680 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
-        QWidget::resizeEvent(event);
-    }
-
-private:
-    QBoxLayout *columns;
 };
 
 }
@@ -293,6 +448,7 @@ void SelfImageView::toggleArchived() {
 void SelfImageView::render() {
     const int position = scroll->verticalScrollBar()->value();
     auto *content = new QWidget;
+    content->setStyleSheet(Theme::style(Theme::selfImage));
     auto *layout = new QVBoxLayout(content);
     const int margin = Theme::metric("spaceLg");
     layout->setContentsMargins(margin, margin, margin, margin);
@@ -309,9 +465,10 @@ void SelfImageView::render() {
     addTraits(*traitLayout);
     layout->addWidget(traits);
 
-    auto *strengths = createTextSection(Kind::Strength, "Stärken", content);
-    auto *weaknesses = createTextSection(Kind::Weakness, "Schwächen", content);
-    layout->addWidget(new StrengthsAndWeaknesses(strengths, weaknesses, content));
+    auto *strengthsAndWeaknesses = new CardColumns(328, true);
+    layout->addLayout(strengthsAndWeaknesses);
+    strengthsAndWeaknesses->addWidget(createTextSection(Kind::Strength, "Stärken", content));
+    strengthsAndWeaknesses->addWidget(createTextSection(Kind::Weakness, "Schwächen", content));
     layout->addWidget(createTextSection(Kind::LifeGoal, "Lebensziele", content));
     layout->addWidget(new PrinciplesSection(entries, includeArchived, collapsed,
         [this](QWidget &row, Kind kind, const QJsonObject &entry) { connectEntryMenu(row, kind, entry); }, content));
@@ -325,52 +482,86 @@ void SelfImageView::addTraits(QVBoxLayout &layout) {
     auto *parent = layout.parentWidget();
     layout.addWidget(sectionTitle("Charaktereigenschaften", parent));
     const auto &statuses = apiClient.metadata().characterTraitStatuses;
-    bool hasEntries = false;
+    auto *flow = new FlowLayout;
+    flow->setRowSpacing(Theme::metric("spaceSm"));
     for (const auto &value : entries["character_traits"].toArray()) {
         const auto entry = value.toObject();
         if (!includeArchived && isArchived(entry)) continue;
 
-        auto *row = new QWidget(parent);
-        auto *rowLayout = new QVBoxLayout(row);
-        rowLayout->setContentsMargins(0, 0, 0, 0);
-        rowLayout->setSpacing(Theme::metric("spaceXs"));
-        auto *heading = new QHBoxLayout;
+        auto *chip = new EntryRow(parent);
+        chip->setProperty("appearance", "chip");
+        auto *heading = new QHBoxLayout(chip);
+        const int horizontal = Theme::metric("spaceMd");
+        const int vertical = Theme::metric("spaceXs");
+        heading->setContentsMargins(horizontal, vertical, horizontal, vertical);
         heading->setSpacing(Theme::metric("spaceSm"));
-        heading->addWidget(textLabel(markedName(entry, Kind::CharacterTrait), row,
-                                     "font-weight: ${fontWeightEmphasis};"));
+        heading->addWidget(textLabel(markedName(entry, Kind::CharacterTrait), chip,
+            "font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};"), 1);
+
         const auto key = entry["status"].toString();
         const auto status = std::ranges::find(statuses, key, &MetadataItem::name);
         const auto statusName = status == statuses.end() ? key : status->displayName.value_or(status->name);
-        heading->addWidget(textLabel(statusName, row, "color: ${textSecondary}; font-size: ${fontCaption}px;"));
-        heading->addStretch();
-        rowLayout->addLayout(heading);
-        const auto description = entry["description"].toString();
-        if (!description.isEmpty()) rowLayout->addWidget(textLabel(description, row, "color: ${textSecondary};"));
-        layout.addWidget(row);
-        connectEntryMenu(*row, Kind::CharacterTrait, entry);
-        hasEntries = true;
+        const int dotSize = Theme::metric("spaceSm");
+        auto *dot = new QFrame(chip);
+        dot->setFixedSize(dotSize, dotSize);
+        dot->setAttribute(Qt::WA_StyledBackground);
+        dot->setAttribute(Qt::WA_TransparentForMouseEvents);
+        dot->setStyleSheet(QStringLiteral("background: %1; border-radius: %2px;")
+            .arg(Theme::value(traitStatusColor(key))).arg(dotSize / 2));
+        heading->addWidget(dot, 0, Qt::AlignVCenter);
+        heading->addWidget(textLabel(statusName, chip, "color: ${textSecondary}; font-size: ${fontBody}px;"));
+        flow->addWidget(chip);
+        connectEntryMenu(*chip, Kind::CharacterTrait, entry);
+        chip->setAccessibleDescription(statusName);
     }
-    if (!hasEntries) addEmptySectionHint(layout, parent);
+    if (flow->count() > 0) {
+        layout.addLayout(flow);
+    } else {
+        delete flow;
+        addEmptySectionHint(layout, parent);
+    }
 }
 
 QWidget *SelfImageView::createTextSection(Kind kind, const QString &title, QWidget *parent) {
-    auto *section = new QWidget(parent);
+    auto *section = panel(parent);
+    const bool numbered = kind == Kind::LifeGoal;
+    const char *color = "textSecondary";
+    if (kind == Kind::Strength) {
+        section->setProperty("tone", "strength");
+        color = "selfImageStrengthAccent";
+    } else if (kind == Kind::Weakness) {
+        section->setProperty("tone", "weakness");
+        color = "selfImageWeaknessAccent";
+    }
     auto *layout = new QVBoxLayout(section);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(Theme::metric("spaceSm"));
+    const int padding = Theme::metric("spaceMd");
+    layout->setContentsMargins(padding, padding, padding, padding);
+    layout->setSpacing(Theme::metric("spaceXs"));
     layout->setAlignment(Qt::AlignTop);
-    layout->addWidget(sectionTitle(title, section));
-    bool hasEntries = false;
+    layout->addWidget(sectionTitle(title, section, numbered ? "textPrimary" : color));
+    QList<QJsonObject> matching;
     for (const auto &value : entries["text_entries"].toArray()) {
         const auto entry = value.toObject();
-        if (entry["type"].toString() != labels(kind).kind || (!includeArchived && isArchived(entry))) continue;
-
-        auto *row = textLabel(markedName(entry, kind), section);
+        if (entry["type"].toString() == labels(kind).kind && (includeArchived || !isArchived(entry))) {
+            matching.append(entry);
+        }
+    }
+    const auto digits = QString::number(matching.size()).size();
+    for (int i = 0; i < matching.size(); ++i) {
+        const auto &entry = matching[i];
+        auto *row = new EntryRow(section);
+        row->setProperty("tone", section->property("tone"));
+        auto *prefix = marker(numbered ? QString::number(i + 1) + "." : QStringLiteral("•"), color, row);
+        if (numbered) {
+            if (i > 0) layout->addWidget(divider(section));
+            prefix->setFixedWidth(prefix->fontMetrics().horizontalAdvance(QString(digits, QChar('8')) + "."));
+            prefix->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        }
+        addMarkedText(*row, prefix, markedName(entry, kind), Theme::metric(numbered ? "spaceSm" : "spaceXs"));
         layout->addWidget(row);
         connectEntryMenu(*row, kind, entry);
-        hasEntries = true;
     }
-    if (!hasEntries) addEmptySectionHint(*layout, section);
+    if (matching.isEmpty()) addEmptySectionHint(*layout, section);
     return section;
 }
 
@@ -384,92 +575,141 @@ PrinciplesSection::PrinciplesSection(const QJsonObject &entries, bool includeArc
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(Theme::metric("spaceMd"));
     layout->addWidget(sectionTitle("Prinzipien, Regeln und Grenzen", this));
+    auto *columns = new CardColumns(330);
+    layout->addLayout(columns);
 
-    bool hasEntries = false;
     for (const auto &value : principles) {
         const auto entry = value.toObject();
         const int id = entry["entity_id"].toInt();
         const auto principleRules = rules.value(id);
         const auto principleBoundaries = boundaries.value(id);
         if (isArchived(entry) && !includeArchived && principleRules.isEmpty() && principleBoundaries.isEmpty()) continue;
-        addPrinciple(*layout, entry, principleRules, principleBoundaries);
-        hasEntries = true;
+        addPrinciple(*columns, entry, principleRules, principleBoundaries);
     }
 
     if (rules.contains(0) || boundaries.contains(0)) {
-        layout->addWidget(textLabel("Ohne Prinzip", this, "font-weight: ${fontWeightEmphasis};"));
-        auto *unassigned = new QVBoxLayout;
-        unassigned->setContentsMargins(Theme::metric("spaceXl"), 0, 0, 0);
-        unassigned->setSpacing(Theme::metric("spaceSm"));
-        layout->addLayout(unassigned);
-        addEntries(*unassigned, Kind::Rule, rules.value(0));
-        addEntries(*unassigned, Kind::Boundary, boundaries.value(0));
-    } else if (!hasEntries) {
+        auto *card = panel(this);
+        auto *cardLayout = new QVBoxLayout(card);
+        const int padding = Theme::metric("spaceMd");
+        cardLayout->setContentsMargins(padding, padding, padding, padding);
+        cardLayout->setSpacing(Theme::metric("spaceSm"));
+        auto *title = textLabel("Ohne Prinzip", card, "font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis};");
+        title->setContentsMargins(Theme::metric("spaceSm"), Theme::metric("spaceXs"), 0, Theme::metric("spaceXs"));
+        cardLayout->addWidget(title);
+        cardLayout->addWidget(divider(card));
+        addGroups(*cardLayout, rules.value(0), boundaries.value(0));
+        columns->addWidget(card);
+    }
+    if (columns->count() == 0) {
+        layout->removeItem(columns);
+        delete columns;
         addEmptySectionHint(*layout, this);
     }
 }
 
-void PrinciplesSection::addPrinciple(QVBoxLayout &layout, const QJsonObject &entry,
+void PrinciplesSection::addPrinciple(CardColumns &columns, const QJsonObject &entry,
                                      const QList<QJsonObject> &rules, const QList<QJsonObject> &boundaries) {
     const int id = entry["entity_id"].toInt();
-    auto *header = new QWidget(layout.parentWidget());
+    auto *card = panel(this);
+    auto *cardLayout = new QVBoxLayout(card);
+    const int padding = Theme::metric("spaceMd");
+    cardLayout->setContentsMargins(padding, padding, padding, padding);
+    cardLayout->setSpacing(Theme::metric("spaceSm"));
+    columns.addWidget(card);
+
+    auto *header = new EntryRow(card);
     auto *headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(0, 0, 0, 0);
-    headerLayout->setSpacing(Theme::metric("spaceXs"));
+    const int horizontal = Theme::metric("spaceSm");
+    const int vertical = Theme::metric("spaceXs");
+    headerLayout->setContentsMargins(horizontal, vertical, horizontal, vertical);
+    headerLayout->setSpacing(Theme::metric("spaceSm"));
+    auto *title = new QVBoxLayout;
+    title->setSpacing(Theme::metric("spaceXs"));
+    title->addWidget(textLabel(markedName(entry, Kind::Principle), header,
+                              "font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis};"));
+    const auto description = entry["description"].toString();
+    auto *descriptionLabel = description.isEmpty() ? nullptr : textLabel(description, header, "color: ${textSecondary};");
+    if (descriptionLabel) title->addWidget(descriptionLabel);
+    headerLayout->addLayout(title, 1);
+    cardLayout->addWidget(header);
+    attachMenu(*header, Kind::Principle, entry);
+    const bool hasEntries = !rules.isEmpty() || !boundaries.isEmpty();
+    if (!hasEntries && !descriptionLabel) return;
+
     auto *toggle = new ExpansionButton(displayName(entry, Kind::Principle), !collapsed.contains(id), header);
     headerLayout->addWidget(toggle, 0, Qt::AlignTop);
-    headerLayout->addWidget(textLabel(markedName(entry, Kind::Principle), header,
-                                      "font-weight: ${fontWeightEmphasis};"), 1);
-    layout.addWidget(header);
-    attachMenu(*header, Kind::Principle, entry);
-
-    auto *body = new QWidget(layout.parentWidget());
-    auto *bodyLayout = new QVBoxLayout(body);
-    bodyLayout->setSpacing(Theme::metric("spaceSm"));
-    bodyLayout->setContentsMargins(toggle->width() + headerLayout->spacing(), 0, 0, 0);
-    const auto description = entry["description"].toString();
-    if (!description.isEmpty()) bodyLayout->addWidget(textLabel(description, body, "color: ${textSecondary};"));
-    addEntries(*bodyLayout, Kind::Rule, rules);
-    addEntries(*bodyLayout, Kind::Boundary, boundaries);
-    layout.addWidget(body);
-    body->setVisible(toggle->isChecked());
-    connect(toggle, &QToolButton::toggled, body, [this, body, id](bool expanded) {
+    QWidget *body = nullptr;
+    if (hasEntries) {
+        body = new QWidget(card);
+        auto *bodyLayout = new QVBoxLayout(body);
+        bodyLayout->setContentsMargins(0, 0, 0, 0);
+        bodyLayout->setSpacing(Theme::metric("spaceSm"));
+        bodyLayout->addWidget(divider(body));
+        addGroups(*bodyLayout, rules, boundaries);
+        cardLayout->addWidget(body);
+    }
+    const auto showDetails = [descriptionLabel, body](bool expanded) {
+        if (descriptionLabel) descriptionLabel->setVisible(expanded);
+        if (body) body->setVisible(expanded);
+    };
+    showDetails(toggle->isChecked());
+    connect(toggle, &QToolButton::toggled, card, [this, showDetails, id](bool expanded) {
         if (expanded) collapsed.remove(id);
         else collapsed.insert(id);
-        body->setVisible(expanded);
+        showDetails(expanded);
     });
+}
+
+void PrinciplesSection::addGroups(QVBoxLayout &layout, const QList<QJsonObject> &rules,
+                                   const QList<QJsonObject> &boundaries) {
+    addEntries(layout, Kind::Rule, rules);
+    if (!rules.isEmpty() && !boundaries.isEmpty()) layout.addSpacing(Theme::metric("spaceXs"));
+    addEntries(layout, Kind::Boundary, boundaries);
 }
 
 void PrinciplesSection::addEntries(QVBoxLayout &layout, Kind kind, const QList<QJsonObject> &items) {
     if (items.isEmpty()) return;
-    layout.addWidget(textLabel(kind == Kind::Rule ? "Regeln" : "Grenzen", layout.parentWidget(),
-                               "color: ${textSecondary}; font-weight: ${fontWeightEmphasis};"));
+    auto *group = new QVBoxLayout;
+    group->setSpacing(Theme::metric("spaceXs"));
+    layout.addLayout(group);
+    auto *parent = layout.parentWidget();
+    auto *heading = textLabel(kind == Kind::Rule ? "Regeln" : "Grenzen", parent,
+        "font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};");
+    heading->setContentsMargins(Theme::metric("spaceSm"), 0, 0, 0);
+    group->addWidget(heading);
     for (const auto &entry : items) {
-        auto *row = new QWidget(layout.parentWidget());
-        auto *rowLayout = new QVBoxLayout(row);
-        rowLayout->setContentsMargins(Theme::metric("spaceLg"), 0, 0, 0);
-        rowLayout->setSpacing(Theme::metric("spaceXs"));
-        rowLayout->addWidget(textLabel(markedName(entry, kind), row));
-        if (kind == Kind::Boundary) {
-            const auto addResponse = [row, rowLayout, &entry](const QString &key, const QString &title) {
+        auto *row = new EntryRow(parent);
+        if (kind == Kind::Rule) {
+            addMarkedText(*row, marker("•", "textSecondary", row), markedName(entry, kind), Theme::metric("spaceXs"));
+        } else {
+            row->setProperty("appearance", "boundary");
+            auto *rowLayout = new QVBoxLayout(row);
+            const int padding = Theme::metric("spaceSm");
+            rowLayout->setContentsMargins(padding, padding, padding, padding);
+            rowLayout->setSpacing(Theme::metric("spaceSm"));
+            rowLayout->addWidget(textLabel(markedName(entry, kind), row,
+                "font-size: ${fontDocumentReading}px; font-weight: ${fontWeightEmphasis};"));
+            const auto addResponse = [row, rowLayout, &entry, padding](const QString &key, const QString &title) {
                 const auto response = entry[key].toString();
                 if (response.isEmpty()) return;
-                auto *label = textLabel(title + " · " + response, row, "color: ${textSecondary};");
-                label->setIndent(Theme::metric("spaceLg"));
-                rowLayout->addWidget(label);
+                auto *reaction = new QVBoxLayout;
+                reaction->setContentsMargins(padding, 0, 0, 0);
+                reaction->setSpacing(Theme::metric("spaceTight"));
+                reaction->addWidget(textLabel(title, row,
+                    "color: ${textSecondary}; font-size: ${fontCaption}px; font-weight: ${fontWeightEmphasis};"));
+                reaction->addWidget(textLabel(response, row, "color: ${textSecondary}; font-size: ${fontBody}px;"));
+                rowLayout->addLayout(reaction);
             };
             addResponse("initial_response", "Erste Überschreitung");
             addResponse("repeated_response", "Wiederholte Überschreitung");
         }
-        layout.addWidget(row);
+        group->addWidget(row);
         attachMenu(*row, kind, entry);
     }
 }
 
 void SelfImageView::connectEntryMenu(QWidget &row, Kind kind, const QJsonObject &entry) {
     row.setAccessibleName(markedName(entry, kind));
-    row.setContextMenuPolicy(Qt::CustomContextMenu);
-    row.setFocusPolicy(Qt::StrongFocus);
     connect(&row, &QWidget::customContextMenuRequested, this, [this, &row, kind, entry](const QPoint &position) {
         openEntryMenu(kind, entry, row.mapToGlobal(position));
     });
@@ -491,6 +731,26 @@ void SelfImageView::openEntryMenu(Kind kind, const QJsonObject &entry, const QPo
     }
     menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, kind, entry] { openForm(kind, entry); });
     if (kind == Kind::CharacterTrait) {
+        const auto description = entry["description"].toString();
+        if (!description.isEmpty()) {
+            menu.addAction("Beschreibung anzeigen", this, [this, title, description] {
+                QDialog dialog(this);
+                dialog.setWindowTitle(title);
+                auto *layout = new QVBoxLayout(&dialog);
+                auto *text = new QPlainTextEdit(description, &dialog);
+                text->setReadOnly(true);
+                text->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+                auto font = text->font();
+                font.setPixelSize(Theme::metric("fontDocumentReading"));
+                text->setFont(font);
+                layout->addWidget(text);
+                auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+                connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+                layout->addWidget(buttons);
+                prepareDialog(dialog);
+                execDialog(dialog);
+            });
+        }
         auto *statusMenu = menu.addMenu("Status ändern");
         for (const auto &status : apiClient.metadata().characterTraitStatuses) {
             auto *action = statusMenu->addAction(status.displayName.value_or(status.name), this, [this, id, key = status.name] {

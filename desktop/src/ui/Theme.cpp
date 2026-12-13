@@ -83,6 +83,14 @@ const QHash<QString, QString> &tokens() {
         {"statusCompleted", "#83C795"},
         {"pursuitTarget", "#D5BC80"},
         {"statusCancelled", "#E68484"},
+        {"selfImageStrengthSurface", "#203031"},
+        {"selfImageStrengthBorder", "#3C5859"},
+        {"selfImageStrengthAccent", "#A4CEC4"},
+        {"selfImageStrengthHover", "#2E4444"},
+        {"selfImageWeaknessSurface", "#312629"},
+        {"selfImageWeaknessBorder", "#604348"},
+        {"selfImageWeaknessAccent", "#DCB0B5"},
+        {"selfImageWeaknessHover", "#48363B"},
         {"mediaInProgress", "#9DBFF2"},
         {"mediaCompleted", "#9DCCAE"},
         {"mediaWarning", "#E1BC84"},
@@ -1107,6 +1115,38 @@ const char searchField[] = R"(
         font-size: ${fontBody}px;
     }
     QLineEdit:focus { border-color: ${borderFocus}; }
+)";
+
+const char selfImage[] = R"(
+    QFrame#selfImagePanel {
+        background: ${surfaceRaised};
+        border: ${borderWidth}px solid ${borderSubtle};
+        border-radius: ${radiusLg}px;
+    }
+    QFrame#selfImagePanel[tone="strength"] {
+        background: ${selfImageStrengthSurface};
+        border-color: ${selfImageStrengthBorder};
+    }
+    QFrame#selfImagePanel[tone="weakness"] {
+        background: ${selfImageWeaknessSurface};
+        border-color: ${selfImageWeaknessBorder};
+    }
+    QFrame#selfImageEntry {
+        background: transparent;
+        border: ${borderWidth}px solid transparent;
+        border-radius: ${radiusMd}px;
+    }
+    QFrame#selfImageEntry[appearance="chip"] {
+        background: ${surfaceRaised};
+        border-color: ${borderSubtle};
+        border-radius: ${radiusLg}px;
+    }
+    QFrame#selfImageEntry[appearance="boundary"] { background: ${surfaceBase}; }
+    QFrame#selfImageEntry:hover { background: ${stateHover}; }
+    QFrame#selfImageEntry[tone="strength"]:hover { background: ${selfImageStrengthHover}; }
+    QFrame#selfImageEntry[tone="weakness"]:hover { background: ${selfImageWeaknessHover}; }
+    QFrame#selfImageEntry:focus { border-color: ${borderFocus}; }
+    QFrame#selfImageDivider { background: ${borderSubtle}; }
 )";
 
 const char sectionTabs[] = R"(
