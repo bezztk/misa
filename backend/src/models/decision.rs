@@ -1,10 +1,9 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
 
-#[derive(Clone, Copy, Default, Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionStatus {
-    #[default]
     Deliberating,
     Deferred,
     Decided,
@@ -20,6 +19,15 @@ impl DecisionStatus {
             Self::Decided => "decided",
             Self::Superseded => "superseded",
             Self::Abandoned => "abandoned",
+        }
+    }
+
+    pub fn can_set_manually(self, recorded: bool) -> bool {
+        match self {
+            Self::Deliberating | Self::Deferred => !recorded,
+            Self::Decided => false,
+            Self::Superseded => recorded,
+            Self::Abandoned => true,
         }
     }
 }
@@ -44,12 +52,24 @@ pub struct DecisionDraft {
     pub uncertainties: Option<String>,
     pub deadline: Option<NaiveDate>,
     pub emotional_state: Option<String>,
-    #[serde(default)]
-    pub status: DecisionStatus,
+    pub status: Option<DecisionStatus>,
+    #[serde(flatten)]
+    pub resolution: DecisionResolution,
+}
+
+#[derive(Deserialize)]
+pub struct DecisionResolution {
     pub selected_alternative_id: Option<i32>,
     pub rationale: Option<String>,
     pub accepted_drawbacks: Option<String>,
     pub remaining_doubts: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct RecordDecision {
+    #[serde(flatten)]
+    pub resolution: DecisionResolution,
+    pub decided_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize)]
@@ -81,12 +101,4 @@ pub struct ForecastEvaluation {
     pub actual_development: Option<String>,
     pub assessment: Option<String>,
     pub evaluated_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Deserialize)]
-pub struct DecisionRetrospective {
-    pub actual_outcome: Option<String>,
-    pub overlooked: Option<String>,
-    pub outcome_satisfaction: Option<String>,
-    pub lessons: Option<String>,
 }

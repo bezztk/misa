@@ -1726,20 +1726,6 @@ CREATE TABLE decision_forecasts
 );
 CREATE INDEX idx_decision_forecasts_decision ON decision_forecasts (decision_id, id);
 
-CREATE TABLE decision_retrospectives
-(
-    id                      INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    decision_id             INT NOT NULL REFERENCES decisions (entity_id) ON DELETE CASCADE,
-    reviewed_at             timestamptz NOT NULL,
-    actual_outcome          text,
-    overlooked              text,
-    unexpected_consequences text,
-    decision_quality        text,
-    outcome_satisfaction    text,
-    would_decide_again      text,
-    lessons                 text
-);
-CREATE INDEX idx_decision_retrospectives_decision ON decision_retrospectives (decision_id, reviewed_at, id);
 --endregion
 
 CREATE TABLE expression_types

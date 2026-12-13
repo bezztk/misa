@@ -3,17 +3,20 @@
 #include "CommentUi.h"
 #include "DateTimePicker.h"
 #include "DialogUtils.h"
+#include "ExpansionButton.h"
+#include "FlowLayout.h"
+#include "ListUi.h"
 #include "Theme.h"
 #include "UiLocale.h"
-#include "WorkspaceSplitter.h"
 #include "../api/ApiClient.h"
 #include "resources/Icons.h"
 
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
-#include <QGroupBox>
+#include <QGridLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
@@ -21,20 +24,23 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QScrollArea>
-#include <QSignalBlocker>
+#include <QScrollBar>
 #include <QSpinBox>
-#include <QTabBar>
-#include <QTabWidget>
+#include <QStackedWidget>
+#include <QStyledItemDelegate>
 #include <QTextDocument>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <span>
+#include <string_view>
 
 namespace {
-constexpr int TitleRole = Qt::UserRole + 1;
+constexpr int SummaryRole = Qt::UserRole + 1;
 
 enum class FieldKind { Markdown, Line, Percent, Date, Time };
 
@@ -84,12 +90,6 @@ constexpr Field evaluationFields[] = {
     {"assessment", "Bewertung des Eintretens"},
     {"evaluated_at", "Bewertungszeitpunkt", FieldKind::Time},
 };
-constexpr Field retrospectiveFields[] = {
-    {"actual_outcome", "Was ist tatsächlich eingetreten?"},
-    {"overlooked", "Was habe ich übersehen?"},
-    {"outcome_satisfaction", "Wie zufrieden bin ich mit dem Ergebnis?"},
-    {"lessons", "Was habe ich daraus gelernt?"},
-};
 
 using Choices = QList<std::pair<QString, QJsonValue>>;
 
@@ -120,12 +120,48 @@ QString timestamp(const QJsonValue &value) {
     return germanUiLocale().toString(dateTime(value), "dd.MM.yyyy, HH:mm");
 }
 
-QString markdownHtml(const QString &source) {
-    QTextDocument document;
+QString deadlineText(const QJsonObject &decision) {
+    const auto date = QDate::fromString(decision["deadline"].toString(), Qt::ISODate);
+    return germanUiLocale().toString(date, "dd.MM.yyyy");
+}
+
+bool hasRecordedDecision(const QJsonObject &decision) {
+    return decision["recorded_at"].isString();
+}
+
+Choices manualStatusChoices(const bool recorded) {
+    auto choices = statusChoices;
+    choices.removeIf([recorded](const Choices::value_type &choice) {
+        const auto status = choice.second.toString();
+        return status == "decided" || (recorded ? status == "deliberating" || status == "deferred"
+                                                 : status == "superseded");
+    });
+    return choices;
+}
+
+QString statusSummary(const QJsonObject &decision, const bool showAllDates) {
+    auto text = choiceText(statusChoices, decision["status"]);
+    const bool recorded = hasRecordedDecision(decision);
+    const auto deadline = deadlineText(decision);
+    const auto decidedAt = dateTime(decision["decided_at"]);
+    if (recorded && decidedAt.isValid()) {
+        const auto date = germanUiLocale().toString(decidedAt, showAllDates ? "dd.MM.yyyy" : "dd.MM.yyyy, HH:mm");
+        text += decision["status"].toString() == "decided" ? " am " + date : " · entschieden am " + date;
+    }
+    if ((showAllDates || !recorded) && !deadline.isEmpty()) text += " · Frist bis " + deadline;
+    return text;
+}
+
+void setMarkdown(QTextDocument &document, const QString &source) {
     QTextDocument::MarkdownFeatures features = QTextDocument::MarkdownDialectGitHub;
     features |= QTextDocument::MarkdownNoHTML;
     document.setMarkdown(source, features);
-    return document.toHtml();
+}
+
+QString markdownSummary(const QString &source) {
+    QTextDocument document;
+    setMarkdown(document, source);
+    return document.toPlainText().simplified();
 }
 
 QLabel *textLabel(const QString &text, QWidget *parent) {
@@ -140,7 +176,9 @@ QLabel *markdownLabel(const QString &text, QWidget *parent) {
     auto *label = textLabel({}, parent);
     label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     label->setTextFormat(Qt::RichText);
-    label->setText(markdownHtml(text));
+    QTextDocument document;
+    setMarkdown(document, text);
+    label->setText(document.toHtml());
     return label;
 }
 
@@ -161,33 +199,138 @@ QPushButton *actionButton(QBoxLayout &layout, const QString &text, const std::fu
     return button;
 }
 
-void showField(QVBoxLayout &layout, const QString &label, const QString &value, const bool markdown = false) {
-    if (value.trimmed().isEmpty()) return;
-    auto *caption = textLabel(label, layout.parentWidget());
-    QFont font = caption->font();
-    font.setBold(true);
-    caption->setFont(font);
-    layout.addWidget(caption);
-    layout.addWidget(markdown ? markdownLabel(value, layout.parentWidget()) : textLabel(value, layout.parentWidget()));
+QString fieldText(const QJsonObject &data, const Field &field) {
+    const QJsonValue value = data[field.key];
+    if (value.isNull() || value.isUndefined()) return {};
+    if (field.kind == FieldKind::Percent) return QString::number(value.toInt()) + " %";
+    if (field.kind == FieldKind::Date) return germanUiLocale().toString(QDate::fromString(value.toString(), Qt::ISODate));
+    if (field.kind == FieldKind::Time) return timestamp(value);
+    return value.toString();
+}
+
+bool hasFields(const QJsonObject &data, const std::span<const Field> fields) {
+    return std::ranges::any_of(fields, [&data](const Field &field) {
+        return !fieldText(data, field).trimmed().isEmpty();
+    });
 }
 
 void showFields(QVBoxLayout &layout, const QJsonObject &data, const std::span<const Field> fields) {
+    auto *grid = new QGridLayout;
+    grid->setColumnStretch(1, 1);
+    grid->setHorizontalSpacing(Theme::metric("spaceLg"));
+    grid->setVerticalSpacing(Theme::metric("spaceMd"));
+    int row = 0;
+    auto *parent = layout.parentWidget();
     for (const auto &field : fields) {
-        const QJsonValue value = data[field.key];
-        if (value.isNull() || value.isUndefined()) continue;
-        QString text = value.toString();
-        if (field.kind == FieldKind::Percent) text = QString::number(value.toInt()) + " %";
-        if (field.kind == FieldKind::Date) text = germanUiLocale().toString(QDate::fromString(text, Qt::ISODate));
-        if (field.kind == FieldKind::Time) text = timestamp(value);
-        showField(layout, field.label, text, field.kind == FieldKind::Markdown);
+        const auto text = fieldText(data, field);
+        if (text.trimmed().isEmpty()) continue;
+        auto *caption = textLabel(field.label, parent);
+        caption->setMaximumWidth(200);
+        caption->setStyleSheet(Theme::style("color: ${textSecondary}; font-weight: ${fontWeightEmphasis};"));
+        auto *value = field.kind == FieldKind::Markdown ? markdownLabel(text, parent) : textLabel(text, parent);
+        grid->addWidget(caption, row, 0, Qt::AlignTop);
+        grid->addWidget(value, row++, 1, Qt::AlignTop);
     }
+    if (row) layout.addLayout(grid);
+    else delete grid;
 }
 
-QVBoxLayout *entryGroup(QVBoxLayout &section, QString title) {
-    // Group box titles interpret ampersands as mnemonics.
-    auto *box = new QGroupBox(title.replace('&', "&&"), section.parentWidget());
-    section.addWidget(box);
-    return new QVBoxLayout(box);
+void addDivider(QVBoxLayout &layout) {
+    auto *line = new QFrame(layout.parentWidget());
+    line->setFixedHeight(Theme::metric("borderWidth"));
+    line->setStyleSheet(Theme::style("background: ${borderSubtle};"));
+    layout.addWidget(line);
+}
+
+QHBoxLayout &addSectionHeading(QVBoxLayout &layout, const QString &title) {
+    auto *row = new QHBoxLayout;
+    layout.addLayout(row);
+    auto *label = textLabel(title, layout.parentWidget());
+    label->setStyleSheet(Theme::style("font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};"));
+    row->addWidget(label, 1);
+    return *row;
+}
+
+ElidedLabel *summaryLabel(const QString &text, QWidget *parent) {
+    auto *label = new ElidedLabel(text, parent);
+    label->setStyleSheet(Theme::style("color: ${textSecondary};"));
+    label->setToolTip(text);
+    return label;
+}
+
+class DecisionListDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override { return {0, 52}; }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        painter->save();
+        painter->setClipRect(option.rect);
+        paintListItemState(*painter, option.rect, option);
+        const int inset = Theme::metric("spaceXl");
+        auto line = option.rect.adjusted(inset, Theme::metric("spaceXs"), -inset, -Theme::metric("spaceXs"));
+        line.setHeight(line.height() / 2);
+        auto font = option.font;
+        font.setPixelSize(Theme::metric("fontBody"));
+        font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        painter->setFont(font);
+        painter->setPen(option.palette.text().color());
+        painter->drawText(line, Qt::AlignVCenter,
+                          QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, line.width()));
+        line.translate(0, line.height());
+        font.setPixelSize(Theme::metric("fontCaption"));
+        font.setWeight(QFont::Normal);
+        painter->setFont(font);
+        painter->setPen(Theme::color("textSecondary"));
+        painter->drawText(line, Qt::AlignVCenter, QFontMetrics(font).elidedText(
+            index.data(SummaryRole).toString(), Qt::ElideRight, line.width()));
+        painter->restore();
+    }
+};
+
+class AlternativeCard final : public QPushButton {
+public:
+    AlternativeCard(const QString &name, const QStringList &summary, const bool chosen, QWidget *parent)
+        : QPushButton(parent) {
+        setCheckable(true);
+        setCursor(Qt::PointingHandCursor);
+        setAccessibleName(chosen ? name + " · Gewählte Alternative" : name);
+        setAccessibleDescription(summary.join('\n'));
+        setToolTip(name + (summary.isEmpty() ? QString{} : "\n" + summary.join('\n')));
+        setProperty("chosen", chosen);
+        setStyleSheet(Theme::style(R"(
+            QPushButton { background: ${surfaceRaised}; border: 1px solid ${borderSubtle}; }
+            QPushButton:hover { background: ${stateHover}; }
+            QPushButton:checked { background: ${stateSelected}; }
+            QPushButton[chosen="true"], QPushButton:focus { border-color: ${borderFocus}; }
+        )"));
+        auto *layout = new QVBoxLayout(this);
+        layout->setSpacing(Theme::metric("spaceXs"));
+        const auto label = [this, layout](const QString &text, const bool primary) {
+            auto *result = summaryLabel(text, this);
+            if (primary) result->setStyleSheet(Theme::style("font-weight: ${fontWeightEmphasis};"));
+            result->setAttribute(Qt::WA_TransparentForMouseEvents);
+            layout->addWidget(result);
+        };
+        label(chosen ? name + " · Gewählt" : name, true);
+        for (const auto &line : summary) label(line, false);
+        layout->addStretch(1);
+    }
+
+    QSize sizeHint() const override { return {260, 88}; }
+    QSize minimumSizeHint() const override { return {0, sizeHint().height()}; }
+};
+
+QStringList alternativeSummary(const QJsonObject &alternative) {
+    QStringList lines;
+    for (const auto &field : std::span{alternativeFields}.subspan(1)) {
+        const auto text = markdownSummary(alternative[field.key].toString());
+        if (text.isEmpty()) continue;
+        lines.append(field.key == std::string_view("description") ? text : QString(field.label) + " · " + text);
+        if (lines.size() == 2) break;
+    }
+    return lines;
 }
 
 QString decisionPath(const int id) {
@@ -210,8 +353,13 @@ public:
     explicit DecisionJournalForm(const QString &title, QWidget *parent) : QDialog(parent) {
         setWindowTitle(title);
         layout = new QVBoxLayout(this);
-        tabs = new QTabWidget(this);
-        layout->addWidget(tabs, 1);
+        QWidget *content;
+        scroll = scrollPage(this, content);
+        fields = new QVBoxLayout(content);
+        fields->setContentsMargins(0, 0, Theme::metric("spaceSm"), 0);
+        fields->setAlignment(Qt::AlignTop);
+        fields->setSpacing(Theme::metric("spaceLg"));
+        layout->addWidget(scroll, 1);
         message = textLabel({}, this);
         message->hide();
         layout->addWidget(message);
@@ -221,16 +369,12 @@ public:
         connect(buttons, &QDialogButtonBox::rejected, this, &DecisionJournalForm::reject);
     }
 
-    QFormLayout &addPage(const QString &name) {
-        QWidget *content;
-        auto *page = scrollPage(tabs, content);
-        tabs->addTab(page, name);
-        tabs->tabBar()->setVisible(tabs->count() > 1);
-        auto *form = new QFormLayout(content);
+    QFormLayout &addSection(const QString &title = {}) {
+        if (!title.isEmpty()) addSectionHeading(*fields, title);
+        auto *form = new QFormLayout;
         form->setRowWrapPolicy(QFormLayout::WrapAllRows);
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-        form->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceMd"),
-                                 Theme::metric("spaceMd"), Theme::metric("spaceMd"));
+        fields->addLayout(form);
         return *form;
     }
 
@@ -249,6 +393,12 @@ public:
         }
         form.addRow(label, combo);
         readers.append({key, [combo] { return combo->currentData().value<QJsonValue>(); }});
+    }
+
+    void addDecisionTime(QFormLayout &form) {
+        auto *editor = new DateTimeButton("Entscheidungszeitpunkt", QDateTime::currentDateTime(), form.parentWidget());
+        form.addRow("Entscheidungszeitpunkt", editor);
+        readers.append({"decided_at", [editor] { return QJsonValue(editor->dateTime().toUTC().toString(Qt::ISODateWithMs)); }});
     }
 
     QJsonObject values() const {
@@ -270,7 +420,7 @@ public:
         if (buttons->isEnabled()) QDialog::reject();
     }
 
-    QTabWidget *tabs;
+    QScrollArea *scroll;
     QDialogButtonBox *buttons;
 
 private:
@@ -338,6 +488,7 @@ private:
     }
 
     QVBoxLayout *layout;
+    QVBoxLayout *fields;
     QLabel *message;
     QList<std::pair<QString, std::function<QJsonValue()>>> readers;
 };
@@ -346,42 +497,68 @@ DecisionJournalView::DecisionJournalView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto *splitter = new WorkspaceSplitter(Qt::Horizontal, this);
-    layout->addWidget(splitter);
+    pages = new QStackedWidget(this);
+    layout->addWidget(pages);
 
-    auto *overview = new QWidget(splitter);
+    overview = new QWidget(pages);
     auto *overviewLayout = new QVBoxLayout(overview);
+    overviewLayout->setContentsMargins(0, 0, 0, 0);
     listMessage = textLabel({}, overview);
     listMessage->hide();
     overviewLayout->addWidget(listMessage);
     list = new QListWidget(overview);
     list->setAccessibleName("Entscheidungen");
     list->setContextMenuPolicy(Qt::CustomContextMenu);
-    list->setWordWrap(true);
+    list->setMouseTracking(true);
+    list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setStyleSheet(Theme::style(Theme::flatList));
+    list->setItemDelegate(new DecisionListDelegate(list));
     overviewLayout->addWidget(list, 1);
+    pages->addWidget(overview);
 
-    detail = new QWidget(splitter);
+    detail = new QWidget(pages);
     auto *detailLayout = new QVBoxLayout(detail);
-    heading = textLabel({}, detail);
-    auto font = heading->font();
-    font.setBold(true);
-    font.setPointSizeF(font.pointSizeF() * 1.25);
-    heading->setFont(font);
-    detailLayout->addWidget(heading);
+    detailLayout->setContentsMargins(0, 0, 0, 0);
+    detailLayout->setSpacing(0);
+    auto *header = new QWidget(detail);
+    auto *headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(Theme::metric("spaceXl"), Theme::metric("spaceMd"),
+                                     Theme::metric("spaceXl"), Theme::metric("spaceMd"));
+    auto *back = new QToolButton(header);
+    back->setIcon(Icons::get(Icons::ChevronLeft));
+    back->setIconSize(Theme::iconSize("iconStandard"));
+    back->setStyleSheet(Theme::style(Theme::flatToolButton));
+    back->setAccessibleName("Zurück zur Liste");
+    back->setToolTip("Zurück zur Liste");
+    headerLayout->addWidget(back);
+    connect(back, &QToolButton::clicked, this, &DecisionJournalView::showOverview);
+    heading = textLabel({}, header);
+    heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    heading->setStyleSheet(Theme::style("font-size: ${fontHeading}px; font-weight: ${fontWeightEmphasis};"));
+    headerLayout->addWidget(heading, 1);
+    statusLabel = textLabel({}, header);
+    statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    statusLabel->setMaximumWidth(260);
+    statusLabel->setStyleSheet(Theme::style("color: ${textSecondary};"));
+    headerLayout->addWidget(statusLabel);
+    recordButton = actionButton(*headerLayout, "Entscheidung treffen", [this] { recordDecision(currentDecision); });
+    actionsButton = new QToolButton(header);
+    actionsButton->setText("Aktionen");
+    actionsButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    actionsButton->setPopupMode(QToolButton::InstantPopup);
+    actionsMenu = new QMenu(actionsButton);
+    actionsButton->setMenu(actionsMenu);
+    headerLayout->addWidget(actionsButton);
+    detailLayout->addWidget(header);
+    addDivider(*detailLayout);
     detailMessage = textLabel({}, detail);
+    detailMessage->setMargin(Theme::metric("spaceXl"));
     detailLayout->addWidget(detailMessage);
-    tabs = new QTabWidget(detail);
-    detailLayout->addWidget(tabs, 1);
-    splitter->addWidget(overview);
-    splitter->addWidget(detail);
-    splitter->setCollapsible(0, false);
-    splitter->setCollapsible(1, false);
-    splitter->setStretchFactor(1, 1);
-    splitter->setSizes({280, 760});
-    detail->hide();
+    QWidget *placeholder;
+    detailScroll = scrollPage(detail, placeholder);
+    detailLayout->addWidget(detailScroll, 1);
+    pages->addWidget(detail);
 
-    connect(tabs, &QTabWidget::currentChanged, this, [this](const int index) { currentTab = index; });
     const auto openItem = [this](const QListWidgetItem *item) {
         const int id = item->data(Qt::UserRole).toInt();
         if (id != currentId) loadDecision(id);
@@ -392,14 +569,15 @@ DecisionJournalView::DecisionJournalView(ApiClient &apiClient, QWidget *parent)
 }
 
 void DecisionJournalView::showOverview() {
-    list->setCurrentRow(-1);
-    loadDecision(0);
+    ++detailRequest;
+    currentId = 0;
+    pages->setCurrentWidget(overview);
     loadList();
 }
 
 void DecisionJournalView::createDecision() {
     openForm("Neue Entscheidung", {}, "POST", [](DecisionJournalForm &form) {
-        form.addFields(form.addPage("Entscheidung"), {}, titleFields);
+        form.addFields(form.addSection(), {}, titleFields);
         form.buttons->button(QDialogButtonBox::Save)->setText("Erstellen");
         form.resize(520, 200);
     }, {"title"}, true);
@@ -415,6 +593,9 @@ void DecisionJournalView::loadList() {
                 listMessage->show();
                 return;
             }
+            const auto *selected = list->currentItem();
+            const int selectedId = selected ? selected->data(Qt::UserRole).toInt() : 0;
+            const int scroll = list->verticalScrollBar()->value();
             list->clear();
             const auto decisions = response.array();
             listMessage->setText("Noch keine Entscheidungen vorhanden.");
@@ -422,13 +603,17 @@ void DecisionJournalView::loadList() {
             for (const auto &value : decisions) {
                 const auto decision = value.toObject();
                 const auto title = decision["title"].toString();
-                const auto status = choiceText(statusChoices, decision["status"]);
+                const auto summary = statusSummary(decision, true);
                 const auto id = decision["entity_id"].toInt();
-                auto *item = new QListWidgetItem(title + '\n' + status, list);
+                auto *item = new QListWidgetItem(title, list);
                 item->setData(Qt::UserRole, id);
-                item->setData(TitleRole, title);
-                if (id == currentId) list->setCurrentItem(item);
+                item->setData(SummaryRole, summary);
+                item->setData(Qt::AccessibleTextRole, title + "\n" + summary);
+                item->setToolTip(title + "\n" + summary);
+                if (id == selectedId) list->setCurrentItem(item);
             }
+            list->doItemsLayout();
+            list->verticalScrollBar()->setValue(scroll);
         });
 }
 
@@ -437,11 +622,14 @@ void DecisionJournalView::showCommentMenu(const QPoint &position) {
     if (!item) return;
 
     const int id = item->data(Qt::UserRole).toInt();
-    const auto title = item->data(TitleRole).toString();
+    const auto title = item->text();
     QMenu menu(this);
     const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
     if (menu.exec(list->viewport()->mapToGlobal(position)) != comments) return;
+    openComments(id, title);
+}
 
+void DecisionJournalView::openComments(const int id, const QString &title) {
     apiClient.getEntityComments(id, *this, [this, id, title](std::vector<Comment> values) {
         showCommentsDialog(this, apiClient, id, "Kommentare – " + title, values);
     });
@@ -449,177 +637,266 @@ void DecisionJournalView::showCommentMenu(const QPoint &position) {
 
 void DecisionJournalView::loadDecision(const int id) {
     const auto request = ++detailRequest;
-    if (id != currentId) currentTab = 0;
+    if (id != currentId) {
+        expandedAlternativeId = 0;
+        expandedForecasts.clear();
+        currentDecision = {};
+        heading->clear();
+        statusLabel->clear();
+        actionsButton->hide();
+        recordButton->hide();
+        detailScroll->hide();
+        detailScroll->verticalScrollBar()->setValue(0);
+        detailMessage->setText("Entscheidung wird geladen …");
+        detailMessage->show();
+    }
     currentId = id;
-    clearDecision(id ? QStringLiteral("Entscheidung wird geladen …") : QString{});
-    detail->setVisible(id != 0);
-    if (!id) return;
+    pages->setCurrentWidget(detail);
     apiClient.requestDecisionJournal(decisionPath(id), "GET", {}, *this,
         [this, request](const bool ok, int, const QJsonDocument &response) {
             if (request != detailRequest) return;
             if (!ok || !response.isObject()) {
-                currentId = 0;
-                clearDecision("Die Entscheidung konnte nicht geladen werden.");
+                detailMessage->setText("Die Entscheidung konnte nicht geladen werden.");
+                detailMessage->show();
                 return;
             }
             showDecision(response.object());
         });
 }
 
-void DecisionJournalView::clearDecision(const QString &message) {
-    const QSignalBlocker block(tabs);
-    while (tabs->count()) {
-        auto *page = tabs->widget(0);
-        tabs->removeTab(0);
-        page->deleteLater();
-    }
-    heading->hide();
-    tabs->hide();
-    detailMessage->setText(message);
-    detailMessage->setVisible(!message.isEmpty());
-}
-
 void DecisionJournalView::showDecision(const QJsonObject &decision) {
-    const QSignalBlocker block(tabs);
-    const bool recorded = decision["recorded_at"].isString();
+    currentDecision = decision;
+    const bool recorded = hasRecordedDecision(decision);
+    const auto title = decision["title"].toString();
     const auto alternatives = decision["alternatives"].toArray();
-    heading->setText(decision["title"].toString());
-    heading->show();
+    const auto forecasts = decision["forecasts"].toArray();
+    const int chosenId = recorded ? decision["selected_alternative_id"].toInt() : 0;
+    heading->setText(title);
+    statusLabel->setText(statusSummary(decision, false));
     detailMessage->hide();
+    recordButton->setVisible(!recorded);
 
-    const auto page = [this](const QString &title) {
-        QWidget *content;
-        auto *scroll = scrollPage(tabs, content);
-        tabs->addTab(scroll, title);
-        auto *layout = new QVBoxLayout(content);
-        layout->setSpacing(Theme::metric("spaceMd"));
-        return layout;
-    };
-    const auto row = [](QVBoxLayout &layout) {
-        auto *group = new QWidget(layout.parentWidget());
-        auto *actions = new QHBoxLayout(group);
-        actions->setContentsMargins(0, 0, 0, 0);
-        actions->addStretch(1);
-        layout.addWidget(group);
-        return actions;
-    };
-
-    auto *basis = page("Entscheidungsfindung");
-    auto *basisActions = row(*basis);
-    if (recorded) {
-        actionButton(*basisActions, "Status ändern", [this, decision] { editStatus(decision); });
-    } else {
-        actionButton(*basisActions, "Entwurf bearbeiten", [this, decision] { editDraft(decision, false); });
-    }
-    showField(*basis, "Status", choiceText(statusChoices, decision["status"]));
-    showFields(*basis, decision, basisFields);
-    basis->addStretch();
-
-    auto *alternativesPage = page("Alternativen");
+    const int id = currentId;
+    actionsMenu->clear();
     if (!recorded) {
-        actionButton(*row(*alternativesPage), "Alternative hinzufügen", [this] { editChild("alternatives"); });
-    }
-    if (alternatives.isEmpty()) {
-        alternativesPage->addWidget(textLabel("Keine Alternativen erfasst.", alternativesPage->parentWidget()));
-    }
-    for (const auto &value : alternatives) {
-        const auto alternative = value.toObject();
-        auto *entry = entryGroup(*alternativesPage, alternative["name"].toString());
-        showFields(*entry, alternative, std::span{alternativeFields}.subspan(1));
-        if (!recorded) {
-            auto *actions = row(*entry);
-            actionButton(*actions, "Bearbeiten", [this, alternative] { editChild("alternatives", alternative); });
-            actionButton(*actions, "Entfernen", [this, alternative] {
-                removeChild("alternatives", alternative["id"].toInt());
-            });
+        actionsMenu->addAction(Icons::get(Icons::Edit), "Entwurf bearbeiten", this,
+                               [this, decision] { editDraft(decision); });
+        if (alternatives.isEmpty()) {
+            actionsMenu->addAction(Icons::get(Icons::Add), "Alternative hinzufügen", this,
+                                   [this] { editChild("alternatives"); });
         }
     }
-    alternativesPage->addStretch();
+    if (forecasts.isEmpty()) {
+        actionsMenu->addAction(Icons::get(Icons::Add), "Prognose hinzufügen", this,
+                               [this] { editChild("forecasts"); });
+    }
+    actionsMenu->addAction("Status ändern", this, [this, decision] { editStatus(decision); });
+    actionsMenu->addAction(Icons::get(Icons::Comments), "Kommentare", this,
+                           [this, id, title] { openComments(id, title); });
+    actionsButton->show();
 
-    auto *resolution = page("Beschluss");
+    const int scroll = detailScroll->verticalScrollBar()->value();
+    auto *content = new QWidget;
+    auto *layout = new QVBoxLayout(content);
+    const int margin = Theme::metric("spaceXl");
+    layout->setContentsMargins(margin, Theme::metric("spaceLg"), margin, margin);
+    layout->setSpacing(Theme::metric("spaceMd"));
+
+    auto basis = decision;
+    if (!recorded) basis.remove("deadline");
+    if (hasFields(basis, basisFields)) {
+        addSectionHeading(*layout, "Entscheidungsfindung");
+        showFields(*layout, basis, basisFields);
+    }
+
+    if (!alternatives.isEmpty()) showAlternatives(*layout, alternatives, recorded, chosenId);
+
     if (recorded) {
-        showField(*resolution, "Entscheidungszeitpunkt", timestamp(decision["decided_at"]));
-    } else {
-        auto *actions = row(*resolution);
-        actionButton(*actions, "Entwurf bearbeiten", [this, decision] { editDraft(decision, false); });
-        actionButton(*actions, "Beschluss festhalten", [this, decision] { editDraft(decision, true); });
+        auto resolution = decision;
+        if (chosenId) {
+            resolution["chosen_name"] = choiceText(alternativeChoices(alternatives), decision["selected_alternative_id"]);
+        }
+        constexpr Field displayedResolution[] = {
+            {"chosen_name", "Gewählte Alternative", FieldKind::Line},
+            resolutionFields[0], resolutionFields[1], resolutionFields[2],
+        };
+        if (hasFields(resolution, displayedResolution)) {
+            if (layout->count()) addDivider(*layout);
+            addSectionHeading(*layout, "Beschluss");
+            showFields(*layout, resolution, displayedResolution);
+        }
     }
-    if (decision["selected_alternative_id"].isDouble()) {
-        showField(*resolution, "Gewählte Alternative",
-                  choiceText(alternativeChoices(alternatives), decision["selected_alternative_id"]));
-    }
-    showFields(*resolution, decision, resolutionFields);
-    resolution->addStretch();
 
-    auto *forecasts = page("Prognosen");
-    actionButton(*row(*forecasts), "Prognose hinzufügen", [this] { editChild("forecasts"); });
-    if (decision["forecasts"].toArray().isEmpty()) {
-        forecasts->addWidget(textLabel("Keine Prognosen erfasst.", forecasts->parentWidget()));
+    if (!forecasts.isEmpty()) showForecasts(*layout, forecasts, recorded);
+    layout->addStretch(1);
+    detailScroll->setWidget(content);
+    detailScroll->show();
+    layout->activate();
+    detailScroll->verticalScrollBar()->setValue(scroll);
+}
+
+void DecisionJournalView::showAlternatives(QVBoxLayout &layout, const QJsonArray &alternatives,
+                                           const bool recorded, const int chosenId) {
+    if (layout.count()) addDivider(layout);
+    auto &heading = addSectionHeading(layout, "Alternativen");
+    if (!recorded) actionButton(heading, "Alternative hinzufügen", [this] { editChild("alternatives"); });
+
+    auto *parent = layout.parentWidget();
+    auto *cards = new QWidget(parent);
+    auto *flow = new FlowLayout(cards);
+    flow->setSpacing(Theme::metric("spaceMd"));
+    layout.addWidget(cards);
+    auto *group = new QButtonGroup(cards);
+    group->setExclusive(false);
+
+    for (const auto &value : alternatives) {
+        const auto alternative = value.toObject();
+        const int id = alternative["id"].toInt();
+        const auto name = alternative["name"].toString();
+        const auto summary = alternativeSummary(alternative);
+        auto *card = new AlternativeCard(name, summary, id == chosenId, cards);
+        flow->addWidget(card);
+        const auto fields = std::span{alternativeFields}.subspan(1);
+        if (recorded && !hasFields(alternative, fields)) {
+            card->setCheckable(false);
+            card->unsetCursor();
+            continue;
+        }
+        group->addButton(card, id);
+
+        auto *panel = new QWidget(parent);
+        auto *panelLayout = new QVBoxLayout(panel);
+        panelLayout->setContentsMargins(0, 0, 0, 0);
+        auto &panelHeading = addSectionHeading(*panelLayout, name);
+        if (!recorded) {
+            actionButton(panelHeading, "Bearbeiten", [this, alternative] { editChild("alternatives", alternative); });
+            actionButton(panelHeading, "Entfernen", [this, id] { removeChild("alternatives", id); });
+        }
+        showFields(*panelLayout, alternative, fields);
+        layout.addWidget(panel);
+        connect(card, &QPushButton::toggled, panel, &QWidget::setVisible);
+        card->setChecked(id == expandedAlternativeId);
+        panel->setVisible(card->isChecked());
     }
-    for (const auto &value : decision["forecasts"].toArray()) {
-        const auto forecast = value.toObject();
-        QString caption = "Erfasst am " + timestamp(forecast["created_at"]);
-        if (forecast["after_record"].toBool()) caption += " · nach dem Beschluss erfasst";
-        auto *entry = entryGroup(*forecasts, caption);
-        showFields(*entry, forecast, forecastFields);
-        showFields(*entry, forecast, evaluationFields);
-        auto *actions = row(*entry);
+
+    connect(group, &QButtonGroup::idClicked, this, [this, group](const int id) {
+        expandedAlternativeId = group->button(id)->isChecked() ? id : 0;
+        for (auto *button : group->buttons()) {
+            if (group->id(button) != id) button->setChecked(false);
+        }
+    });
+}
+
+void DecisionJournalView::showForecasts(QVBoxLayout &layout, const QJsonArray &forecasts, const bool recorded) {
+    if (layout.count()) addDivider(layout);
+    auto &heading = addSectionHeading(layout, "Prognosen");
+    actionButton(heading, "Prognose hinzufügen", [this] { editChild("forecasts"); });
+    auto *parent = layout.parentWidget();
+
+    for (qsizetype i = 0; i < forecasts.size(); ++i) {
+        const auto forecast = forecasts[i].toObject();
+        const int id = forecast["id"].toInt();
         const bool evaluated = forecast["evaluated_at"].isString();
+        const bool expanded = expandedForecasts.contains(id);
+        const auto expected = markdownSummary(forecast["expected_development"].toString());
+
+        auto *row = new QHBoxLayout;
+        auto *expand = new ExpansionButton(expected, expanded, parent);
+        row->addWidget(expand, 0, Qt::AlignTop);
+        auto *summary = new QVBoxLayout;
+        summary->setSpacing(Theme::metric("spaceXs"));
+        row->addLayout(summary, 1);
+        layout.addLayout(row);
+
+        auto *primary = new ElidedLabel(expected, parent);
+        primary->setToolTip(expected);
+        primary->setStyleSheet(Theme::style("font-weight: ${fontWeightEmphasis};"));
+        summary->addWidget(primary);
+        QStringList metadata;
+        if (forecast["probability"].isDouble()) {
+            metadata.append(QString::number(forecast["probability"].toInt()) + " % Wahrscheinlichkeit");
+        }
+        const auto horizon = forecast["time_horizon"].toString();
+        if (!horizon.isEmpty()) metadata.append("Zeithorizont " + horizon);
+        metadata.append(evaluated ? "Bewertet" : "Bewertung offen");
+        summary->addWidget(summaryLabel(metadata.join(" · "), parent));
+
+        const auto actual = markdownSummary(forecast["actual_development"].toString());
+        if (!actual.isEmpty()) {
+            auto *label = summaryLabel("Tatsächliche Entwicklung · " + actual, parent);
+            summary->addWidget(label);
+            label->setVisible(!expanded);
+            connect(expand, &QToolButton::toggled, label, [label](const bool open) { label->setVisible(!open); });
+        }
+
+        auto *panel = new QWidget(parent);
+        auto *panelLayout = new QVBoxLayout(panel);
+        panelLayout->setContentsMargins(Theme::metric("spaceXl"), 0, 0, 0);
+        auto data = forecast;
+        auto created = timestamp(forecast["created_at"]);
+        if (forecast["after_record"].toBool()) created += " · nach dem Beschluss";
+        data["created_display"] = created;
+        constexpr Field displayedForecast[] = {
+            forecastFields[0], forecastFields[1], evaluationFields[0], evaluationFields[1], evaluationFields[2],
+            {"created_display", "Erfasst am", FieldKind::Line},
+        };
+        showFields(*panelLayout, data, displayedForecast);
+        auto *actions = new QHBoxLayout;
+        panelLayout->addLayout(actions);
+        actions->addStretch(1);
         if (!recorded && !evaluated) {
             actionButton(*actions, "Erwartung bearbeiten", [this, forecast] { editChild("forecasts", forecast); });
-            actionButton(*actions, "Entfernen", [this, forecast] { removeChild("forecasts", forecast["id"].toInt()); });
+            actionButton(*actions, "Entfernen", [this, id] { removeChild("forecasts", id); });
         }
         actionButton(*actions, evaluated ? "Bewertung bearbeiten" : "Eintreten bewerten",
                      [this, forecast] { editChild("forecasts", forecast, true); });
+        layout.addWidget(panel);
+        panel->setVisible(expanded);
+        connect(expand, &QToolButton::toggled, panel, &QWidget::setVisible);
+        connect(expand, &QToolButton::toggled, this, [this, id](const bool open) {
+            if (open) expandedForecasts.insert(id);
+            else expandedForecasts.remove(id);
+        });
+        if (i + 1 < forecasts.size()) addDivider(layout);
     }
-    forecasts->addStretch();
-
-    auto *retrospectives = page("Retrospektiven");
-    if (recorded) {
-        actionButton(*row(*retrospectives), "Retrospektive hinzufügen", [this] { editChild("retrospectives"); });
-        if (decision["retrospectives"].toArray().isEmpty()) {
-            retrospectives->addWidget(textLabel("Keine Retrospektiven erfasst.", retrospectives->parentWidget()));
-        }
-    } else {
-        retrospectives->addWidget(textLabel("Retrospektiven sind nach dem Festhalten des Beschlusses verfügbar.",
-                                            retrospectives->parentWidget()));
-    }
-    for (const auto &value : decision["retrospectives"].toArray()) {
-        const auto review = value.toObject();
-        auto *entry = entryGroup(*retrospectives, timestamp(review["reviewed_at"]));
-        showFields(*entry, review, retrospectiveFields);
-    }
-    retrospectives->addStretch();
-
-    tabs->setCurrentIndex(currentTab);
-    tabs->show();
 }
 
-void DecisionJournalView::editDraft(const QJsonObject &decision, const bool record) {
-    const auto path = decisionPath(currentId) + (record ? "/record" : "");
-    const bool showResolution = record || currentTab == 2;
-    openForm(record ? "Beschluss festhalten" : "Entwurf bearbeiten", path, record ? "POST" : "PUT",
-        [decision, record, showResolution](DecisionJournalForm &form) {
-            auto &basis = form.addPage("Entscheidungsfindung");
+void DecisionJournalView::editDraft(const QJsonObject &decision) {
+    openForm("Entwurf bearbeiten", decisionPath(currentId), "PUT", [decision](DecisionJournalForm &form) {
+            auto &basis = form.addSection("Entscheidungsfindung");
             form.addFields(basis, decision, titleFields);
-            form.addChoice(basis, "status", "Status", statusChoices, decision["status"]);
-            if (record) {
-                form.explain("Beim Festhalten werden die Entscheidungsgrundlage, die Alternativen, der Beschluss "
-                             "und die bisherigen Erwartungen schreibgeschützt.");
-                form.buttons->button(QDialogButtonBox::Save)->setText("Beschluss festhalten");
-            }
             form.addFields(basis, decision, basisFields);
-            auto &resolution = form.addPage("Beschluss");
-            form.addChoice(resolution, "selected_alternative_id", "Gewählte Alternative",
-                           alternativeChoices(decision["alternatives"].toArray()), decision["selected_alternative_id"]);
+            auto &resolution = form.addSection("Beschluss vorbereiten");
+            const auto alternatives = decision["alternatives"].toArray();
+            if (!alternatives.isEmpty()) {
+                form.addChoice(resolution, "selected_alternative_id", "Gewählte Alternative",
+                               alternativeChoices(alternatives), decision["selected_alternative_id"]);
+            }
             form.addFields(resolution, decision, resolutionFields);
-            if (showResolution) form.tabs->setCurrentIndex(1);
         }, {"title"}, true);
+}
+
+void DecisionJournalView::recordDecision(const QJsonObject &decision) {
+    openForm("Entscheidung treffen", decisionPath(currentId) + "/record", "POST",
+        [decision](DecisionJournalForm &form) {
+            form.explain("Mit dem Beschluss wird die Entscheidung auf Entschieden gesetzt. "
+                         "Der Beschluss und seine Grundlage werden schreibgeschützt.");
+            auto &resolution = form.addSection();
+            const auto alternatives = decision["alternatives"].toArray();
+            if (!alternatives.isEmpty()) {
+                form.addChoice(resolution, "selected_alternative_id", "Gewählte Alternative",
+                               alternativeChoices(alternatives), decision["selected_alternative_id"]);
+            }
+            form.addFields(resolution, decision, resolutionFields);
+            form.addDecisionTime(resolution);
+            form.buttons->button(QDialogButtonBox::Save)->setText("Entscheidung treffen");
+        }, {}, true);
 }
 
 void DecisionJournalView::editStatus(const QJsonObject &decision) {
     openForm("Status ändern", decisionPath(currentId) + "/status", "PUT", [decision](DecisionJournalForm &form) {
-        form.addChoice(form.addPage("Status"), "status", "Status", statusChoices, decision["status"]);
+        form.addChoice(form.addSection(), "status", "Status", manualStatusChoices(hasRecordedDecision(decision)),
+                       decision["status"]);
         form.resize(520, 200);
     }, {}, true);
 }
@@ -630,24 +907,20 @@ void DecisionJournalView::editChild(const QString &section, const QJsonObject &e
     if (section == "alternatives") {
         openForm(id ? "Alternative bearbeiten" : "Alternative hinzufügen", path, id ? "PUT" : "POST",
             [entry](DecisionJournalForm &form) {
-                form.addFields(form.addPage("Alternative"), entry, alternativeFields);
+                form.addFields(form.addSection(), entry, alternativeFields);
             }, {"name"});
     } else if (section == "forecasts" && evaluate) {
         openForm("Eintreten bewerten", path + "/evaluation", "PUT", [entry](DecisionJournalForm &form) {
             if (!entry["evaluated_at"].isString()) {
                 form.explain("Mit der ersten Bewertung wird die ursprüngliche Erwartung festgehalten.");
             }
-            form.addFields(form.addPage("Bewertung"), entry, evaluationFields);
+            form.addFields(form.addSection(), entry, evaluationFields);
         }, {"actual_development", "assessment"});
     } else if (section == "forecasts") {
         openForm(id ? "Erwartung bearbeiten" : "Prognose hinzufügen", path, id ? "PUT" : "POST",
             [entry](DecisionJournalForm &form) {
-                form.addFields(form.addPage("Prognose"), entry, forecastFields);
+                form.addFields(form.addSection(), entry, forecastFields);
             }, {"expected_development"});
-    } else if (section == "retrospectives") {
-        openForm("Retrospektive hinzufügen", path, "POST", [](DecisionJournalForm &form) {
-            form.addFields(form.addPage("Retrospektive"), {}, retrospectiveFields);
-        });
     }
 }
 
@@ -656,10 +929,10 @@ void DecisionJournalView::removeChild(const QString &section, const int id) {
     if (QMessageBox::question(this, "Eintrag entfernen", prompt) != QMessageBox::Yes) return;
 
     const int decisionId = currentId;
-    tabs->setEnabled(false);
+    detailScroll->setEnabled(false);
     apiClient.requestDecisionJournal(childPath(decisionId, section, id), "DELETE", {}, *this,
         [this, decisionId](const bool ok, const int status, const QJsonDocument &) {
-            tabs->setEnabled(true);
+            detailScroll->setEnabled(true);
             if (!ok) {
                 QMessageBox::warning(this, "Eintrag entfernen", saveError(status));
                 return;
@@ -686,14 +959,14 @@ void DecisionJournalView::openForm(const QString &title, const QString &path, co
         }
         form.setMessage({});
         form.buttons->setEnabled(false);
-        form.tabs->setEnabled(false);
+        form.scroll->setEnabled(false);
         apiClient.requestDecisionJournal(path, method, values, form,
             [this, &form, path, decisionId, refreshList](const bool ok, const int status, const QJsonDocument &response) {
                 const int id = path.isEmpty() ? response.object()["id"].toInt() : decisionId;
                 if (!ok || !id) {
                     form.setMessage(saveError(status));
                     form.buttons->setEnabled(true);
-                    form.tabs->setEnabled(true);
+                    form.scroll->setEnabled(true);
                     return;
                 }
                 form.accept();

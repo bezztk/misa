@@ -3,8 +3,8 @@ use sqlx::{PgConnection, PgPool};
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::decision::{
-    DecisionAlternative, DecisionDraft, DecisionForecast, DecisionRetrospective, DecisionStatus,
-    ForecastEvaluation,
+    DecisionAlternative, DecisionDraft, DecisionForecast, DecisionStatus, ForecastEvaluation,
+    RecordDecision,
 };
 use crate::models::entity::EntityType;
 use crate::repositories::entity_repository;
@@ -12,8 +12,8 @@ use crate::repositories::entity_repository;
 pub async fn list(pool: &PgPool) -> Result<Vec<Value>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT to_jsonb(entry) FROM (
-             SELECT entity_id, title, status FROM decisions ORDER BY entity_id DESC
-         ) AS entry",
+             SELECT entity_id, title, status, deadline, decided_at, recorded_at FROM decisions
+         ) AS entry ORDER BY entry.entity_id DESC",
     )
     .fetch_all(pool)
     .await
@@ -26,9 +26,7 @@ pub async fn details(pool: &PgPool, id: i32) -> ApiResult<Value> {
                  FROM decision_alternatives a WHERE a.decision_id = d.entity_id), '[]'::jsonb),
              'forecasts', COALESCE((SELECT jsonb_agg(to_jsonb(f) || jsonb_build_object(
                      'after_record', COALESCE(f.created_at > d.recorded_at, false)) ORDER BY f.id)
-                 FROM decision_forecasts f WHERE f.decision_id = d.entity_id), '[]'::jsonb),
-             'retrospectives', COALESCE((SELECT jsonb_agg(r ORDER BY r.reviewed_at, r.id)
-                 FROM decision_retrospectives r WHERE r.decision_id = d.entity_id), '[]'::jsonb)
+                 FROM decision_forecasts f WHERE f.decision_id = d.entity_id), '[]'::jsonb)
          ) FROM decisions d WHERE d.entity_id = $1",
     )
     .bind(id)
@@ -60,35 +58,38 @@ async fn lock_decision(connection: &mut PgConnection, id: i32) -> ApiResult<bool
     .ok_or(ApiError::NotFound)
 }
 
-pub async fn save_draft(
-    pool: &PgPool,
+async fn lock_draft_with_alternative(
+    connection: &mut PgConnection,
     id: i32,
-    draft: DecisionDraft,
-    record: bool,
+    selected_alternative_id: Option<i32>,
 ) -> ApiResult<()> {
-    let mut tx = pool.begin().await?;
-    if lock_decision(&mut tx, id).await? {
+    if lock_decision(connection, id).await? {
         return Err(ApiError::Conflict);
     }
-    if let Some(alternative_id) = draft.selected_alternative_id {
+    if let Some(alternative_id) = selected_alternative_id {
         let belongs: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM decision_alternatives WHERE decision_id = $1 AND id = $2)",
         )
         .bind(id)
         .bind(alternative_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(connection)
         .await?;
         if !belongs {
             return Err(ApiError::BadRequest);
         }
     }
+    Ok(())
+}
+
+pub async fn save_draft(pool: &PgPool, id: i32, draft: DecisionDraft) -> ApiResult<()> {
+    let mut tx = pool.begin().await?;
+    let resolution = draft.resolution;
+    lock_draft_with_alternative(&mut tx, id, resolution.selected_alternative_id).await?;
     sqlx::query(
         "UPDATE decisions SET title = $2, situation = $3, motivation = $4,
              criteria = $5, constraints = $6, uncertainties = $7, deadline = $8,
-             emotional_state = $9, status = $10, selected_alternative_id = $11, rationale = $12,
-             accepted_drawbacks = $13, remaining_doubts = $14,
-             decided_at = CASE WHEN $15 THEN COALESCE(decided_at, statement_timestamp()) ELSE decided_at END,
-             recorded_at = CASE WHEN $15 THEN statement_timestamp() ELSE recorded_at END
+             emotional_state = $9, status = COALESCE($10, status), selected_alternative_id = $11,
+             rationale = $12, accepted_drawbacks = $13, remaining_doubts = $14
          WHERE entity_id = $1",
     )
     .bind(id)
@@ -100,12 +101,33 @@ pub async fn save_draft(
     .bind(draft.uncertainties)
     .bind(draft.deadline)
     .bind(draft.emotional_state)
-    .bind(draft.status.as_str())
-    .bind(draft.selected_alternative_id)
-    .bind(draft.rationale)
-    .bind(draft.accepted_drawbacks)
-    .bind(draft.remaining_doubts)
-    .bind(record)
+    .bind(draft.status.map(DecisionStatus::as_str))
+    .bind(resolution.selected_alternative_id)
+    .bind(resolution.rationale)
+    .bind(resolution.accepted_drawbacks)
+    .bind(resolution.remaining_doubts)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn record(pool: &PgPool, id: i32, input: RecordDecision) -> ApiResult<()> {
+    let mut tx = pool.begin().await?;
+    let resolution = input.resolution;
+    lock_draft_with_alternative(&mut tx, id, resolution.selected_alternative_id).await?;
+    sqlx::query(
+        "UPDATE decisions SET status = 'decided', selected_alternative_id = $2, rationale = $3,
+             accepted_drawbacks = $4, remaining_doubts = $5,
+             decided_at = COALESCE($6, statement_timestamp()), recorded_at = statement_timestamp()
+         WHERE entity_id = $1",
+    )
+    .bind(id)
+    .bind(resolution.selected_alternative_id)
+    .bind(resolution.rationale)
+    .bind(resolution.accepted_drawbacks)
+    .bind(resolution.remaining_doubts)
+    .bind(input.decided_at)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -113,14 +135,16 @@ pub async fn save_draft(
 }
 
 pub async fn set_status(pool: &PgPool, id: i32, status: DecisionStatus) -> ApiResult<()> {
-    let result = sqlx::query("UPDATE decisions SET status = $2 WHERE entity_id = $1")
+    let mut tx = pool.begin().await?;
+    if !status.can_set_manually(lock_decision(&mut tx, id).await?) {
+        return Err(ApiError::BadRequest);
+    }
+    sqlx::query("UPDATE decisions SET status = $2 WHERE entity_id = $1")
         .bind(id)
         .bind(status.as_str())
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
-    if result.rows_affected() == 0 {
-        return Err(ApiError::NotFound);
-    }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -296,30 +320,6 @@ pub async fn evaluate_forecast(
     if result.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
-    tx.commit().await?;
-    Ok(())
-}
-
-pub async fn add_retrospective(
-    pool: &PgPool,
-    id: i32,
-    review: DecisionRetrospective,
-) -> ApiResult<()> {
-    let mut tx = pool.begin().await?;
-    if !lock_decision(&mut tx, id).await? {
-        return Err(ApiError::Conflict);
-    }
-    sqlx::query(
-        "INSERT INTO decision_retrospectives (decision_id, actual_outcome, overlooked, outcome_satisfaction, lessons)
-         VALUES ($1, $2, $3, $4, $5)",
-    )
-    .bind(id)
-    .bind(review.actual_outcome)
-    .bind(review.overlooked)
-    .bind(review.outcome_satisfaction)
-    .bind(review.lessons)
-    .execute(&mut *tx)
-    .await?;
     tx.commit().await?;
     Ok(())
 }

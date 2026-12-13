@@ -7,8 +7,8 @@ use sqlx::PgPool;
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::decision::{
-    DecisionAlternative, DecisionDraft, DecisionForecast, DecisionRetrospective,
-    DecisionStatusChange, DecisionTitle, ForecastEvaluation,
+    DecisionAlternative, DecisionDraft, DecisionForecast, DecisionStatusChange, DecisionTitle,
+    ForecastEvaluation, RecordDecision,
 };
 use crate::repositories::decision_repository as repository;
 
@@ -36,33 +36,29 @@ fn valid_percent(value: Option<i32>) -> bool {
     value.is_none_or(|value| (0..=100).contains(&value))
 }
 
-async fn save_draft(
-    pool: &PgPool,
-    id: i32,
-    draft: DecisionDraft,
-    record: bool,
-) -> ApiResult<StatusCode> {
-    if draft.title.trim().is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-    repository::save_draft(pool, id, draft, record).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 pub async fn update(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
     Json(draft): Json<DecisionDraft>,
 ) -> ApiResult<StatusCode> {
-    save_draft(&pool, id, draft, false).await
+    if draft.title.trim().is_empty()
+        || draft
+            .status
+            .is_some_and(|status| !status.can_set_manually(false))
+    {
+        return Err(ApiError::BadRequest);
+    }
+    repository::save_draft(&pool, id, draft).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn record(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
-    Json(draft): Json<DecisionDraft>,
+    Json(input): Json<RecordDecision>,
 ) -> ApiResult<StatusCode> {
-    save_draft(&pool, id, draft, true).await
+    repository::record(&pool, id, input).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn set_status(
@@ -160,14 +156,5 @@ pub async fn evaluate_forecast(
         return Err(ApiError::BadRequest);
     }
     repository::evaluate_forecast(&pool, decision_id, id, evaluation).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn add_retrospective(
-    State(pool): State<PgPool>,
-    Path(id): Path<i32>,
-    Json(review): Json<DecisionRetrospective>,
-) -> ApiResult<StatusCode> {
-    repository::add_retrospective(&pool, id, review).await?;
     Ok(StatusCode::NO_CONTENT)
 }

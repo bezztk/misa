@@ -2,6 +2,7 @@
 #define DESKTOP_DECISIONJOURNALVIEW_H
 
 #include <QJsonObject>
+#include <QSet>
 #include <QStringList>
 #include <QWidget>
 
@@ -11,7 +12,12 @@ class ApiClient;
 class DecisionJournalForm;
 class QLabel;
 class QListWidget;
-class QTabWidget;
+class QMenu;
+class QPushButton;
+class QScrollArea;
+class QStackedWidget;
+class QToolButton;
+class QVBoxLayout;
 
 class DecisionJournalView final : public QWidget {
 public:
@@ -22,10 +28,13 @@ public:
 private:
     void loadList();
     void showCommentMenu(const QPoint &position);
+    void openComments(int id, const QString &title);
     void loadDecision(int id);
     void showDecision(const QJsonObject &decision);
-    void clearDecision(const QString &message);
-    void editDraft(const QJsonObject &decision, bool record);
+    void showAlternatives(QVBoxLayout &layout, const QJsonArray &alternatives, bool recorded, int chosenId);
+    void showForecasts(QVBoxLayout &layout, const QJsonArray &forecasts, bool recorded);
+    void editDraft(const QJsonObject &decision);
+    void recordDecision(const QJsonObject &decision);
     void editStatus(const QJsonObject &decision);
     void editChild(const QString &section, const QJsonObject &entry = {}, bool evaluate = false);
     void removeChild(const QString &section, int id);
@@ -34,14 +43,22 @@ private:
                   const QStringList &required = {}, bool refreshList = false);
 
     ApiClient &apiClient;
+    QStackedWidget *pages;
+    QWidget *overview;
+    QWidget *detail;
     QListWidget *list;
     QLabel *listMessage;
-    QWidget *detail;
     QLabel *heading;
+    QLabel *statusLabel;
     QLabel *detailMessage;
-    QTabWidget *tabs;
+    QPushButton *recordButton;
+    QToolButton *actionsButton;
+    QMenu *actionsMenu;
+    QScrollArea *detailScroll;
+    QJsonObject currentDecision;
     int currentId = 0;
-    int currentTab = 0;
+    int expandedAlternativeId = 0;
+    QSet<int> expandedForecasts;
     quint64 listRequest = 0;
     quint64 detailRequest = 0;
 };
