@@ -4,6 +4,7 @@ pub mod calendar_entry;
 pub mod comment;
 pub mod context;
 pub mod dance;
+pub mod decision;
 pub mod document;
 pub mod domain;
 pub mod entity;

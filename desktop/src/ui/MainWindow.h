@@ -60,6 +60,7 @@ private:
     ContextView *openContexts();
     CalendarView *openCalendar();
     void openJournal();
+    void openDecisionJournal();
     LanguageView *openLanguages();
     IdeaView *openIdeas();
     LearningArea *openLearning();

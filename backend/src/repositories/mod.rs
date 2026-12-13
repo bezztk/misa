@@ -5,6 +5,7 @@ pub mod calendar_entry_repository;
 pub mod comment_repository;
 pub mod context_repository;
 pub mod dance_repository;
+pub mod decision_repository;
 pub mod document_repository;
 pub mod domain_repository;
 pub mod entity_relation_repository;

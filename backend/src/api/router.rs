@@ -1,6 +1,7 @@
 use crate::api::handlers::{
     artwork_handler, book_handler, calendar_entry_handler, comment_handler, context_handler, dance_handler,
-    document_handler, domain_handler, entity_handler, file_handler, fitness_exercise_handler, flashcard_handler,
+    decision_handler, document_handler, domain_handler, entity_handler, file_handler,
+    fitness_exercise_handler, flashcard_handler,
     food_handler, goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
     media_handler, metadata_handler, music_handler, person_handler, product_handler,
     purchase_decision_handler, recipe_handler, routine_handler, rss_handler, short_term_learning_handler,
@@ -121,6 +122,23 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             "/text-categories/{id}",
             put(text_entry_handler::update_category).delete(text_entry_handler::delete_category),
         )
+        .route("/decisions", get(decision_handler::list).post(decision_handler::create))
+        .route("/decisions/{id}", get(decision_handler::details).put(decision_handler::update))
+        .route("/decisions/{id}/record", post(decision_handler::record))
+        .route("/decisions/{id}/status", put(decision_handler::set_status))
+        .route("/decisions/{id}/alternatives", post(decision_handler::add_alternative))
+        .route(
+            "/decisions/{id}/alternatives/{entry_id}",
+            put(decision_handler::update_alternative).delete(decision_handler::delete_alternative),
+        )
+        .route("/decisions/{id}/forecasts", post(decision_handler::add_forecast))
+        .route(
+            "/decisions/{id}/forecasts/{entry_id}",
+            put(decision_handler::update_forecast).delete(decision_handler::delete_forecast),
+        )
+        .route("/decisions/{id}/forecasts/{entry_id}/evaluation", put(decision_handler::evaluate_forecast))
+        .route("/decisions/{id}/timeline", post(decision_handler::add_timeline_entry))
+        .route("/decisions/{id}/retrospectives", post(decision_handler::add_retrospective))
         .route("/journal", get(journal_handler::get_journal))
         .route(
             "/journal/prompts/{id}/appearance",

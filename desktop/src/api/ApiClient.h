@@ -158,9 +158,12 @@ signals:
 
 public:
     using LoadFinished = std::function<void(bool)>;
+    using DecisionJournalFinished = std::function<void(bool, int, const QJsonDocument &)>;
 
     explicit ApiClient(QObject *parent = nullptr);
     void checkServer(LoadFinished finished);
+    void requestDecisionJournal(const QString &path, const QByteArray &method, const QJsonObject &body,
+                                QObject &context, DecisionJournalFinished finished);
     const Metadata& metadata() const;
     const std::vector<Context> &contexts() const;
     void getMetadata(LoadFinished finished = {});

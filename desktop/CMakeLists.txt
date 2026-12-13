@@ -34,6 +34,7 @@ add_executable(desktop
         src/api/ApiClient.cpp
         src/api/ApiClientBooks.cpp
         src/api/ApiClientContexts.cpp
+        src/api/ApiClientDecisionJournal.cpp
         src/api/ApiClientDance.cpp
         src/api/ApiClientFitness.cpp
         src/api/ApiClientFoods.cpp
@@ -145,6 +146,8 @@ add_executable(desktop
         src/ui/IdeaView.h
         src/ui/JournalView.cpp
         src/ui/JournalView.h
+        src/ui/DecisionJournalView.cpp
+        src/ui/DecisionJournalView.h
         src/ui/LanguageView.cpp
         src/ui/LanguageView.h
         src/ui/RssView.cpp

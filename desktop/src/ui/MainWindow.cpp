@@ -19,6 +19,7 @@
 #include "SourceView.h"
 #include "TextCollectionView.h"
 #include "JournalView.h"
+#include "DecisionJournalView.h"
 #include "LanguageView.h"
 #include "FileView.h"
 #include "GalleryView.h"
@@ -190,6 +191,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openCalendarRequested,
             this, &MainWindow::openCalendar);
     connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
+    connect(navigation, &NavigationSidebar::openDecisionJournalRequested, this, &MainWindow::openDecisionJournal);
     connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
     connect(navigation, &NavigationSidebar::createExpressionRequested, this,
             [this] { openLanguages()->createExpression(); });
@@ -573,6 +575,11 @@ void MainWindow::openJournal() {
     workspaceManager->openView(
         "journal", "Tagebuch", Icons::get(Icons::Journal), [this] { return new JournalView(apiClient); }
     );
+}
+
+void MainWindow::openDecisionJournal() {
+    workspaceManager->openView("decisions", "Entscheidungsjournal", Icons::get(Icons::Checklist),
+                               [this] { return new DecisionJournalView(apiClient); });
 }
 
 LanguageView *MainWindow::openLanguages() {

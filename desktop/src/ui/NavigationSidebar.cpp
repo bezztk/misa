@@ -357,6 +357,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
+    auto *decisionJournalSection = new NavigationCard("Entscheidungsjournal", Icons::get(Icons::Checklist), cardContainer);
     auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Language), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
@@ -392,6 +393,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
 
         {"languages", languagesSection, true},
         {"journal", journalSection},
+        {"decisions", decisionJournalSection},
         {"books", booksSection},
         {"text-entries", textCollectionSection},
 
@@ -551,6 +553,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(calendarSection, &CalendarNavigationSection::openRequested,
             this, &NavigationSidebar::openCalendarRequested);
     connect(journalSection, &NavigationCard::activated, this, &NavigationSidebar::openJournalRequested);
+    connect(decisionJournalSection, &NavigationCard::activated, this, &NavigationSidebar::openDecisionJournalRequested);
     connect(languagesSection, &NavigationCard::activated, this, &NavigationSidebar::openLanguagesRequested);
     connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
     connect(ideasSection, &IdeasNavigationSection::openRequested,
