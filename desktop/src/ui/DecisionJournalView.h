@@ -2,8 +2,6 @@
 #define DESKTOP_DECISIONJOURNALVIEW_H
 
 #include <QJsonObject>
-#include <QSet>
-#include <QStringList>
 #include <QWidget>
 
 #include <functional>
@@ -13,7 +11,6 @@ class DecisionJournalForm;
 class QLabel;
 class QListWidget;
 class QMenu;
-class QPushButton;
 class QScrollArea;
 class QStackedWidget;
 class QToolButton;
@@ -32,15 +29,15 @@ private:
     void loadDecision(int id);
     void showDecision(const QJsonObject &decision);
     void showAlternatives(QVBoxLayout &layout, const QJsonArray &alternatives, bool recorded, int chosenId);
-    void showForecasts(QVBoxLayout &layout, const QJsonArray &forecasts, bool recorded);
+    void showForecasts(QVBoxLayout &layout, const QJsonArray &forecasts);
     void editDraft(const QJsonObject &decision);
     void recordDecision(const QJsonObject &decision);
     void editStatus(const QJsonObject &decision);
-    void editChild(const QString &section, const QJsonObject &entry = {}, bool evaluate = false);
+    void editChild(const QString &section, const QJsonObject &entry = {});
     void removeChild(const QString &section, int id);
     void openForm(const QString &title, const QString &path, const QByteArray &method,
                   const std::function<void(DecisionJournalForm &)> &setup,
-                  const QStringList &required = {}, bool refreshList = false);
+                  const QString &requiredField = {}, bool refreshList = false);
 
     ApiClient &apiClient;
     QStackedWidget *pages;
@@ -51,14 +48,11 @@ private:
     QLabel *heading;
     QLabel *statusLabel;
     QLabel *detailMessage;
-    QPushButton *recordButton;
     QToolButton *actionsButton;
     QMenu *actionsMenu;
     QScrollArea *detailScroll;
-    QJsonObject currentDecision;
     int currentId = 0;
     int expandedAlternativeId = 0;
-    QSet<int> expandedForecasts;
     quint64 listRequest = 0;
     quint64 detailRequest = 0;
 };

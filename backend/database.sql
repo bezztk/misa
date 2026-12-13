@@ -20,7 +20,8 @@ VALUES (1, 'domain_node'),
        (18, 'dance'),
        (19, 'fitness_exercise'),
        (20, 'workout_plan'),
-       (21, 'decision');
+       (21, 'decision'),
+       (22, 'decision_forecast');
 
 CREATE TABLE importance_levels
 (
@@ -1713,18 +1714,11 @@ ALTER TABLE decisions ADD CONSTRAINT decisions_selected_alternative_fk
 
 CREATE TABLE decision_forecasts
 (
-    id                   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    entity_id            INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     decision_id          INT NOT NULL REFERENCES decisions (entity_id) ON DELETE CASCADE,
-    expected_development text NOT NULL CHECK (btrim(expected_development) <> ''),
-    rationale            text,
-    probability          INT CHECK (probability BETWEEN 0 AND 100),
-    time_horizon         text,
-    actual_development   text,
-    assessment           text,
-    evaluated_at         timestamptz,
-    created_at           timestamptz NOT NULL DEFAULT clock_timestamp()
+    expected_development text NOT NULL CHECK (btrim(expected_development) <> '')
 );
-CREATE INDEX idx_decision_forecasts_decision ON decision_forecasts (decision_id, id);
+CREATE INDEX idx_decision_forecasts_decision ON decision_forecasts (decision_id, entity_id);
 
 --endregion
 

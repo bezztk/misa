@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::NaiveDate;
 use serde::Deserialize;
 
 #[derive(Clone, Copy, Deserialize)]
@@ -53,8 +53,6 @@ pub struct DecisionDraft {
     pub deadline: Option<NaiveDate>,
     pub emotional_state: Option<String>,
     pub status: Option<DecisionStatus>,
-    #[serde(flatten)]
-    pub resolution: DecisionResolution,
 }
 
 #[derive(Deserialize)]
@@ -63,13 +61,6 @@ pub struct DecisionResolution {
     pub rationale: Option<String>,
     pub accepted_drawbacks: Option<String>,
     pub remaining_doubts: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub struct RecordDecision {
-    #[serde(flatten)]
-    pub resolution: DecisionResolution,
-    pub decided_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize)]
@@ -91,14 +82,4 @@ pub struct DecisionAlternative {
 #[derive(Deserialize)]
 pub struct DecisionForecast {
     pub expected_development: String,
-    pub rationale: Option<String>,
-    pub probability: Option<i32>,
-    pub time_horizon: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub struct ForecastEvaluation {
-    pub actual_development: Option<String>,
-    pub assessment: Option<String>,
-    pub evaluated_at: Option<DateTime<Utc>>,
 }

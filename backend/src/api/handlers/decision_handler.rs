@@ -7,8 +7,8 @@ use sqlx::PgPool;
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::decision::{
-    DecisionAlternative, DecisionDraft, DecisionForecast, DecisionStatusChange, DecisionTitle,
-    ForecastEvaluation, RecordDecision,
+    DecisionAlternative, DecisionDraft, DecisionForecast, DecisionResolution, DecisionStatusChange,
+    DecisionTitle,
 };
 use crate::repositories::decision_repository as repository;
 
@@ -32,10 +32,6 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
 }
 
-fn valid_percent(value: Option<i32>) -> bool {
-    value.is_none_or(|value| (0..=100).contains(&value))
-}
-
 pub async fn update(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
@@ -55,9 +51,9 @@ pub async fn update(
 pub async fn record(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
-    Json(input): Json<RecordDecision>,
+    Json(resolution): Json<DecisionResolution>,
 ) -> ApiResult<StatusCode> {
-    repository::record(&pool, id, input).await?;
+    repository::record(&pool, id, resolution).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -113,7 +109,7 @@ async fn save_forecast(
     id: Option<i32>,
     forecast: DecisionForecast,
 ) -> ApiResult<StatusCode> {
-    if forecast.expected_development.trim().is_empty() || !valid_percent(forecast.probability) {
+    if forecast.expected_development.trim().is_empty() {
         return Err(ApiError::BadRequest);
     }
     repository::save_forecast(pool, decision_id, id, forecast).await?;
@@ -141,20 +137,5 @@ pub async fn delete_forecast(
     Path((decision_id, id)): Path<(i32, i32)>,
 ) -> ApiResult<StatusCode> {
     repository::delete_forecast(&pool, decision_id, id).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn evaluate_forecast(
-    State(pool): State<PgPool>,
-    Path((decision_id, id)): Path<(i32, i32)>,
-    Json(evaluation): Json<ForecastEvaluation>,
-) -> ApiResult<StatusCode> {
-    if [&evaluation.actual_development, &evaluation.assessment]
-        .into_iter()
-        .all(|text| text.as_deref().is_none_or(|text| text.trim().is_empty()))
-    {
-        return Err(ApiError::BadRequest);
-    }
-    repository::evaluate_forecast(&pool, decision_id, id, evaluation).await?;
     Ok(StatusCode::NO_CONTENT)
 }
