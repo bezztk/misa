@@ -42,10 +42,7 @@ async fn save_draft(
     draft: DecisionDraft,
     record: bool,
 ) -> ApiResult<StatusCode> {
-    if draft.title.trim().is_empty()
-        || !valid_percent(draft.confidence)
-        || (!record && draft.status.requires_recorded_decision())
-    {
+    if draft.title.trim().is_empty() {
         return Err(ApiError::BadRequest);
     }
     repository::save_draft(pool, id, draft, record).await?;

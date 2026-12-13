@@ -1671,7 +1671,6 @@ CREATE TABLE decisions
 (
     entity_id                  INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     title                      text NOT NULL CHECK (btrim(title) <> ''),
-    question                   text,
     situation                  text,
     motivation                 text,
     criteria                   text,
@@ -1685,11 +1684,8 @@ CREATE TABLE decisions
     ),
     selected_alternative_id    INT,
     rationale                  text,
-    decisive_factors           text,
     accepted_drawbacks         text,
     remaining_doubts           text,
-    confidence                 INT CHECK (confidence BETWEEN 0 AND 100),
-    reconsideration_conditions text,
     decided_at                 timestamptz,
     recorded_at                timestamptz
 );

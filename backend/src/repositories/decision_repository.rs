@@ -85,19 +85,13 @@ pub async fn save_draft(
             return Err(ApiError::BadRequest);
         }
     }
-    let status = if record {
-        DecisionStatus::Decided
-    } else {
-        draft.status
-    };
     sqlx::query(
         "UPDATE decisions SET title = $2, situation = $3, motivation = $4,
              criteria = $5, constraints = $6, assumptions = $7, uncertainties = $8, deadline = $9,
              emotional_state = $10, status = $11, selected_alternative_id = $12, rationale = $13,
-             decisive_factors = $14, accepted_drawbacks = $15, remaining_doubts = $16, confidence = $17,
-             reconsideration_conditions = $18,
-             decided_at = CASE WHEN $20 THEN COALESCE($19, statement_timestamp()) ELSE $19 END,
-             recorded_at = CASE WHEN $20 THEN statement_timestamp() END
+             accepted_drawbacks = $14, remaining_doubts = $15,
+             decided_at = CASE WHEN $16 THEN COALESCE(decided_at, statement_timestamp()) ELSE decided_at END,
+             recorded_at = CASE WHEN $16 THEN statement_timestamp() ELSE recorded_at END
          WHERE entity_id = $1",
     )
     .bind(id)
@@ -110,15 +104,11 @@ pub async fn save_draft(
     .bind(draft.uncertainties)
     .bind(draft.deadline)
     .bind(draft.emotional_state)
-    .bind(status.as_str())
+    .bind(draft.status.as_str())
     .bind(draft.selected_alternative_id)
     .bind(draft.rationale)
-    .bind(draft.decisive_factors)
     .bind(draft.accepted_drawbacks)
     .bind(draft.remaining_doubts)
-    .bind(draft.confidence)
-    .bind(draft.reconsideration_conditions)
-    .bind(draft.decided_at)
     .bind(record)
     .execute(&mut *tx)
     .await?;
@@ -127,16 +117,14 @@ pub async fn save_draft(
 }
 
 pub async fn set_status(pool: &PgPool, id: i32, status: DecisionStatus) -> ApiResult<()> {
-    let mut tx = pool.begin().await?;
-    if !lock_decision(&mut tx, id).await? && status.requires_recorded_decision() {
-        return Err(ApiError::Conflict);
-    }
-    sqlx::query("UPDATE decisions SET status = $2 WHERE entity_id = $1")
+    let result = sqlx::query("UPDATE decisions SET status = $2 WHERE entity_id = $1")
         .bind(id)
         .bind(status.as_str())
-        .execute(&mut *tx)
+        .execute(pool)
         .await?;
-    tx.commit().await?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
     Ok(())
 }
 

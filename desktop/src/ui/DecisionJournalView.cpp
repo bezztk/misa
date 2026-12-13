@@ -52,12 +52,8 @@ constexpr Field basisFields[] = {
 };
 constexpr Field resolutionFields[] = {
     {"rationale", "Begründung"},
-    {"decisive_factors", "Ausschlaggebende Faktoren"},
     {"accepted_drawbacks", "Bewusst akzeptierte Nachteile"},
     {"remaining_doubts", "Verbleibende Zweifel"},
-    {"confidence", "Subjektive Entscheidungssicherheit", FieldKind::Percent},
-    {"reconsideration_conditions", "Bedingungen für eine erneute Abwägung"},
-    {"decided_at", "Entscheidungszeitpunkt", FieldKind::Time},
 };
 constexpr Field alternativeFields[] = {
     {"name", "Bezeichnung", FieldKind::Line},
@@ -102,15 +98,10 @@ constexpr Field retrospectiveFields[] = {
 
 using Choices = QList<std::pair<QString, QJsonValue>>;
 
-Choices statusChoices(const bool recorded) {
-    Choices choices{{"In Abwägung", "deliberating"}, {"Zurückgestellt", "deferred"}};
-    if (recorded) {
-        choices.emplaceBack("Entschieden", "decided");
-        choices.emplaceBack("Durch eine neue Entscheidung abgelöst", "superseded");
-    }
-    choices.emplaceBack("Verworfen", "abandoned");
-    return choices;
-}
+const Choices statusChoices{
+    {"In Abwägung", "deliberating"}, {"Zurückgestellt", "deferred"}, {"Entschieden", "decided"},
+    {"Durch eine neue Entscheidung abgelöst", "superseded"}, {"Verworfen", "abandoned"},
+};
 
 const Choices timelineChoices{
     {"Neue Erkenntnis", "insight"}, {"Veränderung der eigenen Position", "position_change"},
@@ -439,7 +430,7 @@ void DecisionJournalView::loadList() {
             listMessage->setVisible(decisions.isEmpty());
             for (const auto &value : decisions) {
                 const auto decision = value.toObject();
-                const auto status = choiceText(statusChoices(true), decision["status"]);
+                const auto status = choiceText(statusChoices, decision["status"]);
                 const auto id = decision["entity_id"].toInt();
                 auto *item = new QListWidgetItem(decision["title"].toString() + '\n' + status, list);
                 item->setData(Qt::UserRole, id);
@@ -512,7 +503,7 @@ void DecisionJournalView::showDecision(const QJsonObject &decision) {
     } else {
         actionButton(*basisActions, "Entwurf bearbeiten", [this, decision] { editDraft(decision, false); });
     }
-    showField(*basis, "Status", choiceText(statusChoices(true), decision["status"]));
+    showField(*basis, "Status", choiceText(statusChoices, decision["status"]));
     showFields(*basis, decision, basisFields);
     basis->addStretch();
 
@@ -539,7 +530,7 @@ void DecisionJournalView::showDecision(const QJsonObject &decision) {
 
     auto *resolution = page("Beschluss");
     if (recorded) {
-        showField(*resolution, "Festgehalten am", timestamp(decision["recorded_at"]));
+        showField(*resolution, "Entscheidungszeitpunkt", timestamp(decision["decided_at"]));
     } else {
         auto *actions = row(*resolution);
         actionButton(*actions, "Entwurf bearbeiten", [this, decision] { editDraft(decision, false); });
@@ -621,11 +612,10 @@ void DecisionJournalView::editDraft(const QJsonObject &decision, const bool reco
         [decision, record, showResolution](DecisionJournalForm &form) {
             auto &basis = form.addPage("Entscheidungsfindung");
             form.addFields(basis, decision, titleFields);
-            if (!record) {
-                form.addChoice(basis, "status", "Status", statusChoices(false), decision["status"]);
-            } else {
-                form.explain("Mit dem Festhalten wird der Status auf Entschieden gesetzt. Die Entscheidungsgrundlage, "
-                             "die Alternativen, der Beschluss und die bisherigen Erwartungen werden schreibgeschützt.");
+            form.addChoice(basis, "status", "Status", statusChoices, decision["status"]);
+            if (record) {
+                form.explain("Beim Festhalten werden die Entscheidungsgrundlage, die Alternativen, der Beschluss "
+                             "und die bisherigen Erwartungen schreibgeschützt.");
                 form.buttons->button(QDialogButtonBox::Save)->setText("Beschluss festhalten");
             }
             form.addFields(basis, decision, basisFields);
@@ -639,7 +629,7 @@ void DecisionJournalView::editDraft(const QJsonObject &decision, const bool reco
 
 void DecisionJournalView::editStatus(const QJsonObject &decision) {
     openForm("Status ändern", decisionPath(currentId) + "/status", "PUT", [decision](DecisionJournalForm &form) {
-        form.addChoice(form.addPage("Status"), "status", "Status", statusChoices(true), decision["status"]);
+        form.addChoice(form.addPage("Status"), "status", "Status", statusChoices, decision["status"]);
         form.resize(520, 200);
     }, {}, true);
 }

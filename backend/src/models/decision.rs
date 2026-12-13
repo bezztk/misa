@@ -22,10 +22,6 @@ impl DecisionStatus {
             Self::Abandoned => "abandoned",
         }
     }
-
-    pub fn requires_recorded_decision(self) -> bool {
-        matches!(self, Self::Decided | Self::Superseded)
-    }
 }
 
 #[derive(Deserialize)]
@@ -53,12 +49,8 @@ pub struct DecisionDraft {
     pub status: DecisionStatus,
     pub selected_alternative_id: Option<i32>,
     pub rationale: Option<String>,
-    pub decisive_factors: Option<String>,
     pub accepted_drawbacks: Option<String>,
     pub remaining_doubts: Option<String>,
-    pub confidence: Option<i32>,
-    pub reconsideration_conditions: Option<String>,
-    pub decided_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize)]
