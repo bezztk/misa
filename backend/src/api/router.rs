@@ -1,6 +1,6 @@
 use crate::api::handlers::{
     artwork_handler, book_handler, calendar_entry_handler, comment_handler, context_handler, dance_handler,
-    decision_handler, document_handler, domain_handler, entity_handler, file_handler,
+    decision_handler, document_handler, domain_handler, entity_handler, experiment_handler, file_handler,
     fitness_exercise_handler, flashcard_handler,
     food_handler, goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
     media_handler, metadata_handler, music_handler, person_handler, product_handler,
@@ -135,6 +135,15 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route(
             "/decisions/{id}/forecasts/{entry_id}",
             put(decision_handler::update_forecast).delete(decision_handler::delete_forecast),
+        )
+        .route("/experiments", get(experiment_handler::list).post(experiment_handler::create))
+        .route("/experiments/{id}", get(experiment_handler::details).put(experiment_handler::update))
+        .route("/experiments/{id}/start", post(experiment_handler::start))
+        .route("/experiments/{id}/end", post(experiment_handler::end))
+        .route("/experiments/{id}/cancel", post(experiment_handler::cancel))
+        .route(
+            "/experiments/{id}/evaluation",
+            post(experiment_handler::complete).put(experiment_handler::update_evaluation),
         )
         .route("/journal", get(journal_handler::get_journal))
         .route(

@@ -358,6 +358,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
     auto *decisionJournalSection = new NavigationCard("Entscheidungen", Icons::get(Icons::Checklist), cardContainer);
+    auto *experimentsSection = new NavigationCard("Experimente", Icons::get(Icons::Blueprint), cardContainer);
     auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Language), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
@@ -394,6 +395,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"languages", languagesSection, true},
         {"journal", journalSection},
         {"decisions", decisionJournalSection},
+        {"experiments", experimentsSection},
         {"books", booksSection},
         {"text-entries", textCollectionSection},
 
@@ -413,6 +415,11 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     const auto showDecisionsMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Neue Entscheidung", this, &NavigationSidebar::createDecisionRequested);
+        menu.exec(position);
+    };
+    const auto showExperimentsMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Add), "Neues Experiment", this, &NavigationSidebar::createExperimentRequested);
         menu.exec(position);
     };
     const auto showLanguagesMenu = [this](const QPoint &position) {
@@ -486,6 +493,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             connect(button, &QToolButton::customContextMenuRequested, this,
                     [button, showDecisionsMenu](const QPoint &position) {
                         showDecisionsMenu(button->mapToGlobal(position));
+                    });
+        }
+        if (section == experimentsSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showExperimentsMenu](const QPoint &position) {
+                        showExperimentsMenu(button->mapToGlobal(position));
                     });
         }
         if (section == languagesSection) {
@@ -567,6 +581,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(journalSection, &NavigationCard::activated, this, &NavigationSidebar::openJournalRequested);
     connect(decisionJournalSection, &NavigationCard::activated, this, &NavigationSidebar::openDecisionJournalRequested);
     connect(decisionJournalSection, &NavigationCard::contextMenuRequested, this, showDecisionsMenu);
+    connect(experimentsSection, &NavigationCard::activated, this, &NavigationSidebar::openExperimentsRequested);
+    connect(experimentsSection, &NavigationCard::contextMenuRequested, this, showExperimentsMenu);
     connect(languagesSection, &NavigationCard::activated, this, &NavigationSidebar::openLanguagesRequested);
     connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
     connect(ideasSection, &IdeasNavigationSection::openRequested,

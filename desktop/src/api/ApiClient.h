@@ -164,6 +164,8 @@ public:
     void checkServer(LoadFinished finished);
     void requestDecisionJournal(const QString &path, const QByteArray &method, const QJsonObject &body,
                                 QObject &context, DecisionJournalFinished finished);
+    void requestExperiment(const QString &path, const QByteArray &method, const QJsonObject &body,
+                           QObject &context, DecisionJournalFinished finished);
     const Metadata& metadata() const;
     const std::vector<Context> &contexts() const;
     void getMetadata(LoadFinished finished = {});
@@ -460,6 +462,8 @@ private:
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);
+    void requestPersonalEntry(const QString &path, const QByteArray &method, const QJsonObject &body,
+                              QObject &context, DecisionJournalFinished finished);
     void getShoppingData(const QString &path, QObject &context,
                          std::function<void(int, QJsonDocument)> finished);
     void sendShoppingChange(const QString &path, const QByteArray &method, const QJsonObject &body,

@@ -42,6 +42,7 @@ pub enum EntityType {
     WorkoutPlan = 20,
     Decision = 21,
     DecisionForecast = 22,
+    Experiment = 23,
 }
 
 #[repr(i32)]

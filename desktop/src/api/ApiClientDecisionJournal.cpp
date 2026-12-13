@@ -7,7 +7,17 @@
 
 void ApiClient::requestDecisionJournal(const QString &path, const QByteArray &method, const QJsonObject &body,
                                        QObject &context, DecisionJournalFinished finished) {
-    QNetworkRequest request(buildUrl(QStringLiteral("/decisions") + path));
+    requestPersonalEntry(QStringLiteral("/decisions") + path, method, body, context, std::move(finished));
+}
+
+void ApiClient::requestExperiment(const QString &path, const QByteArray &method, const QJsonObject &body,
+                                  QObject &context, DecisionJournalFinished finished) {
+    requestPersonalEntry(QStringLiteral("/experiments") + path, method, body, context, std::move(finished));
+}
+
+void ApiClient::requestPersonalEntry(const QString &path, const QByteArray &method, const QJsonObject &body,
+                                     QObject &context, DecisionJournalFinished finished) {
+    QNetworkRequest request(buildUrl(path));
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
     QByteArray data;
     if (method == "POST" || method == "PUT") {

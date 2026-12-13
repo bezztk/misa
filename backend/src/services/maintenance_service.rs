@@ -1,4 +1,4 @@
-use crate::repositories::flashcard_session_repository;
+use crate::repositories::{experiment_repository, flashcard_session_repository};
 use crate::services::routine_execution_service;
 use sqlx::PgPool;
 use std::time::Duration;
@@ -8,6 +8,9 @@ pub async fn run(pool: PgPool) {
 
     loop {
         interval.tick().await;
+        if let Err(error) = experiment_repository::finish_due(&pool, None).await {
+            eprintln!("Could not end expired experiments: {error}");
+        }
         if let Err(error) = flashcard_session_repository::end_sessions(&pool, None, true).await {
             eprintln!("Could not close inactive flashcard sessions: {error}");
         }

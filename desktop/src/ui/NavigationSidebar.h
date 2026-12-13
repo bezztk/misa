@@ -136,6 +136,8 @@ signals:
     void openCalendarRequested();
     void openJournalRequested();
     void openDecisionJournalRequested();
+    void openExperimentsRequested();
+    void createExperimentRequested();
     void createDecisionRequested();
     void openLanguagesRequested();
     void createExpressionRequested();

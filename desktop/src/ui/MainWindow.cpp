@@ -20,6 +20,7 @@
 #include "TextCollectionView.h"
 #include "JournalView.h"
 #include "DecisionJournalView.h"
+#include "ExperimentView.h"
 #include "LanguageView.h"
 #include "FileView.h"
 #include "GalleryView.h"
@@ -194,6 +195,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openDecisionJournalRequested, this, &MainWindow::openDecisionJournal);
     connect(navigation, &NavigationSidebar::createDecisionRequested, this,
             [this] { openDecisionJournal()->createDecision(); });
+    connect(navigation, &NavigationSidebar::openExperimentsRequested, this, &MainWindow::openExperiments);
+    connect(navigation, &NavigationSidebar::createExperimentRequested, this,
+            [this] { openExperiments()->createExperiment(); });
     connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
     connect(navigation, &NavigationSidebar::createExpressionRequested, this,
             [this] { openLanguages()->createExpression(); });
@@ -583,6 +587,14 @@ DecisionJournalView *MainWindow::openDecisionJournal() {
     auto *view = static_cast<DecisionJournalView *>(workspaceManager->openView(
         "decisions", "Entscheidungen", Icons::get(Icons::Checklist),
         [this] { return new DecisionJournalView(apiClient); }
+    ));
+    view->showOverview();
+    return view;
+}
+
+ExperimentView *MainWindow::openExperiments() {
+    auto *view = static_cast<ExperimentView *>(workspaceManager->openView(
+        "experiments", "Experimente", Icons::get(Icons::Blueprint), [this] { return new ExperimentView(apiClient); }
     ));
     view->showOverview();
     return view;

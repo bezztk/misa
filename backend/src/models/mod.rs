@@ -8,6 +8,7 @@ pub mod decision;
 pub mod document;
 pub mod domain;
 pub mod entity;
+pub mod experiment;
 pub mod fitness_exercise;
 pub mod flashcard;
 pub mod food;

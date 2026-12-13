@@ -148,6 +148,8 @@ add_executable(desktop
         src/ui/JournalView.h
         src/ui/DecisionJournalView.cpp
         src/ui/DecisionJournalView.h
+        src/ui/ExperimentView.cpp
+        src/ui/ExperimentView.h
         src/ui/LanguageView.cpp
         src/ui/LanguageView.h
         src/ui/RssView.cpp

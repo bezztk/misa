@@ -23,6 +23,7 @@ class BookReader;
 class ContextView;
 class CalendarView;
 class DecisionJournalView;
+class ExperimentView;
 class DomainView;
 class IdeaView;
 class LanguageView;
@@ -62,6 +63,7 @@ private:
     CalendarView *openCalendar();
     void openJournal();
     DecisionJournalView *openDecisionJournal();
+    ExperimentView *openExperiments();
     LanguageView *openLanguages();
     IdeaView *openIdeas();
     LearningArea *openLearning();
