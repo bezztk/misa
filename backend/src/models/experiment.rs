@@ -7,8 +7,33 @@ pub struct ExperimentPlan {
     pub hypothesis: Option<String>,
     pub initial_situation: Option<String>,
     pub rules: Option<String>,
-    pub planned_start_date: NaiveDate,
-    pub planned_end_date: NaiveDate,
+    pub start_date: NaiveDate,
+    pub end_date: NaiveDate,
+}
+
+#[derive(Deserialize)]
+pub struct ExperimentUpdate {
+    #[serde(flatten)]
+    pub plan: ExperimentPlan,
+    pub status: ExperimentStatus,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExperimentStatus {
+    Open,
+    Completed,
+    Cancelled,
+}
+
+impl ExperimentStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Completed => "completed",
+            Self::Cancelled => "cancelled",
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -35,13 +60,4 @@ impl HypothesisAssessment {
 pub struct ExperimentEvaluation {
     pub result: Option<String>,
     pub hypothesis_assessment: Option<HypothesisAssessment>,
-    pub deviations: Option<String>,
-    pub insights: Option<String>,
-    pub consequences: Option<String>,
-}
-
-pub enum ExperimentAction {
-    Start,
-    End,
-    Cancel,
 }

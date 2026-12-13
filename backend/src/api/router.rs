@@ -141,13 +141,7 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             "/experiments/{id}",
             get(experiment_handler::details).put(experiment_handler::update).delete(experiment_handler::delete),
         )
-        .route("/experiments/{id}/start", post(experiment_handler::start))
-        .route("/experiments/{id}/end", post(experiment_handler::end))
-        .route("/experiments/{id}/cancel", post(experiment_handler::cancel))
-        .route(
-            "/experiments/{id}/evaluation",
-            post(experiment_handler::complete).put(experiment_handler::update_evaluation),
-        )
+        .route("/experiments/{id}/evaluation", put(experiment_handler::update_evaluation))
         .route("/journal", get(journal_handler::get_journal))
         .route(
             "/journal/prompts/{id}/appearance",

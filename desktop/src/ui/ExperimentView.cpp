@@ -30,10 +30,8 @@
 #include <algorithm>
 
 namespace {
-constexpr std::pair<const char *, const char *> statuses[] = {
-    {"active", "Aktiv"},
-    {"evaluating", "Auswertung"},
-    {"planned", "Geplant"},
+constexpr std::pair<const char *, const char *> storedStatuses[] = {
+    {"open", "Offen"},
     {"completed", "Abgeschlossen"},
     {"cancelled", "Abgebrochen"},
 };
@@ -48,11 +46,6 @@ constexpr Field hypothesisField{"hypothesis", "Hypothese", "Welche Veränderung 
 constexpr Field situationField{"initial_situation", "Ausgangssituation", "Wie sieht der gegenwärtige Zustand aus?"};
 constexpr Field rulesField{"rules", "Versuchsregeln", "Welche temporären Regeln oder Veränderungen gelten?"};
 constexpr Field resultField{"result", "Ergebnis", "Was hat sich tatsächlich verändert?"};
-constexpr Field evaluationFields[] = {
-    {"deviations", "Abweichungen", "Welche Regelverstöße, Störfaktoren oder unerwarteten Einflüsse gab es?"},
-    {"insights", "Erkenntnisse", "Was habe ich daraus gelernt?"},
-    {"consequences", "Konsequenzen", "Was möchte ich zukünftig daraus ableiten?"},
-};
 constexpr std::pair<const char *, const char *> assessments[] = {
     {"confirmed", "Bestätigt"},
     {"partially_confirmed", "Teilweise bestätigt"},
@@ -67,15 +60,20 @@ const QTimeZone &experimentTimeZone() {
     return zone;
 }
 
-QDate plannedDate(const QJsonObject &experiment, const char *key) {
+QDate experimentDate(const QJsonObject &experiment, const char *key) {
     return QDate::fromString(experiment[key].toString(), Qt::ISODate);
 }
 
-QDateTime actualTime(const QJsonObject &experiment, const char *key) {
-    return QDateTime::fromString(experiment[key].toString(), Qt::ISODateWithMs).toTimeZone(experimentTimeZone());
-}
-
 QString dateText(const QDate &date) { return germanUiLocale().toString(date, "dd.MM.yyyy"); }
+
+QString displayStatusText(const QString &status) {
+    if (status == "active") return "Aktiv";
+    if (status == "evaluating") return "Auswertung ausstehend";
+    for (const auto &[key, label] : storedStatuses) {
+        if (status == key) return label;
+    }
+    return {};
+}
 
 QString assessmentText(const QJsonObject &experiment) {
     const auto value = experiment["hypothesis_assessment"].toString();
@@ -145,19 +143,10 @@ void addSection(QVBoxLayout &layout, const QJsonObject &experiment, const Field 
 }
 
 QString timingSummary(const QJsonObject &experiment) {
-    const auto plannedStart = plannedDate(experiment, "planned_start_date");
-    const auto plannedEnd = plannedDate(experiment, "planned_end_date");
-    const auto range = plannedStart == plannedEnd ? dateText(plannedStart)
-                                                   : dateText(plannedStart) + " – " + dateText(plannedEnd);
-    QStringList lines{"Geplanter Zeitraum · " + range};
-    const auto appendTime = [&](const char *key, const QString &label) {
-        const auto time = actualTime(experiment, key);
-        if (time.isValid()) lines.append(label + " " + germanUiLocale().toString(time, "dd.MM.yyyy, HH:mm"));
-    };
-    appendTime("started_at", "Gestartet am");
-    appendTime("ended_at", "Beendet am");
-    appendTime("evaluated_at", "Ausgewertet am");
-    return lines.join('\n');
+    const auto start = experimentDate(experiment, "start_date");
+    const auto end = experimentDate(experiment, "end_date");
+    const auto range = start == end ? dateText(start) : dateText(start) + " – " + dateText(end);
+    return "Zeitraum · " + range;
 }
 
 QJsonValue optionalText(const QString &text) {
@@ -188,22 +177,27 @@ public:
         connect(buttons, &QDialogButtonBox::rejected, this, &ExperimentForm::reject);
 
         if (evaluation) {
-            addText(data, resultField);
             assessment = new QComboBox(content);
             assessment->addItem("Keine Angabe");
             for (const auto &[key, label] : assessments) assessment->addItem(label, QString(key));
             const auto saved = assessment->findData(data["hypothesis_assessment"].toString());
             if (saved > 0) assessment->setCurrentIndex(saved);
             fields->addRow("Hypothesenbewertung", assessment);
-            for (const auto &field : evaluationFields) addText(data, field);
+            addText(data, resultField);
         } else {
             titleEdit = new QLineEdit(data["title"].toString(), content);
             fields->addRow("Titel", titleEdit);
-            start = addDate("Geplanter Beginn", plannedDate(data, "planned_start_date"));
-            end = addDate("Geplantes Ende", plannedDate(data, "planned_end_date"));
+            start = addDate("Startdatum", experimentDate(data, "start_date"));
+            end = addDate("Enddatum", experimentDate(data, "end_date"));
+            if (data.contains("status")) {
+                status = new QComboBox(content);
+                for (const auto &[key, label] : storedStatuses) status->addItem(label, QString(key));
+                status->setCurrentIndex(status->findData(data["status"].toString()));
+                fields->addRow("Status", status);
+            }
             for (const auto &field : {hypothesisField, situationField, rulesField}) addText(data, field);
         }
-        resize(620, 620);
+        resize(620, evaluation ? 350 : 620);
     }
 
     QJsonObject values() const {
@@ -211,8 +205,9 @@ public:
         for (const auto &[key, editor] : editors) result[key] = optionalText(editor->toPlainText());
         if (titleEdit) {
             result["title"] = titleEdit->text().trimmed();
-            result["planned_start_date"] = start->dateTime().date().toString(Qt::ISODate);
-            result["planned_end_date"] = end->dateTime().date().toString(Qt::ISODate);
+            result["start_date"] = start->dateTime().date().toString(Qt::ISODate);
+            result["end_date"] = end->dateTime().date().toString(Qt::ISODate);
+            if (status) result["status"] = status->currentData().toString();
         } else {
             result["hypothesis_assessment"] = optionalText(assessment->currentData().toString());
         }
@@ -223,10 +218,10 @@ public:
         if (!titleEdit) return {};
         if (titleEdit->text().trimmed().isEmpty()) return "Bitte gib einen Titel ein.";
         if (!start->dateTime().isValid() || !end->dateTime().isValid()) {
-            return "Bitte gib den geplanten Beginn und das geplante Ende an.";
+            return "Bitte gib Start- und Enddatum an.";
         }
         if (start->dateTime().date() > end->dateTime().date()) {
-            return "Das geplante Ende muss am oder nach dem geplanten Beginn liegen.";
+            return "Das Enddatum muss am oder nach dem Startdatum liegen.";
         }
         return {};
     }
@@ -270,6 +265,7 @@ private:
     QLabel *message;
     QLineEdit *titleEdit = nullptr;
     QComboBox *assessment = nullptr;
+    QComboBox *status = nullptr;
     QList<std::pair<QString, QPlainTextEdit *>> editors;
     DateTimeButton *start = nullptr;
     DateTimeButton *end = nullptr;
@@ -294,7 +290,7 @@ ExperimentView::ExperimentView(ApiClient &apiClient, QWidget *parent)
 
     timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, [this] {
-        if (isVisible() && nextEnd.isValid() && QDateTime::currentDateTimeUtc() >= nextEnd) refresh();
+        if (isVisible() && nextStatusChange.isValid() && QDateTime::currentDateTimeUtc() >= nextStatusChange) refresh();
     });
     timer->start(60'000);
 }
@@ -329,7 +325,7 @@ void ExperimentView::showCards(const QJsonArray &experiments) {
     layout->setSpacing(Theme::metric("spaceMd"));
     layout->setAlignment(Qt::AlignTop);
     layout->setSizeConstraint(QLayout::SetMinimumSize);
-    nextEnd = {};
+    nextStatusChange = {};
     for (const auto &value : experiments) layout->addWidget(createCard(value.toObject(), content));
     scroll->setWidget(content);
     scroll->verticalScrollBar()->setValue(position);
@@ -337,7 +333,7 @@ void ExperimentView::showCards(const QJsonArray &experiments) {
 
 QWidget *ExperimentView::createCard(const QJsonObject &experiment, QWidget *parent) {
     const auto title = experiment["title"].toString();
-    const auto status = experiment["status"].toString();
+    const auto status = experiment["display_status"].toString();
     auto *card = new QFrame(parent);
     card->setObjectName("experimentCard");
     card->setAccessibleName(title);
@@ -364,24 +360,22 @@ QWidget *ExperimentView::createCard(const QJsonObject &experiment, QWidget *pare
     heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     heading->setStyleSheet(Theme::style("font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};"));
     header->addWidget(heading, 1);
-    for (const auto &[key, label] : statuses) {
-        if (status != key) continue;
-        auto *statusLabel = plainLabel(label, card);
-        statusLabel->setWordWrap(false);
-        statusLabel->setStyleSheet(Theme::style("color: ${textSecondary};"));
-        header->addWidget(statusLabel, 0, Qt::AlignTop);
-        break;
-    }
+    auto *statusLabel = plainLabel(displayStatusText(status), card);
+    statusLabel->setStyleSheet(Theme::style("color: ${textSecondary};"));
+    header->addWidget(statusLabel, 0, Qt::AlignTop);
     layout->addLayout(header);
 
     auto *timing = plainLabel(timingSummary(experiment), card);
     timing->setStyleSheet(Theme::style("color: ${textSecondary};"));
     layout->addWidget(timing);
     const bool active = status == "active";
+    const auto start = experimentDate(experiment, "start_date").startOfDay(experimentTimeZone());
+    const auto cutoff = experimentDate(experiment, "end_date").addDays(1).startOfDay(experimentTimeZone());
+    if (active || status == "open") {
+        const auto boundary = active ? cutoff : start;
+        if (!nextStatusChange.isValid() || boundary < nextStatusChange) nextStatusChange = boundary;
+    }
     if (active) {
-        const auto start = actualTime(experiment, "started_at");
-        const auto cutoff = plannedDate(experiment, "planned_end_date").addDays(1).startOfDay(experimentTimeZone());
-        if (!nextEnd.isValid() || cutoff < nextEnd) nextEnd = cutoff;
         auto *bar = new QProgressBar(card);
         bar->setAccessibleName("Zeitlicher Fortschritt");
         bar->setContextMenuPolicy(Qt::NoContextMenu);
@@ -404,41 +398,25 @@ QWidget *ExperimentView::createCard(const QJsonObject &experiment, QWidget *pare
     addSection(*layout, experiment, hypothesisField);
     addSection(*layout, experiment, situationField);
     if (!active) addSection(*layout, experiment, rulesField);
-    addSection(*layout, experiment, resultField);
     const auto assessment = assessmentText(experiment);
     if (!assessment.isEmpty()) layout->addWidget(plainLabel("Hypothesenbewertung · " + assessment, card));
-    for (const auto &field : evaluationFields) addSection(*layout, experiment, field);
+    addSection(*layout, experiment, resultField);
     return card;
 }
 
 void ExperimentView::showCardMenu(const QJsonObject &experiment, const QPoint &position) {
     const int id = experiment["entity_id"].toInt();
-    const auto status = experiment["status"].toString();
     const auto title = experiment["title"].toString();
     QMenu menu(this);
     menu.addAction(Icons::get(Icons::Edit), "Planung bearbeiten", this, [this, experiment] {
         openForm(Form::Plan, experiment);
     });
-    if (status == "completed") {
-        menu.addAction(Icons::get(Icons::Edit), "Auswertung bearbeiten", this, [this, experiment] {
-            openForm(Form::Evaluation, experiment);
-        });
-    }
+    menu.addAction(Icons::get(Icons::Edit), "Auswertung bearbeiten", this, [this, experiment] {
+        openForm(Form::Evaluation, experiment);
+    });
     menu.addAction(Icons::get(Icons::Comments), "Kommentare", this, [this, id, title] { openComments(id, title); });
 
     menu.addSeparator();
-    if (status == "planned") {
-        menu.addAction(Icons::get(Icons::Play), "Experiment starten", this, [this, id] { runAction(id, "start"); });
-    } else if (status == "active") {
-        menu.addAction(Icons::get(Icons::Check), "Experiment beenden", this, [this, id] { runAction(id, "end"); });
-    } else if (status == "evaluating") {
-        menu.addAction(Icons::get(Icons::Check), "Auswertung abschließen", this, [this, experiment] {
-            openForm(Form::Complete, experiment);
-        });
-    }
-    if (status == "planned" || status == "active") {
-        menu.addAction("Experiment abbrechen", this, [this, id] { runAction(id, "cancel"); });
-    }
     menu.addAction(Icons::get(Icons::Delete), "Experiment löschen", this, [this, id] { deleteExperiment(id); });
     menu.exec(position);
 }
@@ -447,19 +425,17 @@ void ExperimentView::createExperiment() { openForm(Form::Create); }
 
 void ExperimentView::openForm(const Form mode, const QJsonObject &experiment) {
     const bool creating = mode == Form::Create;
-    const bool evaluation = mode == Form::Complete || mode == Form::Evaluation;
-    const QByteArray method = creating || mode == Form::Complete ? "POST" : "PUT";
+    const bool evaluation = mode == Form::Evaluation;
+    const QByteArray method = creating ? "POST" : "PUT";
     const auto path = creating ? QString{} : pathFor(experiment["entity_id"].toInt()) + (evaluation ? "/evaluation" : "");
     QString title;
     switch (mode) {
         case Form::Create: title = "Neues Experiment"; break;
         case Form::Plan: title = "Planung bearbeiten"; break;
-        case Form::Complete: title = "Auswertung abschließen"; break;
         case Form::Evaluation: title = "Auswertung bearbeiten"; break;
     }
     ExperimentForm form(title, experiment, evaluation, this);
     if (creating) form.buttons->button(QDialogButtonBox::Save)->setText("Erstellen");
-    if (mode == Form::Complete) form.buttons->button(QDialogButtonBox::Save)->setText("Abschließen");
     prepareFormDialog(form, *form.buttons, 520);
     connect(form.buttons, &QDialogButtonBox::accepted, &form, [&, this] {
         const auto error = form.validationError();
@@ -467,11 +443,10 @@ void ExperimentView::openForm(const Form mode, const QJsonObject &experiment) {
         if (!error.isEmpty()) return;
         form.setSaving(true);
         apiClient.requestExperiment(path, method, form.values(), form,
-            [this, &form, creating](bool ok, int status, const QJsonDocument &) {
+            [this, &form, creating](bool ok, int, const QJsonDocument &) {
                 if (!ok) {
                     form.setSaving(false);
-                    form.showMessage(status == 409 ? "Der Status hat sich geändert. Öffne das Experiment erneut."
-                                                   : "Die Änderung konnte nicht gespeichert werden.");
+                    form.showMessage("Die Änderung konnte nicht gespeichert werden.");
                     return;
                 }
                 form.accept();
@@ -482,26 +457,13 @@ void ExperimentView::openForm(const Form mode, const QJsonObject &experiment) {
     execDialog(form);
 }
 
-void ExperimentView::runAction(const int id, const QString &action) {
-    if (action == "cancel" && QMessageBox::question(this, "Experiment abbrechen",
-            "Möchtest du dieses Experiment abbrechen?", QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-            != QMessageBox::Yes) return;
-    changeExperiment(pathFor(id) + '/' + action, "POST");
-}
-
 void ExperimentView::deleteExperiment(const int id) {
     if (QMessageBox::question(this, "Experiment löschen", "Möchtest du das Experiment samt Kommentaren löschen?",
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
-    changeExperiment(pathFor(id), "DELETE");
-}
-
-void ExperimentView::changeExperiment(const QString &path, const QByteArray &method) {
-    apiClient.requestExperiment(path, method, {}, *this, [this](bool ok, int status, const QJsonDocument &) {
+    apiClient.requestExperiment(pathFor(id), "DELETE", {}, *this, [this](bool ok, int status, const QJsonDocument &) {
         if (!ok) {
-            const QString message = status == 409 ? "Der Status des Experiments hat sich geändert."
-                                                  : "Die Aktion konnte nicht ausgeführt werden.";
-            QMessageBox::warning(this, "Experimente", message);
-            if (status != 409 && status != 404) return;
+            QMessageBox::warning(this, "Experimente", "Das Experiment konnte nicht gelöscht werden.");
+            if (status != 404) return;
         }
         refresh();
     });

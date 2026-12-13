@@ -18,15 +18,13 @@ public:
     void createExperiment();
 
 private:
-    enum class Form { Create, Plan, Complete, Evaluation };
+    enum class Form { Create, Plan, Evaluation };
 
     void showCards(const QJsonArray &experiments);
     QWidget *createCard(const QJsonObject &experiment, QWidget *parent);
     void showCardMenu(const QJsonObject &experiment, const QPoint &position);
     void openForm(Form form, const QJsonObject &experiment = {});
-    void runAction(int id, const QString &action);
     void deleteExperiment(int id);
-    void changeExperiment(const QString &path, const QByteArray &method);
     void openComments(int id, const QString &title);
     void showMessage(const QString &message);
 
@@ -35,7 +33,7 @@ private:
     QScrollArea *scroll;
     QTimer *timer;
     QJsonArray currentExperiments;
-    QDateTime nextEnd;
+    QDateTime nextStatusChange;
     quint64 listRequest = 0;
 };
 

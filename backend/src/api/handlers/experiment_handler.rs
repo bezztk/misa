@@ -6,7 +6,7 @@ use sqlx::PgPool;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::experiment::{ExperimentAction, ExperimentEvaluation, ExperimentPlan};
+use crate::models::experiment::{ExperimentEvaluation, ExperimentPlan, ExperimentUpdate};
 use crate::repositories::experiment_repository as repository;
 
 pub async fn list(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Value>>> {
@@ -18,7 +18,7 @@ pub async fn details(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResu
 }
 
 fn validate_plan(plan: &ExperimentPlan) -> ApiResult<()> {
-    if plan.title.trim().is_empty() || plan.planned_start_date > plan.planned_end_date {
+    if plan.title.trim().is_empty() || plan.start_date > plan.end_date {
         return Err(ApiError::BadRequest);
     }
     Ok(())
@@ -36,10 +36,10 @@ pub async fn create(
 pub async fn update(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
-    Json(plan): Json<ExperimentPlan>,
+    Json(update): Json<ExperimentUpdate>,
 ) -> ApiResult<StatusCode> {
-    validate_plan(&plan)?;
-    repository::update(&pool, id, plan).await?;
+    validate_plan(&update.plan)?;
+    repository::update(&pool, id, update).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -50,35 +50,11 @@ pub async fn delete(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResul
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn start(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<StatusCode> {
-    repository::transition(&pool, id, ExperimentAction::Start).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn end(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<StatusCode> {
-    repository::transition(&pool, id, ExperimentAction::End).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn cancel(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<StatusCode> {
-    repository::transition(&pool, id, ExperimentAction::Cancel).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn complete(
-    State(pool): State<PgPool>,
-    Path(id): Path<i32>,
-    Json(evaluation): Json<ExperimentEvaluation>,
-) -> ApiResult<StatusCode> {
-    repository::evaluate(&pool, id, evaluation, "evaluating").await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 pub async fn update_evaluation(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
     Json(evaluation): Json<ExperimentEvaluation>,
 ) -> ApiResult<StatusCode> {
-    repository::evaluate(&pool, id, evaluation, "completed").await?;
+    repository::evaluate(&pool, id, evaluation).await?;
     Ok(StatusCode::NO_CONTENT)
 }
