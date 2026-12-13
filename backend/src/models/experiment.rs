@@ -4,13 +4,11 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 pub struct ExperimentPlan {
     pub title: String,
-    pub motivation: Option<String>,
     pub hypothesis: Option<String>,
     pub initial_situation: Option<String>,
     pub rules: Option<String>,
-    pub observation_criteria: Option<String>,
-    pub planned_start_date: Option<NaiveDate>,
-    pub planned_end_date: Option<NaiveDate>,
+    pub planned_start_date: NaiveDate,
+    pub planned_end_date: NaiveDate,
 }
 
 #[derive(Deserialize)]

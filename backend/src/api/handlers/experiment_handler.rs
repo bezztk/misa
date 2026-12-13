@@ -18,9 +18,7 @@ pub async fn details(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResu
 }
 
 fn validate_plan(plan: &ExperimentPlan) -> ApiResult<()> {
-    if plan.title.trim().is_empty()
-        || matches!((plan.planned_start_date, plan.planned_end_date), (Some(start), Some(end)) if start > end)
-    {
+    if plan.title.trim().is_empty() || plan.planned_start_date > plan.planned_end_date {
         return Err(ApiError::BadRequest);
     }
     Ok(())
@@ -42,6 +40,13 @@ pub async fn update(
 ) -> ApiResult<StatusCode> {
     validate_plan(&plan)?;
     repository::update(&pool, id, plan).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<StatusCode> {
+    if !repository::delete(&pool, id).await? {
+        return Err(ApiError::NotFound);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

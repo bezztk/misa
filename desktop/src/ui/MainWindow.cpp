@@ -596,7 +596,7 @@ ExperimentView *MainWindow::openExperiments() {
     auto *view = static_cast<ExperimentView *>(workspaceManager->openView(
         "experiments", "Experimente", Icons::get(Icons::Blueprint), [this] { return new ExperimentView(apiClient); }
     ));
-    view->showOverview();
+    view->refresh();
     return view;
 }
 

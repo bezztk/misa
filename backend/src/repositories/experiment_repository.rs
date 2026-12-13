@@ -11,10 +11,7 @@ use crate::repositories::entity_repository;
 pub async fn list(pool: &PgPool) -> Result<Vec<Value>, sqlx::Error> {
     finish_due(pool, None).await?;
     sqlx::query_scalar(
-        "SELECT to_jsonb(entry) FROM (
-             SELECT entity_id, title, status, planned_start_date, planned_end_date,
-                    started_at, ended_at, hypothesis_assessment FROM experiments
-         ) AS entry ORDER BY entry.entity_id DESC",
+        "SELECT to_jsonb(entry) FROM experiments entry ORDER BY entry.entity_id DESC",
     )
     .fetch_all(pool)
     .await
@@ -35,17 +32,15 @@ pub async fn create(pool: &PgPool, plan: ExperimentPlan) -> ApiResult<i32> {
     let mut tx = pool.begin().await?;
     let id = entity_repository::create_entity(&mut tx, EntityType::Experiment).await?;
     sqlx::query(
-        "INSERT INTO experiments (entity_id, title, motivation, hypothesis, initial_situation,
-                                  rules, observation_criteria, planned_start_date, planned_end_date)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        "INSERT INTO experiments (entity_id, title, hypothesis, initial_situation,
+                                  rules, planned_start_date, planned_end_date)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(id)
     .bind(plan.title.trim())
-    .bind(plan.motivation)
     .bind(plan.hypothesis)
     .bind(plan.initial_situation)
     .bind(plan.rules)
-    .bind(plan.observation_criteria)
     .bind(plan.planned_start_date)
     .bind(plan.planned_end_date)
     .execute(&mut *tx)
@@ -57,17 +52,15 @@ pub async fn create(pool: &PgPool, plan: ExperimentPlan) -> ApiResult<i32> {
 pub async fn update(pool: &PgPool, id: i32, plan: ExperimentPlan) -> ApiResult<()> {
     finish_due(pool, Some(id)).await?;
     let result = sqlx::query(
-        "UPDATE experiments SET title = $2, motivation = $3, hypothesis = $4, initial_situation = $5,
-             rules = $6, observation_criteria = $7, planned_start_date = $8, planned_end_date = $9
+        "UPDATE experiments SET title = $2, hypothesis = $3, initial_situation = $4,
+             rules = $5, planned_start_date = $6, planned_end_date = $7
          WHERE entity_id = $1",
     )
     .bind(id)
     .bind(plan.title.trim())
-    .bind(plan.motivation)
     .bind(plan.hypothesis)
     .bind(plan.initial_situation)
     .bind(plan.rules)
-    .bind(plan.observation_criteria)
     .bind(plan.planned_start_date)
     .bind(plan.planned_end_date)
     .execute(pool)
@@ -76,6 +69,10 @@ pub async fn update(pool: &PgPool, id: i32, plan: ExperimentPlan) -> ApiResult<(
         return Err(ApiError::NotFound);
     }
     Ok(())
+}
+
+pub async fn delete(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
+    entity_repository::delete_entity(pool, id, EntityType::Experiment).await
 }
 
 pub async fn transition(pool: &PgPool, id: i32, action: ExperimentAction) -> ApiResult<()> {
@@ -90,8 +87,7 @@ pub async fn transition(pool: &PgPool, id: i32, action: ExperimentAction) -> Api
              started_at = CASE WHEN $3 = 'active' THEN statement_timestamp() ELSE started_at END,
              ended_at = CASE WHEN status = 'active' THEN statement_timestamp() ELSE ended_at END
          WHERE entity_id = $1 AND status = ANY($2::text[]) AND (
-             status <> 'active' OR planned_end_date IS NULL
-             OR planned_end_date >= (statement_timestamp() AT TIME ZONE 'Europe/Berlin')::date
+             status <> 'active' OR planned_end_date >= (statement_timestamp() AT TIME ZONE 'Europe/Berlin')::date
          )",
     )
     .bind(id)
