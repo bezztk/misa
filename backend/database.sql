@@ -1675,7 +1675,6 @@ CREATE TABLE decisions
     motivation                 text,
     criteria                   text,
     constraints                text,
-    assumptions                text,
     uncertainties              text,
     deadline                   date,
     emotional_state            text,
@@ -1727,26 +1726,12 @@ CREATE TABLE decision_forecasts
 );
 CREATE INDEX idx_decision_forecasts_decision ON decision_forecasts (decision_id, id);
 
-CREATE TABLE decision_timeline_entries
-(
-    id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    decision_id INT NOT NULL REFERENCES decisions (entity_id) ON DELETE CASCADE,
-    kind        text NOT NULL CHECK (kind IN (
-        'insight', 'position_change', 'event', 'observation', 'self_reflection', 'unexpected_consequence', 'note'
-    )),
-    content     text NOT NULL CHECK (btrim(content) <> ''),
-    occurred_at timestamptz NOT NULL,
-    created_at  timestamptz NOT NULL DEFAULT clock_timestamp()
-);
-CREATE INDEX idx_decision_timeline_decision ON decision_timeline_entries (decision_id, occurred_at, id);
-
 CREATE TABLE decision_retrospectives
 (
     id                      INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     decision_id             INT NOT NULL REFERENCES decisions (entity_id) ON DELETE CASCADE,
     reviewed_at             timestamptz NOT NULL,
     actual_outcome          text,
-    assumption_review       text,
     overlooked              text,
     unexpected_consequences text,
     decision_quality        text,

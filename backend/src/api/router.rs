@@ -137,7 +137,6 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             put(decision_handler::update_forecast).delete(decision_handler::delete_forecast),
         )
         .route("/decisions/{id}/forecasts/{entry_id}/evaluation", put(decision_handler::evaluate_forecast))
-        .route("/decisions/{id}/timeline", post(decision_handler::add_timeline_entry))
         .route("/decisions/{id}/retrospectives", post(decision_handler::add_retrospective))
         .route("/journal", get(journal_handler::get_journal))
         .route(
@@ -378,7 +377,7 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         )
         .route(
             "/entities/{entity_id}/comments",
-            post(comment_handler::create_comment),
+            get(comment_handler::get_comments).post(comment_handler::create_comment),
         )
         .route(
             "/entities/{entity_id}/versions",

@@ -21,6 +21,7 @@ public:
 
 private:
     void loadList();
+    void showCommentMenu(const QPoint &position);
     void loadDecision(int id);
     void showDecision(const QJsonObject &decision);
     void clearDecision(const QString &message);

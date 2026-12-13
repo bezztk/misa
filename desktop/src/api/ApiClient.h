@@ -389,6 +389,7 @@ public:
     void getDocumentVersions(int nodeId);
     void restoreDocumentVersion(int nodeId, int version);
     void getEntityFieldVersions(int entityId);
+    void getEntityComments(int entityId, QObject &context, std::function<void(std::vector<Comment>)> received);
     QNetworkReply *createComment(int entityId, const QString& content);
     QNetworkReply *updateComment(int id, const QString& content);
 

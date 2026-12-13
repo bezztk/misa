@@ -110,6 +110,18 @@ void ApiClient::sendChange(
     });
 }
 
+void ApiClient::getEntityComments(const int entityId, QObject &context,
+                                  std::function<void(std::vector<Comment>)> received) {
+    auto *reply = manager.get(QNetworkRequest(buildUrl(QStringLiteral("/entities/%1/comments").arg(entityId))));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (readJson(reply, "Kommentare laden", response) && response.isArray()) {
+            received(parseComments(response.array()));
+        }
+    });
+}
+
 QNetworkReply *ApiClient::createComment(const int entityId, const QString &content) {
     QNetworkRequest request(buildUrl(
         "/entities/" + QString::number(entityId) + "/comments"

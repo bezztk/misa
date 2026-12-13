@@ -6,6 +6,15 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use sqlx::PgPool;
 
+pub async fn get_comments(
+    State(pool): State<PgPool>,
+    Path(entity_id): Path<i32>,
+) -> ApiResult<Json<Vec<Comment>>> {
+    Ok(Json(
+        comment_repository::get_comments_for_entities(&pool, &[entity_id]).await?,
+    ))
+}
+
 pub async fn create_comment(
     State(pool): State<PgPool>,
     Path(entity_id): Path<i32>,

@@ -8,7 +8,7 @@ use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::decision::{
     DecisionAlternative, DecisionDraft, DecisionForecast, DecisionRetrospective,
-    DecisionStatusChange, DecisionTimelineEntry, DecisionTitle, ForecastEvaluation,
+    DecisionStatusChange, DecisionTitle, ForecastEvaluation,
 };
 use crate::repositories::decision_repository as repository;
 
@@ -160,18 +160,6 @@ pub async fn evaluate_forecast(
         return Err(ApiError::BadRequest);
     }
     repository::evaluate_forecast(&pool, decision_id, id, evaluation).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn add_timeline_entry(
-    State(pool): State<PgPool>,
-    Path(id): Path<i32>,
-    Json(entry): Json<DecisionTimelineEntry>,
-) -> ApiResult<StatusCode> {
-    if entry.content.trim().is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-    repository::add_timeline_entry(&pool, id, entry).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

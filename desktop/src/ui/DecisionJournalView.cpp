@@ -1,11 +1,13 @@
 #include "DecisionJournalView.h"
 
+#include "CommentUi.h"
 #include "DateTimePicker.h"
 #include "DialogUtils.h"
 #include "Theme.h"
 #include "UiLocale.h"
 #include "WorkspaceSplitter.h"
 #include "../api/ApiClient.h"
+#include "resources/Icons.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -17,6 +19,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QScrollArea>
@@ -31,6 +34,8 @@
 #include <span>
 
 namespace {
+constexpr int TitleRole = Qt::UserRole + 1;
+
 enum class FieldKind { Markdown, Line, Percent, Date, Time };
 
 struct Field {
@@ -45,7 +50,6 @@ constexpr Field basisFields[] = {
     {"motivation", "Motivation und Zielsetzung"},
     {"criteria", "Entscheidungskriterien"},
     {"constraints", "Rahmenbedingungen und Einschränkungen"},
-    {"assumptions", "Annahmen"},
     {"uncertainties", "Unsicherheiten und fehlende Informationen"},
     {"deadline", "Entscheidungsfrist", FieldKind::Date},
     {"emotional_state", "Persönliche und emotionale Verfassung"},
@@ -80,14 +84,9 @@ constexpr Field evaluationFields[] = {
     {"assessment", "Bewertung des Eintretens"},
     {"evaluated_at", "Bewertungszeitpunkt", FieldKind::Time},
 };
-constexpr Field timelineFields[] = {
-    {"occurred_at", "Zeitpunkt", FieldKind::Time},
-    {"content", "Inhalt"},
-};
 constexpr Field retrospectiveFields[] = {
     {"reviewed_at", "Zeitpunkt", FieldKind::Time},
     {"actual_outcome", "Was ist tatsächlich eingetreten?"},
-    {"assumption_review", "Welche Annahmen waren richtig oder falsch?"},
     {"overlooked", "Was habe ich übersehen?"},
     {"unexpected_consequences", "Welche unerwarteten Konsequenzen sind entstanden?"},
     {"decision_quality", "Wie gut war meine Entscheidungsfindung?"},
@@ -101,12 +100,6 @@ using Choices = QList<std::pair<QString, QJsonValue>>;
 const Choices statusChoices{
     {"In Abwägung", "deliberating"}, {"Zurückgestellt", "deferred"}, {"Entschieden", "decided"},
     {"Durch eine neue Entscheidung abgelöst", "superseded"}, {"Verworfen", "abandoned"},
-};
-
-const Choices timelineChoices{
-    {"Neue Erkenntnis", "insight"}, {"Veränderung der eigenen Position", "position_change"},
-    {"Ereignis", "event"}, {"Beobachtung", "observation"}, {"Selbstreflexion", "self_reflection"},
-    {"Unerwartete Konsequenz", "unexpected_consequence"}, {"Allgemeine Notiz", "note"},
 };
 
 Choices alternativeChoices(const QJsonArray &alternatives) {
@@ -367,6 +360,7 @@ DecisionJournalView::DecisionJournalView(ApiClient &apiClient, QWidget *parent)
     overviewLayout->addWidget(listMessage);
     list = new QListWidget(overview);
     list->setAccessibleName("Entscheidungen");
+    list->setContextMenuPolicy(Qt::CustomContextMenu);
     list->setWordWrap(true);
     list->setStyleSheet(Theme::style(Theme::flatList));
     overviewLayout->addWidget(list, 1);
@@ -398,6 +392,7 @@ DecisionJournalView::DecisionJournalView(ApiClient &apiClient, QWidget *parent)
     };
     connect(list, &QListWidget::itemClicked, this, openItem);
     connect(list, &QListWidget::itemActivated, this, openItem);
+    connect(list, &QListWidget::customContextMenuRequested, this, &DecisionJournalView::showCommentMenu);
 }
 
 void DecisionJournalView::showOverview() {
@@ -430,13 +425,30 @@ void DecisionJournalView::loadList() {
             listMessage->setVisible(decisions.isEmpty());
             for (const auto &value : decisions) {
                 const auto decision = value.toObject();
+                const auto title = decision["title"].toString();
                 const auto status = choiceText(statusChoices, decision["status"]);
                 const auto id = decision["entity_id"].toInt();
-                auto *item = new QListWidgetItem(decision["title"].toString() + '\n' + status, list);
+                auto *item = new QListWidgetItem(title + '\n' + status, list);
                 item->setData(Qt::UserRole, id);
+                item->setData(TitleRole, title);
                 if (id == currentId) list->setCurrentItem(item);
             }
         });
+}
+
+void DecisionJournalView::showCommentMenu(const QPoint &position) {
+    const auto *item = list->itemAt(position);
+    if (!item) return;
+
+    const int id = item->data(Qt::UserRole).toInt();
+    const auto title = item->data(TitleRole).toString();
+    QMenu menu(this);
+    const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
+    if (menu.exec(list->viewport()->mapToGlobal(position)) != comments) return;
+
+    apiClient.getEntityComments(id, *this, [this, id, title](std::vector<Comment> values) {
+        showCommentsDialog(this, apiClient, id, "Kommentare – " + title, values);
+    });
 }
 
 void DecisionJournalView::loadDecision(const int id) {
@@ -566,24 +578,6 @@ void DecisionJournalView::showDecision(const QJsonObject &decision) {
     }
     forecasts->addStretch();
 
-    auto *timeline = page("Verlauf");
-    actionButton(*row(*timeline), "Verlaufseintrag hinzufügen", [this] { editChild("timeline"); });
-    if (decision["timeline"].toArray().isEmpty()) {
-        timeline->addWidget(textLabel("Keine Verlaufseinträge vorhanden.", timeline->parentWidget()));
-    }
-    for (const auto &value : decision["timeline"].toArray()) {
-        const auto item = value.toObject();
-        const auto caption = QStringLiteral("%1 · %2").arg(timestamp(item["occurred_at"]),
-                                                           choiceText(timelineChoices, item["kind"]));
-        auto *entry = entryGroup(*timeline, caption);
-        if (item["after_record"].toBool()) {
-            entry->addWidget(textLabel("Nach dem Beschluss erfasst am " + timestamp(item["created_at"]),
-                                       entry->parentWidget()));
-        }
-        entry->addWidget(markdownLabel(item["content"].toString(), entry->parentWidget()));
-    }
-    timeline->addStretch();
-
     auto *retrospectives = page("Retrospektiven");
     if (recorded) {
         actionButton(*row(*retrospectives), "Retrospektive hinzufügen", [this] { editChild("retrospectives"); });
@@ -654,12 +648,6 @@ void DecisionJournalView::editChild(const QString &section, const QJsonObject &e
             [entry](DecisionJournalForm &form) {
                 form.addFields(form.addPage("Prognose"), entry, forecastFields);
             }, {"expected_development"});
-    } else if (section == "timeline") {
-        openForm("Verlaufseintrag hinzufügen", path, "POST", [](DecisionJournalForm &form) {
-            auto &page = form.addPage("Verlaufseintrag");
-            form.addChoice(page, "kind", "Eintragsart", timelineChoices, "note");
-            form.addFields(page, {}, timelineFields);
-        }, {"content"});
     } else if (section == "retrospectives") {
         openForm("Retrospektive hinzufügen", path, "POST", [](DecisionJournalForm &form) {
             form.addFields(form.addPage("Retrospektive"), {}, retrospectiveFields);

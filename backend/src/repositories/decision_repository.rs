@@ -4,7 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::decision::{
     DecisionAlternative, DecisionDraft, DecisionForecast, DecisionRetrospective, DecisionStatus,
-    DecisionTimelineEntry, ForecastEvaluation,
+    ForecastEvaluation,
 };
 use crate::models::entity::EntityType;
 use crate::repositories::entity_repository;
@@ -27,9 +27,6 @@ pub async fn details(pool: &PgPool, id: i32) -> ApiResult<Value> {
              'forecasts', COALESCE((SELECT jsonb_agg(to_jsonb(f) || jsonb_build_object(
                      'after_record', COALESCE(f.created_at > d.recorded_at, false)) ORDER BY f.id)
                  FROM decision_forecasts f WHERE f.decision_id = d.entity_id), '[]'::jsonb),
-             'timeline', COALESCE((SELECT jsonb_agg(to_jsonb(t) || jsonb_build_object(
-                     'after_record', COALESCE(t.created_at > d.recorded_at, false)) ORDER BY t.occurred_at, t.id)
-                 FROM decision_timeline_entries t WHERE t.decision_id = d.entity_id), '[]'::jsonb),
              'retrospectives', COALESCE((SELECT jsonb_agg(r ORDER BY r.reviewed_at, r.id)
                  FROM decision_retrospectives r WHERE r.decision_id = d.entity_id), '[]'::jsonb)
          ) FROM decisions d WHERE d.entity_id = $1",
@@ -87,11 +84,11 @@ pub async fn save_draft(
     }
     sqlx::query(
         "UPDATE decisions SET title = $2, situation = $3, motivation = $4,
-             criteria = $5, constraints = $6, assumptions = $7, uncertainties = $8, deadline = $9,
-             emotional_state = $10, status = $11, selected_alternative_id = $12, rationale = $13,
-             accepted_drawbacks = $14, remaining_doubts = $15,
-             decided_at = CASE WHEN $16 THEN COALESCE(decided_at, statement_timestamp()) ELSE decided_at END,
-             recorded_at = CASE WHEN $16 THEN statement_timestamp() ELSE recorded_at END
+             criteria = $5, constraints = $6, uncertainties = $7, deadline = $8,
+             emotional_state = $9, status = $10, selected_alternative_id = $11, rationale = $12,
+             accepted_drawbacks = $13, remaining_doubts = $14,
+             decided_at = CASE WHEN $15 THEN COALESCE(decided_at, statement_timestamp()) ELSE decided_at END,
+             recorded_at = CASE WHEN $15 THEN statement_timestamp() ELSE recorded_at END
          WHERE entity_id = $1",
     )
     .bind(id)
@@ -100,7 +97,6 @@ pub async fn save_draft(
     .bind(draft.motivation)
     .bind(draft.criteria)
     .bind(draft.constraints)
-    .bind(draft.assumptions)
     .bind(draft.uncertainties)
     .bind(draft.deadline)
     .bind(draft.emotional_state)
@@ -304,27 +300,6 @@ pub async fn evaluate_forecast(
     Ok(())
 }
 
-pub async fn add_timeline_entry(
-    pool: &PgPool,
-    id: i32,
-    entry: DecisionTimelineEntry,
-) -> ApiResult<()> {
-    let mut tx = pool.begin().await?;
-    lock_decision(&mut tx, id).await?;
-    sqlx::query(
-        "INSERT INTO decision_timeline_entries (decision_id, kind, content, occurred_at)
-         VALUES ($1, $2, $3, COALESCE($4, clock_timestamp()))",
-    )
-    .bind(id)
-    .bind(entry.kind.as_str())
-    .bind(entry.content)
-    .bind(entry.occurred_at)
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(())
-}
-
 pub async fn add_retrospective(
     pool: &PgPool,
     id: i32,
@@ -335,15 +310,14 @@ pub async fn add_retrospective(
         return Err(ApiError::Conflict);
     }
     sqlx::query(
-        "INSERT INTO decision_retrospectives (decision_id, reviewed_at, actual_outcome, assumption_review,
+        "INSERT INTO decision_retrospectives (decision_id, reviewed_at, actual_outcome,
              overlooked, unexpected_consequences, decision_quality, outcome_satisfaction,
              would_decide_again, lessons)
-         VALUES ($1, COALESCE($2, clock_timestamp()), $3, $4, $5, $6, $7, $8, $9, $10)",
+         VALUES ($1, COALESCE($2, clock_timestamp()), $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(id)
     .bind(review.reviewed_at)
     .bind(review.actual_outcome)
-    .bind(review.assumption_review)
     .bind(review.overlooked)
     .bind(review.unexpected_consequences)
     .bind(review.decision_quality)

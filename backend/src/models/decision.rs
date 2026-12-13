@@ -41,7 +41,6 @@ pub struct DecisionDraft {
     pub motivation: Option<String>,
     pub criteria: Option<String>,
     pub constraints: Option<String>,
-    pub assumptions: Option<String>,
     pub uncertainties: Option<String>,
     pub deadline: Option<NaiveDate>,
     pub emotional_state: Option<String>,
@@ -85,43 +84,9 @@ pub struct ForecastEvaluation {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TimelineKind {
-    Insight,
-    PositionChange,
-    Event,
-    Observation,
-    SelfReflection,
-    UnexpectedConsequence,
-    Note,
-}
-
-impl TimelineKind {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Insight => "insight",
-            Self::PositionChange => "position_change",
-            Self::Event => "event",
-            Self::Observation => "observation",
-            Self::SelfReflection => "self_reflection",
-            Self::UnexpectedConsequence => "unexpected_consequence",
-            Self::Note => "note",
-        }
-    }
-}
-
-#[derive(Deserialize)]
-pub struct DecisionTimelineEntry {
-    pub kind: TimelineKind,
-    pub content: String,
-    pub occurred_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Deserialize)]
 pub struct DecisionRetrospective {
     pub reviewed_at: Option<DateTime<Utc>>,
     pub actual_outcome: Option<String>,
-    pub assumption_review: Option<String>,
     pub overlooked: Option<String>,
     pub unexpected_consequences: Option<String>,
     pub decision_quality: Option<String>,
