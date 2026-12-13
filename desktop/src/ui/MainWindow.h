@@ -24,6 +24,7 @@ class ContextView;
 class CalendarView;
 class DecisionJournalView;
 class ExperimentView;
+class SelfImageView;
 class DomainView;
 class IdeaView;
 class LanguageView;
@@ -64,6 +65,7 @@ private:
     void openJournal();
     DecisionJournalView *openDecisionJournal();
     ExperimentView *openExperiments();
+    SelfImageView *openSelfImage();
     LanguageView *openLanguages();
     IdeaView *openIdeas();
     LearningArea *openLearning();

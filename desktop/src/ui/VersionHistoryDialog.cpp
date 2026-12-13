@@ -85,6 +85,10 @@ static QString fieldName(const QString &name, const bool idea) {
     if (name == "birthplace") return "Geburtsort";
     if (name == "nationality") return "Nationalität";
     if (name == "description") return "Beschreibung";
+    if (name == "statement") return "Formulierung";
+    if (name == "principle_id") return "Prinzip";
+    if (name == "initial_response") return "Erste Überschreitung";
+    if (name == "repeated_response") return "Wiederholte Überschreitung";
     if (name == "email") return "E-Mail";
     if (name == "phone_number") return "Telefonnummer";
     if (name == "residence") return "Wohnort";

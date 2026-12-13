@@ -359,6 +359,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
     auto *decisionJournalSection = new NavigationCard("Entscheidungen", Icons::get(Icons::Checklist), cardContainer);
     auto *experimentsSection = new NavigationCard("Experimente", Icons::get(Icons::Blueprint), cardContainer);
+    auto *selfImageSection = new NavigationCard("Selbstbild", Icons::get(Icons::Person), cardContainer);
     auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Language), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
@@ -396,6 +397,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"journal", journalSection},
         {"decisions", decisionJournalSection},
         {"experiments", experimentsSection},
+        {"self-image", selfImageSection},
         {"books", booksSection},
         {"text-entries", textCollectionSection},
 
@@ -420,6 +422,15 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     const auto showExperimentsMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Neues Experiment", this, &NavigationSidebar::createExperimentRequested);
+        menu.exec(position);
+    };
+    const auto showSelfImageMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Add), "Prinzip erstellen", this, &NavigationSidebar::createPrincipleRequested);
+        menu.addAction(Icons::get(Icons::Add), "Regel erstellen", this, &NavigationSidebar::createPersonalRuleRequested);
+        menu.addAction(Icons::get(Icons::Add), "Grenze erstellen", this, &NavigationSidebar::createPersonalBoundaryRequested);
+        menu.addSeparator();
+        menu.addAction("Archivierte Einträge ein-/ausblenden", this, &NavigationSidebar::toggleSelfImageArchiveRequested);
         menu.exec(position);
     };
     const auto showLanguagesMenu = [this](const QPoint &position) {
@@ -500,6 +511,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             connect(button, &QToolButton::customContextMenuRequested, this,
                     [button, showExperimentsMenu](const QPoint &position) {
                         showExperimentsMenu(button->mapToGlobal(position));
+                    });
+        }
+        if (section == selfImageSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showSelfImageMenu](const QPoint &position) {
+                        showSelfImageMenu(button->mapToGlobal(position));
                     });
         }
         if (section == languagesSection) {
@@ -583,6 +601,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(decisionJournalSection, &NavigationCard::contextMenuRequested, this, showDecisionsMenu);
     connect(experimentsSection, &NavigationCard::activated, this, &NavigationSidebar::openExperimentsRequested);
     connect(experimentsSection, &NavigationCard::contextMenuRequested, this, showExperimentsMenu);
+    connect(selfImageSection, &NavigationCard::activated, this, &NavigationSidebar::openSelfImageRequested);
+    connect(selfImageSection, &NavigationCard::contextMenuRequested, this, showSelfImageMenu);
     connect(languagesSection, &NavigationCard::activated, this, &NavigationSidebar::openLanguagesRequested);
     connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
     connect(ideasSection, &IdeasNavigationSection::openRequested,

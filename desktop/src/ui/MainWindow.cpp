@@ -21,6 +21,7 @@
 #include "JournalView.h"
 #include "DecisionJournalView.h"
 #include "ExperimentView.h"
+#include "SelfImageView.h"
 #include "LanguageView.h"
 #include "FileView.h"
 #include "GalleryView.h"
@@ -198,6 +199,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openExperimentsRequested, this, &MainWindow::openExperiments);
     connect(navigation, &NavigationSidebar::createExperimentRequested, this,
             [this] { openExperiments()->createExperiment(); });
+    connect(navigation, &NavigationSidebar::openSelfImageRequested, this,
+            [this] { openSelfImage()->refresh(); });
+    connect(navigation, &NavigationSidebar::createPrincipleRequested, this,
+            [this] { openSelfImage()->create(SelfImageView::EntryKind::Principle); });
+    connect(navigation, &NavigationSidebar::createPersonalRuleRequested, this,
+            [this] { openSelfImage()->create(SelfImageView::EntryKind::Rule); });
+    connect(navigation, &NavigationSidebar::createPersonalBoundaryRequested, this,
+            [this] { openSelfImage()->create(SelfImageView::EntryKind::Boundary); });
+    connect(navigation, &NavigationSidebar::toggleSelfImageArchiveRequested, this,
+            [this] { openSelfImage()->toggleArchived(); });
     connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
     connect(navigation, &NavigationSidebar::createExpressionRequested, this,
             [this] { openLanguages()->createExpression(); });
@@ -598,6 +609,12 @@ ExperimentView *MainWindow::openExperiments() {
     ));
     view->refresh();
     return view;
+}
+
+SelfImageView *MainWindow::openSelfImage() {
+    return static_cast<SelfImageView *>(workspaceManager->openView(
+        "self-image", "Selbstbild", Icons::get(Icons::Person), [this] { return new SelfImageView(apiClient); }
+    ));
 }
 
 LanguageView *MainWindow::openLanguages() {

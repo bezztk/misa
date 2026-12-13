@@ -27,6 +27,7 @@ pub mod purchase_decision_handler;
 pub mod recipe_handler;
 pub mod routine_handler;
 pub mod rss_handler;
+pub mod self_image_handler;
 pub mod short_term_learning_handler;
 pub mod source_handler;
 pub mod speech_handler;

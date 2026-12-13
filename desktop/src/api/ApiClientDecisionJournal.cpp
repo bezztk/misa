@@ -15,6 +15,11 @@ void ApiClient::requestExperiment(const QString &path, const QByteArray &method,
     requestPersonalEntry(QStringLiteral("/experiments") + path, method, body, context, std::move(finished));
 }
 
+void ApiClient::requestSelfImage(const QString &path, const QByteArray &method, const QJsonObject &body,
+                                 QObject &context, DecisionJournalFinished finished) {
+    requestPersonalEntry(QStringLiteral("/self-image") + path, method, body, context, std::move(finished));
+}
+
 void ApiClient::requestPersonalEntry(const QString &path, const QByteArray &method, const QJsonObject &body,
                                      QObject &context, DecisionJournalFinished finished) {
     QNetworkRequest request(buildUrl(path));

@@ -22,7 +22,10 @@ VALUES (1, 'domain_node'),
        (20, 'workout_plan'),
        (21, 'decision'),
        (22, 'decision_forecast'),
-       (23, 'experiment');
+       (23, 'experiment'),
+       (24, 'principle'),
+       (25, 'personal_rule'),
+       (26, 'personal_boundary');
 
 CREATE TABLE importance_levels
 (
@@ -62,7 +65,8 @@ CREATE TABLE entities
     created_at    timestamptz NOT NULL DEFAULT NOW(),
     updated_at    timestamptz NOT NULL DEFAULT NOW(),
     importance_id INT REFERENCES importance_levels (id),
-    urgency_id    INT REFERENCES urgency_levels (id)
+    urgency_id    INT REFERENCES urgency_levels (id),
+    archived_at   timestamptz
 );
 
 CREATE TABLE entity_relation_types
@@ -188,7 +192,15 @@ VALUES (1, 1, 1, 'name'),
        (72, 18, 4, 'target_level_id'),
        (73, 18, 5, 'notes'),
        (74, 19, 1, 'name'),
-       (75, 11, 12, 'workout_plan_id');
+       (75, 11, 12, 'workout_plan_id'),
+       (76, 24, 1, 'name'),
+       (77, 24, 2, 'description'),
+       (78, 25, 1, 'statement'),
+       (79, 25, 2, 'principle_id'),
+       (80, 26, 1, 'statement'),
+       (81, 26, 2, 'principle_id'),
+       (82, 26, 3, 'initial_response'),
+       (83, 26, 4, 'repeated_response');
 
 CREATE TABLE entity_field_versions
 (
@@ -1739,6 +1751,33 @@ CREATE TABLE experiments
     )),
     CHECK (start_date <= end_date)
 );
+
+--region Selbstbild
+CREATE TABLE principles
+(
+    entity_id   INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    name        text NOT NULL CHECK (btrim(name) <> ''),
+    description text
+);
+
+CREATE TABLE personal_rules
+(
+    entity_id    INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    principle_id INT REFERENCES principles (entity_id) ON DELETE SET NULL,
+    statement    text NOT NULL CHECK (btrim(statement) <> '')
+);
+CREATE INDEX idx_personal_rules_principle ON personal_rules (principle_id);
+
+CREATE TABLE personal_boundaries
+(
+    entity_id         INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    principle_id      INT REFERENCES principles (entity_id) ON DELETE SET NULL,
+    statement         text NOT NULL CHECK (btrim(statement) <> ''),
+    initial_response  text,
+    repeated_response text
+);
+CREATE INDEX idx_personal_boundaries_principle ON personal_boundaries (principle_id);
+--endregion
 
 CREATE TABLE expression_types
 (

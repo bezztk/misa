@@ -5,7 +5,8 @@ use crate::api::handlers::{
     food_handler, goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
     media_handler, metadata_handler, music_handler, person_handler, product_handler,
     purchase_decision_handler, recipe_handler, routine_handler, rss_handler, short_term_learning_handler,
-    source_handler, speech_handler, task_handler, text_entry_handler, workout_plan_handler,
+    self_image_handler, source_handler, speech_handler, task_handler, text_entry_handler,
+    workout_plan_handler,
 };
 use axum::{
     Router,
@@ -142,6 +143,9 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(experiment_handler::details).put(experiment_handler::update).delete(experiment_handler::delete),
         )
         .route("/experiments/{id}/evaluation", put(experiment_handler::update_evaluation))
+        .route("/self-image", get(self_image_handler::list).post(self_image_handler::create))
+        .route("/self-image/{id}", put(self_image_handler::update).delete(self_image_handler::delete))
+        .route("/self-image/{id}/archive", put(self_image_handler::set_archived))
         .route("/journal", get(journal_handler::get_journal))
         .route(
             "/journal/prompts/{id}/appearance",

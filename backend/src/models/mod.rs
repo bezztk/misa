@@ -26,6 +26,7 @@ pub mod recipe;
 pub mod purchase_decision;
 pub mod routine;
 pub mod rss;
+pub mod self_image;
 pub mod session;
 pub mod short_term_learning;
 pub mod source;

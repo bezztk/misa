@@ -166,6 +166,8 @@ public:
                                 QObject &context, DecisionJournalFinished finished);
     void requestExperiment(const QString &path, const QByteArray &method, const QJsonObject &body,
                            QObject &context, DecisionJournalFinished finished);
+    void requestSelfImage(const QString &path, const QByteArray &method, const QJsonObject &body,
+                          QObject &context, DecisionJournalFinished finished);
     const Metadata& metadata() const;
     const std::vector<Context> &contexts() const;
     void getMetadata(LoadFinished finished = {});

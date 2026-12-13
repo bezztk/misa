@@ -138,6 +138,11 @@ signals:
     void openDecisionJournalRequested();
     void openExperimentsRequested();
     void createExperimentRequested();
+    void openSelfImageRequested();
+    void createPrincipleRequested();
+    void createPersonalRuleRequested();
+    void createPersonalBoundaryRequested();
+    void toggleSelfImageArchiveRequested();
     void createDecisionRequested();
     void openLanguagesRequested();
     void createExpressionRequested();
