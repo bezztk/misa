@@ -31,6 +31,7 @@ pub struct TrackListItem {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct TrackListGenre {
+    pub id: i32,
     pub name: String,
     pub parent_name: Option<String>,
 }

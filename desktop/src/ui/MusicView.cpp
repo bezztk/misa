@@ -420,6 +420,10 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     ratingFilter->addItem("Alle Bewertungen");
     ratingFilter->addItem("Keine Bewertung", 0);
     ratingFilter->setMinimumWidth(ratingFilter->sizeHint().width() + Theme::metric("spaceSm"));
+    genreFilter = addFilterComboBox(*toolbar, "Genre");
+    genreFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    genreFilter->setMinimumContentsLength(12);
+    genreFilter->addItem("Alle Genres");
 
     trackCount = new QLabel("0 Tracks", this);
     trackCount->setContentsMargins(horizontal, 0, horizontal, vertical);
@@ -488,6 +492,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     connect(list, &QListWidget::customContextMenuRequested, this, &MusicView::showTrackMenu);
     connect(search, &QLineEdit::textChanged, this, [this] { renderTracks(); });
     connect(ratingFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
+    connect(genreFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
 
     connect(&apiClient, &ApiClient::musicChanged, this, &MusicView::refresh);
     apiClient.getMusicRatings(*this, [this](const std::vector<TrackOption> &ratings) {
@@ -869,12 +874,15 @@ void MusicView::showTime(const qint64 position) {
 void MusicView::renderTracks(const bool resetPlaybackOrder) {
     const QString query = search->text().trimmed();
     const QVariant rating = ratingFilter->currentData();
+    const QVariant genre = genreFilter->currentData();
     QList<int> matches;
     const auto &trackOrder = shuffleButton->isChecked() ? shuffledTrackIds : sortedTrackIds;
     for (const int id : trackOrder) {
         const auto &track = *tracks.constFind(id);
         if (track.title.contains(query, Qt::CaseInsensitive)
-            && (!rating.isValid() || track.ratingId.value_or(0) == rating.toInt())) {
+            && (!rating.isValid() || track.ratingId.value_or(0) == rating.toInt())
+            && (!genre.isValid() || std::ranges::find(track.genres, genre.toInt(), &TrackListGenre::id)
+                                       != track.genres.end())) {
             matches.append(id);
         }
     }
@@ -971,6 +979,24 @@ void MusicView::renderPlaybackOrder() {
 
 void MusicView::refresh() {
     const quint64 revision = ++loadRevision;
+    apiClient.getAssignableMusicGenres(*this, [this, revision](const std::vector<TrackOption> &genres) {
+        if (revision != loadRevision) {
+            return;
+        }
+        const QVariant selectedGenre = genreFilter->currentData();
+        {
+            const QSignalBlocker blocker(genreFilter);
+            genreFilter->clear();
+            genreFilter->addItem("Alle Genres");
+            for (const auto &genre : genres) {
+                genreFilter->addItem(genre.title, genre.id);
+            }
+            genreFilter->setCurrentIndex(qMax(0, genreFilter->findData(selectedGenre)));
+        }
+        if (selectedGenre != genreFilter->currentData()) {
+            renderTracks();
+        }
+    });
     apiClient.getMusicTracks(*this, [this, revision](const std::vector<TrackListItem> &received) {
         if (revision != loadRevision) {
             return;

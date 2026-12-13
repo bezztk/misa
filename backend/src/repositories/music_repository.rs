@@ -32,7 +32,7 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
                 tracks.explore_youtube_channel, music_channels.name AS channel_name, tracks.thumbnail,
                 COALESCE((
                     SELECT jsonb_agg(
-                        jsonb_build_object('name', genre.name, 'parent_name', parent.name)
+                        jsonb_build_object('id', genre.id, 'name', genre.name, 'parent_name', parent.name)
                         ORDER BY genre.name, genre.id
                     )
                     FROM track_genre_assignments
@@ -52,6 +52,15 @@ pub async fn list_ratings(pool: &PgPool) -> Result<Vec<Rating>, sqlx::Error> {
     sqlx::query_as("SELECT id, name FROM music_ratings ORDER BY id")
         .fetch_all(pool)
         .await
+}
+
+pub async fn list_assignable_genres(pool: &PgPool) -> Result<Vec<Genre>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, name, parent_id, is_parent FROM music_genres
+         WHERE NOT is_parent ORDER BY lower(name), name, id",
+    )
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn list_genre_parents(pool: &PgPool) -> Result<Vec<Genre>, sqlx::Error> {

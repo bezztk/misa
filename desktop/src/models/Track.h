@@ -14,6 +14,7 @@ struct TrackResearchTasks {
 };
 
 struct TrackListGenre {
+    int id;
     QString name;
     QString parentName;
 };

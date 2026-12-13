@@ -73,13 +73,14 @@ void ApiClient::getMusicTracks(QObject &context,
             std::vector<TrackListGenre> genres;
             for (const auto &genreValue : track["genres"].toArray()) {
                 const QJsonObject genre = genreValue.toObject();
+                const QJsonValue id = genre["id"];
                 const QJsonValue name = genre["name"];
                 const QJsonValue parentName = genre["parent_name"];
-                if (!name.isString() || (!parentName.isNull() && !parentName.isString())) {
+                if (!id.isDouble() || !name.isString() || (!parentName.isNull() && !parentName.isString())) {
                     emit requestFailed("Musiktitel laden: Unerwartetes Genreformat. Bitte das aktuelle Backend starten.");
                     return;
                 }
-                genres.push_back({name.toString(), parentName.toString()});
+                genres.push_back({id.toInt(), name.toString(), parentName.toString()});
             }
             QPixmap thumbnail;
             if (const auto bytes = ApiJson::toBytes(track["thumbnail"]); !bytes.isEmpty()) {
@@ -119,6 +120,23 @@ void ApiClient::getMusicRatings(QObject &context,
     });
 }
 
+void ApiClient::getAssignableMusicGenres(QObject &context,
+                                         std::function<void(const std::vector<TrackOption> &)> received) {
+    auto *reply = getData(QString(PATH_MUSIC) + "/genres", false);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Musikgenres laden", response)) {
+            return;
+        }
+        if (!response.isArray()) {
+            emit requestFailed("Musikgenres laden: Unerwartetes Datenformat");
+            return;
+        }
+        received(parseOptions(response.array()));
+    });
+}
+
 void ApiClient::getMusicGenreParents(QObject &context,
                                      std::function<void(const std::vector<TrackOption> &)> received) {
     auto *reply = getData(QString(PATH_MUSIC) + "/genres/parents", false);
@@ -140,7 +158,7 @@ void ApiClient::createMusicGenre(const QString &name, const std::optional<int> p
     sendChange(QString(PATH_MUSIC) + "/genres", "POST", {
         {"name", name},
         {"parent_id", parentId ? QJsonValue(*parentId) : QJsonValue(QJsonValue::Null)},
-    }, nullptr, std::move(finished));
+    }, &ApiClient::musicChanged, std::move(finished));
 }
 
 QNetworkReply *ApiClient::getTrackAudio(const int id, QObject &context,

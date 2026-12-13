@@ -54,6 +54,10 @@ pub async fn list_ratings(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Rati
     Ok(Json(music_repository::list_ratings(&pool).await?))
 }
 
+pub async fn list_assignable_genres(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Genre>>> {
+    Ok(Json(music_repository::list_assignable_genres(&pool).await?))
+}
+
 pub async fn list_genre_parents(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Genre>>> {
     Ok(Json(music_repository::list_genre_parents(&pool).await?))
 }
