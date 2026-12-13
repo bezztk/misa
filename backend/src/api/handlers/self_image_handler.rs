@@ -6,7 +6,7 @@ use sqlx::PgPool;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::self_image::{ArchiveUpdate, EntryFields};
+use crate::models::self_image::{ArchiveUpdate, EntryFields, TraitStatusUpdate};
 use crate::repositories::self_image_repository as repository;
 
 pub async fn list(State(pool): State<PgPool>) -> ApiResult<Json<Value>> {
@@ -38,6 +38,15 @@ pub async fn set_archived(
     Json(update): Json<ArchiveUpdate>,
 ) -> ApiResult<StatusCode> {
     repository::set_archived(&pool, id, update.archived).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn set_trait_status(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(update): Json<TraitStatusUpdate>,
+) -> ApiResult<StatusCode> {
+    repository::set_trait_status(&pool, id, &update.status).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

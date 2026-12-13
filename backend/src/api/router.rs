@@ -146,6 +146,7 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/self-image", get(self_image_handler::list).post(self_image_handler::create))
         .route("/self-image/{id}", put(self_image_handler::update).delete(self_image_handler::delete))
         .route("/self-image/{id}/archive", put(self_image_handler::set_archived))
+        .route("/self-image/{id}/status", put(self_image_handler::set_trait_status))
         .route("/journal", get(journal_handler::get_journal))
         .route(
             "/journal/prompts/{id}/appearance",

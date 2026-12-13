@@ -436,6 +436,7 @@ void ApiClient::getMetadata(LoadFinished finished) {
 
         const QJsonObject object = response.object();
         Metadata metadata{};
+        metadata.characterTraitStatuses = parseMetadataItems(object["character_trait_statuses"].toArray());
 
         const QJsonArray knowledgeLevels = object["knowledge_levels"].toArray();
         for (const QJsonValue &value : knowledgeLevels) {

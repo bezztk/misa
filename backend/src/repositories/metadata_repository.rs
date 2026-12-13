@@ -15,6 +15,9 @@ pub async fn get_metadata(pool: &PgPool) -> Result<Metadata, sqlx::Error> {
 async fn load_metadata(pool: &PgPool) -> Result<Metadata, sqlx::Error> {
     let Json(metadata) = sqlx::query_scalar::<_, Json<Metadata>>(
         "SELECT jsonb_build_object(
+             'character_trait_statuses',
+                 (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
+                  FROM character_trait_statuses value),
              'importance_levels',
                  (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
                   FROM importance_levels value),

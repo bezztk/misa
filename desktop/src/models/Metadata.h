@@ -31,6 +31,7 @@ struct FlashcardRetentionClass {
 };
 
 struct Metadata {
+    std::vector<MetadataItem> characterTraitStatuses;
     std::vector<MetadataItem> importanceLevels;
     std::vector<MetadataItem> urgencyLevels;
     std::vector<KnowledgeLevel> knowledgeLevels;

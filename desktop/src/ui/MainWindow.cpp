@@ -201,6 +201,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             [this] { openExperiments()->createExperiment(); });
     connect(navigation, &NavigationSidebar::openSelfImageRequested, this,
             [this] { openSelfImage()->refresh(); });
+    connect(navigation, &NavigationSidebar::createCharacterTraitRequested, this,
+            [this] { openSelfImage()->create(SelfImageView::EntryKind::CharacterTrait); });
+    connect(navigation, &NavigationSidebar::createStrengthRequested, this,
+            [this] { openSelfImage()->create(SelfImageView::EntryKind::Strength); });
+    connect(navigation, &NavigationSidebar::createWeaknessRequested, this,
+            [this] { openSelfImage()->create(SelfImageView::EntryKind::Weakness); });
+    connect(navigation, &NavigationSidebar::createLifeGoalRequested, this,
+            [this] { openSelfImage()->create(SelfImageView::EntryKind::LifeGoal); });
     connect(navigation, &NavigationSidebar::createPrincipleRequested, this,
             [this] { openSelfImage()->create(SelfImageView::EntryKind::Principle); });
     connect(navigation, &NavigationSidebar::createPersonalRuleRequested, this,

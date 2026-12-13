@@ -46,6 +46,8 @@ pub enum EntityType {
     Principle = 24,
     PersonalRule = 25,
     PersonalBoundary = 26,
+    SelfImageEntry = 27,
+    CharacterTrait = 28,
 }
 
 #[repr(i32)]

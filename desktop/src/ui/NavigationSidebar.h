@@ -139,6 +139,10 @@ signals:
     void openExperimentsRequested();
     void createExperimentRequested();
     void openSelfImageRequested();
+    void createCharacterTraitRequested();
+    void createStrengthRequested();
+    void createWeaknessRequested();
+    void createLifeGoalRequested();
     void createPrincipleRequested();
     void createPersonalRuleRequested();
     void createPersonalBoundaryRequested();

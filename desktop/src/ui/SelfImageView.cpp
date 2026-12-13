@@ -8,6 +8,7 @@
 #include "resources/Icons.h"
 #include "../api/ApiClient.h"
 
+#include <QAction>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -23,12 +24,13 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
 #include <QVBoxLayout>
 
-#include <functional>
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -40,22 +42,31 @@ struct EntryLabels {
     QString kind;
     QString noun;
     QString create;
+    QString primaryField;
 };
 
 const EntryLabels &labels(Kind kind) {
-    static const EntryLabels principle{"principle", "Prinzip", "Prinzip erstellen"};
-    static const EntryLabels rule{"rule", "Regel", "Regel erstellen"};
-    static const EntryLabels boundary{"boundary", "Grenze", "Grenze erstellen"};
+    static const EntryLabels principle{"principle", "Prinzip", "Prinzip erstellen", "name"};
+    static const EntryLabels rule{"rule", "Regel", "Regel erstellen", "statement"};
+    static const EntryLabels boundary{"boundary", "Grenze", "Grenze erstellen", "statement"};
+    static const EntryLabels trait{"character_trait", "Charaktereigenschaft", "Charaktereigenschaft erstellen", "name"};
+    static const EntryLabels strength{"strength", "Stärke", "Stärke erstellen", "content"};
+    static const EntryLabels weakness{"weakness", "Schwäche", "Schwäche erstellen", "content"};
+    static const EntryLabels lifeGoal{"life_goal", "Lebensziel", "Lebensziel erstellen", "content"};
     switch (kind) {
         case Kind::Principle: return principle;
         case Kind::Rule: return rule;
         case Kind::Boundary: return boundary;
+        case Kind::CharacterTrait: return trait;
+        case Kind::Strength: return strength;
+        case Kind::Weakness: return weakness;
+        case Kind::LifeGoal: return lifeGoal;
     }
     Q_UNREACHABLE();
 }
 
 QString displayName(const QJsonObject &entry, Kind kind) {
-    return entry[kind == Kind::Principle ? "name" : "statement"].toString();
+    return entry[labels(kind).primaryField].toString();
 }
 
 bool isArchived(const QJsonObject &entry) {
@@ -75,6 +86,14 @@ QLabel *textLabel(const QString &text, QWidget *parent, const char *style = "") 
     return label;
 }
 
+QLabel *sectionTitle(const QString &title, QWidget *parent) {
+    return textLabel(title, parent, "font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis};");
+}
+
+void addEmptySectionHint(QVBoxLayout &layout, QWidget *parent) {
+    layout.addWidget(textLabel("Keine Einträge", parent, "color: ${textSecondary};"));
+}
+
 EntryGroups groupEntries(const QJsonArray &entries, bool includeArchived) {
     EntryGroups groups;
     for (const auto &value : entries) {
@@ -92,7 +111,8 @@ QString entryPath(int id) {
 
 class EntryForm final : public QDialog {
 public:
-    EntryForm(Kind kind, const QJsonObject &entry, const QJsonArray &principles, QWidget *parent)
+    EntryForm(Kind kind, const QJsonObject &entry, const QJsonArray &principles,
+              const std::vector<MetadataItem> &traitStatuses, QWidget *parent)
         : QDialog(parent), kind(kind) {
         const bool creating = !entry.contains("entity_id");
         setWindowTitle(creating ? labels(kind).create : labels(kind).noun + " bearbeiten");
@@ -100,10 +120,21 @@ public:
         auto *fields = new QFormLayout;
         layout->addLayout(fields);
 
-        if (kind == Kind::Principle) {
+        if (labels(kind).primaryField == "name") {
             nameEdit = new QLineEdit(entry["name"].toString(), this);
             fields->addRow("&Name", nameEdit);
             addText(*fields, entry, "description", "&Beschreibung", 96);
+            if (kind == Kind::CharacterTrait) {
+                status = new QComboBox(this);
+                status->setPlaceholderText("Status auswählen");
+                for (const auto &option : traitStatuses) {
+                    status->addItem(option.displayName.value_or(option.name), option.name);
+                }
+                status->setCurrentIndex(status->findData(entry["status"].toString()));
+                fields->addRow("&Status", status);
+            }
+        } else if (labels(kind).primaryField == "content") {
+            addText(*fields, entry, "content", "&Text", 132);
         } else {
             addText(*fields, entry, "statement", "&Formulierung", 96);
             principle = new QComboBox(this);
@@ -132,7 +163,12 @@ public:
 
     QJsonObject values() const {
         QJsonObject result{{"kind", labels(kind).kind}};
+        if (labels(kind).primaryField == "content") {
+            result["kind"] = "text_entry";
+            result["type"] = labels(kind).kind;
+        }
         if (nameEdit) result["name"] = nameEdit->text().trimmed();
+        if (status) result["status"] = status->currentData().toString();
         if (principle) {
             const int id = principle->currentData().toInt();
             result["principle_id"] = id ? QJsonValue(id) : QJsonValue(QJsonValue::Null);
@@ -164,40 +200,49 @@ private:
     QLabel *message;
     QLineEdit *nameEdit = nullptr;
     QComboBox *principle = nullptr;
+    QComboBox *status = nullptr;
     QHash<QString, QPlainTextEdit *> textEdits;
+};
+
+class PrinciplesSection final : public QWidget {
+public:
+    using RowMenu = std::function<void(QWidget &, Kind, const QJsonObject &)>;
+
+    PrinciplesSection(const QJsonObject &entries, bool includeArchived, QSet<int> &collapsed,
+                      RowMenu attachMenu, QWidget *parent);
+
+private:
+    void addPrinciple(QVBoxLayout &layout, const QJsonObject &entry,
+                      const QList<QJsonObject> &rules, const QList<QJsonObject> &boundaries);
+    void addEntries(QVBoxLayout &layout, Kind kind, const QList<QJsonObject> &entries);
+
+    QSet<int> &collapsed;
+    RowMenu attachMenu;
+};
+
+class StrengthsAndWeaknesses final : public QWidget {
+public:
+    StrengthsAndWeaknesses(QWidget *strengths, QWidget *weaknesses, QWidget *parent)
+        : QWidget(parent), columns(new QBoxLayout(QBoxLayout::TopToBottom, this)) {
+        columns->setContentsMargins(0, 0, 0, 0);
+        columns->setSpacing(Theme::metric("spaceLg"));
+        columns->addWidget(strengths, 1);
+        columns->addWidget(weaknesses, 1);
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override {
+        columns->setDirection(event->size().width() >= 680 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+        QWidget::resizeEvent(event);
+    }
+
+private:
+    QBoxLayout *columns;
 };
 
 }
 
-class PrinciplesSection final : public QWidget {
-public:
-    explicit PrinciplesSection(ApiClient &apiClient, QWidget *parent);
-    void refresh(std::function<void()> afterLoad = {});
-    void create(Kind kind);
-    void toggleArchived();
-
-private:
-    void render();
-    void addPrinciple(QVBoxLayout &layout, const QJsonObject &entry,
-                      const QList<QJsonObject> &rules, const QList<QJsonObject> &boundaries);
-    void addEntries(QVBoxLayout &layout, Kind kind, const QList<QJsonObject> &entries);
-    void connectEntryMenu(QWidget &row, Kind kind, const QJsonObject &entry);
-    void openEntryMenu(Kind kind, const QJsonObject &entry, const QPoint &position);
-    void openForm(Kind kind, const QJsonObject &entry = {});
-    void remove(Kind kind, int id);
-    void changeArchive(int id, bool archived);
-    void showMessage(const QString &text);
-
-    ApiClient &apiClient;
-    QLabel *message;
-    QScrollArea *scroll;
-    QJsonObject entries;
-    QSet<int> collapsed;
-    unsigned listRequest = 0;
-    bool includeArchived = false;
-};
-
-PrinciplesSection::PrinciplesSection(ApiClient &apiClient, QWidget *parent)
+SelfImageView::SelfImageView(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent), apiClient(apiClient) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -207,14 +252,16 @@ PrinciplesSection::PrinciplesSection(ApiClient &apiClient, QWidget *parent)
     message->hide();
     layout->addWidget(message);
     scroll = new QScrollArea(this);
-    scroll->setAccessibleName("Prinzipien, Regeln und Grenzen");
+    scroll->setAccessibleName("Selbstbild");
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     layout->addWidget(scroll, 1);
 }
 
-void PrinciplesSection::refresh(std::function<void()> afterLoad) {
+void SelfImageView::refresh() { load(); }
+
+void SelfImageView::load(std::function<void()> afterLoad) {
     const auto request = ++listRequest;
     if (entries.isEmpty()) showMessage("Selbstbild wird geladen …");
     apiClient.requestSelfImage({}, "GET", {}, *this,
@@ -233,33 +280,110 @@ void PrinciplesSection::refresh(std::function<void()> afterLoad) {
         });
 }
 
-void PrinciplesSection::create(Kind kind) {
-    refresh([this, kind] { openForm(kind); });
+void SelfImageView::create(Kind kind) {
+    load([this, kind] { openForm(kind); });
 }
 
-void PrinciplesSection::toggleArchived() {
+void SelfImageView::toggleArchived() {
     includeArchived = !includeArchived;
     if (!entries.isEmpty()) render();
     refresh();
 }
 
-void PrinciplesSection::render() {
-    const auto principles = entries["principles"].toArray();
-    const auto rules = groupEntries(entries["rules"].toArray(), includeArchived);
-    const auto boundaries = groupEntries(entries["boundaries"].toArray(), includeArchived);
+void SelfImageView::render() {
     const int position = scroll->verticalScrollBar()->value();
     auto *content = new QWidget;
     auto *layout = new QVBoxLayout(content);
     const int margin = Theme::metric("spaceLg");
     layout->setContentsMargins(margin, margin, margin, margin);
     layout->setAlignment(Qt::AlignTop);
-    layout->setSpacing(Theme::metric("spaceMd"));
+    layout->setSpacing(Theme::metric("spaceXl"));
 
-    layout->addWidget(textLabel("Prinzipien, Regeln und Grenzen", content,
-        "font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis};"));
     if (includeArchived) {
         layout->addWidget(textLabel("Archivierte Einträge werden angezeigt", content, "color: ${textSecondary};"));
     }
+    auto *traits = new QWidget(content);
+    auto *traitLayout = new QVBoxLayout(traits);
+    traitLayout->setContentsMargins(0, 0, 0, 0);
+    traitLayout->setSpacing(Theme::metric("spaceSm"));
+    addTraits(*traitLayout);
+    layout->addWidget(traits);
+
+    auto *strengths = createTextSection(Kind::Strength, "Stärken", content);
+    auto *weaknesses = createTextSection(Kind::Weakness, "Schwächen", content);
+    layout->addWidget(new StrengthsAndWeaknesses(strengths, weaknesses, content));
+    layout->addWidget(createTextSection(Kind::LifeGoal, "Lebensziele", content));
+    layout->addWidget(new PrinciplesSection(entries, includeArchived, collapsed,
+        [this](QWidget &row, Kind kind, const QJsonObject &entry) { connectEntryMenu(row, kind, entry); }, content));
+
+    if (auto *previous = scroll->takeWidget()) previous->deleteLater();
+    scroll->setWidget(content);
+    scroll->verticalScrollBar()->setValue(position);
+}
+
+void SelfImageView::addTraits(QVBoxLayout &layout) {
+    auto *parent = layout.parentWidget();
+    layout.addWidget(sectionTitle("Charaktereigenschaften", parent));
+    const auto &statuses = apiClient.metadata().characterTraitStatuses;
+    bool hasEntries = false;
+    for (const auto &value : entries["character_traits"].toArray()) {
+        const auto entry = value.toObject();
+        if (!includeArchived && isArchived(entry)) continue;
+
+        auto *row = new QWidget(parent);
+        auto *rowLayout = new QVBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setSpacing(Theme::metric("spaceXs"));
+        auto *heading = new QHBoxLayout;
+        heading->setSpacing(Theme::metric("spaceSm"));
+        heading->addWidget(textLabel(markedName(entry, Kind::CharacterTrait), row,
+                                     "font-weight: ${fontWeightEmphasis};"));
+        const auto key = entry["status"].toString();
+        const auto status = std::ranges::find(statuses, key, &MetadataItem::name);
+        const auto statusName = status == statuses.end() ? key : status->displayName.value_or(status->name);
+        heading->addWidget(textLabel(statusName, row, "color: ${textSecondary}; font-size: ${fontCaption}px;"));
+        heading->addStretch();
+        rowLayout->addLayout(heading);
+        const auto description = entry["description"].toString();
+        if (!description.isEmpty()) rowLayout->addWidget(textLabel(description, row, "color: ${textSecondary};"));
+        layout.addWidget(row);
+        connectEntryMenu(*row, Kind::CharacterTrait, entry);
+        hasEntries = true;
+    }
+    if (!hasEntries) addEmptySectionHint(layout, parent);
+}
+
+QWidget *SelfImageView::createTextSection(Kind kind, const QString &title, QWidget *parent) {
+    auto *section = new QWidget(parent);
+    auto *layout = new QVBoxLayout(section);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(Theme::metric("spaceSm"));
+    layout->setAlignment(Qt::AlignTop);
+    layout->addWidget(sectionTitle(title, section));
+    bool hasEntries = false;
+    for (const auto &value : entries["text_entries"].toArray()) {
+        const auto entry = value.toObject();
+        if (entry["type"].toString() != labels(kind).kind || (!includeArchived && isArchived(entry))) continue;
+
+        auto *row = textLabel(markedName(entry, kind), section);
+        layout->addWidget(row);
+        connectEntryMenu(*row, kind, entry);
+        hasEntries = true;
+    }
+    if (!hasEntries) addEmptySectionHint(*layout, section);
+    return section;
+}
+
+PrinciplesSection::PrinciplesSection(const QJsonObject &entries, bool includeArchived, QSet<int> &collapsed,
+                                     RowMenu attachMenu, QWidget *parent)
+    : QWidget(parent), collapsed(collapsed), attachMenu(std::move(attachMenu)) {
+    const auto principles = entries["principles"].toArray();
+    const auto rules = groupEntries(entries["rules"].toArray(), includeArchived);
+    const auto boundaries = groupEntries(entries["boundaries"].toArray(), includeArchived);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(Theme::metric("spaceMd"));
+    layout->addWidget(sectionTitle("Prinzipien, Regeln und Grenzen", this));
 
     bool hasEntries = false;
     for (const auto &value : principles) {
@@ -273,7 +397,7 @@ void PrinciplesSection::render() {
     }
 
     if (rules.contains(0) || boundaries.contains(0)) {
-        layout->addWidget(textLabel("Ohne Prinzip", content, "font-weight: ${fontWeightEmphasis};"));
+        layout->addWidget(textLabel("Ohne Prinzip", this, "font-weight: ${fontWeightEmphasis};"));
         auto *unassigned = new QVBoxLayout;
         unassigned->setContentsMargins(Theme::metric("spaceXl"), 0, 0, 0);
         unassigned->setSpacing(Theme::metric("spaceSm"));
@@ -281,13 +405,8 @@ void PrinciplesSection::render() {
         addEntries(*unassigned, Kind::Rule, rules.value(0));
         addEntries(*unassigned, Kind::Boundary, boundaries.value(0));
     } else if (!hasEntries) {
-        layout->addWidget(textLabel("Über das Kontextmenü von „Selbstbild“ kannst du Einträge erstellen.",
-                                    content, "color: ${textSecondary};"));
+        addEmptySectionHint(*layout, this);
     }
-
-    if (auto *previous = scroll->takeWidget()) previous->deleteLater();
-    scroll->setWidget(content);
-    scroll->verticalScrollBar()->setValue(position);
 }
 
 void PrinciplesSection::addPrinciple(QVBoxLayout &layout, const QJsonObject &entry,
@@ -302,7 +421,7 @@ void PrinciplesSection::addPrinciple(QVBoxLayout &layout, const QJsonObject &ent
     headerLayout->addWidget(textLabel(markedName(entry, Kind::Principle), header,
                                       "font-weight: ${fontWeightEmphasis};"), 1);
     layout.addWidget(header);
-    connectEntryMenu(*header, Kind::Principle, entry);
+    attachMenu(*header, Kind::Principle, entry);
 
     auto *body = new QWidget(layout.parentWidget());
     auto *bodyLayout = new QVBoxLayout(body);
@@ -343,11 +462,11 @@ void PrinciplesSection::addEntries(QVBoxLayout &layout, Kind kind, const QList<Q
             addResponse("repeated_response", "Wiederholte Überschreitung");
         }
         layout.addWidget(row);
-        connectEntryMenu(*row, kind, entry);
+        attachMenu(*row, kind, entry);
     }
 }
 
-void PrinciplesSection::connectEntryMenu(QWidget &row, Kind kind, const QJsonObject &entry) {
+void SelfImageView::connectEntryMenu(QWidget &row, Kind kind, const QJsonObject &entry) {
     row.setAccessibleName(markedName(entry, kind));
     row.setContextMenuPolicy(Qt::CustomContextMenu);
     row.setFocusPolicy(Qt::StrongFocus);
@@ -356,10 +475,10 @@ void PrinciplesSection::connectEntryMenu(QWidget &row, Kind kind, const QJsonObj
     });
 }
 
-void PrinciplesSection::openEntryMenu(Kind kind, const QJsonObject &entry, const QPoint &position) {
+void SelfImageView::openEntryMenu(Kind kind, const QJsonObject &entry, const QPoint &position) {
     const int id = entry["entity_id"].toInt();
     const bool archived = isArchived(entry);
-    const auto title = kind == Kind::Principle ? displayName(entry, kind) : labels(kind).noun;
+    const auto title = labels(kind).primaryField == "name" ? displayName(entry, kind) : labels(kind).noun;
     QMenu menu(this);
     if (kind == Kind::Principle) {
         menu.addAction(Icons::get(Icons::Add), labels(Kind::Rule).create, this, [this, id] {
@@ -371,13 +490,26 @@ void PrinciplesSection::openEntryMenu(Kind kind, const QJsonObject &entry, const
         menu.addSeparator();
     }
     menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, kind, entry] { openForm(kind, entry); });
+    if (kind == Kind::CharacterTrait) {
+        auto *statusMenu = menu.addMenu("Status ändern");
+        for (const auto &status : apiClient.metadata().characterTraitStatuses) {
+            auto *action = statusMenu->addAction(status.displayName.value_or(status.name), this, [this, id, key = status.name] {
+                changeTraitStatus(id, key);
+            });
+            action->setCheckable(true);
+            const bool current = status.name == entry["status"].toString();
+            action->setChecked(current);
+            action->setEnabled(!current);
+        }
+    }
     menu.addAction(Icons::get(Icons::Comments), "Kommentare", this, [this, id, title] {
         apiClient.getEntityComments(id, *this, [this, id, title](std::vector<Comment> comments) {
             showCommentsDialog(this, apiClient, id, "Kommentare – " + title, comments);
         });
     });
-    menu.addAction(Icons::get(Icons::VersionHistory), "Versionshistorie", this, [this, id, title] {
-        showVersionHistoryDialog(this, apiClient, id, "Versionshistorie – " + title);
+    const QString history = kind == Kind::CharacterTrait ? "Entwicklungsverlauf" : "Versionshistorie";
+    menu.addAction(Icons::get(Icons::VersionHistory), history, this, [this, id, title, history] {
+        showVersionHistoryDialog(this, apiClient, id, history + " – " + title);
     });
     menu.addSeparator();
     menu.addAction(archived ? "Wiederherstellen" : "Archivieren", this, [this, id, archived] {
@@ -387,13 +519,18 @@ void PrinciplesSection::openEntryMenu(Kind kind, const QJsonObject &entry, const
     menu.exec(position);
 }
 
-void PrinciplesSection::openForm(Kind kind, const QJsonObject &entry) {
+void SelfImageView::openForm(Kind kind, const QJsonObject &entry) {
     const int id = entry["entity_id"].toInt();
-    EntryForm form(kind, entry, entries["principles"].toArray(), this);
+    EntryForm form(kind, entry, entries["principles"].toArray(), apiClient.metadata().characterTraitStatuses, this);
     connect(form.buttons, &QDialogButtonBox::accepted, &form, [this, &form, kind, id] {
         const auto values = form.values();
         if (displayName(values, kind).isEmpty()) {
-            form.showMessage(kind == Kind::Principle ? "Bitte gib einen Namen ein." : "Bitte gib eine Formulierung ein.");
+            form.showMessage(labels(kind).primaryField == "name" ? "Bitte gib einen Namen ein."
+                                                                 : "Bitte gib einen Text ein.");
+            return;
+        }
+        if (kind == Kind::CharacterTrait && values["status"].toString().isEmpty()) {
+            form.showMessage("Bitte wähle einen Status aus.");
             return;
         }
         form.showMessage({});
@@ -413,7 +550,7 @@ void PrinciplesSection::openForm(Kind kind, const QJsonObject &entry) {
     execDialog(form);
 }
 
-void PrinciplesSection::remove(Kind kind, int id) {
+void SelfImageView::remove(Kind kind, int id) {
     const auto title = labels(kind).noun + " löschen";
     const auto question = kind == Kind::Principle
         ? QStringLiteral("Möchtest du das Prinzip löschen? Zugeordnete Regeln und Grenzen bleiben ohne Prinzip erhalten.")
@@ -430,7 +567,7 @@ void PrinciplesSection::remove(Kind kind, int id) {
     });
 }
 
-void PrinciplesSection::changeArchive(int id, bool archived) {
+void SelfImageView::changeArchive(int id, bool archived) {
     apiClient.requestSelfImage(entryPath(id) + "/archive", "PUT", {{"archived", archived}}, *this,
         [this](bool ok, int status, const QJsonDocument &) {
             if (!ok) QMessageBox::warning(this, "Selbstbild", "Der Archivstatus konnte nicht geändert werden.");
@@ -438,18 +575,15 @@ void PrinciplesSection::changeArchive(int id, bool archived) {
         });
 }
 
-void PrinciplesSection::showMessage(const QString &text) {
+void SelfImageView::changeTraitStatus(int id, const QString &status) {
+    apiClient.requestSelfImage(entryPath(id) + "/status", "PUT", {{"status", status}}, *this,
+        [this](bool ok, int statusCode, const QJsonDocument &) {
+            if (!ok) QMessageBox::warning(this, "Selbstbild", "Der Status konnte nicht geändert werden.");
+            if (ok || statusCode == 404) refresh();
+        });
+}
+
+void SelfImageView::showMessage(const QString &text) {
     message->setText(text);
     message->setVisible(!text.isEmpty());
 }
-
-SelfImageView::SelfImageView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), principles(new PrinciplesSection(apiClient, this)) {
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(principles);
-}
-
-void SelfImageView::refresh() { principles->refresh(); }
-void SelfImageView::create(EntryKind kind) { principles->create(kind); }
-void SelfImageView::toggleArchived() { principles->toggleArchived(); }

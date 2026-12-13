@@ -6,11 +6,17 @@ use crate::models::entity::EntityType;
 use crate::models::self_image::EntryFields;
 use crate::repositories::entity_repository;
 
-const ENTITY_TYPES: [i32; 3] = [
+const ENTITY_TYPES: [i32; 5] = [
     EntityType::Principle as i32,
     EntityType::PersonalRule as i32,
     EntityType::PersonalBoundary as i32,
+    EntityType::SelfImageEntry as i32,
+    EntityType::CharacterTrait as i32,
 ];
+
+const LOCK_TRAIT: &str =
+    "SELECT to_jsonb(t) FROM character_traits t JOIN entities e ON e.id = t.entity_id
+                          WHERE e.id = $1 AND e.type_id = $2 FOR UPDATE OF e, t";
 
 pub async fn list(pool: &PgPool) -> Result<Value, sqlx::Error> {
     sqlx::query_scalar(
@@ -29,6 +35,16 @@ pub async fn list(pool: &PgPool) -> Result<Value, sqlx::Error> {
                 SELECT jsonb_agg(to_jsonb(b) || jsonb_build_object('archived', e.archived_at IS NOT NULL)
                                  ORDER BY b.entity_id)
                 FROM personal_boundaries b JOIN entities e ON e.id = b.entity_id
+            ), '[]'::jsonb),
+            'text_entries', COALESCE((
+                SELECT jsonb_agg(to_jsonb(s) || jsonb_build_object('archived', e.archived_at IS NOT NULL)
+                                 ORDER BY s.entity_id)
+                FROM self_image_entries s JOIN entities e ON e.id = s.entity_id
+            ), '[]'::jsonb),
+            'character_traits', COALESCE((
+                SELECT jsonb_agg(to_jsonb(t) || jsonb_build_object('archived', e.archived_at IS NOT NULL)
+                                 ORDER BY lower(t.name), t.entity_id)
+                FROM character_traits t JOIN entities e ON e.id = t.entity_id
             ), '[]'::jsonb)
         )",
     )
@@ -66,6 +82,12 @@ pub async fn update(pool: &PgPool, id: i32, fields: &EntryFields) -> ApiResult<(
                 "repeated_response",
             ],
         ),
+        EntryFields::TextEntry { .. } => (
+            "SELECT to_jsonb(s) FROM self_image_entries s JOIN entities e ON e.id = s.entity_id
+             WHERE e.id = $1 AND e.type_id = $2 FOR UPDATE OF e, s",
+            &["content", "type"],
+        ),
+        EntryFields::CharacterTrait { .. } => (LOCK_TRAIT, &["name", "description", "status"]),
     };
     let entity_type = fields.entity_type();
     let mut tx = pool.begin().await?;
@@ -128,15 +150,28 @@ async fn save_fields(
         .bind(principle_id)
         .bind(optional_text(initial_response))
         .bind(optional_text(repeated_response)),
+        EntryFields::TextEntry { entry_type, content } => sqlx::query_scalar(
+            "INSERT INTO self_image_entries (entity_id, type, content) VALUES ($1, $2, $3)
+             ON CONFLICT (entity_id) DO UPDATE SET type = EXCLUDED.type, content = EXCLUDED.content
+             RETURNING to_jsonb(self_image_entries)",
+        )
+        .bind(id)
+        .bind(entry_type.as_str())
+        .bind(content.trim()),
+        EntryFields::CharacterTrait { name, description, status } => sqlx::query_scalar(
+            "INSERT INTO character_traits (entity_id, name, description, status) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (entity_id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
+                 status = EXCLUDED.status
+             RETURNING to_jsonb(character_traits)",
+        )
+        .bind(id)
+        .bind(name.trim())
+        .bind(optional_text(description))
+        .bind(status),
     }
     .fetch_one(connection)
     .await;
-    match result {
-        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => {
-            Err(ApiError::Conflict)
-        }
-        result => Ok(result?),
-    }
+    result.map_err(write_error)
 }
 
 fn optional_text(value: &Option<String>) -> Option<&str> {
@@ -144,6 +179,50 @@ fn optional_text(value: &Option<String>) -> Option<&str> {
         .as_deref()
         .map(str::trim)
         .filter(|text| !text.is_empty())
+}
+
+fn write_error(error: sqlx::Error) -> ApiError {
+    if let sqlx::Error::Database(database_error) = &error {
+        if database_error.is_foreign_key_violation() {
+            return match database_error.constraint() {
+                Some("character_traits_status_fkey") => ApiError::BadRequest,
+                _ => ApiError::Conflict,
+            };
+        }
+    }
+    error.into()
+}
+
+pub async fn set_trait_status(pool: &PgPool, id: i32, status: &str) -> ApiResult<()> {
+    let entity_type = EntityType::CharacterTrait;
+    let mut tx = pool.begin().await?;
+    let previous: Value = sqlx::query_scalar(LOCK_TRAIT)
+        .bind(id)
+        .bind(entity_type as i32)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+
+    if previous["status"].as_str() != Some(status) {
+        sqlx::query("UPDATE character_traits SET status = $2 WHERE entity_id = $1")
+            .bind(id)
+            .bind(status)
+            .execute(&mut *tx)
+            .await
+            .map_err(write_error)?;
+        entity_repository::create_field_version(
+            &mut tx,
+            id,
+            entity_type,
+            3,
+            previous["status"].clone(),
+            Value::String(status.to_owned()),
+        )
+        .await?;
+    }
+
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn set_archived(pool: &PgPool, id: i32, archived: bool) -> ApiResult<()> {

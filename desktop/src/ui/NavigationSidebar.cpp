@@ -426,6 +426,11 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     };
     const auto showSelfImageMenu = [this](const QPoint &position) {
         QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Add), "Charaktereigenschaft erstellen", this, &NavigationSidebar::createCharacterTraitRequested);
+        menu.addAction(Icons::get(Icons::Add), "Stärke erstellen", this, &NavigationSidebar::createStrengthRequested);
+        menu.addAction(Icons::get(Icons::Add), "Schwäche erstellen", this, &NavigationSidebar::createWeaknessRequested);
+        menu.addAction(Icons::get(Icons::Add), "Lebensziel erstellen", this, &NavigationSidebar::createLifeGoalRequested);
+        menu.addSeparator();
         menu.addAction(Icons::get(Icons::Add), "Prinzip erstellen", this, &NavigationSidebar::createPrincipleRequested);
         menu.addAction(Icons::get(Icons::Add), "Regel erstellen", this, &NavigationSidebar::createPersonalRuleRequested);
         menu.addAction(Icons::get(Icons::Add), "Grenze erstellen", this, &NavigationSidebar::createPersonalBoundaryRequested);
