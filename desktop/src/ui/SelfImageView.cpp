@@ -4,6 +4,7 @@
 #include "DialogUtils.h"
 #include "ExpansionButton.h"
 #include "FlowLayout.h"
+#include "ListUi.h"
 #include "Theme.h"
 #include "VersionHistoryDialog.h"
 #include "resources/Icons.h"
@@ -41,6 +42,8 @@ namespace {
 
 using Kind = SelfImageView::EntryKind;
 using EntryGroups = QHash<int, QList<QJsonObject>>;
+constexpr int chipHeight = 30;
+constexpr int chipSpacing = 6;
 
 struct EntryLabels {
     QString kind;
@@ -95,12 +98,12 @@ QLabel *textLabel(const QString &text, QWidget *parent, const char *style = "") 
 QLabel *sectionTitle(const QString &title, QWidget *parent, const char *color = "textPrimary") {
     auto *label = textLabel(title, parent);
     label->setStyleSheet(QStringLiteral("color: %1; font-size: %2px; font-weight: %3;")
-        .arg(Theme::value(color), Theme::value("fontHeading"), Theme::value("fontWeightEmphasis")));
+        .arg(Theme::value(color), Theme::value("fontSection"), Theme::value("fontWeightEmphasis")));
     return label;
 }
 
 void addEmptySectionHint(QVBoxLayout &layout, QWidget *parent) {
-    layout.addWidget(textLabel("Keine Einträge", parent, "color: ${textSecondary};"));
+    layout.addWidget(textLabel("Keine Einträge", parent, "color: ${textSecondary}; font-size: ${fontCaption}px;"));
 }
 
 EntryGroups groupEntries(const QJsonArray &entries, bool includeArchived) {
@@ -168,7 +171,7 @@ public:
     explicit CardColumns(int preferredWidth, bool equalHeights = false)
         : preferredWidth(preferredWidth), equalHeights(equalHeights) {
         setContentsMargins(0, 0, 0, 0);
-        setSpacing(Theme::metric("spaceMd"));
+        setSpacing(Theme::metric("spaceSm"));
     }
 
     ~CardColumns() override { qDeleteAll(items); }
@@ -198,6 +201,7 @@ public:
         return {width, heightForWidth(width)};
     }
 
+    Qt::Orientations expandingDirections() const override { return Qt::Horizontal; }
     bool hasHeightForWidth() const override { return true; }
     int heightForWidth(int width) const override { return arrange(QRect(0, 0, width, 0), false); }
     void setGeometry(const QRect &bounds) override {
@@ -265,13 +269,13 @@ QLabel *marker(const QString &text, const char *color, QWidget *parent) {
     return label;
 }
 
-void addMarkedText(EntryRow &row, QLabel *prefix, const QString &text, int verticalPadding) {
+void addMarkedText(EntryRow &row, QLabel *prefix, const QString &text) {
     auto *line = new QHBoxLayout(&row);
-    const int horizontalPadding = Theme::metric("spaceSm");
-    line->setContentsMargins(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding);
-    line->setSpacing(Theme::metric("spaceSm"));
+    const int verticalPadding = Theme::metric("spaceTight");
+    line->setContentsMargins(0, verticalPadding, 0, verticalPadding);
+    line->setSpacing(Theme::metric("spaceXs"));
     line->addWidget(prefix, 0, Qt::AlignTop);
-    line->addWidget(textLabel(text, &row, "font-size: ${fontDocumentReading}px;"), 1);
+    line->addWidget(textLabel(text, &row, "font-size: ${fontBody}px;"), 1);
 }
 
 const char *traitStatusColor(const QString &status) {
@@ -452,8 +456,7 @@ void SelfImageView::render() {
     auto *layout = new QVBoxLayout(content);
     const int margin = Theme::metric("spaceLg");
     layout->setContentsMargins(margin, margin, margin, margin);
-    layout->setAlignment(Qt::AlignTop);
-    layout->setSpacing(Theme::metric("spaceXl"));
+    layout->setSpacing(Theme::metric("spaceLg"));
 
     if (includeArchived) {
         layout->addWidget(textLabel("Archivierte Einträge werden angezeigt", content, "color: ${textSecondary};"));
@@ -472,6 +475,7 @@ void SelfImageView::render() {
     layout->addWidget(createTextSection(Kind::LifeGoal, "Lebensziele", content));
     layout->addWidget(new PrinciplesSection(entries, includeArchived, collapsed,
         [this](QWidget &row, Kind kind, const QJsonObject &entry) { connectEntryMenu(row, kind, entry); }, content));
+    layout->addStretch(1);
 
     if (auto *previous = scroll->takeWidget()) previous->deleteLater();
     scroll->setWidget(content);
@@ -483,25 +487,35 @@ void SelfImageView::addTraits(QVBoxLayout &layout) {
     layout.addWidget(sectionTitle("Charaktereigenschaften", parent));
     const auto &statuses = apiClient.metadata().characterTraitStatuses;
     auto *flow = new FlowLayout;
-    flow->setRowSpacing(Theme::metric("spaceSm"));
+    flow->setSpacing(chipSpacing);
     for (const auto &value : entries["character_traits"].toArray()) {
         const auto entry = value.toObject();
         if (!includeArchived && isArchived(entry)) continue;
 
         auto *chip = new EntryRow(parent);
         chip->setProperty("appearance", "chip");
+        chip->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        chip->setFixedHeight(chipHeight);
         auto *heading = new QHBoxLayout(chip);
-        const int horizontal = Theme::metric("spaceMd");
-        const int vertical = Theme::metric("spaceXs");
-        heading->setContentsMargins(horizontal, vertical, horizontal, vertical);
-        heading->setSpacing(Theme::metric("spaceSm"));
-        heading->addWidget(textLabel(markedName(entry, Kind::CharacterTrait), chip,
-            "font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};"), 1);
+        const int horizontal = Theme::metric("spaceSm");
+        heading->setContentsMargins(horizontal, 0, horizontal, 0);
+        heading->setSpacing(chipSpacing);
+
+        const auto fullName = markedName(entry, Kind::CharacterTrait);
+        auto *name = new ElidedLabel(fullName, chip);
+        name->setAttribute(Qt::WA_TransparentForMouseEvents);
+        name->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        name->setMinimumWidth(1);
+        auto nameFont = name->font();
+        nameFont.setPixelSize(Theme::metric("fontBody"));
+        nameFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        name->setFont(nameFont);
+        heading->addWidget(name, 1, Qt::AlignVCenter);
 
         const auto key = entry["status"].toString();
         const auto status = std::ranges::find(statuses, key, &MetadataItem::name);
         const auto statusName = status == statuses.end() ? key : status->displayName.value_or(status->name);
-        const int dotSize = Theme::metric("spaceSm");
+        const int dotSize = chipSpacing;
         auto *dot = new QFrame(chip);
         dot->setFixedSize(dotSize, dotSize);
         dot->setAttribute(Qt::WA_StyledBackground);
@@ -509,9 +523,14 @@ void SelfImageView::addTraits(QVBoxLayout &layout) {
         dot->setStyleSheet(QStringLiteral("background: %1; border-radius: %2px;")
             .arg(Theme::value(traitStatusColor(key))).arg(dotSize / 2));
         heading->addWidget(dot, 0, Qt::AlignVCenter);
-        heading->addWidget(textLabel(statusName, chip, "color: ${textSecondary}; font-size: ${fontBody}px;"));
+        auto *statusLabel = textLabel(statusName, chip, "color: ${textSecondary}; font-size: ${fontCaption}px;");
+        statusLabel->setWordWrap(false);
+        statusLabel->setMinimumWidth(0);
+        statusLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        heading->addWidget(statusLabel, 0, Qt::AlignVCenter);
         flow->addWidget(chip);
         connectEntryMenu(*chip, Kind::CharacterTrait, entry);
+        chip->setToolTip(QStringLiteral("<qt>%1</qt>").arg(fullName.toHtmlEscaped()));
         chip->setAccessibleDescription(statusName);
     }
     if (flow->count() > 0) {
@@ -523,8 +542,8 @@ void SelfImageView::addTraits(QVBoxLayout &layout) {
 }
 
 QWidget *SelfImageView::createTextSection(Kind kind, const QString &title, QWidget *parent) {
-    auto *section = panel(parent);
     const bool numbered = kind == Kind::LifeGoal;
+    QWidget *section = numbered ? new QWidget(parent) : panel(parent);
     const char *color = "textSecondary";
     if (kind == Kind::Strength) {
         section->setProperty("tone", "strength");
@@ -534,9 +553,9 @@ QWidget *SelfImageView::createTextSection(Kind kind, const QString &title, QWidg
         color = "selfImageWeaknessAccent";
     }
     auto *layout = new QVBoxLayout(section);
-    const int padding = Theme::metric("spaceMd");
+    const int padding = numbered ? 0 : Theme::metric("spaceSm");
     layout->setContentsMargins(padding, padding, padding, padding);
-    layout->setSpacing(Theme::metric("spaceXs"));
+    layout->setSpacing(Theme::metric("spaceSm"));
     layout->setAlignment(Qt::AlignTop);
     layout->addWidget(sectionTitle(title, section, numbered ? "textPrimary" : color));
     QList<QJsonObject> matching;
@@ -546,6 +565,13 @@ QWidget *SelfImageView::createTextSection(Kind kind, const QString &title, QWidg
             matching.append(entry);
         }
     }
+    if (matching.isEmpty()) {
+        addEmptySectionHint(*layout, section);
+        return section;
+    }
+    auto *rows = new QVBoxLayout;
+    rows->setSpacing(Theme::metric(numbered ? "spaceTight" : "spaceXs"));
+    layout->addLayout(rows);
     const auto digits = QString::number(matching.size()).size();
     for (int i = 0; i < matching.size(); ++i) {
         const auto &entry = matching[i];
@@ -553,15 +579,14 @@ QWidget *SelfImageView::createTextSection(Kind kind, const QString &title, QWidg
         row->setProperty("tone", section->property("tone"));
         auto *prefix = marker(numbered ? QString::number(i + 1) + "." : QStringLiteral("•"), color, row);
         if (numbered) {
-            if (i > 0) layout->addWidget(divider(section));
+            if (i > 0) rows->addWidget(divider(section));
             prefix->setFixedWidth(prefix->fontMetrics().horizontalAdvance(QString(digits, QChar('8')) + "."));
             prefix->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         }
-        addMarkedText(*row, prefix, markedName(entry, kind), Theme::metric(numbered ? "spaceSm" : "spaceXs"));
-        layout->addWidget(row);
+        addMarkedText(*row, prefix, markedName(entry, kind));
+        rows->addWidget(row);
         connectEntryMenu(*row, kind, entry);
     }
-    if (matching.isEmpty()) addEmptySectionHint(*layout, section);
     return section;
 }
 
@@ -573,7 +598,7 @@ PrinciplesSection::PrinciplesSection(const QJsonObject &entries, bool includeArc
     const auto boundaries = groupEntries(entries["boundaries"].toArray(), includeArchived);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(Theme::metric("spaceMd"));
+    layout->setSpacing(Theme::metric("spaceSm"));
     layout->addWidget(sectionTitle("Prinzipien, Regeln und Grenzen", this));
     auto *columns = new CardColumns(330);
     layout->addLayout(columns);
@@ -590,11 +615,10 @@ PrinciplesSection::PrinciplesSection(const QJsonObject &entries, bool includeArc
     if (rules.contains(0) || boundaries.contains(0)) {
         auto *card = panel(this);
         auto *cardLayout = new QVBoxLayout(card);
-        const int padding = Theme::metric("spaceMd");
+        const int padding = Theme::metric("spaceSm");
         cardLayout->setContentsMargins(padding, padding, padding, padding);
-        cardLayout->setSpacing(Theme::metric("spaceSm"));
-        auto *title = textLabel("Ohne Prinzip", card, "font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis};");
-        title->setContentsMargins(Theme::metric("spaceSm"), Theme::metric("spaceXs"), 0, Theme::metric("spaceXs"));
+        cardLayout->setSpacing(Theme::metric("spaceXs"));
+        auto *title = textLabel("Ohne Prinzip", card, "font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};");
         cardLayout->addWidget(title);
         cardLayout->addWidget(divider(card));
         addGroups(*cardLayout, rules.value(0), boundaries.value(0));
@@ -612,23 +636,23 @@ void PrinciplesSection::addPrinciple(CardColumns &columns, const QJsonObject &en
     const int id = entry["entity_id"].toInt();
     auto *card = panel(this);
     auto *cardLayout = new QVBoxLayout(card);
-    const int padding = Theme::metric("spaceMd");
+    const int padding = Theme::metric("spaceSm");
     cardLayout->setContentsMargins(padding, padding, padding, padding);
-    cardLayout->setSpacing(Theme::metric("spaceSm"));
+    cardLayout->setSpacing(Theme::metric("spaceXs"));
     columns.addWidget(card);
 
     auto *header = new EntryRow(card);
     auto *headerLayout = new QHBoxLayout(header);
-    const int horizontal = Theme::metric("spaceSm");
-    const int vertical = Theme::metric("spaceXs");
-    headerLayout->setContentsMargins(horizontal, vertical, horizontal, vertical);
-    headerLayout->setSpacing(Theme::metric("spaceSm"));
+    const int vertical = Theme::metric("spaceTight");
+    headerLayout->setContentsMargins(0, vertical, 0, vertical);
+    headerLayout->setSpacing(Theme::metric("spaceXs"));
     auto *title = new QVBoxLayout;
     title->setSpacing(Theme::metric("spaceXs"));
     title->addWidget(textLabel(markedName(entry, Kind::Principle), header,
-                              "font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis};"));
+                              "font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};"));
     const auto description = entry["description"].toString();
-    auto *descriptionLabel = description.isEmpty() ? nullptr : textLabel(description, header, "color: ${textSecondary};");
+    auto *descriptionLabel = description.isEmpty() ? nullptr : textLabel(description, header,
+        "color: ${textSecondary}; font-size: ${fontCaption}px;");
     if (descriptionLabel) title->addWidget(descriptionLabel);
     headerLayout->addLayout(title, 1);
     cardLayout->addWidget(header);
@@ -643,7 +667,7 @@ void PrinciplesSection::addPrinciple(CardColumns &columns, const QJsonObject &en
         body = new QWidget(card);
         auto *bodyLayout = new QVBoxLayout(body);
         bodyLayout->setContentsMargins(0, 0, 0, 0);
-        bodyLayout->setSpacing(Theme::metric("spaceSm"));
+        bodyLayout->setSpacing(Theme::metric("spaceXs"));
         bodyLayout->addWidget(divider(body));
         addGroups(*bodyLayout, rules, boundaries);
         cardLayout->addWidget(body);
@@ -674,30 +698,29 @@ void PrinciplesSection::addEntries(QVBoxLayout &layout, Kind kind, const QList<Q
     layout.addLayout(group);
     auto *parent = layout.parentWidget();
     auto *heading = textLabel(kind == Kind::Rule ? "Regeln" : "Grenzen", parent,
-        "font-size: ${fontTitle}px; font-weight: ${fontWeightEmphasis};");
-    heading->setContentsMargins(Theme::metric("spaceSm"), 0, 0, 0);
+        "font-size: ${fontBody}px; font-weight: ${fontWeightEmphasis};");
     group->addWidget(heading);
     for (const auto &entry : items) {
         auto *row = new EntryRow(parent);
         if (kind == Kind::Rule) {
-            addMarkedText(*row, marker("•", "textSecondary", row), markedName(entry, kind), Theme::metric("spaceXs"));
+            addMarkedText(*row, marker("•", "textSecondary", row), markedName(entry, kind));
         } else {
-            row->setProperty("appearance", "boundary");
             auto *rowLayout = new QVBoxLayout(row);
-            const int padding = Theme::metric("spaceSm");
-            rowLayout->setContentsMargins(padding, padding, padding, padding);
-            rowLayout->setSpacing(Theme::metric("spaceSm"));
+            const int indent = Theme::metric("spaceSm");
+            const int verticalPadding = Theme::metric("spaceTight");
+            rowLayout->setContentsMargins(0, verticalPadding, 0, verticalPadding);
+            rowLayout->setSpacing(Theme::metric("spaceXs"));
             rowLayout->addWidget(textLabel(markedName(entry, kind), row,
-                "font-size: ${fontDocumentReading}px; font-weight: ${fontWeightEmphasis};"));
-            const auto addResponse = [row, rowLayout, &entry, padding](const QString &key, const QString &title) {
+                "font-size: ${fontBody}px; font-weight: ${fontWeightEmphasis};"));
+            const auto addResponse = [row, rowLayout, &entry, indent](const QString &key, const QString &title) {
                 const auto response = entry[key].toString();
                 if (response.isEmpty()) return;
                 auto *reaction = new QVBoxLayout;
-                reaction->setContentsMargins(padding, 0, 0, 0);
+                reaction->setContentsMargins(indent, 0, 0, 0);
                 reaction->setSpacing(Theme::metric("spaceTight"));
                 reaction->addWidget(textLabel(title, row,
                     "color: ${textSecondary}; font-size: ${fontCaption}px; font-weight: ${fontWeightEmphasis};"));
-                reaction->addWidget(textLabel(response, row, "color: ${textSecondary}; font-size: ${fontBody}px;"));
+                reaction->addWidget(textLabel(response, row, "color: ${textSecondary}; font-size: ${fontCaption}px;"));
                 rowLayout->addLayout(reaction);
             };
             addResponse("initial_response", "Erste Überschreitung");

@@ -83,14 +83,15 @@ const QHash<QString, QString> &tokens() {
         {"statusCompleted", "#83C795"},
         {"pursuitTarget", "#D5BC80"},
         {"statusCancelled", "#E68484"},
-        {"selfImageStrengthSurface", "#203031"},
-        {"selfImageStrengthBorder", "#3C5859"},
+        {"selfImageSurface", "#202127"},
+        {"selfImageStrengthSurface", "#1D292A"},
+        {"selfImageStrengthBorder", "#344748"},
         {"selfImageStrengthAccent", "#A4CEC4"},
-        {"selfImageStrengthHover", "#2E4444"},
-        {"selfImageWeaknessSurface", "#312629"},
-        {"selfImageWeaknessBorder", "#604348"},
+        {"selfImageStrengthHover", "#263637"},
+        {"selfImageWeaknessSurface", "#292124"},
+        {"selfImageWeaknessBorder", "#4D3A3F"},
         {"selfImageWeaknessAccent", "#DCB0B5"},
-        {"selfImageWeaknessHover", "#48363B"},
+        {"selfImageWeaknessHover", "#382A2F"},
         {"mediaInProgress", "#9DBFF2"},
         {"mediaCompleted", "#9DCCAE"},
         {"mediaWarning", "#E1BC84"},
@@ -1119,9 +1120,9 @@ const char searchField[] = R"(
 
 const char selfImage[] = R"(
     QFrame#selfImagePanel {
-        background: ${surfaceRaised};
+        background: ${selfImageSurface};
         border: ${borderWidth}px solid ${borderSubtle};
-        border-radius: ${radiusLg}px;
+        border-radius: ${radiusSm}px;
     }
     QFrame#selfImagePanel[tone="strength"] {
         background: ${selfImageStrengthSurface};
@@ -1134,14 +1135,12 @@ const char selfImage[] = R"(
     QFrame#selfImageEntry {
         background: transparent;
         border: ${borderWidth}px solid transparent;
-        border-radius: ${radiusMd}px;
+        border-radius: ${radiusSm}px;
     }
     QFrame#selfImageEntry[appearance="chip"] {
-        background: ${surfaceRaised};
+        background: ${selfImageSurface};
         border-color: ${borderSubtle};
-        border-radius: ${radiusLg}px;
     }
-    QFrame#selfImageEntry[appearance="boundary"] { background: ${surfaceBase}; }
     QFrame#selfImageEntry:hover { background: ${stateHover}; }
     QFrame#selfImageEntry[tone="strength"]:hover { background: ${selfImageStrengthHover}; }
     QFrame#selfImageEntry[tone="weakness"]:hover { background: ${selfImageWeaknessHover}; }
