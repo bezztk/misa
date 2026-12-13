@@ -85,13 +85,9 @@ constexpr Field evaluationFields[] = {
     {"evaluated_at", "Bewertungszeitpunkt", FieldKind::Time},
 };
 constexpr Field retrospectiveFields[] = {
-    {"reviewed_at", "Zeitpunkt", FieldKind::Time},
     {"actual_outcome", "Was ist tatsächlich eingetreten?"},
     {"overlooked", "Was habe ich übersehen?"},
-    {"unexpected_consequences", "Welche unerwarteten Konsequenzen sind entstanden?"},
-    {"decision_quality", "Wie gut war meine Entscheidungsfindung?"},
     {"outcome_satisfaction", "Wie zufrieden bin ich mit dem Ergebnis?"},
-    {"would_decide_again", "Würde ich mit meinem heutigen Wissen erneut so entscheiden?"},
     {"lessons", "Was habe ich daraus gelernt?"},
 };
 
@@ -591,7 +587,7 @@ void DecisionJournalView::showDecision(const QJsonObject &decision) {
     for (const auto &value : decision["retrospectives"].toArray()) {
         const auto review = value.toObject();
         auto *entry = entryGroup(*retrospectives, timestamp(review["reviewed_at"]));
-        showFields(*entry, review, std::span{retrospectiveFields}.subspan(1));
+        showFields(*entry, review, retrospectiveFields);
     }
     retrospectives->addStretch();
 

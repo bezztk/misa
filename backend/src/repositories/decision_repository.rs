@@ -310,19 +310,13 @@ pub async fn add_retrospective(
         return Err(ApiError::Conflict);
     }
     sqlx::query(
-        "INSERT INTO decision_retrospectives (decision_id, reviewed_at, actual_outcome,
-             overlooked, unexpected_consequences, decision_quality, outcome_satisfaction,
-             would_decide_again, lessons)
-         VALUES ($1, COALESCE($2, clock_timestamp()), $3, $4, $5, $6, $7, $8, $9)",
+        "INSERT INTO decision_retrospectives (decision_id, actual_outcome, overlooked, outcome_satisfaction, lessons)
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(id)
-    .bind(review.reviewed_at)
     .bind(review.actual_outcome)
     .bind(review.overlooked)
-    .bind(review.unexpected_consequences)
-    .bind(review.decision_quality)
     .bind(review.outcome_satisfaction)
-    .bind(review.would_decide_again)
     .bind(review.lessons)
     .execute(&mut *tx)
     .await?;

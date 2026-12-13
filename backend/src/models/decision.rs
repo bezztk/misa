@@ -85,12 +85,8 @@ pub struct ForecastEvaluation {
 
 #[derive(Deserialize)]
 pub struct DecisionRetrospective {
-    pub reviewed_at: Option<DateTime<Utc>>,
     pub actual_outcome: Option<String>,
     pub overlooked: Option<String>,
-    pub unexpected_consequences: Option<String>,
-    pub decision_quality: Option<String>,
     pub outcome_satisfaction: Option<String>,
-    pub would_decide_again: Option<String>,
     pub lessons: Option<String>,
 }
