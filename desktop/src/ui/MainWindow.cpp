@@ -192,6 +192,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, &MainWindow::openCalendar);
     connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
     connect(navigation, &NavigationSidebar::openDecisionJournalRequested, this, &MainWindow::openDecisionJournal);
+    connect(navigation, &NavigationSidebar::createDecisionRequested, this,
+            [this] { openDecisionJournal()->createDecision(); });
     connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
     connect(navigation, &NavigationSidebar::createExpressionRequested, this,
             [this] { openLanguages()->createExpression(); });
@@ -577,9 +579,13 @@ void MainWindow::openJournal() {
     );
 }
 
-void MainWindow::openDecisionJournal() {
-    workspaceManager->openView("decisions", "Entscheidungsjournal", Icons::get(Icons::Checklist),
-                               [this] { return new DecisionJournalView(apiClient); });
+DecisionJournalView *MainWindow::openDecisionJournal() {
+    auto *view = static_cast<DecisionJournalView *>(workspaceManager->openView(
+        "decisions", "Entscheidungen", Icons::get(Icons::Checklist),
+        [this] { return new DecisionJournalView(apiClient); }
+    ));
+    view->showOverview();
+    return view;
 }
 
 LanguageView *MainWindow::openLanguages() {

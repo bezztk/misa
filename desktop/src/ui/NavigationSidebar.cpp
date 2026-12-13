@@ -357,7 +357,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
-    auto *decisionJournalSection = new NavigationCard("Entscheidungsjournal", Icons::get(Icons::Checklist), cardContainer);
+    auto *decisionJournalSection = new NavigationCard("Entscheidungen", Icons::get(Icons::Checklist), cardContainer);
     auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Language), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
@@ -410,6 +410,11 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"files", filesSection}
     };
 
+    const auto showDecisionsMenu = [this](const QPoint &position) {
+        QMenu menu(this);
+        menu.addAction(Icons::get(Icons::Add), "Neue Entscheidung", this, &NavigationSidebar::createDecisionRequested);
+        menu.exec(position);
+    };
     const auto showLanguagesMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Ausdruck erstellen", this,
@@ -476,6 +481,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         cardLayout->addWidget(section);
         auto *button = section->createCompactButton(compactContainer);
         compactLayout->addWidget(button);
+        if (section == decisionJournalSection) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(button, &QToolButton::customContextMenuRequested, this,
+                    [button, showDecisionsMenu](const QPoint &position) {
+                        showDecisionsMenu(button->mapToGlobal(position));
+                    });
+        }
         if (section == languagesSection) {
             button->setContextMenuPolicy(Qt::CustomContextMenu);
             connect(button, &QToolButton::customContextMenuRequested, this,
@@ -554,6 +566,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openCalendarRequested);
     connect(journalSection, &NavigationCard::activated, this, &NavigationSidebar::openJournalRequested);
     connect(decisionJournalSection, &NavigationCard::activated, this, &NavigationSidebar::openDecisionJournalRequested);
+    connect(decisionJournalSection, &NavigationCard::contextMenuRequested, this, showDecisionsMenu);
     connect(languagesSection, &NavigationCard::activated, this, &NavigationSidebar::openLanguagesRequested);
     connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
     connect(ideasSection, &IdeasNavigationSection::openRequested,

@@ -41,7 +41,6 @@ struct Field {
 
 constexpr Field titleFields[] = {{"title", "Titel", FieldKind::Line}};
 constexpr Field basisFields[] = {
-    {"question", "Fragestellung"},
     {"situation", "Ausgangssituation und Kontext"},
     {"motivation", "Motivation und Zielsetzung"},
     {"criteria", "Entscheidungskriterien"},
@@ -221,7 +220,7 @@ QString childPath(const int decisionId, const QString &section, const int childI
 }
 
 QString saveError(const int status) {
-    return status == 409 ? QStringLiteral("Der aktuelle Stand erlaubt diese Änderung nicht. Bitte aktualisieren.")
+    return status == 409 ? QStringLiteral("Die Entscheidung hat sich geändert. Öffne sie erneut über die Liste.")
                          : QStringLiteral("Die Änderung konnte nicht gespeichert werden.");
 }
 }
@@ -233,9 +232,6 @@ public:
         layout = new QVBoxLayout(this);
         tabs = new QTabWidget(this);
         layout->addWidget(tabs, 1);
-        preview = new QCheckBox("Markdown-Vorschau", this);
-        preview->hide();
-        layout->addWidget(preview);
         message = textLabel({}, this);
         message->hide();
         layout->addWidget(message);
@@ -308,27 +304,11 @@ private:
             break;
         }
         case FieldKind::Markdown: {
-            auto *row = new QWidget(parent);
-            auto *stack = new QVBoxLayout(row);
-            stack->setContentsMargins(0, 0, 0, 0);
-            auto *editor = new QPlainTextEdit(value.toString(), row);
+            auto *editor = new QPlainTextEdit(value.toString(), parent);
             editor->setFixedHeight(96);
-            auto *display = markdownLabel({}, row);
-            display->setMinimumHeight(editor->height());
-            display->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-            display->hide();
-            stack->addWidget(editor);
-            stack->addWidget(display);
-            const auto update = [editor, display](const bool enabled) {
-                if (enabled) display->setText(markdownHtml(editor->toPlainText()));
-                display->setVisible(enabled);
-                editor->setVisible(!enabled);
-            };
-            connect(preview, &QCheckBox::toggled, row, update);
-            preview->show();
             auto *label = textLabel(field.label, parent);
             label->setBuddy(editor);
-            form.addRow(label, row);
+            form.addRow(label, editor);
             readers.append({field.key, [editor] { return optionalText(editor->toPlainText()); }});
             break;
         }
@@ -378,7 +358,6 @@ private:
     }
 
     QVBoxLayout *layout;
-    QCheckBox *preview;
     QLabel *message;
     QList<std::pair<QString, std::function<QJsonValue()>>> readers;
 };
@@ -392,17 +371,8 @@ DecisionJournalView::DecisionJournalView(ApiClient &apiClient, QWidget *parent)
 
     auto *overview = new QWidget(splitter);
     auto *overviewLayout = new QVBoxLayout(overview);
-    auto *actions = new QHBoxLayout;
-    overviewLayout->addLayout(actions);
-    actionButton(*actions, "Neue Entscheidung", [this] {
-        openForm("Neue Entscheidung", {}, "POST", [](DecisionJournalForm &form) {
-            form.addFields(form.addPage("Entscheidung"), {}, titleFields);
-            form.buttons->button(QDialogButtonBox::Save)->setText("Erstellen");
-            form.resize(520, 200);
-        }, {"title"}, true);
-    });
-    actionButton(*actions, "Aktualisieren", [this] { loadList(currentId); });
     listMessage = textLabel({}, overview);
+    listMessage->hide();
     overviewLayout->addWidget(listMessage);
     list = new QListWidget(overview);
     list->setAccessibleName("Entscheidungen");
@@ -410,7 +380,7 @@ DecisionJournalView::DecisionJournalView(ApiClient &apiClient, QWidget *parent)
     list->setStyleSheet(Theme::style(Theme::flatList));
     overviewLayout->addWidget(list, 1);
 
-    auto *detail = new QWidget(splitter);
+    detail = new QWidget(splitter);
     auto *detailLayout = new QVBoxLayout(detail);
     heading = textLabel({}, detail);
     auto font = heading->font();
@@ -428,28 +398,41 @@ DecisionJournalView::DecisionJournalView(ApiClient &apiClient, QWidget *parent)
     splitter->setCollapsible(1, false);
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({280, 760});
+    detail->hide();
 
     connect(tabs, &QTabWidget::currentChanged, this, [this](const int index) { currentTab = index; });
-    connect(list, &QListWidget::currentItemChanged, this, [this](const QListWidgetItem *item) {
-        loadDecision(item ? item->data(Qt::UserRole).toInt() : 0);
-    });
-    clearDecision("Wähle eine Entscheidung aus oder lege eine neue an.");
-    loadList(0);
+    const auto openItem = [this](const QListWidgetItem *item) {
+        const int id = item->data(Qt::UserRole).toInt();
+        if (id != currentId) loadDecision(id);
+    };
+    connect(list, &QListWidget::itemClicked, this, openItem);
+    connect(list, &QListWidget::itemActivated, this, openItem);
 }
 
-void DecisionJournalView::loadList(const int preferredId) {
+void DecisionJournalView::showOverview() {
+    list->setCurrentRow(-1);
+    loadDecision(0);
+    loadList();
+}
+
+void DecisionJournalView::createDecision() {
+    openForm("Neue Entscheidung", {}, "POST", [](DecisionJournalForm &form) {
+        form.addFields(form.addPage("Entscheidung"), {}, titleFields);
+        form.buttons->button(QDialogButtonBox::Save)->setText("Erstellen");
+        form.resize(520, 200);
+    }, {"title"}, true);
+}
+
+void DecisionJournalView::loadList() {
     const auto request = ++listRequest;
-    const int previousId = currentId;
     apiClient.requestDecisionJournal({}, "GET", {}, *this,
-        [this, request, preferredId, previousId](const bool ok, int, const QJsonDocument &response) {
+        [this, request](const bool ok, int, const QJsonDocument &response) {
             if (request != listRequest) return;
             if (!ok || !response.isArray()) {
                 listMessage->setText("Die Entscheidungen konnten nicht geladen werden.");
                 listMessage->show();
                 return;
             }
-            const QSignalBlocker block(list);
-            const int desiredId = currentId == previousId ? preferredId : currentId;
             list->clear();
             const auto decisions = response.array();
             listMessage->setText("Noch keine Entscheidungen vorhanden.");
@@ -460,10 +443,8 @@ void DecisionJournalView::loadList(const int preferredId) {
                 const auto id = decision["entity_id"].toInt();
                 auto *item = new QListWidgetItem(decision["title"].toString() + '\n' + status, list);
                 item->setData(Qt::UserRole, id);
-                if (id == desiredId) list->setCurrentItem(item);
+                if (id == currentId) list->setCurrentItem(item);
             }
-            if (!list->currentItem() && list->count()) list->setCurrentRow(0);
-            loadDecision(list->currentItem() ? list->currentItem()->data(Qt::UserRole).toInt() : 0);
         });
 }
 
@@ -471,12 +452,14 @@ void DecisionJournalView::loadDecision(const int id) {
     const auto request = ++detailRequest;
     if (id != currentId) currentTab = 0;
     currentId = id;
-    clearDecision(id ? "Entscheidung wird geladen …" : "Wähle eine Entscheidung aus oder lege eine neue an.");
+    clearDecision(id ? QStringLiteral("Entscheidung wird geladen …") : QString{});
+    detail->setVisible(id != 0);
     if (!id) return;
     apiClient.requestDecisionJournal(decisionPath(id), "GET", {}, *this,
         [this, request](const bool ok, int, const QJsonDocument &response) {
             if (request != detailRequest) return;
             if (!ok || !response.isObject()) {
+                currentId = 0;
                 clearDecision("Die Entscheidung konnte nicht geladen werden.");
                 return;
             }
@@ -494,7 +477,7 @@ void DecisionJournalView::clearDecision(const QString &message) {
     heading->hide();
     tabs->hide();
     detailMessage->setText(message);
-    detailMessage->show();
+    detailMessage->setVisible(!message.isEmpty());
 }
 
 void DecisionJournalView::showDecision(const QJsonObject &decision) {
@@ -713,7 +696,7 @@ void DecisionJournalView::removeChild(const QString &section, const int id) {
 
 void DecisionJournalView::openForm(const QString &title, const QString &path, const QByteArray &method,
                                    const std::function<void(DecisionJournalForm &)> &setup,
-                                   const QStringList &required, const bool refreshOverview) {
+                                   const QStringList &required, const bool refreshList) {
     DecisionJournalForm form(title, this);
     setup(form);
     prepareFormDialog(form, *form.buttons, 520);
@@ -731,7 +714,7 @@ void DecisionJournalView::openForm(const QString &title, const QString &path, co
         form.buttons->setEnabled(false);
         form.tabs->setEnabled(false);
         apiClient.requestDecisionJournal(path, method, values, form,
-            [this, &form, path, decisionId, refreshOverview](const bool ok, const int status, const QJsonDocument &response) {
+            [this, &form, path, decisionId, refreshList](const bool ok, const int status, const QJsonDocument &response) {
                 const int id = path.isEmpty() ? response.object()["id"].toInt() : decisionId;
                 if (!ok || !id) {
                     form.setMessage(saveError(status));
@@ -740,8 +723,8 @@ void DecisionJournalView::openForm(const QString &title, const QString &path, co
                     return;
                 }
                 form.accept();
-                if (refreshOverview) loadList(id);
-                else if (currentId == id) loadDecision(id);
+                if (refreshList) loadList();
+                if (currentId == id) loadDecision(id);
             });
     });
     execDialog(form);

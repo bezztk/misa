@@ -16,9 +16,11 @@ class QTabWidget;
 class DecisionJournalView final : public QWidget {
 public:
     explicit DecisionJournalView(ApiClient &apiClient, QWidget *parent = nullptr);
+    void showOverview();
+    void createDecision();
 
 private:
-    void loadList(int preferredId);
+    void loadList();
     void loadDecision(int id);
     void showDecision(const QJsonObject &decision);
     void clearDecision(const QString &message);
@@ -28,11 +30,12 @@ private:
     void removeChild(const QString &section, int id);
     void openForm(const QString &title, const QString &path, const QByteArray &method,
                   const std::function<void(DecisionJournalForm &)> &setup,
-                  const QStringList &required = {}, bool refreshOverview = false);
+                  const QStringList &required = {}, bool refreshList = false);
 
     ApiClient &apiClient;
     QListWidget *list;
     QLabel *listMessage;
+    QWidget *detail;
     QLabel *heading;
     QLabel *detailMessage;
     QTabWidget *tabs;

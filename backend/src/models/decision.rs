@@ -41,7 +41,6 @@ pub struct DecisionStatusChange {
 #[derive(Deserialize)]
 pub struct DecisionDraft {
     pub title: String,
-    pub question: Option<String>,
     pub situation: Option<String>,
     pub motivation: Option<String>,
     pub criteria: Option<String>,

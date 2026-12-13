@@ -91,18 +91,17 @@ pub async fn save_draft(
         draft.status
     };
     sqlx::query(
-        "UPDATE decisions SET title = $2, question = $3, situation = $4, motivation = $5,
-             criteria = $6, constraints = $7, assumptions = $8, uncertainties = $9, deadline = $10,
-             emotional_state = $11, status = $12, selected_alternative_id = $13, rationale = $14,
-             decisive_factors = $15, accepted_drawbacks = $16, remaining_doubts = $17, confidence = $18,
-             reconsideration_conditions = $19,
-             decided_at = CASE WHEN $21 THEN COALESCE($20, statement_timestamp()) ELSE $20 END,
-             recorded_at = CASE WHEN $21 THEN statement_timestamp() END
+        "UPDATE decisions SET title = $2, situation = $3, motivation = $4,
+             criteria = $5, constraints = $6, assumptions = $7, uncertainties = $8, deadline = $9,
+             emotional_state = $10, status = $11, selected_alternative_id = $12, rationale = $13,
+             decisive_factors = $14, accepted_drawbacks = $15, remaining_doubts = $16, confidence = $17,
+             reconsideration_conditions = $18,
+             decided_at = CASE WHEN $20 THEN COALESCE($19, statement_timestamp()) ELSE $19 END,
+             recorded_at = CASE WHEN $20 THEN statement_timestamp() END
          WHERE entity_id = $1",
     )
     .bind(id)
     .bind(draft.title.trim())
-    .bind(draft.question)
     .bind(draft.situation)
     .bind(draft.motivation)
     .bind(draft.criteria)
