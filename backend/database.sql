@@ -470,7 +470,7 @@ VALUES (1, 'new'),
 CREATE TABLE flashcards
 (
     entity_id          integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    domain_node_id     integer NOT NULL REFERENCES knowledge_nodes (entity_id),
+    domain_node_id     integer REFERENCES knowledge_nodes (entity_id),
 
     front              text    NOT NULL,
     back               text    NOT NULL,

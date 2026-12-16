@@ -9,6 +9,7 @@
 #include "DocumentEditor.h"
 #include "EmptyState.h"
 #include "IconAppearanceEditor.h"
+#include "LearningUi.h"
 #include "TaskEditDialog.h"
 #include "TaskLink.h"
 #include "TaskRatingBadges.h"
@@ -876,44 +877,6 @@ static void showDomainNodeDialog(
             );
         }
     }
-}
-
-static bool showFlashcardDialog(
-    QWidget *parent,
-    ApiClient &apiClient,
-    const QString &title,
-    QString &front,
-    QString &back
-) {
-    QDialog dialog(parent);
-    dialog.setWindowTitle(title);
-    dialog.resize(540, 340);
-
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *form = new QFormLayout();
-    auto *frontEdit = new ContentEditor(apiClient, front, &dialog);
-    auto *backEdit = new ContentEditor(apiClient, back, &dialog);
-    form->addRow("Front", frontEdit);
-    form->addRow("Back", backEdit);
-    layout->addLayout(form);
-
-    auto *buttons = new QDialogButtonBox(
-        QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
-        &dialog
-    );
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    buttons->button(QDialogButtonBox::Ok)->setText("Erstellen");
-    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    prepareFormDialog(dialog, *buttons);
-
-    if (execDialog(dialog) != QDialog::Accepted) {
-        return false;
-    }
-
-    front = frontEdit->toPlainText().trimmed();
-    back = backEdit->toPlainText().trimmed();
-    return !front.isEmpty() && !back.isEmpty();
 }
 
 static void showFlashcardEditDialog(
@@ -2205,7 +2168,7 @@ void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoin
     } else if (selectedAction == createTaskAction) {
         createTask(nodeId);
     } else if (selectedAction == createFlashcardAction) {
-        createFlashcard(nodeId);
+        showFlashcardCreateDialog(this, apiClient, nodeId);
     } else if (selectedAction == addSourceAction) {
         addSource(nodeId);
     } else if (selectedAction == historyAction) {
@@ -2225,14 +2188,6 @@ void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoin
             nodeId,
             [client = &apiClient, nodeId] { client->deleteDomainNode(nodeId); }
         );
-    }
-}
-
-void DomainView::createFlashcard(const int nodeId) {
-    QString front;
-    QString back;
-    if (showFlashcardDialog(this, apiClient, "Lernkarte erstellen", front, back)) {
-        apiClient.createFlashcard(nodeId, front, back);
     }
 }
 

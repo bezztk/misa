@@ -88,6 +88,7 @@ public:
 
 signals:
     void openRequested();
+    void createFlashcardRequested();
     void createSetRequested();
     void refreshRequested();
 };
@@ -152,6 +153,7 @@ signals:
     void createExpressionRequested();
     void openIdeasRequested();
     void openLearningRequested();
+    void createFlashcardRequested();
     void createLearningSetRequested();
     void openRssRequested();
     void openSourcesRequested();

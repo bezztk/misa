@@ -256,10 +256,13 @@ LearningNavigationSection::LearningNavigationSection(
     connect(this, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
                 QMenu menu(this);
+                QAction *createFlashcardAction = menu.addAction("Lernkarte erstellen");
                 QAction *createSetAction = menu.addAction("Lernsatz erstellen");
                 QAction *refreshAction = menu.addAction("Aktualisieren");
                 QAction *selected = menu.exec(position);
-                if (selected == createSetAction) {
+                if (selected == createFlashcardAction) {
+                    emit createFlashcardRequested();
+                } else if (selected == createSetAction) {
                     emit createSetRequested();
                 } else if (selected == refreshAction) {
                     emit refreshRequested();
@@ -614,6 +617,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openIdeasRequested);
     connect(learningSection, &LearningNavigationSection::openRequested,
             this, &NavigationSidebar::openLearningRequested);
+    connect(learningSection, &LearningNavigationSection::createFlashcardRequested,
+            this, &NavigationSidebar::createFlashcardRequested);
     connect(learningSection, &LearningNavigationSection::createSetRequested,
             this, &NavigationSidebar::createLearningSetRequested);
     connect(rssSection, &RssNavigationSection::openRequested,

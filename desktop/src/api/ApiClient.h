@@ -357,7 +357,7 @@ public:
     void endFlashcardSession(int sessionId, bool inactive);
     void rateFlashcard(int id, int sessionId, ReviewFlashcard reviewFlashcard);
     void getNodeFlashcards(int nodeId);
-    void createFlashcard(int nodeId, const QString& front, const QString& back);
+    void createFlashcard(std::optional<int> nodeId, const QString& front, const QString& back);
     void updateFlashcardField(int nodeId, int id, FlashcardField field,
                               const QJsonValue& value);
     void deleteFlashcard(int nodeId, int id);

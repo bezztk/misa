@@ -25,6 +25,7 @@ class LearningView : public QWidget {
 public:
     explicit LearningView(ApiClient &apiClient, QWidget* parent = nullptr);
     void refreshMetadata();
+    void openCreateFlashcardDialog();
     void reloadFlashcards();
 
 protected:

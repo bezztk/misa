@@ -34,7 +34,6 @@
 #include "WorkspaceManager.h"
 
 #include <QApplication>
-#include <QButtonGroup>
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QJsonValue>
@@ -45,6 +44,7 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -74,56 +74,59 @@ class LearningArea final : public QWidget {
 public:
     explicit LearningArea(ApiClient &apiClient) {
         auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, Theme::metric("spaceXl"), 0, 0);
-        layout->setSpacing(Theme::metric("spaceSm"));
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
 
-        auto *segments = new QWidget(this);
-        auto *segmentLayout = new QHBoxLayout(segments);
-        segmentLayout->setContentsMargins(0, 0, 0, 0);
-        segmentLayout->setSpacing(0);
-        segments->setStyleSheet(Theme::style(Theme::navigationSegments));
-        auto *longTermButton = new QPushButton("Langzeitlernen", segments);
-        longTermButton->setProperty("firstSegment", true);
-        auto *shortTermButton = new QPushButton("Kurzzeitlernen", segments);
-        for (auto *button : {longTermButton, shortTermButton}) {
-            button->setCheckable(true);
-            button->setFixedSize(138, 32);
-            segmentLayout->addWidget(button);
-        }
-        layout->addWidget(segments, 0, Qt::AlignHCenter);
+        const int gap = Theme::metric("spaceMd");
+        auto *navigation = new QHBoxLayout;
+        navigation->setContentsMargins(gap, 0, gap, 0);
+        tabs = new QTabBar(this);
+        tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
+        tabs->setAccessibleName("Lernkarten");
+        tabs->setDrawBase(false);
+        tabs->setExpanding(false);
+        tabs->addTab("Langzeitlernen");
+        tabs->addTab("Kurzzeitlernen");
+        navigation->addWidget(tabs, 0, Qt::AlignLeft);
+        layout->addLayout(navigation);
 
-        pages = new QStackedWidget(this);
+        auto *divider = new QWidget(this);
+        divider->setFixedHeight(Theme::metric("borderWidth"));
+        divider->setStyleSheet(Theme::style("background: ${borderSubtle};"));
+        layout->addWidget(divider);
+
+        auto *pages = new QStackedWidget(this);
         longTerm = new LearningView(apiClient, pages);
         shortTerm = new ShortTermLearningView(apiClient, pages);
         pages->addWidget(longTerm);
         pages->addWidget(shortTerm);
         layout->addWidget(pages, 1);
 
-        auto *modes = new QButtonGroup(segments);
-        modes->addButton(longTermButton, pages->indexOf(longTerm));
-        modes->addButton(shortTermButton, pages->indexOf(shortTerm));
-        longTermButton->setChecked(true);
-        connect(modes, &QButtonGroup::idClicked, pages, &QStackedWidget::setCurrentIndex);
-        connect(pages, &QStackedWidget::currentChanged, modes, [modes](const int index) {
-            modes->button(index)->setChecked(true);
-        });
+        connect(tabs, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
 
         connect(&apiClient, &ApiClient::metadataReceived, longTerm, &LearningView::refreshMetadata);
         longTerm->refreshMetadata();
     }
 
     void refreshLongTerm() {
-        pages->setCurrentWidget(longTerm);
+        tabs->setCurrentIndex(LongTerm);
         longTerm->reloadFlashcards();
     }
 
+    void createLongTermFlashcard() {
+        tabs->setCurrentIndex(LongTerm);
+        longTerm->openCreateFlashcardDialog();
+    }
+
     void createShortTermSet() {
-        pages->setCurrentWidget(shortTerm);
+        tabs->setCurrentIndex(ShortTerm);
         shortTerm->openCreateSetDialog();
     }
 
 private:
-    QStackedWidget *pages;
+    enum Tab { LongTerm, ShortTerm };
+
+    QTabBar *tabs;
     LearningView *longTerm;
     ShortTermLearningView *shortTerm;
 };
@@ -224,6 +227,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, &MainWindow::openIdeas);
     connect(navigation, &NavigationSidebar::openLearningRequested,
             this, &MainWindow::openLearning);
+    connect(navigation, &NavigationSidebar::createFlashcardRequested,
+            this, [this] { openLearning()->createLongTermFlashcard(); });
     connect(navigation, &NavigationSidebar::createLearningSetRequested,
             this, [this] { openLearning()->createShortTermSet(); });
     connect(navigation, &NavigationSidebar::openRssRequested,

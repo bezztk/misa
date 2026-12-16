@@ -290,24 +290,21 @@ void ApiClient::getNodeFlashcards(const int nodeId) {
 }
 
 void ApiClient::createFlashcard(
-    const int nodeId,
+    const std::optional<int> nodeId,
     const QString &front,
     const QString &back
 ) {
-    QNetworkRequest request(buildUrl(
-        "/domain-nodes/" + QString::number(nodeId) + "/flashcards"
-    ));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QJsonObject json{{"front", front}, {"back", back}};
-    QNetworkReply *reply = manager.post(request, QJsonDocument(json).toJson());
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply, nodeId] {
-        if (requestSucceeded(reply)) {
-            emit nodeFlashcardsChanged(nodeId);
-            emit flashcardCreated();
-        }
-        reply->deleteLater();
-    });
+    const QString path = nodeId ? QString("/domain-nodes/%1/flashcards").arg(*nodeId)
+                                : "/flashcards";
+    sendChange(path, "POST", {{"front", front}, {"back", back}}, &ApiClient::flashcardCreated,
+               [this, nodeId](const bool success) {
+                   if (!success) return;
+                   if (nodeId) {
+                       emit nodeFlashcardsChanged(*nodeId);
+                   } else {
+                       getDueFlashcards();
+                   }
+               });
 }
 
 void ApiClient::updateFlashcardField(

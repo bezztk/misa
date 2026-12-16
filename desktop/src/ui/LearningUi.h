@@ -5,6 +5,12 @@
 
 #include <QProgressBar>
 
+#include <optional>
+
+class ApiClient;
+
+void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient, std::optional<int> nodeId);
+
 inline QString flashcardSessionTitle(const qint64 cardCount) {
     return cardCount == 1 ? QStringLiteral("1 Lernkarte geübt")
                           : QStringLiteral("%1 Lernkarten geübt").arg(cardCount);

@@ -3,12 +3,17 @@
 #include "LearningUi.h"
 
 #include "CommentUi.h"
+#include "ContentEditor.h"
+#include "DialogUtils.h"
 #include "UiLocale.h"
 #include "WorkspaceManager.h"
 
 #include <algorithm>
 
 #include <QColor>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -92,6 +97,35 @@ QString metricText(const std::optional<float> value) {
 }
 
 } // namespace
+
+void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient, const std::optional<int> nodeId) {
+    QDialog dialog(parent);
+    dialog.setWindowTitle("Lernkarte erstellen");
+    dialog.resize(540, 340);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *frontEdit = new ContentEditor(apiClient, {}, &dialog);
+    auto *backEdit = new ContentEditor(apiClient, {}, &dialog);
+    form->addRow("Front", frontEdit);
+    form->addRow("Back", backEdit);
+    layout->addLayout(form);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    buttons->button(QDialogButtonBox::Ok)->setText("Erstellen");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    prepareFormDialog(dialog, *buttons);
+
+    if (execDialog(dialog) != QDialog::Accepted) return;
+
+    const QString front = frontEdit->toPlainText().trimmed();
+    const QString back = backEdit->toPlainText().trimmed();
+    if (!front.isEmpty() && !back.isEmpty()) {
+        apiClient.createFlashcard(nodeId, front, back);
+    }
+}
 
 LearningView::LearningView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
@@ -379,6 +413,10 @@ QWidget *LearningView::createSessionScreen() {
     layout->addWidget(ratingWidget);
 
     return screen;
+}
+
+void LearningView::openCreateFlashcardDialog() {
+    showFlashcardCreateDialog(this, apiClient, std::nullopt);
 }
 
 void LearningView::reloadFlashcards() {

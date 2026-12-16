@@ -448,6 +448,7 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             "/domain-nodes/{node_id}/document/versions/{version}/restore",
             post(document_handler::restore_document_version),
         )
+        .route("/flashcards", post(flashcard_handler::create_flashcard))
         .route(
             "/flashcards/due",
             get(flashcard_handler::get_due_flashcards),
@@ -474,7 +475,7 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         )
         .route(
             "/domain-nodes/{node_id}/flashcards",
-            get(flashcard_handler::get_flashcards).post(flashcard_handler::create_flashcard),
+            get(flashcard_handler::get_flashcards).post(flashcard_handler::create_node_flashcard),
         )
         .route(
             "/short-term-learning/sets",

@@ -34,7 +34,7 @@ pub enum FlashcardReviewStateId {
 )]
 pub struct Flashcard {
     pub id: i32,
-    pub domain_node_id: i32,
+    pub domain_node_id: Option<i32>,
     pub front: String,
     pub back: String,
     pub hint: Option<String>,

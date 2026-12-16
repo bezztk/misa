@@ -25,7 +25,7 @@ pub struct NewFlashcardReview {
 
 pub async fn create_flashcard(
     pool: &PgPool,
-    domain_node_id: i32,
+    domain_node_id: Option<i32>,
     front: &str,
     back: &str,
 ) -> Result<EditableFlashcard, sqlx::Error> {

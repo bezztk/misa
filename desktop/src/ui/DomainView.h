@@ -55,7 +55,6 @@ private:
     void showDocument(const Document &document, QStandardItem *item);
     void startSave();
     void finishPendingActions();
-    void createFlashcard(int nodeId);
     void editFlashcard(int row);
     void showFlashcardComments(int flashcardId);
     void updateFlashcardCount(int nodeId, int count);
