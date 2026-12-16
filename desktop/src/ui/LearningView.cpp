@@ -127,6 +127,36 @@ void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient, const std:
     }
 }
 
+void showFlashcardEditDialog(QWidget *parent, ApiClient &apiClient, const Flashcard &flashcard) {
+    QDialog dialog(parent);
+    dialog.setWindowTitle("Lernkarte bearbeiten");
+    dialog.resize(540, 340);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *frontEdit = new ContentEditor(apiClient, flashcard.front, &dialog);
+    auto *backEdit = new ContentEditor(apiClient, flashcard.back, &dialog);
+    form->addRow("Front", frontEdit);
+    form->addRow("Back", backEdit);
+    layout->addLayout(form);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText("Fertig");
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    prepareFormDialog(dialog, *buttons);
+    execDialog(dialog, true);
+
+    const QString front = frontEdit->toPlainText().trimmed();
+    if (!front.isEmpty() && front != flashcard.front) {
+        apiClient.updateFlashcardField(flashcard.domainNodeId, flashcard.id, FlashcardField::Front, front);
+    }
+
+    const QString back = backEdit->toPlainText().trimmed();
+    if (!back.isEmpty() && back != flashcard.back) {
+        apiClient.updateFlashcardField(flashcard.domainNodeId, flashcard.id, FlashcardField::Back, back);
+    }
+}
+
 LearningView::LearningView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
     setStyleSheet(Theme::style(Theme::learningSession));

@@ -248,6 +248,8 @@ add_executable(desktop
         src/ui/PursuitUi.h
         src/ui/LearningView.cpp
         src/ui/LearningView.h
+        src/ui/FlashcardListView.cpp
+        src/ui/FlashcardListView.h
         src/ui/ShortTermLearningView.cpp
         src/ui/ShortTermLearningView.h
         src/ui/DomainView.cpp

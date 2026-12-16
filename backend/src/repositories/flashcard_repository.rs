@@ -1,7 +1,7 @@
 use crate::models::entity::EntityType;
 use crate::models::flashcard::{
-    EditableFlashcard, FlashcardField, FlashcardFieldUpdate, FlashcardQueueContext,
-    FlashcardReviewContext,
+    EditableFlashcard, FlashcardField, FlashcardFieldUpdate, FlashcardListItem,
+    FlashcardQueueContext, FlashcardReviewContext,
 };
 use crate::repositories::{comment_repository, entity_repository};
 use chrono::{DateTime, Utc};
@@ -47,6 +47,16 @@ pub async fn create_flashcard(
     .await?;
     transaction.commit().await?;
     Ok(flashcard)
+}
+
+pub async fn get_all_flashcards(pool: &PgPool) -> Result<Vec<FlashcardListItem>, sqlx::Error> {
+    sqlx::query_as::<_, FlashcardListItem>(
+        "SELECT entity_id AS id, domain_node_id, front, back
+         FROM flashcards
+         ORDER BY entity_id",
+    )
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn get_flashcards(

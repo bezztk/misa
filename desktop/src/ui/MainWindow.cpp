@@ -8,6 +8,7 @@
 #include "ContextView.h"
 #include "DialogUtils.h"
 #include "DomainView.h"
+#include "FlashcardListView.h"
 #include "IdeaView.h"
 #include "LearningView.h"
 #include "MediaView.h"
@@ -87,6 +88,7 @@ public:
         tabs->setExpanding(false);
         tabs->addTab("Langzeitlernen");
         tabs->addTab("Kurzzeitlernen");
+        tabs->addTab("Langzeitlernkarten");
         navigation->addWidget(tabs, 0, Qt::AlignLeft);
         layout->addLayout(navigation);
 
@@ -100,6 +102,7 @@ public:
         shortTerm = new ShortTermLearningView(apiClient, pages);
         pages->addWidget(longTerm);
         pages->addWidget(shortTerm);
+        pages->addWidget(new FlashcardListView(apiClient, pages));
         layout->addWidget(pages, 1);
 
         connect(tabs, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
@@ -376,8 +379,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(&apiClient, &ApiClient::rssFeedsRefreshed, this, refreshRss);
     connect(&apiClient, &ApiClient::rssFeedEntriesRead, this, refreshRss);
     connect(&apiClient, &ApiClient::rssEntryUpdated, this, [this] { apiClient.getRssEntries(); });
-    connect(&apiClient, &ApiClient::nodeFlashcardsChanged, this,
-            [this](const int) { apiClient.getDueFlashcards(); });
+    connect(&apiClient, &ApiClient::flashcardsChanged, this,
+            [this] { apiClient.getDueFlashcards(); });
     connect(&apiClient, &ApiClient::flashcardRated, this,
             [this] { apiClient.getDueFlashcardCount(); });
     connect(&apiClient, &ApiClient::requestFailed, this,

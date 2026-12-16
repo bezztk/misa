@@ -1,8 +1,8 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::flashcard::{
     CreateFlashcardRequest, EditableFlashcard, EndFlashcardSessionRequest, FlashcardField,
-    FlashcardFieldUpdate, FlashcardFieldUpdateRequest, FlashcardQueueItem, FlashcardSession,
-    ReviewFlashcardRequest,
+    FlashcardFieldUpdate, FlashcardFieldUpdateRequest, FlashcardListItem, FlashcardQueueItem,
+    FlashcardSession, ReviewFlashcardRequest,
 };
 use crate::repositories::{flashcard_repository, flashcard_session_repository};
 use crate::services::flashcard_review_service;
@@ -18,6 +18,12 @@ pub async fn get_due_flashcards(
     Ok(Json(
         flashcard_review_service::get_due_flashcards(&pool).await?,
     ))
+}
+
+pub async fn get_all_flashcards(
+    State(pool): State<PgPool>,
+) -> ApiResult<Json<Vec<FlashcardListItem>>> {
+    Ok(Json(flashcard_repository::get_all_flashcards(&pool).await?))
 }
 
 pub async fn create_flashcard(

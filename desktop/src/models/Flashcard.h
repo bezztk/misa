@@ -20,6 +20,7 @@ struct Flashcard {
     QString front;
     QString back;
     std::vector<Comment> comments;
+    std::optional<int> domainNodeId;
 };
 
 enum class FlashcardRating : std::int16_t {

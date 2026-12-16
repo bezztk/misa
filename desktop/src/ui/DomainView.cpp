@@ -5,7 +5,6 @@
 #include "DomainNodeDialogs.h"
 #include "GoalSelection.h"
 #include "CommentUi.h"
-#include "ContentEditor.h"
 #include "DocumentEditor.h"
 #include "EmptyState.h"
 #include "IconAppearanceEditor.h"
@@ -876,51 +875,6 @@ static void showDomainNodeDialog(
                 jsonValue(updatedVerificationLevelId)
             );
         }
-    }
-}
-
-static void showFlashcardEditDialog(
-    QWidget *parent,
-    ApiClient &apiClient,
-    const int nodeId,
-    const Flashcard &flashcard
-) {
-    QDialog dialog(parent);
-    dialog.setWindowTitle("Lernkarte bearbeiten");
-    dialog.resize(540, 340);
-
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *form = new QFormLayout();
-    auto *frontEdit = new ContentEditor(apiClient, flashcard.front, &dialog);
-    auto *backEdit = new ContentEditor(apiClient, flashcard.back, &dialog);
-    form->addRow("Front", frontEdit);
-    form->addRow("Back", backEdit);
-    layout->addLayout(form);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText("Fertig");
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    prepareFormDialog(dialog, *buttons);
-    execDialog(dialog, true);
-
-    const QString front = frontEdit->toPlainText().trimmed();
-    if (!front.isEmpty() && front != flashcard.front) {
-        apiClient.updateFlashcardField(
-            nodeId,
-            flashcard.id,
-            FlashcardField::Front,
-            front
-        );
-    }
-
-    const QString back = backEdit->toPlainText().trimmed();
-    if (!back.isEmpty() && back != flashcard.back) {
-        apiClient.updateFlashcardField(
-            nodeId,
-            flashcard.id,
-            FlashcardField::Back,
-            back
-        );
     }
 }
 
@@ -2309,10 +2263,11 @@ void DomainView::renderSources(const std::vector<Source> &sources) {
 
 void DomainView::editFlashcard(const int row) {
     QStandardItem *frontItem = flashcardModel->item(row, 0);
-    showFlashcardEditDialog(this, apiClient, currentNodeId, {
+    showFlashcardEditDialog(this, apiClient, {
         .id = frontItem->data(Qt::UserRole).toInt(),
         .front = frontItem->text(),
-        .back = frontItem->data(FLASHCARD_BACK_ROLE).toString()
+        .back = frontItem->data(FLASHCARD_BACK_ROLE).toString(),
+        .domainNodeId = currentNodeId
     });
 }
 

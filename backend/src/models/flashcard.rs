@@ -110,6 +110,14 @@ pub struct EditableFlashcard {
     pub comments: Vec<Comment>,
 }
 
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct FlashcardListItem {
+    pub id: i32,
+    pub domain_node_id: Option<i32>,
+    pub front: String,
+    pub back: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ReviewFlashcardRequest {
     pub session_id: i32,

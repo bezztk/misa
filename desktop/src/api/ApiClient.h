@@ -102,6 +102,7 @@ signals:
     void flashcardRatingFailed();
     void nodeFlashcardsReceived(int nodeId, const std::vector<Flashcard>& flashcards);
     void nodeFlashcardsChanged(int nodeId);
+    void flashcardsChanged();
     void flashcardCreated();
     void flashcardUpdated();
     void nodeSourcesReceived(int nodeId, const std::vector<Source> &sources);
@@ -357,10 +358,11 @@ public:
     void endFlashcardSession(int sessionId, bool inactive);
     void rateFlashcard(int id, int sessionId, ReviewFlashcard reviewFlashcard);
     void getNodeFlashcards(int nodeId);
+    void getAllFlashcards(QObject &context, std::function<void(std::vector<Flashcard>)> received);
     void createFlashcard(std::optional<int> nodeId, const QString& front, const QString& back);
-    void updateFlashcardField(int nodeId, int id, FlashcardField field,
+    void updateFlashcardField(std::optional<int> nodeId, int id, FlashcardField field,
                               const QJsonValue& value);
-    void deleteFlashcard(int nodeId, int id);
+    void deleteFlashcard(std::optional<int> nodeId, int id);
     void getShortTermLearningSets(QObject &context,
         std::function<void(std::optional<std::vector<ShortTermLearningSet>>)> received);
     void createShortTermLearningSet(const QString &title, bool bidirectional,
@@ -463,6 +465,9 @@ private:
     void sendRelationChange(RelationSource source, const QString &path, const QByteArray &method,
                             const QJsonObject &body, QObject &context, std::function<void(int)> finished);
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
+    void requestFlashcards(const QString &path, QObject &context,
+                           std::function<void(std::vector<Flashcard>)> received);
+    void notifyFlashcardsChanged(std::optional<int> nodeId);
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);
     void requestPersonalEntry(const QString &path, const QByteArray &method, const QJsonObject &body,

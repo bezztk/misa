@@ -258,18 +258,27 @@ static DomainNode parseDomainNode(const QJsonObject &object) {
 }
 
 void ApiClient::getNodeFlashcards(const int nodeId) {
-    const QNetworkRequest request(buildUrl(
-        "/domain-nodes/" + QString::number(nodeId) + "/flashcards"
-    ));
-    QNetworkReply *reply = manager.get(request);
+    requestFlashcards(QString("/domain-nodes/%1/flashcards").arg(nodeId), *this,
+                      [this, nodeId](const std::vector<Flashcard> &flashcards) {
+                          emit nodeFlashcardsReceived(nodeId, flashcards);
+                      });
+}
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, nodeId] {
+void ApiClient::getAllFlashcards(QObject &context, std::function<void(std::vector<Flashcard>)> received) {
+    requestFlashcards("/flashcards", context, std::move(received));
+}
+
+void ApiClient::requestFlashcards(
+    const QString &path, QObject &context, std::function<void(std::vector<Flashcard>)> received
+) {
+    auto *reply = manager.get(QNetworkRequest(buildUrl(path)));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
         QJsonDocument response;
         if (!readJson(reply, "Lernkarten laden", response) || !response.isArray()) {
             if (!response.isNull() && !response.isArray()) {
                 emit requestFailed("Lernkarten laden: Unerwartetes Datenformat");
             }
-            reply->deleteLater();
             return;
         }
 
@@ -277,16 +286,22 @@ void ApiClient::getNodeFlashcards(const int nodeId) {
         const QJsonArray flashcardItems = response.array();
         for (const QJsonValue &value : flashcardItems) {
             const QJsonObject object = value.toObject();
+            const QJsonValue nodeId = object["domain_node_id"];
             flashcards.push_back({
                 .id = object["id"].toInt(),
                 .front = object["front"].toString(),
                 .back = object["back"].toString(),
-                .comments = parseComments(object["comments"].toArray())
+                .comments = parseComments(object["comments"].toArray()),
+                .domainNodeId = nodeId.isDouble() ? std::optional(nodeId.toInt()) : std::nullopt
             });
         }
-        emit nodeFlashcardsReceived(nodeId, flashcards);
-        reply->deleteLater();
+        received(std::move(flashcards));
     });
+}
+
+void ApiClient::notifyFlashcardsChanged(const std::optional<int> nodeId) {
+    if (nodeId) emit nodeFlashcardsChanged(*nodeId);
+    emit flashcardsChanged();
 }
 
 void ApiClient::createFlashcard(
@@ -298,52 +313,28 @@ void ApiClient::createFlashcard(
                                 : "/flashcards";
     sendChange(path, "POST", {{"front", front}, {"back", back}}, &ApiClient::flashcardCreated,
                [this, nodeId](const bool success) {
-                   if (!success) return;
-                   if (nodeId) {
-                       emit nodeFlashcardsChanged(*nodeId);
-                   } else {
-                       getDueFlashcards();
-                   }
+                   if (success) notifyFlashcardsChanged(nodeId);
                });
 }
 
 void ApiClient::updateFlashcardField(
-    const int nodeId,
+    const std::optional<int> nodeId,
     const int id,
     const FlashcardField field,
     const QJsonValue &value
 ) {
-    QNetworkRequest request(buildUrl(
-        "/flashcards/" + QString::number(id)
-        + "/fields/" + QString::number(static_cast<int>(field))
-    ));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QJsonObject json{{"value", value}};
-    QNetworkReply *reply = manager.sendCustomRequest(
-        request,
-        "PATCH",
-        QJsonDocument(json).toJson()
-    );
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply, nodeId] {
-        if (requestSucceeded(reply)) {
-            emit nodeFlashcardsChanged(nodeId);
-            emit flashcardUpdated();
-        }
-        reply->deleteLater();
-    });
+    const QString path = QString("/flashcards/%1/fields/%2").arg(id).arg(static_cast<int>(field));
+    sendChange(path, "PATCH", {{"value", value}}, &ApiClient::flashcardUpdated,
+               [this, nodeId](const bool success) {
+                   if (success) notifyFlashcardsChanged(nodeId);
+               });
 }
 
-void ApiClient::deleteFlashcard(const int nodeId, const int id) {
-    const QNetworkRequest request(buildUrl("/flashcards/" + QString::number(id)));
-    QNetworkReply *reply = manager.deleteResource(request);
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply, nodeId] {
-        if (requestSucceeded(reply)) {
-            emit nodeFlashcardsChanged(nodeId);
-        }
-        reply->deleteLater();
-    });
+void ApiClient::deleteFlashcard(const std::optional<int> nodeId, const int id) {
+    sendChange(QString("/flashcards/%1").arg(id), "DELETE", {}, nullptr,
+               [this, nodeId](const bool success) {
+                   if (success) notifyFlashcardsChanged(nodeId);
+               });
 }
 
 static Document parseDocument(const QJsonObject &object) {
