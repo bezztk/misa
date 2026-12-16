@@ -12,6 +12,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
+#include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <QVariant>
@@ -73,6 +74,8 @@ FlashcardListView::FlashcardListView(ApiClient &apiClient, QWidget *parent)
     assignment->addItem("Alle");
     assignment->addItem("Nicht zugeordnet", false);
     assignment->addItem("Zugeordnet", true);
+    retentionFilter = addFilterComboBox(*filters, "Erinnerungswahrscheinlichkeit");
+    refreshRetentionFilter();
     layout->addLayout(filters);
 
     list = new QListWidget(this);
@@ -91,10 +94,14 @@ FlashcardListView::FlashcardListView(ApiClient &apiClient, QWidget *parent)
     connect(list, &QListWidget::customContextMenuRequested, this, &FlashcardListView::showCardMenu);
     connect(search, &QLineEdit::textChanged, this, &FlashcardListView::applyFilters);
     connect(assignment, &QComboBox::currentIndexChanged, this, &FlashcardListView::applyFilters);
+    connect(retentionFilter, &QComboBox::currentIndexChanged, this, &FlashcardListView::applyFilters);
     connect(&apiClient, &ApiClient::flashcardsChanged, this, [this] {
         if (isVisible()) reload();
     });
-    connect(&apiClient, &ApiClient::metadataReceived, this, &FlashcardListView::renderCards);
+    connect(&apiClient, &ApiClient::metadataReceived, this, [this] {
+        refreshRetentionFilter();
+        renderCards();
+    });
 }
 
 void FlashcardListView::showEvent(QShowEvent *event) {
@@ -110,6 +117,15 @@ void FlashcardListView::reload() {
         cards = std::move(received);
         renderCards();
     });
+}
+
+void FlashcardListView::refreshRetentionFilter() {
+    const QVariant selected = retentionFilter->currentData();
+    const QSignalBlocker blocker(retentionFilter);
+    retentionFilter->clear();
+    retentionFilter->addItem("Alle Wahrscheinlichkeiten");
+    addFlashcardRetentionOptions(*retentionFilter, apiClient.metadata());
+    retentionFilter->setCurrentIndex(qMax(0, retentionFilter->findData(selected)));
 }
 
 void FlashcardListView::renderCards() {
@@ -140,12 +156,14 @@ void FlashcardListView::renderCards() {
 
 void FlashcardListView::applyFilters() {
     const QString query = search->text().trimmed();
-    const QVariant filter = assignment->currentData();
+    const QVariant assigned = assignment->currentData();
+    const QVariant retentionClassId = retentionFilter->currentData();
     for (int row = 0; row < list->count(); ++row) {
         const auto &card = cards[row];
-        const bool matchesAssignment = !filter.isValid() || card.domainNodeId.has_value() == filter.toBool();
+        const bool matchesAssignment = !assigned.isValid() || card.domainNodeId.has_value() == assigned.toBool();
+        const bool matchesRetention = !retentionClassId.isValid() || card.retentionClassId == retentionClassId.toInt();
         const bool matchesText = card.front.contains(query, Qt::CaseInsensitive);
-        list->item(row)->setHidden(!matchesAssignment || !matchesText);
+        list->item(row)->setHidden(!matchesAssignment || !matchesRetention || !matchesText);
     }
 }
 

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 
+#include <QAbstractTextDocumentLayout>
 #include <QColor>
 #include <QComboBox>
 #include <QDialog>
@@ -21,19 +22,21 @@
 #include <QHideEvent>
 #include <QKeySequence>
 #include <QLabel>
-#include <QListWidget>
 #include <QMenu>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSettings>
 #include <QShortcut>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTextDocument>
 #include <QToolButton>
 #include <QVariant>
 #include <QVBoxLayout>
 #include <QWidgetAction>
+#include <QtMath>
 
 namespace {
 
@@ -98,6 +101,84 @@ QString metricText(const std::optional<float> value) {
     return value ? QString::number(*value, 'f', 2) : "–";
 }
 
+class FlashcardDialog final : public QDialog {
+public:
+    FlashcardDialog(QWidget *parent, ApiClient &apiClient, const Flashcard *flashcard = nullptr)
+        : QDialog(parent) {
+        setWindowTitle(flashcard ? "Lernkarte bearbeiten" : "Lernkarte erstellen");
+        auto *layout = new QVBoxLayout(this);
+        auto *form = new QFormLayout;
+        if (flashcard) {
+            retention = new QComboBox(this);
+            retention->setMinimumHeight(Theme::metric("formFieldHeight"));
+            const auto loadRetentionClasses = [this, &apiClient, initialId = flashcard->retentionClassId] {
+                const int selectedId = selectedRetentionClass().value_or(initialId);
+                retention->clear();
+                addFlashcardRetentionOptions(*retention, apiClient.metadata());
+                retention->setCurrentIndex(retention->findData(selectedId));
+            };
+            loadRetentionClasses();
+            connect(&apiClient, &ApiClient::metadataReceived, this, loadRetentionClasses);
+            form->addRow("Erinnerungswahrscheinlichkeit", retention);
+        }
+
+        front = new ContentEditor(apiClient, flashcard ? flashcard->front : QString{}, this);
+        back = new ContentEditor(apiClient, flashcard ? flashcard->back : QString{}, this);
+        for (auto *editor : {front, back}) {
+            editor->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            editor->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        }
+        back->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        form->addRow("Front", front);
+        form->addRow("Back", back);
+        layout->addLayout(form, 1);
+
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, this);
+        buttons->button(QDialogButtonBox::Ok)->setText(flashcard ? "Fertig" : "Erstellen");
+        if (!flashcard) {
+            buttons->addButton(QDialogButtonBox::Cancel)->setText("Abbrechen");
+            connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+        }
+        connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+        prepareFormDialog(*this, *buttons);
+
+        front->ensurePolished();
+        const auto resizeFront = [this](const QSizeF &size) {
+            // QPlainTextEdit reports the document height in visual lines.
+            const int lines = std::clamp(static_cast<int>(size.height()), 1, 4);
+            const auto metrics = front->fontMetrics();
+            const int padding = Theme::metric("spaceSm") + Theme::metric("borderWidth");
+            const int documentMargins = qCeil(2 * front->document()->documentMargin());
+            front->setFixedHeight(metrics.height() + (lines - 1) * metrics.lineSpacing()
+                + 2 * padding + documentMargins);
+        };
+        auto *documentLayout = front->document()->documentLayout();
+        connect(documentLayout, &QAbstractTextDocumentLayout::documentSizeChanged, this, resizeFront);
+        resizeFront(documentLayout->documentSize());
+    }
+
+    int run() {
+        QSettings settings("Misa", "misa");
+        const auto key = QStringLiteral("learning/flashcardDialogSize");
+        resize(settings.value(key, QSize(1000, 800)).toSize().expandedTo(minimumSizeHint()));
+        const int result = execDialog(*this, retention != nullptr);
+        settings.setValue(key, size());
+        return result;
+    }
+
+    QString frontText() const { return front->toPlainText().trimmed(); }
+    QString backText() const { return back->toPlainText().trimmed(); }
+    std::optional<int> selectedRetentionClass() const {
+        if (!retention || retention->currentIndex() < 0) return std::nullopt;
+        return retention->currentData().toInt();
+    }
+
+private:
+    QComboBox *retention = nullptr;
+    ContentEditor *front;
+    ContentEditor *back;
+};
+
 } // namespace
 
 QString formatFlashcardRetention(const FlashcardRetentionClass &level) {
@@ -106,82 +187,41 @@ QString formatFlashcardRetention(const FlashcardRetentionClass &level) {
              germanUiLocale().toString(level.desiredRetention * 100, 'g', 4));
 }
 
+void addFlashcardRetentionOptions(QComboBox &combo, const Metadata &metadata) {
+    auto levels = metadata.flashcardRetentionClasses;
+    std::ranges::sort(levels, {}, &FlashcardRetentionClass::desiredRetention);
+    for (const auto &level : levels) {
+        combo.addItem(formatFlashcardRetention(level), level.id);
+    }
+}
+
 void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient, const std::optional<int> nodeId) {
-    QDialog dialog(parent);
-    dialog.setWindowTitle("Lernkarte erstellen");
-    dialog.resize(540, 340);
+    FlashcardDialog dialog(parent, apiClient);
+    if (dialog.run() != QDialog::Accepted) return;
 
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *form = new QFormLayout;
-    auto *frontEdit = new ContentEditor(apiClient, {}, &dialog);
-    auto *backEdit = new ContentEditor(apiClient, {}, &dialog);
-    form->addRow("Front", frontEdit);
-    form->addRow("Back", backEdit);
-    layout->addLayout(form);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    buttons->button(QDialogButtonBox::Ok)->setText("Erstellen");
-    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    prepareFormDialog(dialog, *buttons);
-
-    if (execDialog(dialog) != QDialog::Accepted) return;
-
-    const QString front = frontEdit->toPlainText().trimmed();
-    const QString back = backEdit->toPlainText().trimmed();
+    const QString front = dialog.frontText();
+    const QString back = dialog.backText();
     if (!front.isEmpty() && !back.isEmpty()) {
         apiClient.createFlashcard(nodeId, front, back);
     }
 }
 
 void showFlashcardEditDialog(QWidget *parent, ApiClient &apiClient, const Flashcard &flashcard) {
-    QDialog dialog(parent);
-    dialog.setWindowTitle("Lernkarte bearbeiten");
-    dialog.resize(540, 340);
+    FlashcardDialog dialog(parent, apiClient, &flashcard);
+    dialog.run();
 
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *form = new QFormLayout;
-    auto *retention = new QComboBox(&dialog);
-    retention->setMinimumHeight(Theme::metric("formFieldHeight"));
-    const auto loadRetentionClasses = [&apiClient, &flashcard, retention] {
-        const int selectedId = retention->currentIndex() >= 0
-            ? retention->currentData().toInt() : flashcard.retentionClassId;
-        auto levels = apiClient.metadata().flashcardRetentionClasses;
-        std::ranges::sort(levels, {}, &FlashcardRetentionClass::desiredRetention);
-        retention->clear();
-        for (const auto &level : levels) {
-            retention->addItem(formatFlashcardRetention(level), level.id);
-        }
-        retention->setCurrentIndex(retention->findData(selectedId));
-    };
-    loadRetentionClasses();
-    QObject::connect(&apiClient, &ApiClient::metadataReceived, &dialog, loadRetentionClasses);
-    form->addRow("Erinnerungswahrscheinlichkeit", retention);
-    auto *frontEdit = new ContentEditor(apiClient, flashcard.front, &dialog);
-    auto *backEdit = new ContentEditor(apiClient, flashcard.back, &dialog);
-    form->addRow("Front", frontEdit);
-    form->addRow("Back", backEdit);
-    layout->addLayout(form);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText("Fertig");
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    prepareFormDialog(dialog, *buttons);
-    execDialog(dialog, true);
-
-    const int retentionClassId = retention->currentData().toInt();
-    if (retention->currentIndex() >= 0 && retentionClassId != flashcard.retentionClassId) {
+    const auto retentionClassId = dialog.selectedRetentionClass();
+    if (retentionClassId && *retentionClassId != flashcard.retentionClassId) {
         apiClient.updateFlashcardField(
-            flashcard.domainNodeId, flashcard.id, FlashcardField::RetentionClass, retentionClassId);
+            flashcard.domainNodeId, flashcard.id, FlashcardField::RetentionClass, *retentionClassId);
     }
 
-    const QString front = frontEdit->toPlainText().trimmed();
+    const QString front = dialog.frontText();
     if (!front.isEmpty() && front != flashcard.front) {
         apiClient.updateFlashcardField(flashcard.domainNodeId, flashcard.id, FlashcardField::Front, front);
     }
 
-    const QString back = backEdit->toPlainText().trimmed();
+    const QString back = dialog.backText();
     if (!back.isEmpty() && back != flashcard.back) {
         apiClient.updateFlashcardField(flashcard.domainNodeId, flashcard.id, FlashcardField::Back, back);
     }
@@ -203,7 +243,6 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
 
     sessionTimer.setInterval(1000);
     connect(&sessionTimer, &QTimer::timeout, this, &LearningView::updateSessionCountdown);
-    connect(&apiClient, &ApiClient::flashcardSessionsReceived, this, &LearningView::showSessionHistory);
     connect(&apiClient, &ApiClient::flashcardsReceived, this,
             [this](const std::vector<FlashcardReviewQueueItem> &receivedFlashcards) {
                 if (sessionId) {
@@ -262,27 +301,6 @@ QWidget *LearningView::createStartScreen() {
 
     layout->addWidget(summary, 0, 0, Qt::AlignHCenter | Qt::AlignBottom);
     layout->addWidget(startButton, 1, 0, Qt::AlignCenter);
-
-    sessionHistoryPanel = new QWidget(screen);
-    sessionHistoryPanel->setMaximumWidth(460);
-    sessionHistoryPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
-    auto *historyLayout = new QVBoxLayout(sessionHistoryPanel);
-    historyLayout->setContentsMargins(0, Theme::metric("spaceXl"), 0, 0);
-    historyLayout->setSpacing(Theme::metric("spaceSm"));
-    auto *historyTitle = new QLabel("Lernsessions", sessionHistoryPanel);
-    historyTitle->setObjectName("learningMutedText");
-    historyLayout->addWidget(historyTitle);
-    sessionHistory = new QListWidget(sessionHistoryPanel);
-    sessionHistory->setObjectName("learningHistory");
-    sessionHistory->setAccessibleName("Abgeschlossene Lernsessions");
-    sessionHistory->setSelectionMode(QAbstractItemView::NoSelection);
-    sessionHistory->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    sessionHistory->setIconSize(Theme::iconSize("iconNavigation"));
-    sessionHistory->setSpacing(Theme::metric("spaceXs"));
-    sessionHistory->setWordWrap(true);
-    historyLayout->addWidget(sessionHistory, 1);
-    layout->addWidget(sessionHistoryPanel, 2, 0, Qt::AlignHCenter);
-    sessionHistoryPanel->hide();
 
     connect(startButton, &QPushButton::clicked, this, &LearningView::startSession);
     return screen;
@@ -372,20 +390,21 @@ QWidget *LearningView::createSessionScreen() {
 
     learningCard = new QWidget();
     auto *cardLayout = new QVBoxLayout(learningCard);
-    cardLayout->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
+    cardLayout->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceMd"),
         Theme::metric("spaceMd"), Theme::metric("spaceSm"));
-    auto *fields = new QGridLayout;
-    fields->setVerticalSpacing(Theme::metric("spaceMd"));
+    cardLayout->setSpacing(Theme::metric("spaceLg"));
 
     front = new QLabel(learningCard);
     front->setObjectName("learningQuestion");
+    front->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     hint = new QLabel(learningCard);
     hint->setObjectName("learningHint");
+    hint->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     hint->setTextFormat(Qt::PlainText);
     back = new QLabel(learningCard);
     back->setObjectName("learningAnswer");
+    back->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     for (auto *label : {front, hint, back}) {
-        label->setAlignment(Qt::AlignCenter);
         label->setWordWrap(true);
     }
 
@@ -395,14 +414,12 @@ QWidget *LearningView::createSessionScreen() {
         button->setProperty("learningAction", true);
         button->setMinimumSize(184, 48);
     }
-    fields->addWidget(front, 0, 0);
-    fields->addWidget(hint, 1, 0);
-    fields->addWidget(revealHint, 1, 0, Qt::AlignCenter);
-    fields->addWidget(back, 2, 0);
-    fields->addWidget(revealAnswer, 2, 0, Qt::AlignCenter);
+    cardLayout->addWidget(front);
+    cardLayout->addWidget(hint);
+    cardLayout->addWidget(revealHint, 0, Qt::AlignHCenter);
+    cardLayout->addWidget(back);
+    cardLayout->addWidget(revealAnswer, 0, Qt::AlignHCenter);
     cardLayout->addStretch(1);
-    cardLayout->addLayout(fields);
-    cardLayout->addStretch(2);
 
     cardScrollArea->setWidget(learningCard);
     learningCard->setAutoFillBackground(false);
@@ -474,9 +491,6 @@ void LearningView::openCreateFlashcardDialog() {
 }
 
 void LearningView::reloadFlashcards() {
-    if (isVisible()) {
-        apiClient.getFlashcardSessions();
-    }
     if (sessionId) {
         return;
     }
@@ -526,20 +540,6 @@ void LearningView::updateSessionCountdown() {
     if (remaining == 0 && !ratingPending) {
         endSession(true);
     }
-}
-
-void LearningView::showSessionHistory(const std::vector<FlashcardSession> &sessions) {
-    sessionHistory->clear();
-    for (const FlashcardSession &session : sessions) {
-        const QDateTime start = session.startedAt.toLocalTime();
-        const QDateTime end = session.endedAt.toLocalTime();
-        const QString range = germanUiLocale().toString(start, "dd.MM.yyyy, HH:mm") + " – "
-            + germanUiLocale().toString(end, start.date() == end.date() ? "HH:mm" : "dd.MM.yyyy, HH:mm");
-        const QString text = flashcardSessionTitle(session.cardCount) + '\n' + range;
-        auto *item = new QListWidgetItem(Icons::get(Icons::Layers), text, sessionHistory);
-        item->setToolTip(text);
-    }
-    sessionHistoryPanel->setVisible(!sessions.empty());
 }
 
 void LearningView::showStartScreen() {
@@ -642,13 +642,6 @@ void LearningView::updateSessionActions() {
     ratingWidget->setEnabled(canRate);
     for (const auto &control : ratingControls) {
         control.shortcut->setEnabled(canRate);
-    }
-}
-
-void LearningView::showEvent(QShowEvent* event) {
-    QWidget::showEvent(event);
-    if (!WorkspaceManager::isTransferringView(this)) {
-        apiClient.getFlashcardSessions();
     }
 }
 

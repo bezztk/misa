@@ -8,12 +8,15 @@
 #include <optional>
 
 class ApiClient;
+class QComboBox;
 struct Flashcard;
 struct FlashcardRetentionClass;
+struct Metadata;
 
 void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient, std::optional<int> nodeId);
 void showFlashcardEditDialog(QWidget *parent, ApiClient &apiClient, const Flashcard &flashcard);
 QString formatFlashcardRetention(const FlashcardRetentionClass &level);
+void addFlashcardRetentionOptions(QComboBox &combo, const Metadata &metadata);
 
 inline QString flashcardSessionTitle(const qint64 cardCount) {
     return cardCount == 1 ? QStringLiteral("1 Lernkarte geübt")

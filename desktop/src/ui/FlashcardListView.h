@@ -20,6 +20,7 @@ protected:
 
 private:
     void reload();
+    void refreshRetentionFilter();
     void renderCards();
     void applyFilters();
     void showCardMenu(const QPoint &position);
@@ -27,6 +28,7 @@ private:
     ApiClient &apiClient;
     QLineEdit *search;
     QComboBox *assignment;
+    QComboBox *retentionFilter;
     QListWidget *list;
     std::vector<Flashcard> cards;
     quint64 loadSequence = 0;

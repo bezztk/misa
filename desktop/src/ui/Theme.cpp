@@ -52,7 +52,8 @@ const QHash<QString, QString> &tokens() {
         {"fontDetailTitle", "30"},
         {"fontDocumentHeading", "22"},
         {"fontStudyAnswer", "26"},
-        {"fontLongTermAnswer", "24"},
+        {"fontLongTermQuestion", "32"},
+        {"fontLongTermAnswer", "22"},
         {"fontDisplay", "34"},
         {"fontStudyCount", "54"},
         {"fontWeightNormal", "400"},
@@ -824,13 +825,6 @@ const char learningSession[] = R"(
     QLabel#learningDueCount { font-size: ${fontStudyCount}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#learningDueCaption { font-size: ${fontTitle}px; color: ${textSecondary}; }
     QLabel#learningMutedText { color: ${textSecondary}; }
-    QListWidget#learningHistory { background: transparent; border: none; }
-    QListWidget#learningHistory::item {
-        background: ${flashcardSessionSurface};
-        color: ${textPrimary};
-        border-left: ${accentBorderWidth}px solid ${flashcardSessionAccent};
-        padding: ${spaceSm}px ${spaceMd}px;
-    }
     QAbstractButton[learningAction="true"] {
         background: ${surfaceRaised};
         color: ${textPrimary};
@@ -844,7 +838,7 @@ const char learningSession[] = R"(
     QAbstractButton[learningAction="true"]:disabled { color: ${textDisabled}; border-color: ${borderSubtle}; }
     QPushButton#learningStart { font-size: ${fontTitle}px; }
     QPushButton#learningEnd { font-size: ${fontBody}px; }
-    QLabel#learningQuestion { font-size: ${fontDisplay}px; font-weight: ${fontWeightEmphasis}; }
+    QLabel#learningQuestion { font-size: ${fontLongTermQuestion}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#learningHint { font-size: ${fontSection}px; color: ${textSecondary}; }
     QLabel#learningAnswer { font-size: ${fontLongTermAnswer}px; }
     QScrollArea#learningCardScroll { background: transparent; }
