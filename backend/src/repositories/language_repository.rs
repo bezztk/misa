@@ -2,9 +2,13 @@ use crate::models::language::{Expression, ExpressionDetails, ExpressionInput, La
 use sqlx::PgPool;
 
 pub async fn get_language_data(pool: &PgPool) -> Result<LanguageData, sqlx::Error> {
-    Ok(LanguageData {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *transaction)
+        .await?;
+    let data = LanguageData {
         expressions: sqlx::query_as(
-            "SELECT id, expression_type_id, part_of_speech_id, explanation IS NOT NULL AS has_explanation,
+            "SELECT id, meaning_id, expression_type_id, part_of_speech_id, explanation IS NOT NULL AS has_explanation,
                     de_content, de_example_sentence IS NOT NULL AS de_has_example_sentence,
                     de_no_direct_translation, de_usage_goal_id, de_is_favorite,
                     en_content, en_example_sentence IS NOT NULL AS en_has_example_sentence,
@@ -14,21 +18,26 @@ pub async fn get_language_data(pool: &PgPool) -> Result<LanguageData, sqlx::Erro
              FROM expressions
              ORDER BY lower(COALESCE(de_content, en_content, tr_content)), id",
         )
-        .fetch_all(pool)
+        .fetch_all(&mut *transaction)
         .await?,
-        meanings: sqlx::query_as("SELECT id, title FROM meanings ORDER BY lower(title), id")
-            .fetch_all(pool)
+        contexts: sqlx::query_as("SELECT id, name FROM language_contexts ORDER BY lower(name), id")
+            .fetch_all(&mut *transaction)
+            .await?,
+        meanings: sqlx::query_as("SELECT id, context_id, title FROM meanings ORDER BY lower(title), id")
+            .fetch_all(&mut *transaction)
             .await?,
         expression_types: sqlx::query_as("SELECT id, name FROM expression_types ORDER BY id")
-            .fetch_all(pool)
+            .fetch_all(&mut *transaction)
             .await?,
         parts_of_speech: sqlx::query_as("SELECT id, name FROM parts_of_speech ORDER BY id")
-            .fetch_all(pool)
+            .fetch_all(&mut *transaction)
             .await?,
         usage_goals: sqlx::query_as("SELECT id, name FROM usage_goals ORDER BY id")
-            .fetch_all(pool)
+            .fetch_all(&mut *transaction)
             .await?,
-    })
+    };
+    transaction.commit().await?;
+    Ok(data)
 }
 
 pub async fn get_expression(
@@ -61,9 +70,53 @@ pub async fn get_related_expressions(
     .await
 }
 
-pub async fn update_meaning(pool: &PgPool, id: i32, title: &str) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE meanings SET title = $2 WHERE id = $1")
+pub async fn create_context(pool: &PgPool, name: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO language_contexts (name) VALUES ($1)")
+        .bind(name)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn update_context(pool: &PgPool, id: i32, name: &str) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE language_contexts SET name = $2 WHERE id = $1")
         .bind(id)
+        .bind(name)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() != 0)
+}
+
+pub async fn delete_context(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("DELETE FROM language_contexts WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() != 0)
+}
+
+pub async fn create_meaning(
+    pool: &PgPool,
+    context_id: i32,
+    title: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO meanings (context_id, title) VALUES ($1, $2)")
+        .bind(context_id)
+        .bind(title)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn update_meaning(
+    pool: &PgPool,
+    id: i32,
+    context_id: i32,
+    title: &str,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE meanings SET context_id = $2, title = $3 WHERE id = $1")
+        .bind(id)
+        .bind(context_id)
         .bind(title)
         .execute(pool)
         .await?;
@@ -87,10 +140,13 @@ pub async fn save_expression(
     let fields = &input.fields;
     let meaning_id = if let Some(title) = &input.new_meaning_title {
         Some(
-            sqlx::query_scalar("INSERT INTO meanings (title) VALUES ($1) RETURNING id")
-                .bind(title)
-                .fetch_one(&mut *transaction)
-                .await?,
+            sqlx::query_scalar(
+                "INSERT INTO meanings (context_id, title) VALUES ($1, $2) RETURNING id",
+            )
+            .bind(input.new_meaning_context_id)
+            .bind(title)
+            .fetch_one(&mut *transaction)
+            .await?,
         )
     } else {
         fields.meaning_id
@@ -147,6 +203,19 @@ pub async fn save_expression(
         transaction.commit().await?;
     }
     Ok(saved)
+}
+
+pub async fn update_expression_assignment(
+    pool: &PgPool,
+    id: i32,
+    meaning_id: Option<i32>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE expressions SET meaning_id = $2 WHERE id = $1")
+        .bind(id)
+        .bind(meaning_id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() != 0)
 }
 
 pub async fn delete_expression(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {

@@ -5,17 +5,15 @@
 #include "../api/ApiClient.h"
 
 #include <QAction>
-#include <QApplication>
 #include <QContextMenuEvent>
-#include <QEvent>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QMouseEvent>
 #include <QMenu>
+#include <QPainter>
 #include <QScrollArea>
-#include <QStackedWidget>
 #include <QStyle>
-#include <QToolButton>
+#include <QStyleOption>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -25,79 +23,57 @@ NavigationCard::NavigationCard(
     const QString &title,
     const QIcon &icon,
     QWidget *parent
-) : QFrame(parent), title(title), cardIcon(icon) {
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+) : QAbstractButton(parent) {
+    setObjectName("navigationCard");
+    setText(title);
+    setFocusPolicy(Qt::StrongFocus);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setCursor(Qt::PointingHandCursor);
 
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
+    auto *row = new QHBoxLayout(this);
+    row->setSpacing(Theme::metric("spaceMd"));
 
-    header = new QWidget(this);
-    header->setObjectName("navigationCardHeader");
-    header->setFixedHeight(Theme::metric("navigationCardHeight"));
-    header->setAttribute(Qt::WA_Hover);
-    header->setCursor(Qt::PointingHandCursor);
-    header->installEventFilter(this);
-    auto *headerLayout = new QHBoxLayout(header);
-    const int inset = Theme::metric("spaceLg");
-    headerLayout->setContentsMargins(inset, 0, inset, 0);
-    headerLayout->setSpacing(Theme::metric("spaceMd"));
-
-    auto *iconLabel = new QLabel(header);
+    auto *iconLabel = new QLabel(this);
     iconLabel->setObjectName("navigationCardIcon");
     const int iconSize = Theme::metric("iconNavigation");
     iconLabel->setFixedSize(Theme::metric("sidebarIconWidth"), iconSize);
     iconLabel->setAlignment(Qt::AlignCenter);
-    iconLabel->setPixmap(cardIcon.pixmap(iconSize, iconSize));
+    iconLabel->setPixmap(icon.pixmap(iconSize, iconSize));
     iconLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
-    headerLayout->addWidget(iconLabel, 0, Qt::AlignVCenter);
+    row->addWidget(iconLabel, 0, Qt::AlignCenter);
 
-    auto *text = new QWidget(header);
-    text->setObjectName("navigationCardText");
-    text->setAttribute(Qt::WA_TransparentForMouseEvents);
-    auto *textLayout = new QVBoxLayout(text);
+    textContainer = new QWidget(this);
+    textContainer->setObjectName("navigationCardText");
+    textContainer->setAttribute(Qt::WA_TransparentForMouseEvents);
+    textContainer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    auto *textLayout = new QVBoxLayout(textContainer);
     textLayout->setContentsMargins(0, 0, 0, 0);
     textLayout->setSpacing(Theme::metric("spaceTight"));
 
-    auto *titleLabel = new QLabel(title, text);
+    auto *titleLabel = new QLabel(title, textContainer);
     titleLabel->setObjectName("navigationCardTitle");
-    titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     textLayout->addWidget(titleLabel);
 
-    subtextLabel = new QLabel(text);
+    subtextLabel = new QLabel(textContainer);
     subtextLabel->setObjectName("navigationCardSubtext");
-    subtextLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     subtextLabel->hide();
     textLayout->addWidget(subtextLabel);
-    headerLayout->addWidget(text, 1, Qt::AlignVCenter);
-
-    layout->addWidget(header);
+    row->addWidget(textContainer, 0, Qt::AlignVCenter);
 }
 
-QToolButton *NavigationCard::createCompactButton(QWidget *parent) {
-    compactButton = new QToolButton(parent);
-    compactButton->setObjectName("compactNavigationButton");
-    compactButton->setIcon(cardIcon);
-    compactButton->setIconSize(Theme::iconSize("iconNavigation"));
-    compactButton->setAccessibleName(title);
-    compactButton->setToolTip(title);
-    compactButton->setCursor(Qt::PointingHandCursor);
-    compactButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    compactButton->setFixedHeight(Theme::metric("compactNavigationRowHeight"));
-    connect(compactButton, &QToolButton::clicked, this, &NavigationCard::activated);
-    return compactButton;
+void NavigationCard::setExpanded(const bool expanded) {
+    const int inset = expanded ? Theme::metric("spaceLg") : 0;
+    layout()->setContentsMargins(inset, 0, inset, 0);
+    textContainer->setVisible(expanded);
+    setFixedHeight(Theme::metric(expanded ? "navigationCardHeight" : "compactNavigationRowHeight"));
+    setToolTip(expanded ? QString{} : text());
 }
 
 void NavigationCard::setActive(const bool active) {
-    for (QWidget *widget : {header, static_cast<QWidget *>(compactButton)}) {
-        if (widget) {
-            widget->setProperty("active", active);
-            widget->style()->unpolish(widget);
-            widget->style()->polish(widget);
-            widget->update();
-        }
-    }
+    setProperty("active", active);
+    style()->unpolish(this);
+    style()->polish(this);
+    update();
 }
 
 void NavigationCard::setSubtext(const QString &text) {
@@ -105,43 +81,17 @@ void NavigationCard::setSubtext(const QString &text) {
     subtextLabel->setVisible(!text.isEmpty());
 }
 
-void NavigationCard::mousePressEvent(QMouseEvent *event) {
-    if (event->button() == Qt::LeftButton) {
-        event->accept();
-        return;
-    }
-    QFrame::mousePressEvent(event);
-}
-
-void NavigationCard::mouseReleaseEvent(QMouseEvent *event) {
-    if (event->button() == Qt::LeftButton) {
-        emit activated();
-        event->accept();
-        return;
-    }
-    QFrame::mouseReleaseEvent(event);
+void NavigationCard::paintEvent(QPaintEvent *) {
+    QStyleOption option;
+    option.initFrom(this);
+    QPainter painter(this);
+    style()->drawPrimitive(QStyle::PE_Widget, &option, &painter, this);
 }
 
 void NavigationCard::contextMenuEvent(QContextMenuEvent *event) {
-    emit contextMenuRequested(event->globalPos());
+    emit contextMenuRequested(event->reason() == QContextMenuEvent::Keyboard
+        ? mapToGlobal(rect().center()) : event->globalPos());
     event->accept();
-}
-
-bool NavigationCard::eventFilter(QObject *watched, QEvent *event) {
-    if (watched != header || (event->type() != QEvent::MouseButtonPress
-        && event->type() != QEvent::MouseButtonRelease)) {
-        return QFrame::eventFilter(watched, event);
-    }
-
-    const auto *mouseEvent = static_cast<QMouseEvent *>(event);
-    if (mouseEvent->button() != Qt::LeftButton) {
-        return QFrame::eventFilter(watched, event);
-    }
-
-    if (event->type() == QEvent::MouseButtonRelease) {
-        emit activated();
-    }
-    return true;
 }
 
 TasksNavigationSection::TasksNavigationSection(
@@ -167,7 +117,7 @@ TasksNavigationSection::TasksNavigationSection(
             });
     connect(&apiClient, &ApiClient::tasksLoadFailed, this,
             [this] { setSubtext({}); });
-    connect(this, &NavigationCard::activated,
+    connect(this, &NavigationCard::clicked,
             this, &TasksNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
@@ -184,7 +134,7 @@ TasksNavigationSection::TasksNavigationSection(
 
 CalendarNavigationSection::CalendarNavigationSection(QWidget *parent)
     : NavigationCard("Kalender", Icons::get(Icons::Calendar), parent) {
-    connect(this, &NavigationCard::activated,
+    connect(this, &NavigationCard::clicked,
             this, &CalendarNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
@@ -217,7 +167,7 @@ IdeasNavigationSection::IdeasNavigationSection(
                 ));
                 setSubtext(count > 0 ? QString::number(count) + " aktive Gedanken" : QString{});
             });
-    connect(this, &NavigationCard::activated,
+    connect(this, &NavigationCard::clicked,
             this, &IdeasNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
@@ -251,7 +201,7 @@ LearningNavigationSection::LearningNavigationSection(
             });
     connect(&apiClient, &ApiClient::dueFlashcardsLoadFailed, this,
             [this] { setSubtext({}); });
-    connect(this, &NavigationCard::activated,
+    connect(this, &NavigationCard::clicked,
             this, &LearningNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
@@ -286,7 +236,7 @@ RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent
                     setSubtext(QString::number(unread) + " ungelesene Beiträge");
                 }
             });
-    connect(this, &NavigationCard::activated,
+    connect(this, &NavigationCard::clicked,
             this, &RssNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
@@ -305,7 +255,7 @@ RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent
 MediaNavigationSection::MediaNavigationSection(QWidget *parent)
     : NavigationCard("Filmwerke",
                      Icons::get(Icons::Media), parent) {
-    connect(this, &NavigationCard::activated, this, &MediaNavigationSection::openRequested);
+    connect(this, &NavigationCard::clicked, this, &MediaNavigationSection::openRequested);
     connect(this, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
         QMenu menu(this);
         QAction *importAction = menu.addAction("Film oder Serie importieren");
@@ -324,20 +274,13 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     layout->setContentsMargins(0, 0, 1, 0);
     layout->setSpacing(0);
 
-    navigationPages = new QStackedWidget(this);
-    layout->addWidget(navigationPages);
-
-    auto *scrollArea = new QScrollArea(navigationPages);
+    auto *scrollArea = new QScrollArea(this);
     scrollArea->setObjectName("navigationScrollArea");
-    auto *compactScrollArea = new QScrollArea(navigationPages);
-    compactScrollArea->setObjectName("compactNavigationScrollArea");
-    for (auto *area : {scrollArea, compactScrollArea}) {
-        area->setWidgetResizable(true);
-        area->setFrameShape(QFrame::NoFrame);
-        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        navigationPages->addWidget(area);
-    }
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    layout->addWidget(scrollArea);
 
     auto *cardContainer = new QWidget(scrollArea);
     cardContainer->setObjectName("navigationCardContainer");
@@ -345,43 +288,40 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     cardLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceLg"));
     cardLayout->setSpacing(0);
 
-    auto *compactContainer = new QWidget(compactScrollArea);
-    compactContainer->setObjectName("compactNavigationContainer");
-    auto *compactLayout = new QVBoxLayout(compactContainer);
-    compactLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceLg"));
-    compactLayout->setSpacing(0);
-
-    auto *tasksSection = new TasksNavigationSection(apiClient, cardContainer);
-    auto *domainNotesSection = new NavigationCard(
-        "Aufschriebe", Icons::get(Icons::QuillPen), cardContainer
-    );
     auto *contextsSection = new NavigationCard(
         "Kontexte", Icons::get(Icons::Category), cardContainer
     );
+    auto *tasksSection = new TasksNavigationSection(apiClient, cardContainer);
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
-    auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
-    auto *decisionJournalSection = new NavigationCard("Entscheidungen", Icons::get(Icons::Checklist), cardContainer);
-    auto *experimentsSection = new NavigationCard("Experimente", Icons::get(Icons::Blueprint), cardContainer);
-    auto *selfImageSection = new NavigationCard("Selbstbild", Icons::get(Icons::Person), cardContainer);
-    auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Language), cardContainer);
     auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
-    auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
     auto *shoppingSection = new NavigationCard("Einkauf", Icons::get(Icons::ShoppingCart), cardContainer);
-    auto *learningSection = new LearningNavigationSection(apiClient, cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
-    auto *sourcesSection = new NavigationCard(
-        "Quellen", Icons::get(Icons::Bookmark), cardContainer
-    );
+    auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
+
+    auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Language), cardContainer);
+    auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
+    auto *decisionJournalSection = new NavigationCard("Entscheidungen", Icons::get(Icons::Decisions), cardContainer);
+    auto *experimentsSection = new NavigationCard("Experimente", Icons::get(Icons::Experiment), cardContainer);
+    auto *selfImageSection = new NavigationCard("Selbstbild", Icons::get(Icons::Person), cardContainer);
+    auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), cardContainer);
     auto *textCollectionSection = new NavigationCard(
         "Textsammlungen", Icons::get(Icons::Quotes), cardContainer
     );
-    auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), cardContainer);
+
+    auto *domainNotesSection = new NavigationCard(
+        "Aufschriebe", Icons::get(Icons::QuillPen), cardContainer
+    );
+    auto *learningSection = new LearningNavigationSection(apiClient, cardContainer);
+    auto *sourcesSection = new NavigationCard(
+        "Quellen", Icons::get(Icons::Bookmark), cardContainer
+    );
+
     auto *mediaSection = new MediaNavigationSection(cardContainer);
+    auto *musicSection = new NavigationCard("Musik", Icons::get(Icons::Music), cardContainer);
     auto *gallerySection = new NavigationCard("Galerie", Icons::get(Icons::Gallery), cardContainer);
     auto *danceSection = new NavigationCard("Tanz", Icons::get(Icons::Dance), cardContainer);
     auto *fitnessSection = new NavigationCard("Fitness", Icons::get(Icons::Fitness), cardContainer);
     auto *nutritionSection = new NavigationCard("Ernährung", Icons::get(Icons::Sprout), cardContainer);
-    auto *musicSection = new NavigationCard("Musik", Icons::get(Icons::Music), cardContainer);
     auto *filesSection = new NavigationCard("Dateien", Icons::get(Icons::Folder), cardContainer);
     const struct {
         QString key;
@@ -445,6 +385,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Ausdruck erstellen", this,
                        &NavigationSidebar::createExpressionRequested);
+        menu.addAction(Icons::get(Icons::Add), "Kontext erstellen", this,
+                       &NavigationSidebar::createLanguageContextRequested);
         menu.exec(position);
     };
     const auto showPersonMenu = [this](const QPoint &position) {
@@ -496,101 +438,25 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     };
     for (const auto &[key, section, startsNewGroup] : mainSections) {
         if (startsNewGroup) {
-            for (auto *navigationLayout : {cardLayout, compactLayout}) {
-                auto *separator = new QFrame(navigationLayout->parentWidget());
-                separator->setObjectName("navigationGroupSeparator");
-                separator->setFixedHeight(1);
-                navigationLayout->addWidget(separator);
-            }
+            auto *separator = new QFrame(cardContainer);
+            separator->setObjectName("navigationGroupSeparator");
+            separator->setFixedHeight(1);
+            cardLayout->addWidget(separator);
         }
         sections.insert(key, section);
         cardLayout->addWidget(section);
-        auto *button = section->createCompactButton(compactContainer);
-        compactLayout->addWidget(button);
-        if (section == decisionJournalSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showDecisionsMenu](const QPoint &position) {
-                        showDecisionsMenu(button->mapToGlobal(position));
-                    });
-        }
-        if (section == experimentsSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showExperimentsMenu](const QPoint &position) {
-                        showExperimentsMenu(button->mapToGlobal(position));
-                    });
-        }
-        if (section == selfImageSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showSelfImageMenu](const QPoint &position) {
-                        showSelfImageMenu(button->mapToGlobal(position));
-                    });
-        }
-        if (section == languagesSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showLanguagesMenu](const QPoint &position) {
-                        showLanguagesMenu(button->mapToGlobal(position));
-                    });
-        }
-        if (section == personsSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showPersonMenu](const QPoint &position) {
-                        showPersonMenu(button->mapToGlobal(position));
-                    });
-        }
-        if (section == shoppingSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showShoppingMenu](const QPoint &position) {
-                        showShoppingMenu(button->mapToGlobal(position));
-                    });
-        }
-        if (section == musicSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showMusicMenu](const QPoint &position) {
-                        showMusicMenu(button->mapToGlobal(position));
-                    });
-        }
-        if (section == fitnessSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showFitnessMenu](const QPoint &position) {
-                        showFitnessMenu(button->mapToGlobal(position));
-                    });
-        }
-        if (section == nutritionSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showNutritionMenu](const QPoint &position) {
-                        showNutritionMenu(button->mapToGlobal(position));
-                    });
-        }
-        if (section == sourcesSection) {
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(button, &QToolButton::customContextMenuRequested, this,
-                    [button, showSourceMenu](const QPoint &position) {
-                        showSourceMenu(button->mapToGlobal(position));
-                    });
-        }
     }
     cardLayout->addStretch();
     scrollArea->setWidget(cardContainer);
-    compactLayout->addStretch();
-    compactScrollArea->setWidget(compactContainer);
-    setExpanded(true);
+    setExpanded(false);
 
     connect(tasksSection, &TasksNavigationSection::openRequested,
             this, &NavigationSidebar::openTasksRequested);
-    connect(personsSection, &NavigationCard::activated, this, &NavigationSidebar::openPersonsRequested);
-    connect(shoppingSection, &NavigationCard::activated, this, &NavigationSidebar::openShoppingRequested);
+    connect(personsSection, &NavigationCard::clicked, this, &NavigationSidebar::openPersonsRequested);
+    connect(shoppingSection, &NavigationCard::clicked, this, &NavigationSidebar::openShoppingRequested);
     connect(shoppingSection, &NavigationCard::contextMenuRequested, this, showShoppingMenu);
     connect(personsSection, &NavigationCard::contextMenuRequested, this, showPersonMenu);
-    connect(contextsSection, &NavigationCard::activated,
+    connect(contextsSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openContextsRequested);
     connect(contextsSection, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
@@ -604,14 +470,14 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             });
     connect(calendarSection, &CalendarNavigationSection::openRequested,
             this, &NavigationSidebar::openCalendarRequested);
-    connect(journalSection, &NavigationCard::activated, this, &NavigationSidebar::openJournalRequested);
-    connect(decisionJournalSection, &NavigationCard::activated, this, &NavigationSidebar::openDecisionJournalRequested);
+    connect(journalSection, &NavigationCard::clicked, this, &NavigationSidebar::openJournalRequested);
+    connect(decisionJournalSection, &NavigationCard::clicked, this, &NavigationSidebar::openDecisionJournalRequested);
     connect(decisionJournalSection, &NavigationCard::contextMenuRequested, this, showDecisionsMenu);
-    connect(experimentsSection, &NavigationCard::activated, this, &NavigationSidebar::openExperimentsRequested);
+    connect(experimentsSection, &NavigationCard::clicked, this, &NavigationSidebar::openExperimentsRequested);
     connect(experimentsSection, &NavigationCard::contextMenuRequested, this, showExperimentsMenu);
-    connect(selfImageSection, &NavigationCard::activated, this, &NavigationSidebar::openSelfImageRequested);
+    connect(selfImageSection, &NavigationCard::clicked, this, &NavigationSidebar::openSelfImageRequested);
     connect(selfImageSection, &NavigationCard::contextMenuRequested, this, showSelfImageMenu);
-    connect(languagesSection, &NavigationCard::activated, this, &NavigationSidebar::openLanguagesRequested);
+    connect(languagesSection, &NavigationCard::clicked, this, &NavigationSidebar::openLanguagesRequested);
     connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
     connect(ideasSection, &IdeasNavigationSection::openRequested,
             this, &NavigationSidebar::openIdeasRequested);
@@ -623,12 +489,12 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::createLearningSetRequested);
     connect(rssSection, &RssNavigationSection::openRequested,
             this, &NavigationSidebar::openRssRequested);
-    connect(sourcesSection, &NavigationCard::activated,
+    connect(sourcesSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openSourcesRequested);
     connect(sourcesSection, &NavigationCard::contextMenuRequested, this, showSourceMenu);
-    connect(textCollectionSection, &NavigationCard::activated,
+    connect(textCollectionSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openTextEntriesRequested);
-    connect(booksSection, &NavigationCard::activated,
+    connect(booksSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openBooksRequested);
     auto *importBook = new QAction("EPUB importieren", booksSection);
     connect(importBook, &QAction::triggered, this, [this, importBook] {
@@ -650,14 +516,14 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             });
     connect(mediaSection, &MediaNavigationSection::openRequested,
             this, &NavigationSidebar::openMediaRequested);
-    connect(filesSection, &NavigationCard::activated,
+    connect(filesSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openFilesRequested);
     connect(mediaSection, &MediaNavigationSection::importRequested,
             this, &NavigationSidebar::importMediaRequested);
-    connect(gallerySection, &NavigationCard::activated, this, &NavigationSidebar::openGalleryRequested);
-    connect(danceSection, &NavigationCard::activated, this, &NavigationSidebar::openDanceRequested);
-    connect(fitnessSection, &NavigationCard::activated, this, &NavigationSidebar::openFitnessRequested);
-    connect(nutritionSection, &NavigationCard::activated, this, &NavigationSidebar::openNutritionRequested);
+    connect(gallerySection, &NavigationCard::clicked, this, &NavigationSidebar::openGalleryRequested);
+    connect(danceSection, &NavigationCard::clicked, this, &NavigationSidebar::openDanceRequested);
+    connect(fitnessSection, &NavigationCard::clicked, this, &NavigationSidebar::openFitnessRequested);
+    connect(nutritionSection, &NavigationCard::clicked, this, &NavigationSidebar::openNutritionRequested);
     connect(nutritionSection, &NavigationCard::contextMenuRequested, this, showNutritionMenu);
     connect(fitnessSection, &NavigationCard::contextMenuRequested, this, showFitnessMenu);
     connect(gallerySection, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
@@ -668,7 +534,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         menu.addAction(Icons::get(Icons::Folder), "Album erstellen", this, &NavigationSidebar::createGalleryAlbumRequested);
         menu.exec(position);
     });
-    connect(musicSection, &NavigationCard::activated, this, &NavigationSidebar::openMusicRequested);
+    connect(musicSection, &NavigationCard::clicked, this, &NavigationSidebar::openMusicRequested);
     connect(musicSection, &NavigationCard::contextMenuRequested, this, showMusicMenu);
     connect(rssSection, &RssNavigationSection::createFeedRequested,
             this, &NavigationSidebar::createRssFeedRequested);
@@ -684,12 +550,14 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::createIdeaRequested);
     connect(learningSection, &LearningNavigationSection::refreshRequested,
             this, &NavigationSidebar::refreshLearningRequested);
-    connect(domainNotesSection, &NavigationCard::activated,
+    connect(domainNotesSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openDomainNotesRequested);
 }
 
 void NavigationSidebar::setExpanded(const bool expanded) {
-    navigationPages->setCurrentIndex(expanded ? 0 : 1);
+    for (auto *section : std::as_const(sections)) {
+        section->setExpanded(expanded);
+    }
     setFixedWidth(expanded ? 220 : Theme::metric("compactNavigationWidth"));
 }
 

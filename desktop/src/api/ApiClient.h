@@ -311,10 +311,13 @@ public:
     void getExpression(int id, QObject &context, std::function<void(std::optional<ExpressionDetails>)> received);
     void getRelatedExpressions(int id, QObject &context,
                                std::function<void(std::optional<std::vector<Expression>>)> received);
-    void updateMeaning(int id, const QString &title);
+    void saveLanguageContext(int id, const QString &name);
+    void deleteLanguageContext(int id);
+    void saveMeaning(int id, int contextId, const QString &title);
     void deleteMeaning(int id);
-    void saveExpression(const Expression &expression, const QString &newMeaningTitle,
+    void saveExpression(const Expression &expression, const QString &newMeaningTitle, int newMeaningContextId,
                         std::function<void(bool)> finished);
+    void updateExpressionMeaning(int id, int meaningId);
     void deleteExpression(int id);
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
     void getBook(int id, QObject &context,
@@ -450,6 +453,7 @@ private:
     static constexpr auto PATH_TEXT_CATEGORIES = "/text-categories";
     static constexpr auto PATH_JOURNAL = "/journal";
     static constexpr auto PATH_JOURNAL_ENTRIES = "/journal/entries";
+    static constexpr auto PATH_LANGUAGE_CONTEXTS = "/language-contexts";
     static constexpr auto PATH_MEANINGS = "/meanings";
     static constexpr auto PATH_EXPRESSIONS = "/expressions";
     static constexpr auto PATH_BOOKS = "/books";

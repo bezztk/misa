@@ -1857,11 +1857,19 @@ VALUES (1, 'Neutral'),
        (3, 'Seltener verwenden'),
        (4, 'Vermeiden');
 
+CREATE TABLE language_contexts
+(
+    id   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL
+);
+
 CREATE TABLE meanings
 (
-    id    INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    title text NOT NULL
+    id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    context_id INT NOT NULL REFERENCES language_contexts (id) ON DELETE RESTRICT,
+    title      text NOT NULL
 );
+CREATE INDEX idx_meanings_context_id ON meanings (context_id);
 
 CREATE TABLE expressions
 (

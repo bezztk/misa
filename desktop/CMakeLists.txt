@@ -326,6 +326,7 @@ qt_add_resources(desktop "icons"
         assets/icons/navigation/sidebar.png
         assets/icons/navigation/split-down.png
         assets/icons/navigation/split-right.png
+        assets/icons/features/arrows-decisions.png
         assets/icons/features/arrows-up-pursuit.png
         assets/icons/features/arm.png
         assets/icons/features/blueprint.png
@@ -379,6 +380,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/shopping-cart.png
         assets/icons/features/shopping-list.png
         assets/icons/features/shuffle.png
+        assets/icons/features/short-term-experiment.png
         assets/icons/features/star.png
         assets/icons/features/sprout.png
         assets/icons/features/thoughts.png

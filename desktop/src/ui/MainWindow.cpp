@@ -34,7 +34,6 @@
 #include "VideoPlayer.h"
 #include "WorkspaceManager.h"
 
-#include <QApplication>
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QJsonValue>
@@ -150,10 +149,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     sidebarToggle->setIcon(Icons::get(Icons::Sidebar));
     sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
     sidebarToggle->setAccessibleName("Hauptnavigation umschalten");
-    sidebarToggle->setToolTip("Hauptnavigation einklappen");
+    sidebarToggle->setToolTip("Hauptnavigation ausklappen");
     const int chromeButtonSize = Theme::metric("chromeBarHeight");
     sidebarToggle->setFixedSize(chromeButtonSize, chromeButtonSize);
     sidebarToggle->setCheckable(true);
+    sidebarToggle->setChecked(true);
     sidebarToggle->setFocusPolicy(Qt::TabFocus);
     chromeBar->addControl(sidebarToggle);
     chromeBar->addSpeechControls(speech);
@@ -172,9 +172,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
 
     connect(sidebarToggle, &QToolButton::toggled, this,
             [navigation, sidebarToggle](const bool collapsed) {
-                if (navigation->isAncestorOf(QApplication::focusWidget())) {
-                    sidebarToggle->setFocus();
-                }
                 navigation->setExpanded(!collapsed);
                 sidebarToggle->setToolTip(collapsed
                     ? "Hauptnavigation ausklappen" : "Hauptnavigation einklappen");
@@ -226,6 +223,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
     connect(navigation, &NavigationSidebar::createExpressionRequested, this,
             [this] { openLanguages()->createExpression(); });
+    connect(navigation, &NavigationSidebar::createLanguageContextRequested, this,
+            [this] { openLanguages()->createContext(); });
     connect(navigation, &NavigationSidebar::openIdeasRequested,
             this, &MainWindow::openIdeas);
     connect(navigation, &NavigationSidebar::openLearningRequested,

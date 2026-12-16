@@ -8,13 +8,26 @@ fn neutral_usage_goal() -> i32 {
 }
 
 #[derive(FromRow, Serialize)]
+pub struct LanguageContext {
+    pub id: i32,
+    pub name: String,
+}
+
+#[derive(Deserialize)]
+pub struct LanguageContextInput {
+    pub name: String,
+}
+
+#[derive(FromRow, Serialize)]
 pub struct Meaning {
     pub id: i32,
+    pub context_id: i32,
     pub title: String,
 }
 
 #[derive(Deserialize)]
 pub struct MeaningInput {
+    pub context_id: i32,
     pub title: String,
 }
 
@@ -69,13 +82,20 @@ pub struct ExpressionFields {
 #[derive(Deserialize)]
 pub struct ExpressionInput {
     pub new_meaning_title: Option<String>,
+    pub new_meaning_context_id: Option<i32>,
     #[serde(flatten)]
     pub fields: ExpressionFields,
+}
+
+#[derive(Deserialize)]
+pub struct ExpressionAssignment {
+    pub meaning_id: Option<i32>,
 }
 
 #[derive(Serialize)]
 pub struct LanguageData {
     pub expressions: Vec<ExpressionRow>,
+    pub contexts: Vec<LanguageContext>,
     pub meanings: Vec<Meaning>,
     pub expression_types: Vec<LanguageOption>,
     pub parts_of_speech: Vec<LanguageOption>,
@@ -85,6 +105,7 @@ pub struct LanguageData {
 #[derive(FromRow, Serialize)]
 pub struct ExpressionRow {
     pub id: i32,
+    pub meaning_id: Option<i32>,
     pub expression_type_id: i32,
     pub part_of_speech_id: Option<i32>,
     pub has_explanation: bool,

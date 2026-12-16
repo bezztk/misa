@@ -1,7 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::language::{
-    Expression, ExpressionDetails, ExpressionInput, LanguageData, MeaningInput,
-    WORD_EXPRESSION_TYPE_ID,
+    Expression, ExpressionAssignment, ExpressionDetails, ExpressionInput, LanguageContextInput,
+    LanguageData, MeaningInput, WORD_EXPRESSION_TYPE_ID,
 };
 use crate::repositories::language_repository;
 use axum::Json;
@@ -32,6 +32,57 @@ pub async fn get_related_expressions(
     ))
 }
 
+pub async fn create_context(
+    State(pool): State<PgPool>,
+    Json(context): Json<LanguageContextInput>,
+) -> ApiResult<StatusCode> {
+    let name = context.name.trim();
+    if name.is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+    language_repository::create_context(&pool, name).await?;
+    Ok(StatusCode::CREATED)
+}
+
+pub async fn update_context(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(context): Json<LanguageContextInput>,
+) -> ApiResult<StatusCode> {
+    let name = context.name.trim();
+    if name.is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+    change_status(language_repository::update_context(&pool, id, name).await?)
+}
+
+pub async fn delete_context(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<StatusCode> {
+    match language_repository::delete_context(&pool, id).await {
+        Ok(changed) => change_status(changed),
+        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => {
+            Err(ApiError::Conflict)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub async fn create_meaning(
+    State(pool): State<PgPool>,
+    Json(meaning): Json<MeaningInput>,
+) -> ApiResult<StatusCode> {
+    let title = meaning.title.trim();
+    if title.is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+    language_repository::create_meaning(&pool, meaning.context_id, title)
+        .await
+        .map_err(reference_error)?;
+    Ok(StatusCode::CREATED)
+}
+
 pub async fn update_meaning(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
@@ -41,7 +92,11 @@ pub async fn update_meaning(
     if title.is_empty() {
         return Err(ApiError::BadRequest);
     }
-    change_status(language_repository::update_meaning(&pool, id, title).await?)
+    change_status(
+        language_repository::update_meaning(&pool, id, meaning.context_id, title)
+            .await
+            .map_err(reference_error)?,
+    )
 }
 
 pub async fn delete_meaning(
@@ -68,6 +123,18 @@ pub async fn update_expression(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn update_expression_assignment(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(assignment): Json<ExpressionAssignment>,
+) -> ApiResult<StatusCode> {
+    change_status(
+        language_repository::update_expression_assignment(&pool, id, assignment.meaning_id)
+            .await
+            .map_err(reference_error)?,
+    )
+}
+
 pub async fn delete_expression(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
@@ -81,6 +148,9 @@ async fn save_expression(
     mut input: ExpressionInput,
 ) -> ApiResult<()> {
     let fields = &mut input.fields;
+    if input.new_meaning_title.is_some() != input.new_meaning_context_id.is_some() {
+        return Err(ApiError::BadRequest);
+    }
     if let Some(title) = &mut input.new_meaning_title {
         *title = title.trim().to_owned();
         if title.is_empty() || fields.meaning_id.is_some() {
@@ -124,13 +194,17 @@ async fn save_expression(
         return Err(ApiError::BadRequest);
     }
 
-    match language_repository::save_expression(pool, id, &input).await {
-        Ok(Some(_)) => Ok(()),
-        Ok(None) => Err(ApiError::NotFound),
-        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => {
-            Err(ApiError::BadRequest)
-        }
-        Err(error) => Err(error.into()),
+    language_repository::save_expression(pool, id, &input)
+        .await
+        .map_err(reference_error)?
+        .map(|_| ())
+        .ok_or(ApiError::NotFound)
+}
+
+fn reference_error(error: sqlx::Error) -> ApiError {
+    match error {
+        sqlx::Error::Database(error) if error.is_foreign_key_violation() => ApiError::BadRequest,
+        error => error.into(),
     }
 }
 

@@ -166,6 +166,12 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             "/expressions",
             get(language_handler::get_expressions).post(language_handler::create_expression),
         )
+        .route("/language-contexts", post(language_handler::create_context))
+        .route(
+            "/language-contexts/{id}",
+            put(language_handler::update_context).delete(language_handler::delete_context),
+        )
+        .route("/meanings", post(language_handler::create_meaning))
         .route(
             "/meanings/{id}",
             put(language_handler::update_meaning).delete(language_handler::delete_meaning),
@@ -175,6 +181,10 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(language_handler::get_expression)
                 .put(language_handler::update_expression)
                 .delete(language_handler::delete_expression),
+        )
+        .route(
+            "/expressions/{id}/meaning",
+            put(language_handler::update_expression_assignment),
         )
         .route(
             "/expressions/{id}/related",

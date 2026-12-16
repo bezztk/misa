@@ -63,14 +63,19 @@ void ApiClient::getLanguageData(QObject &context, std::function<void(std::option
         result.partsOfSpeech = parseOptions(data["parts_of_speech"].toArray());
         result.usageGoals = parseOptions(data["usage_goals"].toArray());
 
+        for (const auto &value : data["contexts"].toArray()) {
+            const auto item = value.toObject();
+            result.contexts.push_back({item["id"].toInt(), item["name"].toString()});
+        }
         for (const auto &value : data["meanings"].toArray()) {
             const auto item = value.toObject();
-            result.meanings.push_back({item["id"].toInt(), item["title"].toString()});
+            result.meanings.push_back({item["id"].toInt(), item["context_id"].toInt(), item["title"].toString()});
         }
         for (const auto &value : data["expressions"].toArray()) {
             const auto item = value.toObject();
             ExpressionRow expression{
                 .id = item["id"].toInt(),
+                .meaningId = item["meaning_id"].toInt(),
                 .expressionTypeId = item["expression_type_id"].toInt(),
                 .partOfSpeechId = item["part_of_speech_id"].toInt(),
                 .hasExplanation = item["has_explanation"].toBool(),
@@ -126,10 +131,12 @@ void ApiClient::getRelatedExpressions(const int id, QObject &context,
 }
 
 void ApiClient::saveExpression(const Expression &expression, const QString &newMeaningTitle,
+                               const int newMeaningContextId,
                                std::function<void(bool)> finished) {
     QJsonObject body{
         {"meaning_id", nullableId(expression.meaningId)},
         {"new_meaning_title", nullableText(newMeaningTitle)},
+        {"new_meaning_context_id", nullableId(newMeaningContextId)},
         {"expression_type_id", expression.expressionTypeId},
         {"part_of_speech_id", nullableId(expression.partOfSpeechId)},
         {"explanation", nullableText(expression.explanation)}
@@ -151,12 +158,35 @@ void ApiClient::saveExpression(const Expression &expression, const QString &newM
     }
 }
 
+void ApiClient::updateExpressionMeaning(const int id, const int meaningId) {
+    sendChange(QString("%1/%2/meaning").arg(PATH_EXPRESSIONS).arg(id), "PUT",
+               {{"meaning_id", nullableId(meaningId)}}, &ApiClient::expressionsChanged);
+}
+
 void ApiClient::deleteExpression(const int id) {
     sendChange(QString("%1/%2").arg(PATH_EXPRESSIONS).arg(id), "DELETE", {}, &ApiClient::expressionsChanged);
 }
 
-void ApiClient::updateMeaning(const int id, const QString &title) {
-    sendChange(QString("%1/%2").arg(PATH_MEANINGS).arg(id), "PUT", {{"title", title}}, &ApiClient::expressionsChanged);
+void ApiClient::saveLanguageContext(const int id, const QString &name) {
+    if (id == 0) {
+        sendChange(PATH_LANGUAGE_CONTEXTS, "POST", {{"name", name}}, &ApiClient::expressionsChanged);
+    } else {
+        sendChange(QString("%1/%2").arg(PATH_LANGUAGE_CONTEXTS).arg(id), "PUT",
+                   {{"name", name}}, &ApiClient::expressionsChanged);
+    }
+}
+
+void ApiClient::deleteLanguageContext(const int id) {
+    sendChange(QString("%1/%2").arg(PATH_LANGUAGE_CONTEXTS).arg(id), "DELETE", {}, &ApiClient::expressionsChanged);
+}
+
+void ApiClient::saveMeaning(const int id, const int contextId, const QString &title) {
+    const QJsonObject body{{"context_id", contextId}, {"title", title}};
+    if (id == 0) {
+        sendChange(PATH_MEANINGS, "POST", body, &ApiClient::expressionsChanged);
+    } else {
+        sendChange(QString("%1/%2").arg(PATH_MEANINGS).arg(id), "PUT", body, &ApiClient::expressionsChanged);
+    }
 }
 
 void ApiClient::deleteMeaning(const int id) {

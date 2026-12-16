@@ -1,20 +1,18 @@
 #ifndef DESKTOP_NAVIGATIONSIDEBAR_H
 #define DESKTOP_NAVIGATIONSIDEBAR_H
 
-#include <QFrame>
+#include <QAbstractButton>
 #include <QHash>
 #include <QIcon>
 
 class ApiClient;
 class QAction;
-class QLabel;
 class QContextMenuEvent;
-class QMouseEvent;
-class QStackedWidget;
-class QToolButton;
+class QLabel;
+class QPaintEvent;
 class QWidget;
 
-class NavigationCard : public QFrame {
+class NavigationCard : public QAbstractButton {
     Q_OBJECT
 
 public:
@@ -23,27 +21,20 @@ public:
         const QIcon &icon,
         QWidget *parent
     );
-    QToolButton *createCompactButton(QWidget *parent);
+    void setExpanded(bool expanded);
     void setActive(bool active);
 
 protected:
     void setSubtext(const QString &text);
-    void mousePressEvent(QMouseEvent *event) override;
-    void mouseReleaseEvent(QMouseEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
 
 signals:
-    void activated();
     void contextMenuRequested(const QPoint &globalPosition);
 
 private:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
-    QString title;
-    QIcon cardIcon;
-    QWidget *header;
+    QWidget *textContainer;
     QLabel *subtextLabel;
-    QToolButton *compactButton = nullptr;
 };
 
 class TasksNavigationSection final : public NavigationCard {
@@ -151,6 +142,7 @@ signals:
     void createDecisionRequested();
     void openLanguagesRequested();
     void createExpressionRequested();
+    void createLanguageContextRequested();
     void openIdeasRequested();
     void openLearningRequested();
     void createFlashcardRequested();
@@ -191,7 +183,6 @@ signals:
     void openDomainNotesRequested();
 
 private:
-    QStackedWidget *navigationPages;
     QHash<QString, NavigationCard *> sections;
     NavigationCard *activeSection = nullptr;
 };

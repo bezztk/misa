@@ -15,8 +15,14 @@ inline constexpr struct ExpressionLanguage {
     const char *name;
 } expressionLanguages[] = {{"de", "Deutsch"}, {"en", "Englisch"}, {"tr", "Türkisch"}};
 
+struct LanguageContext {
+    int id;
+    QString name;
+};
+
 struct Meaning {
     int id;
+    int contextId;
     QString title;
 };
 
@@ -52,6 +58,7 @@ struct ExpressionTranslationRow {
 
 struct ExpressionRow {
     int id;
+    int meaningId;
     int expressionTypeId;
     int partOfSpeechId;
     bool hasExplanation;
@@ -65,6 +72,7 @@ struct ExpressionDetails {
 
 struct LanguageData {
     std::vector<ExpressionRow> expressions;
+    std::vector<LanguageContext> contexts;
     std::vector<Meaning> meanings;
     std::vector<LanguageOption> expressionTypes;
     std::vector<LanguageOption> partsOfSpeech;
