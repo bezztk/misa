@@ -130,8 +130,13 @@ public:
         }
         back->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         form->addRow("Front", front);
-        form->addRow("Back", back);
-        layout->addLayout(form, 1);
+        layout->addLayout(form);
+
+        auto *backLabel = new QLabel("Back", this);
+        backLabel->setProperty("formLabel", true);
+        backLabel->setBuddy(back);
+        layout->addWidget(backLabel);
+        layout->addWidget(back, 1);
 
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, this);
         buttons->button(QDialogButtonBox::Ok)->setText(flashcard ? "Fertig" : "Erstellen");
@@ -141,6 +146,7 @@ public:
         }
         connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
         prepareFormDialog(*this, *buttons);
+        layout->setSpacing(Theme::metric("spaceSm"));
 
         front->ensurePolished();
         const auto resizeFront = [this](const QSizeF &size) {
