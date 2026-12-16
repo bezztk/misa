@@ -98,7 +98,7 @@ void ApiClient::getLanguageData(QObject &context, std::function<void(std::option
 }
 
 void ApiClient::getExpression(const int id, QObject &context,
-                              std::function<void(std::optional<ExpressionDetails>)> received) {
+                              std::function<void(std::optional<Expression>)> received) {
     auto *reply = manager.get(QNetworkRequest(buildUrl(QString("%1/%2").arg(PATH_EXPRESSIONS).arg(id))));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
@@ -107,26 +107,7 @@ void ApiClient::getExpression(const int id, QObject &context,
             received(std::nullopt);
             return;
         }
-        const auto item = response.object();
-        received(ExpressionDetails{parseExpression(item), item["related_count"].toInteger()});
-    });
-}
-
-void ApiClient::getRelatedExpressions(const int id, QObject &context,
-                                      std::function<void(std::optional<std::vector<Expression>>)> received) {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(QString("%1/%2/related").arg(PATH_EXPRESSIONS).arg(id))));
-    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
-        QJsonDocument response;
-        if (!readJson(reply, "Weitere Ausdrücke laden", response) || !response.isArray()) {
-            received(std::nullopt);
-            return;
-        }
-        std::vector<Expression> expressions;
-        for (const auto &value : response.array()) {
-            expressions.push_back(parseExpression(value.toObject()));
-        }
-        received(std::move(expressions));
+        received(parseExpression(response.object()));
     });
 }
 

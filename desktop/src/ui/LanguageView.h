@@ -13,8 +13,6 @@ class QLabel;
 class QLineEdit;
 class QScrollArea;
 class QTreeWidget;
-class QTreeWidgetItem;
-class QVBoxLayout;
 
 class LanguageView final : public QWidget {
 public:
@@ -24,11 +22,12 @@ public:
 
 private:
     void refresh();
+    void renderNavigation();
     void renderTable();
     void applyFilters(bool refreshDetails = false);
     void loadSelection(bool reload = false, bool edit = false);
-    void renderDetails(qint64 relatedCount);
-    void addExpressionDetails(QVBoxLayout &layout, QWidget *parent, const Expression &expression);
+    void renderDetails(const Expression &expression);
+    void showNavigationMenu(QTreeWidget &tree, const QPoint &position);
     void showTableMenu(const QPoint &position);
     void showContextMenu(LanguageContext context, const QPoint &position);
     void showMeaningMenu(Meaning meaning, const QPoint &position);
@@ -45,12 +44,14 @@ private:
     QComboBox *languageFilter;
     QComboBox *usageGoalFilter;
     QComboBox *favoriteFilter;
+    QTreeWidget *quickNavigation;
+    QTreeWidget *contextTree;
+    QLabel *listTitle;
     QLabel *listMessage;
     QTreeWidget *table;
     QScrollArea *details;
 
     LanguageData data;
-    std::vector<QTreeWidgetItem *> expressionItems;
     std::optional<Expression> selectedExpression;
     int requestId = 0;
     int detailRequestId = 0;

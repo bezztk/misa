@@ -65,11 +65,6 @@ struct ExpressionRow {
     std::array<ExpressionTranslationRow, std::size(expressionLanguages)> translations;
 };
 
-struct ExpressionDetails {
-    Expression expression;
-    qint64 relatedCount;
-};
-
 struct LanguageData {
     std::vector<ExpressionRow> expressions;
     std::vector<LanguageContext> contexts;
