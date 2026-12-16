@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include <QColor>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -30,6 +31,7 @@
 #include <QStackedWidget>
 #include <QStyle>
 #include <QToolButton>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <QWidgetAction>
 
@@ -98,6 +100,12 @@ QString metricText(const std::optional<float> value) {
 
 } // namespace
 
+QString formatFlashcardRetention(const FlashcardRetentionClass &level) {
+    return QString("%1 – %2 %")
+        .arg(level.displayName.value_or(level.name),
+             germanUiLocale().toString(level.desiredRetention * 100, 'g', 4));
+}
+
 void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient, const std::optional<int> nodeId) {
     QDialog dialog(parent);
     dialog.setWindowTitle("Lernkarte erstellen");
@@ -134,6 +142,22 @@ void showFlashcardEditDialog(QWidget *parent, ApiClient &apiClient, const Flashc
 
     auto *layout = new QVBoxLayout(&dialog);
     auto *form = new QFormLayout;
+    auto *retention = new QComboBox(&dialog);
+    retention->setMinimumHeight(Theme::metric("formFieldHeight"));
+    const auto loadRetentionClasses = [&apiClient, &flashcard, retention] {
+        const int selectedId = retention->currentIndex() >= 0
+            ? retention->currentData().toInt() : flashcard.retentionClassId;
+        auto levels = apiClient.metadata().flashcardRetentionClasses;
+        std::ranges::sort(levels, {}, &FlashcardRetentionClass::desiredRetention);
+        retention->clear();
+        for (const auto &level : levels) {
+            retention->addItem(formatFlashcardRetention(level), level.id);
+        }
+        retention->setCurrentIndex(retention->findData(selectedId));
+    };
+    loadRetentionClasses();
+    QObject::connect(&apiClient, &ApiClient::metadataReceived, &dialog, loadRetentionClasses);
+    form->addRow("Erinnerungswahrscheinlichkeit", retention);
     auto *frontEdit = new ContentEditor(apiClient, flashcard.front, &dialog);
     auto *backEdit = new ContentEditor(apiClient, flashcard.back, &dialog);
     form->addRow("Front", frontEdit);
@@ -145,6 +169,12 @@ void showFlashcardEditDialog(QWidget *parent, ApiClient &apiClient, const Flashc
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     prepareFormDialog(dialog, *buttons);
     execDialog(dialog, true);
+
+    const int retentionClassId = retention->currentData().toInt();
+    if (retention->currentIndex() >= 0 && retentionClassId != flashcard.retentionClassId) {
+        apiClient.updateFlashcardField(
+            flashcard.domainNodeId, flashcard.id, FlashcardField::RetentionClass, retentionClassId);
+    }
 
     const QString front = frontEdit->toPlainText().trimmed();
     if (!front.isEmpty() && front != flashcard.front) {
@@ -264,7 +294,7 @@ QWidget *LearningView::createSessionScreen() {
     auto *layout = new QVBoxLayout(screen);
     const int pageMargin = Theme::metric("spaceXl");
     layout->setContentsMargins(pageMargin, pageMargin, pageMargin, pageMargin);
-    layout->setSpacing(Theme::metric("spaceXl"));
+    layout->setSpacing(Theme::metric("spaceMd"));
 
     auto *header = new QGridLayout();
     header->setColumnStretch(0, 1);
@@ -345,10 +375,7 @@ QWidget *LearningView::createSessionScreen() {
     cardLayout->setContentsMargins(Theme::metric("spaceMd"), Theme::metric("spaceSm"),
         Theme::metric("spaceMd"), Theme::metric("spaceSm"));
     auto *fields = new QGridLayout;
-    fields->setVerticalSpacing(Theme::metric("spaceLg"));
-    fields->setRowMinimumHeight(0, 88);
-    fields->setRowMinimumHeight(1, 76);
-    fields->setRowMinimumHeight(2, 112);
+    fields->setVerticalSpacing(Theme::metric("spaceMd"));
 
     front = new QLabel(learningCard);
     front->setObjectName("learningQuestion");
@@ -367,10 +394,7 @@ QWidget *LearningView::createSessionScreen() {
     for (auto *button : {revealHint, revealAnswer}) {
         button->setProperty("learningAction", true);
         button->setMinimumSize(184, 48);
-        retainHiddenSpace(*button);
     }
-    retainHiddenSpace(*hint);
-    retainHiddenSpace(*back);
     fields->addWidget(front, 0, 0);
     fields->addWidget(hint, 1, 0);
     fields->addWidget(revealHint, 1, 0, Qt::AlignCenter);

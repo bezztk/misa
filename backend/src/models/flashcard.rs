@@ -82,6 +82,7 @@ pub struct FlashcardFieldUpdateRequest {
 pub enum FlashcardField {
     Front = 1,
     Back = 2,
+    RetentionClass = 3,
 }
 
 impl TryFrom<i32> for FlashcardField {
@@ -91,6 +92,7 @@ impl TryFrom<i32> for FlashcardField {
         match value {
             1 => Ok(Self::Front),
             2 => Ok(Self::Back),
+            3 => Ok(Self::RetentionClass),
             _ => Err(()),
         }
     }
@@ -99,6 +101,7 @@ impl TryFrom<i32> for FlashcardField {
 pub enum FlashcardFieldUpdate {
     Front(String),
     Back(String),
+    RetentionClass(i32),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize)]
@@ -106,6 +109,7 @@ pub struct EditableFlashcard {
     pub id: i32,
     pub front: String,
     pub back: String,
+    pub retention_class_id: i32,
     #[sqlx(skip)]
     pub comments: Vec<Comment>,
 }
@@ -116,6 +120,7 @@ pub struct FlashcardListItem {
     pub domain_node_id: Option<i32>,
     pub front: String,
     pub back: String,
+    pub retention_class_id: i32,
 }
 
 #[derive(Debug, Deserialize)]

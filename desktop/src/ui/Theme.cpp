@@ -52,6 +52,7 @@ const QHash<QString, QString> &tokens() {
         {"fontDetailTitle", "30"},
         {"fontDocumentHeading", "22"},
         {"fontStudyAnswer", "26"},
+        {"fontLongTermAnswer", "24"},
         {"fontDisplay", "34"},
         {"fontStudyCount", "54"},
         {"fontWeightNormal", "400"},
@@ -147,7 +148,7 @@ const QHash<QString, QString> &tokens() {
         {"scrollbarHandleMinHeight", "28"},
         {"mediaProgressHeight", "15"},
         {"mediaTitleSize", "44"},
-        {"learningCardWidth", "760"},
+        {"learningCardWidth", "912"},
         {"learningProgressHeight", "4"},
         {"learningProgressMinWidth", "48"},
         {"learningProgressMaxWidth", "144"},
@@ -845,7 +846,7 @@ const char learningSession[] = R"(
     QPushButton#learningEnd { font-size: ${fontBody}px; }
     QLabel#learningQuestion { font-size: ${fontDisplay}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#learningHint { font-size: ${fontSection}px; color: ${textSecondary}; }
-    QLabel#learningAnswer { font-size: ${fontStudyAnswer}px; }
+    QLabel#learningAnswer { font-size: ${fontLongTermAnswer}px; }
     QScrollArea#learningCardScroll { background: transparent; }
     QToolButton#learningInfo { padding: 0; }
     QToolButton#learningInfo::menu-indicator { image: none; width: 0; }

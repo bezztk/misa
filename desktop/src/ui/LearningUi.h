@@ -9,9 +9,11 @@
 
 class ApiClient;
 struct Flashcard;
+struct FlashcardRetentionClass;
 
 void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient, std::optional<int> nodeId);
 void showFlashcardEditDialog(QWidget *parent, ApiClient &apiClient, const Flashcard &flashcard);
+QString formatFlashcardRetention(const FlashcardRetentionClass &level);
 
 inline QString flashcardSessionTitle(const qint64 cardCount) {
     return cardCount == 1 ? QStringLiteral("1 Lernkarte geübt")

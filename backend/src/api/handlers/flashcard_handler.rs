@@ -72,21 +72,33 @@ pub async fn update_flashcard_field(
     Json(payload): Json<FlashcardFieldUpdateRequest>,
 ) -> ApiResult<StatusCode> {
     let field = FlashcardField::try_from(field_id).map_err(|_| ApiError::BadRequest)?;
-    let value =
-        serde_json::from_value::<String>(payload.value).map_err(|_| ApiError::BadRequest)?;
-    if value.trim().is_empty() {
-        return Err(ApiError::BadRequest);
-    }
+    let text_value = |value| {
+        let value = serde_json::from_value::<String>(value).map_err(|_| ApiError::BadRequest)?;
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(ApiError::BadRequest);
+        }
+        Ok(value.to_string())
+    };
     let update = match field {
-        FlashcardField::Front => FlashcardFieldUpdate::Front(value.trim().to_string()),
-        FlashcardField::Back => FlashcardFieldUpdate::Back(value.trim().to_string()),
+        FlashcardField::Front => FlashcardFieldUpdate::Front(text_value(payload.value)?),
+        FlashcardField::Back => FlashcardFieldUpdate::Back(text_value(payload.value)?),
+        FlashcardField::RetentionClass => FlashcardFieldUpdate::RetentionClass(
+            serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
+        ),
     };
 
-    if !flashcard_repository::update_flashcard_field(&pool, id, update).await? {
-        return Err(ApiError::NotFound);
+    match flashcard_repository::update_flashcard_field(&pool, id, update).await {
+        Ok(true) => Ok(StatusCode::NO_CONTENT),
+        Ok(false) => Err(ApiError::NotFound),
+        Err(sqlx::Error::Database(error))
+            if matches!(field, FlashcardField::RetentionClass)
+                && error.is_foreign_key_violation() =>
+        {
+            Err(ApiError::BadRequest)
+        }
+        Err(error) => Err(error.into()),
     }
-
-    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn delete_flashcard(

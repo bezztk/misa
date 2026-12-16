@@ -291,6 +291,7 @@ void ApiClient::requestFlashcards(
                 .id = object["id"].toInt(),
                 .front = object["front"].toString(),
                 .back = object["back"].toString(),
+                .retentionClassId = object["retention_class_id"].toInt(),
                 .comments = parseComments(object["comments"].toArray()),
                 .domainNodeId = nodeId.isDouble() ? std::optional(nodeId.toInt()) : std::nullopt
             });

@@ -84,7 +84,6 @@ static constexpr int DOMAIN_ICON_ROLE = Qt::UserRole + 16;
 static constexpr int CONTEXT_ID_ROLE = Qt::UserRole + 17;
 static constexpr int DOMAIN_PURSUIT_COUNT_ROLE = Qt::UserRole + 18;
 static constexpr int DOMAIN_DOCUMENT_COUNT_ROLE = Qt::UserRole + 19;
-static constexpr int FLASHCARD_BACK_ROLE = Qt::UserRole + 1;
 static constexpr int SOURCE_URL_ROLE = Qt::UserRole + 1;
 static constexpr int WITHOUT_DOMAIN_ID = 0;
 
@@ -1538,7 +1537,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                 for (const Flashcard &flashcard : flashcards) {
                     auto *item = new QStandardItem(flashcard.front);
                     item->setData(flashcard.id, Qt::UserRole);
-                    item->setData(flashcard.back, FLASHCARD_BACK_ROLE);
                     item->setData(flashcard.id, COMMENT_ENTITY_ID_ROLE);
                     item->setData(
                         static_cast<int>(flashcard.comments.size()),
@@ -2262,13 +2260,9 @@ void DomainView::renderSources(const std::vector<Source> &sources) {
 }
 
 void DomainView::editFlashcard(const int row) {
-    QStandardItem *frontItem = flashcardModel->item(row, 0);
-    showFlashcardEditDialog(this, apiClient, {
-        .id = frontItem->data(Qt::UserRole).toInt(),
-        .front = frontItem->text(),
-        .back = frontItem->data(FLASHCARD_BACK_ROLE).toString(),
-        .domainNodeId = currentNodeId
-    });
+    Flashcard flashcard = currentFlashcards[row];
+    flashcard.domainNodeId = currentNodeId;
+    showFlashcardEditDialog(this, apiClient, flashcard);
 }
 
 void DomainView::renderTasks() {

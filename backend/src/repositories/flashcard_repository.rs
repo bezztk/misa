@@ -8,8 +8,6 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 
-const DEFAULT_RETENTION_CLASS_ID: i32 = 2;
-
 pub struct NewFlashcardReview {
     pub flashcard_id: i32,
     pub session_id: i32,
@@ -35,14 +33,14 @@ pub async fn create_flashcard(
     let flashcard = sqlx::query_as::<_, EditableFlashcard>(
         "INSERT INTO flashcards
             (entity_id, domain_node_id, front, back, retention_class_id)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING entity_id AS id, front, back",
+         VALUES ($1, $2, $3, $4,
+                 (SELECT id FROM flashcard_retention_classes WHERE name = 'general'))
+         RETURNING entity_id AS id, front, back, retention_class_id",
     )
     .bind(entity_id)
     .bind(domain_node_id)
     .bind(front)
     .bind(back)
-    .bind(DEFAULT_RETENTION_CLASS_ID)
     .fetch_one(&mut *transaction)
     .await?;
     transaction.commit().await?;
@@ -51,7 +49,7 @@ pub async fn create_flashcard(
 
 pub async fn get_all_flashcards(pool: &PgPool) -> Result<Vec<FlashcardListItem>, sqlx::Error> {
     sqlx::query_as::<_, FlashcardListItem>(
-        "SELECT entity_id AS id, domain_node_id, front, back
+        "SELECT entity_id AS id, domain_node_id, front, back, retention_class_id
          FROM flashcards
          ORDER BY entity_id",
     )
@@ -64,7 +62,7 @@ pub async fn get_flashcards(
     domain_node_id: i32,
 ) -> Result<Vec<EditableFlashcard>, sqlx::Error> {
     let mut flashcards = sqlx::query_as::<_, EditableFlashcard>(
-        "SELECT entity_id AS id, front, back
+        "SELECT entity_id AS id, front, back, retention_class_id
          FROM flashcards
          WHERE domain_node_id = $1
          ORDER BY entity_id",
@@ -134,6 +132,16 @@ pub async fn update_flashcard_field(
                 .execute(&mut *transaction)
                 .await?;
             (FlashcardField::Back, json!(old_value), json!(value))
+        }
+        FlashcardFieldUpdate::RetentionClass(class_id) => {
+            let result =
+                sqlx::query("UPDATE flashcards SET retention_class_id = $2 WHERE entity_id = $1")
+                    .bind(id)
+                    .bind(class_id)
+                    .execute(&mut *transaction)
+                    .await?;
+            transaction.commit().await?;
+            return Ok(result.rows_affected() > 0);
         }
     };
 
