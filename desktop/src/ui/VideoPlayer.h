@@ -58,6 +58,7 @@ private:
     QToolButton *play;
     QSlider *seek;
     QLabel *time;
+    QFrame *speedPopup;
     QFrame *volumePopup;
     QToolButton *expand;
     bool started = false;

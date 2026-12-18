@@ -178,6 +178,10 @@ VideoPlayer::VideoPlayer(QWidget *parent)
     row->addStretch();
     auto *repeat = makeButton(controls);
     row->addWidget(repeat);
+    auto *speed = new QToolButton(controls);
+    speed->setFixedSize(44, 24);
+    speed->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    row->addWidget(speed);
     auto *volume = makeButton(controls);
     row->addWidget(volume);
     row->addWidget(expand);
@@ -192,6 +196,37 @@ VideoPlayer::VideoPlayer(QWidget *parent)
         player->setLoops(enabled ? QMediaPlayer::Infinite : QMediaPlayer::Once);
         repeat->setIcon(Icons::tinted(repeatIcon, Theme::color(enabled ? "accent" : "iconDefault")));
     });
+    speed->setText(QStringLiteral("1.0×"));
+    speed->setToolTip(tr("Wiedergabegeschwindigkeit"));
+    speed->setAccessibleName(tr("Wiedergabegeschwindigkeit"));
+    speedPopup = new QFrame(speed, Qt::Popup | Qt::FramelessWindowHint);
+    speedPopup->setObjectName("videoSpeedPopup");
+    auto *speedLayout = new QVBoxLayout(speedPopup);
+    const int padding = Theme::metric("spaceSm");
+    speedLayout->setContentsMargins(padding, padding, padding, padding);
+    auto *speedSlider = makeSlider(speedPopup, tr("Wiedergabegeschwindigkeit"), 20);
+    speedSlider->setMinimum(1);
+    speedSlider->setPageStep(1);
+    speedSlider->setValue(qRound(player->playbackRate() * 10));
+    speedSlider->setFixedSize(160, Theme::metric("spaceLg"));
+    speedLayout->addWidget(speedSlider);
+    speedPopup->installEventFilter(this);
+    connect(speed, &QToolButton::clicked, this, [this, speed, speedSlider] {
+        speedPopup->adjustSize();
+        speedPopup->move(speed->mapToGlobal(QPoint((speed->width() - speedPopup->width()) / 2,
+                                                   -speedPopup->height())));
+        speedPopup->setAttribute(Qt::WA_NoMouseReplay);
+        speedPopup->show();
+        speedSlider->setFocus(Qt::PopupFocusReason);
+    });
+    connect(speedSlider, &QSlider::valueChanged, this, [this](int value) {
+        player->setPlaybackRate(value / 10.0);
+    });
+    connect(player, &QMediaPlayer::playbackRateChanged, this, [speed, speedSlider](qreal rate) {
+        const QSignalBlocker blocked(speedSlider);
+        speedSlider->setValue(qRound(rate * 10));
+        speed->setText(QStringLiteral("%1×").arg(rate, 0, 'f', 1));
+    });
     setButton(*volume, Icons::Volume, tr("Lautstärke"));
     volumePopup = attachVolumePopup(*volume, *audio);
     volumePopup->installEventFilter(this);
@@ -200,10 +235,15 @@ VideoPlayer::VideoPlayer(QWidget *parent)
 
     surface->setStyleSheet(Theme::style(R"(
         QWidget#videoControls { background: ${mediaScrim}; }
+        QFrame#videoSpeedPopup {
+            background: ${surfaceRaised};
+            border: ${borderWidth}px solid ${borderControl};
+        }
         QLabel#videoHeading, QLabel#videoStatus, QToolButton#videoStart { background: ${mediaScrim}; }
         QLabel { color: ${textPrimary}; font-size: ${fontCaption}px; }
         QLabel#videoHeading { font-size: ${fontBody}px; font-weight: ${fontWeightEmphasis}; }
         QToolButton {
+            color: ${textPrimary};
             background: transparent;
             border: ${borderWidth}px solid transparent;
         }
@@ -251,6 +291,7 @@ VideoPlayer::VideoPlayer(QWidget *parent)
     connect(player, &QMediaPlayer::positionChanged, this, &VideoPlayer::updateTime);
     connect(player, &QMediaPlayer::seekableChanged, this, &VideoPlayer::updateTime);
     connect(player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &error) {
+        speedPopup->hide();
         volumePopup->hide();
         status->setText(tr("Das Video konnte nicht wiedergegeben werden. %1").arg(error));
         updateOverlays(surface->mouseOverVideo());
@@ -268,6 +309,7 @@ VideoPlayer::VideoPlayer(QWidget *parent)
 
 void VideoPlayer::setSource(const QUrl &url, const QString &title, const QPixmap &thumbnail,
                             const QSize &videoSize) {
+    speedPopup->hide();
     volumePopup->hide();
     if (fullscreen) fullscreen->reject();
     releaseThumbnailPlayer();
@@ -386,7 +428,8 @@ void VideoPlayer::updateOverlays(bool hovered) {
     const QRect area = surface->videoRect();
     const bool failed = !status->text().isEmpty();
     const bool available = !player->source().isEmpty() && !failed;
-    const bool showControls = available && started && (hovered || volumePopup->isVisible());
+    const bool showControls = available && started
+        && (hovered || speedPopup->isVisible() || volumePopup->isVisible());
     const int inset = Theme::metric("spaceSm");
     const QRect overlay = area.adjusted(inset, inset, -inset, -inset);
     surface->setCursor(available && hovered ? Qt::PointingHandCursor : Qt::ArrowCursor);
@@ -406,7 +449,7 @@ void VideoPlayer::updateOverlays(bool hovered) {
 }
 
 bool VideoPlayer::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == volumePopup && event->type() == QEvent::Hide) {
+    if ((watched == speedPopup || watched == volumePopup) && event->type() == QEvent::Hide) {
         QTimer::singleShot(0, this, [this] { updateOverlays(surface->mouseOverVideo()); });
     }
     if (watched != surface) return QWidget::eventFilter(watched, event);
@@ -440,6 +483,7 @@ bool VideoPlayer::eventFilter(QObject *watched, QEvent *event) {
 }
 
 void VideoPlayer::toggleFullscreen() {
+    speedPopup->hide();
     volumePopup->hide();
     if (fullscreen) {
         fullscreen->reject();
@@ -454,6 +498,7 @@ void VideoPlayer::toggleFullscreen() {
     setButton(*expand, Icons::Close, tr("Vollbild verlassen"));
     connect(fullscreen, &QDialog::finished, this, [this] {
         auto *window = std::exchange(fullscreen, nullptr);
+        speedPopup->hide();
         volumePopup->hide();
         surface->setParent(this);
         surface->setGeometry(rect());
@@ -471,6 +516,7 @@ void VideoPlayer::resizeEvent(QResizeEvent *event) {
 }
 
 void VideoPlayer::hideEvent(QHideEvent *event) {
+    speedPopup->hide();
     volumePopup->hide();
     if (fullscreen) fullscreen->reject();
     if (!player->source().isEmpty()) player->pause();
