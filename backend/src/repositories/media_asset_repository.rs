@@ -1,3 +1,4 @@
+use chrono::NaiveDateTime;
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
 use crate::models::media_asset::{
@@ -10,26 +11,36 @@ const ICON_PAGE_SIZE: usize = 16;
 const SELECT_ASSET: &str =
     "SELECT id, media_type, album_id, filename, mime_type, size_bytes, width,
     height, duration_ms, captured_at, added_at, is_favorite, media_assets.title, media_assets.source_url,
+    COALESCE(captured_at, added_at AT TIME ZONE 'Europe/Berlin') AS progress_at,
     artworks.title AS artwork_title
     FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id WHERE ";
 
 const IS_DANCE_VIDEO: &str =
     "EXISTS (SELECT 1 FROM dance_videos WHERE dance_videos.media_asset_id = media_assets.id)";
 
+const IS_BODY_PROGRESS: &str =
+    "EXISTS (SELECT 1 FROM fitness_body_media WHERE fitness_body_media.media_asset_id = media_assets.id)";
+
+const PROGRESS_AT: &str = "COALESCE(captured_at, added_at AT TIME ZONE 'Europe/Berlin')";
+
 pub async fn list(
     pool: &PgPool,
     filter: AssetFilter,
     before: Option<i32>,
+    before_at: Option<NaiveDateTime>,
     title: Option<&str>,
 ) -> Result<(Vec<MediaAsset>, Option<i32>), sqlx::Error> {
     let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
     let icons = matches!(filter, AssetFilter::Icons);
+    let body_progress = matches!(filter, AssetFilter::BodyProgress);
     match filter {
         AssetFilter::All => {
             query
                 .push("NOT EXISTS (SELECT 1 FROM media_albums WHERE id = media_assets.album_id AND is_system)")
                 .push(" AND NOT ")
-                .push(IS_DANCE_VIDEO);
+                .push(IS_DANCE_VIDEO)
+                .push(" AND NOT ")
+                .push(IS_BODY_PROGRESS);
         }
         AssetFilter::Favorites => {
             query
@@ -38,10 +49,17 @@ pub async fn list(
                 .push(")");
         }
         AssetFilter::Unassigned => {
-            query.push("album_id IS NULL AND NOT ").push(IS_DANCE_VIDEO);
+            query
+                .push("album_id IS NULL AND NOT ")
+                .push(IS_DANCE_VIDEO)
+                .push(" AND NOT ")
+                .push(IS_BODY_PROGRESS);
         }
         AssetFilter::DanceVideos => {
             query.push(IS_DANCE_VIDEO);
+        }
+        AssetFilter::BodyProgress => {
+            query.push(IS_BODY_PROGRESS);
         }
         AssetFilter::Album(id) => {
             query.push("album_id = ").push_bind(id);
@@ -67,12 +85,27 @@ pub async fn list(
             .push_bind(title)
             .push(")) > 0");
     }
-    if let Some(id) = before {
-        query.push(" AND id < ").push_bind(id);
+    if body_progress {
+        if let Some((id, at)) = before.zip(before_at) {
+            query
+                .push(" AND (")
+                .push(PROGRESS_AT)
+                .push(", id) < (")
+                .push_bind(at)
+                .push(", ")
+                .push_bind(id)
+                .push(")");
+        }
+        query.push(" ORDER BY progress_at DESC, id DESC");
+    } else {
+        if let Some(id) = before {
+            query.push(" AND id < ").push_bind(id);
+        }
+        query.push(" ORDER BY id DESC");
     }
     let page_size = if icons { ICON_PAGE_SIZE } else { PAGE_SIZE };
     query
-        .push(" ORDER BY id DESC LIMIT ")
+        .push(" LIMIT ")
         .push_bind(page_size as i64 + 1);
     let mut assets = query.build_query_as::<MediaAsset>().fetch_all(pool).await?;
     let next = if assets.len() > page_size {
@@ -112,6 +145,14 @@ pub async fn insert<'e>(
     .bind(album_id).bind(asset.thumbnail.as_deref())
     .bind(&asset.metadata.title).bind(&asset.metadata.source_url).bind(asset.metadata.is_favorite)
     .fetch_one(executor).await
+}
+
+pub async fn add_body_progress(conn: &mut PgConnection, id: i32) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO fitness_body_media (media_asset_id) VALUES ($1)")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 pub async fn user_album_exists(conn: &mut PgConnection, id: i32) -> Result<bool, sqlx::Error> {

@@ -3,6 +3,7 @@ use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use chrono::NaiveDateTime;
 use http_body_util::Limited;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -29,6 +30,7 @@ enum Filter {
     Favorites,
     Unassigned,
     DanceVideos,
+    BodyProgress,
     Album,
     Icons,
     Artworks,
@@ -40,6 +42,7 @@ pub struct AssetQuery {
     filter: Filter,
     album_id: Option<i32>,
     before: Option<i32>,
+    before_at: Option<NaiveDateTime>,
     title: Option<String>,
     person_id: Option<i32>,
 }
@@ -61,6 +64,8 @@ pub struct Upload {
     filename: String,
     system_album: Option<UploadAlbum>,
     album_id: Option<i32>,
+    #[serde(default)]
+    body_progress: bool,
     title: Option<String>,
     source_url: Option<String>,
     #[serde(default)]
@@ -142,6 +147,7 @@ pub async fn list(
         Filter::Favorites => AssetFilter::Favorites,
         Filter::Unassigned => AssetFilter::Unassigned,
         Filter::DanceVideos => AssetFilter::DanceVideos,
+        Filter::BodyProgress => AssetFilter::BodyProgress,
         Filter::Album => AssetFilter::Album(query.album_id.ok_or(ApiError::BadRequest)?),
         Filter::Icons => AssetFilter::Icons,
         Filter::Artworks => AssetFilter::Artworks {
@@ -149,12 +155,18 @@ pub async fn list(
         },
     };
     let icons = matches!(filter, AssetFilter::Icons);
+    if matches!(filter, AssetFilter::BodyProgress)
+        && query.before.is_some() != query.before_at.is_some()
+    {
+        return Err(ApiError::BadRequest);
+    }
     let title = query
         .title
         .as_deref()
         .map(str::trim)
         .filter(|title| !title.is_empty());
-    let (mut assets, next) = repository::list(&pool, filter, query.before, title).await?;
+    let (mut assets, next) =
+        repository::list(&pool, filter, query.before, query.before_at, title).await?;
     if icons {
         for asset in &mut assets {
             asset.icon = service::read_icon(Some(asset.id)).await?;
@@ -180,9 +192,11 @@ pub async fn upload(
     Query(query): Query<Upload>,
     body: Body,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    let target = match query.system_album {
-        Some(UploadAlbum::Icons) => UploadTarget::Icon,
-        None => UploadTarget::Gallery(query.album_id),
+    let target = match (query.body_progress, query.system_album) {
+        (true, None) if query.album_id.is_none() => UploadTarget::BodyProgress,
+        (true, _) => return Err(ApiError::BadRequest),
+        (false, Some(UploadAlbum::Icons)) => UploadTarget::Icon,
+        (false, None) => UploadTarget::Gallery(query.album_id),
     };
     let optional_text = |text: Option<String>| {
         text.map(|value| value.trim().to_owned())
@@ -232,7 +246,7 @@ async fn store_upload(
         return Err(ApiError::BadRequest);
     }
     let body = match target {
-        UploadTarget::Gallery(_) | UploadTarget::Artwork(_) => body,
+        UploadTarget::Gallery(_) | UploadTarget::BodyProgress | UploadTarget::Artwork(_) => body,
         UploadTarget::Icon => Body::new(Limited::new(body, 2 * 1024 * 1024)),
         UploadTarget::Product(_) => Body::new(Limited::new(body, 64 * 1024 * 1024)),
     };

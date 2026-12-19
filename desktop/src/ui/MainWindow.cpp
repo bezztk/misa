@@ -769,7 +769,11 @@ DanceView *MainWindow::openDance() {
 void MainWindow::openFitness(const int workoutPlanId) {
     auto *view = static_cast<FitnessView *>(workspaceManager->openView(
         "fitness", "Fitness", Icons::get(Icons::Fitness),
-        [this] { return new FitnessView(apiClient); }
+        [this] {
+            auto *fitness = new FitnessView(apiClient);
+            connect(fitness, &FitnessView::videoRequested, this, &MainWindow::openVideo);
+            return fitness;
+        }
     ));
     if (workoutPlanId != 0) view->openWorkoutPlan(workoutPlanId);
 }

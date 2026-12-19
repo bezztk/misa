@@ -71,6 +71,7 @@ signals:
     void workoutPlanCreated(int planId);
     void workoutPlansChanged();
     void workoutPlanExercisesChanged(int planId);
+    void mediaAssetsChanged();
     void taskOpenRequested(int id);
     void calendarEntryOpenRequested(int id);
     void ideaOpenRequested(int id);
@@ -284,6 +285,9 @@ public:
     void getDanceDetails(int entityId, QObject &context, std::function<void(std::optional<DanceDetails>)> received);
     void updateDance(int entityId, const DanceFields &fields, QObject &context, std::function<void(bool)> finished);
     void getFitnessCatalog(QObject &context, std::function<void(std::optional<FitnessCatalog>)> received);
+    void getBodyMeasurements(QObject &context, std::function<void(std::optional<std::vector<BodyMeasurement>>)> received);
+    void saveBodyMeasurement(const BodyMeasurement &measurement, QObject &context, LoadFinished finished);
+    void deleteBodyMeasurement(int id, QObject &context, LoadFinished finished);
     void getFoods(const QString &query, QObject &context,
                   std::function<void(std::optional<std::vector<FoodSummary>>)> received);
     void getFoodDetails(int foodId, QObject &context,
@@ -334,7 +338,7 @@ public:
     void uploadFile(const FileLocation &location, const QString &localFile, QObject &context, LoadFinished finished);
     void getMediaAssets(MediaAssetFilter filter, int albumId, int before, QObject &context,
                         std::function<void(std::optional<MediaAssetPage>)> received,
-                        const QString &title = {}, int personId = 0);
+                        const QString &title = {}, int personId = 0, const QString &beforeAt = {});
     void getArtwork(int id, QObject &context, std::function<void(std::optional<Artwork>)> received);
     void saveArtwork(int id, const Artwork &artwork, const QString &localFile,
                      QObject &context, LoadFinished finished);

@@ -1,5 +1,6 @@
 pub mod artwork_repository;
 pub mod bls_repository;
+pub mod body_measurement_repository;
 pub mod book_repository;
 pub mod calendar_entry_repository;
 pub mod comment_repository;

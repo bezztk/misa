@@ -1,5 +1,5 @@
 use crate::api::handlers::{
-    artwork_handler, book_handler, calendar_entry_handler, comment_handler, context_handler, dance_handler,
+    artwork_handler, body_measurement_handler, book_handler, calendar_entry_handler, comment_handler, context_handler, dance_handler,
     decision_handler, document_handler, domain_handler, entity_handler, experiment_handler, file_handler,
     fitness_exercise_handler, flashcard_handler,
     food_handler, goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
@@ -35,6 +35,14 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/dances/{entity_id}/thumbnail", get(dance_handler::thumbnail))
         .route("/fitness-exercises", get(fitness_exercise_handler::catalog))
         .route("/fitness-exercises/{entity_id}", get(fitness_exercise_handler::details))
+        .route(
+            "/fitness-body-measurements",
+            get(body_measurement_handler::list).post(body_measurement_handler::create),
+        )
+        .route(
+            "/fitness-body-measurements/{id}",
+            put(body_measurement_handler::update).delete(body_measurement_handler::delete),
+        )
         .route("/foods", get(food_handler::list))
         .route("/foods/{id}", get(food_handler::details))
         .route("/recipes", get(recipe_handler::list).post(recipe_handler::create))

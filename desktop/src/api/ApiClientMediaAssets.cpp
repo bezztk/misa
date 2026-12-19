@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QPixmap>
+#include <QPointer>
 #include <QUrlQuery>
 
 #include <utility>
@@ -27,6 +28,7 @@ QString filterValue(const MediaAssetFilter filter) {
         case MediaAssetFilter::Favorites: return "favorites";
         case MediaAssetFilter::Unassigned: return "unassigned";
         case MediaAssetFilter::DanceVideos: return "dance_videos";
+        case MediaAssetFilter::BodyProgress: return "body_progress";
         case MediaAssetFilter::Album: return "album";
         case MediaAssetFilter::Icons: return "icons";
         case MediaAssetFilter::Artworks: return "artworks";
@@ -45,7 +47,7 @@ QJsonArray assetSelection(const QList<int> &ids) {
 
 void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId, const int before,
         QObject &context, std::function<void(std::optional<MediaAssetPage>)> received,
-        const QString &title, const int personId) {
+        const QString &title, const int personId, const QString &beforeAt) {
     QUrl url = buildUrl("/media-assets");
     QUrlQuery query;
     query.addQueryItem("filter", filterValue(filter));
@@ -53,6 +55,7 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
     if (!title.isEmpty()) query.addQueryItem("title", QString::fromLatin1(QUrl::toPercentEncoding(title)));
     if (filter == MediaAssetFilter::Artworks && personId) query.addQueryItem("person_id", QString::number(personId));
     if (before) query.addQueryItem("before", QString::number(before));
+    if (!beforeAt.isEmpty()) query.addQueryItem("before_at", beforeAt);
     url.setQuery(query);
     auto *reply = manager.get(QNetworkRequest(url));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
@@ -77,7 +80,7 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
                 asset["duration_ms"].toInteger(), asset["is_favorite"].toBool(),
                 QDateTime::fromString(asset["added_at"].toString(), Qt::ISODate).toLocalTime().date(),
                 std::move(icon), asset["artwork_title"].toString(), asset["title"].toString(),
-                asset["source_url"].toString()});
+                asset["source_url"].toString(), asset["progress_at"].toString()});
         }
         received(std::move(page));
     });
@@ -166,6 +169,7 @@ void ApiClient::importMediaAsset(const QString &localFile, const MediaAssetImpor
     QUrl url = buildUrl("/media-assets");
     QByteArray query = "filename=" + QUrl::toPercentEncoding(QFileInfo(localFile).fileName());
     if (metadata.icon) query.append("&system_album=icons");
+    else if (metadata.bodyProgress) query.append("&body_progress=true");
     else if (metadata.albumId) query.append("&album_id=" + QByteArray::number(metadata.albumId));
     if (!metadata.title.isEmpty()) query.append("&title=" + QUrl::toPercentEncoding(metadata.title));
     if (!metadata.sourceUrl.isEmpty()) query.append("&source_url=" + QUrl::toPercentEncoding(metadata.sourceUrl));
@@ -173,7 +177,15 @@ void ApiClient::importMediaAsset(const QString &localFile, const MediaAssetImpor
     url.setQuery(QString::fromLatin1(query), QUrl::StrictMode);
     QNetworkRequest request(url);
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
-    uploadLocalFile(request, "POST", localFile, context, std::move(finished));
+    if (metadata.bodyProgress) {
+        uploadLocalFile(request, "POST", localFile, *this,
+            [this, owner = QPointer<QObject>(&context), finished = std::move(finished)](const bool success) {
+                if (success) emit mediaAssetsChanged();
+                if (owner) finished(success);
+            });
+    } else {
+        uploadLocalFile(request, "POST", localFile, context, std::move(finished));
+    }
 }
 
 void ApiClient::getMediaThumbnail(const int id, QObject &context, std::function<void(const QPixmap &)> received) {
@@ -228,7 +240,11 @@ void ApiClient::assignMediaAssets(const QList<int> &ids, const int albumId, QObj
 }
 
 void ApiClient::deleteMediaAssets(const QList<int> &ids, QObject &context, LoadFinished finished) {
-    sendFileChange(buildUrl("/media-assets"), "DELETE", {{"ids", assetSelection(ids)}}, context, std::move(finished));
+    sendFileChange(buildUrl("/media-assets"), "DELETE", {{"ids", assetSelection(ids)}}, *this,
+        [this, owner = QPointer<QObject>(&context), finished = std::move(finished)](const bool success) {
+            if (success) emit mediaAssetsChanged();
+            if (owner) finished(success);
+        });
 }
 
 void ApiClient::saveMediaAlbum(const int id, const QString &name, QObject &context, LoadFinished finished) {

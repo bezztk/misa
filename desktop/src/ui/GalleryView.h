@@ -25,7 +25,7 @@ class GalleryView final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit GalleryView(ApiClient &apiClient, QWidget *parent = nullptr);
+    explicit GalleryView(ApiClient &apiClient, QWidget *parent = nullptr, bool bodyProgressOnly = false);
     void importMedia();
     void addArtwork();
     void importIcon();
@@ -68,6 +68,7 @@ private:
     QButtonGroup *filterButtons;
     QPushButton *allMedia;
     QPushButton *artworks;
+    QPushButton *bodyProgressImport = nullptr;
     QLineEdit *search;
     QComboBox *artworkArtist;
     QTimer *searchDelay;
@@ -86,5 +87,7 @@ private:
     int mediaRevision = 0;
     int albumRevision = 0;
     int nextPage = 0;
+    QString nextPageAt;
     bool loading = false;
+    bool importingBodyProgress = false;
 };

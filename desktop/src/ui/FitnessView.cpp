@@ -1,6 +1,7 @@
 #include "FitnessView.h"
 
 #include "../api/ApiClient.h"
+#include "BodyProgressView.h"
 #include "CatalogWidgets.h"
 #include "CoverCard.h"
 #include "ExpansionButton.h"
@@ -210,6 +211,7 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     tabs->setIconSize(Theme::iconSize("iconStandard"));
     tabs->addTab(Icons::get(Icons::Fitness), "Übungskatalog");
     tabs->addTab(Icons::get(Icons::Checklist), "Trainingspläne");
+    tabs->addTab(Icons::get(Icons::Fitness), "Körperentwicklung");
     navigation->addWidget(tabs);
     body->addLayout(navigation);
     auto *divider = new QWidget(this);
@@ -227,6 +229,9 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     pages->addWidget(catalogPage);
     workoutPlans = new WorkoutPlanView(apiClient, pages);
     pages->addWidget(workoutPlans);
+    auto *bodyProgress = new BodyProgressView(apiClient, pages);
+    pages->addWidget(bodyProgress);
+    connect(bodyProgress, &BodyProgressView::videoRequested, this, &FitnessView::videoRequested);
     connect(tabs, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
     connect(tabs, &QTabBar::currentChanged, this, &FitnessView::closeExercise);
     connect(workoutPlans, &WorkoutPlanView::exerciseRequested, this, &FitnessView::openExercise);

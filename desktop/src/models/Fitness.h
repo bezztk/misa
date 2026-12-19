@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QDateTime>
 #include <QList>
 #include <QStringList>
 
@@ -47,4 +48,21 @@ struct FitnessExerciseDetails {
     int gifAssetId;
     QStringList instructionSteps;
     QString mediaTitle;
+};
+
+struct BodyMeasurement {
+    int id = 0;
+    QDateTime measuredAt;
+    std::optional<double> weightKg;
+    std::optional<double> heightCm;
+    std::optional<double> neckCm;
+    std::optional<double> shoulderCm;
+    std::optional<double> chestCm;
+    std::optional<double> waistCm;
+    std::optional<double> hipCm;
+    std::optional<double> upperArmFlexedCm;
+    std::optional<double> upperArmRelaxedCm;
+    std::optional<double> forearmCm;
+    std::optional<double> thighCm;
+    std::optional<double> calfCm;
 };
