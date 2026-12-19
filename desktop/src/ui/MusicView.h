@@ -21,6 +21,7 @@ class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QNetworkReply;
+class QPushButton;
 class QSlider;
 class QToolButton;
 
@@ -57,6 +58,7 @@ private:
     QLineEdit *search;
     QComboBox *ratingFilter;
     QComboBox *genreFilter;
+    QPushButton *classificationFilter;
     QLabel *trackCount;
     QListWidget *list;
     QLabel *trackTitle;

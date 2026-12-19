@@ -53,6 +53,7 @@ constexpr int trackThumbnailSize = 40;
 constexpr int trackLineHeight = 20;
 constexpr int uncertainGenreRatingId = 1;
 constexpr int partiallyCertainGenreRatingId = 2;
+constexpr int certainGenreRatingId = 3;
 
 enum TrackRole {
     TrackChannelRole = Qt::UserRole + 1,
@@ -424,6 +425,26 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     genreFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     genreFilter->setMinimumContentsLength(12);
     genreFilter->addItem("Alle Genres");
+    classificationFilter = new QPushButton("Nur ohne Klassifikation", this);
+    classificationFilter->setCheckable(true);
+    classificationFilter->setFixedHeight(Theme::metric("formFieldHeight"));
+    classificationFilter->setCursor(Qt::PointingHandCursor);
+    classificationFilter->setStyleSheet(Theme::style(R"(
+        QPushButton {
+            background: ${surfaceInput};
+            color: ${textPrimary};
+            border: ${borderWidth}px solid ${borderControl};
+            border-radius: 0;
+            font-size: ${fontBody}px;
+            font-weight: ${fontWeightMedium};
+            padding: 0 ${spaceMd}px;
+        }
+        QPushButton:hover { background: ${stateHover}; }
+        QPushButton:pressed { background: ${statePressed}; }
+        QPushButton:checked { background: ${stateSelected}; }
+        QPushButton:focus { border-color: ${borderFocus}; }
+    )"));
+    toolbar->addWidget(classificationFilter);
 
     trackCount = new QLabel("0 Tracks", this);
     trackCount->setContentsMargins(horizontal, 0, horizontal, vertical);
@@ -493,6 +514,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     connect(search, &QLineEdit::textChanged, this, [this] { renderTracks(); });
     connect(ratingFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
     connect(genreFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
+    connect(classificationFilter, &QPushButton::toggled, this, [this] { renderTracks(); });
 
     connect(&apiClient, &ApiClient::musicChanged, this, &MusicView::refresh);
     apiClient.getMusicRatings(*this, [this](const std::vector<TrackOption> &ratings) {
@@ -875,12 +897,14 @@ void MusicView::renderTracks(const bool resetPlaybackOrder) {
     const QString query = search->text().trimmed();
     const QVariant rating = ratingFilter->currentData();
     const QVariant genre = genreFilter->currentData();
+    const bool hideCertainClassifications = classificationFilter->isChecked();
     QList<int> matches;
     const auto &trackOrder = shuffleButton->isChecked() ? shuffledTrackIds : sortedTrackIds;
     for (const int id : trackOrder) {
         const auto &track = *tracks.constFind(id);
         if (track.title.contains(query, Qt::CaseInsensitive)
             && (!rating.isValid() || track.ratingId.value_or(0) == rating.toInt())
+            && (!hideCertainClassifications || track.genreClassificationRatingId != certainGenreRatingId)
             && (!genre.isValid() || std::ranges::find(track.genres, genre.toInt(), &TrackListGenre::id)
                                        != track.genres.end())) {
             matches.append(id);
