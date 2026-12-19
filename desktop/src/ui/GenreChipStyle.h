@@ -15,7 +15,6 @@ struct Group {
 };
 
 inline constexpr std::array groups{
-    Group{"Classical", "#C9AD78", Icons::GenreClassical},
     Group{"Electronic", "#60A5C8", Icons::GenreElectronic},
     Group{"Hip Hop", "#D49460", Icons::GenreHipHop},
     Group{"Pop", "#C982AA", Icons::GenrePop},

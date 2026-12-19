@@ -355,7 +355,6 @@ qt_add_resources(desktop "icons"
         assets/icons/features/language.png
         assets/icons/features/layers.png
         assets/icons/features/multiple-users-silhouette.png
-        assets/icons/features/music-genre-classical-clef-note.png
         assets/icons/features/music-genre-electronic-waveform-path.png
         assets/icons/features/music-genre-hiphop-microphone.png
         assets/icons/features/music-genre-parentless-custom.png
