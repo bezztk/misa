@@ -20,6 +20,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -370,6 +371,10 @@ NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent) : QWidget(pa
     detail->setAccessibleName("Lebensmitteldetails");
     detail->setWidgetResizable(true);
     detail->setFrameShape(QFrame::NoFrame);
+    detail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    detail->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    detail->horizontalScrollBar()->setProperty("nativeScrolling", true);
+    detail->verticalScrollBar()->setProperty("nativeScrolling", true);
     splitter->addWidget(detail);
     detail->hide();
 
