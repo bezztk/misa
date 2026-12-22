@@ -266,7 +266,8 @@ protected:
             setScrollPosition(scrollPosition - verticalDelta);
         } else {
             const double lineDistance = fontMetrics().lineSpacing() * (readingLineHeight / 100.0);
-            const double distance = -verticalDelta / 120.0 * QApplication::wheelScrollLines() * lineDistance;
+            const int scrollLines = QApplication::wheelScrollLines() == 0 ? 0 : 1;
+            const double distance = -verticalDelta / 120.0 * scrollLines * lineDistance;
             if (distance == 0.0) {
                 event->ignore();
                 return;

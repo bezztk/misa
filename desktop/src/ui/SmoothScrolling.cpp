@@ -82,7 +82,8 @@ protected:
         }
         // Qt forwards viewport wheel events to the scrollbar that should move.
         auto *bar = qobject_cast<QScrollBar *>(watched);
-        if (!bar || !bar->isEnabled() || bar->isSliderDown() || bar->minimum() == bar->maximum()) {
+        if (!bar || bar->property("nativeScrolling").toBool() || !bar->isEnabled()
+            || bar->isSliderDown() || bar->minimum() == bar->maximum()) {
             return false;
         }
 
@@ -99,7 +100,8 @@ protected:
 
         const double steps = (horizontal ? angle.x() : angle.y()) / wheelNotch;
         const double page = bar->pageStep();
-        double distance = std::clamp(steps * QApplication::wheelScrollLines() * bar->singleStep(), -page, page);
+        const int scrollLines = QApplication::wheelScrollLines() == 0 ? 0 : 1;
+        double distance = std::clamp(steps * scrollLines * bar->singleStep(), -page, page);
         if (bar->invertedControls()) {
             distance = -distance;
         }
@@ -122,7 +124,6 @@ protected:
 }
 
 void installSmoothScrolling(QApplication &app) {
-    QApplication::setWheelScrollLines(QApplication::wheelScrollLines() == 0 ? 0 : 1);
     app.installEventFilter(new SmoothScrollingFilter(&app));
 }
 

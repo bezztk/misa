@@ -56,10 +56,8 @@ private:
     void repaintCards();
 
     ApiClient &apiClient;
-    QListWidget *genres;
+    QComboBox *genreFilter;
     QLabel *genreNotice;
-    QLabel *styleName;
-    QLabel *moveCount;
     QLineEdit *search;
     QToolButton *favoritesOnly;
     QToolButton *withTarget;

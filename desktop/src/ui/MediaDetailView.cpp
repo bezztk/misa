@@ -148,6 +148,9 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     setFrameShape(QFrame::NoFrame);
     setWidgetResizable(true);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    horizontalScrollBar()->setProperty("nativeScrolling", true);
+    verticalScrollBar()->setProperty("nativeScrolling", true);
     setStyleSheet(Theme::style(Theme::mediaDetail));
 
     auto *content = new QWidget();

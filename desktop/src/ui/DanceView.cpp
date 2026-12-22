@@ -2,6 +2,7 @@
 
 #include "../api/ApiClient.h"
 #include "CatalogWidgets.h"
+#include "ContextMenuStyle.h"
 #include "DanceEditDialog.h"
 #include "FlowLayout.h"
 #include "ListUi.h"
@@ -32,8 +33,6 @@ Q_DECLARE_METATYPE(DanceCard)
 
 namespace {
 constexpr int cardRole = Qt::UserRole + 1;
-constexpr int countRole = Qt::UserRole + 2;
-constexpr int sidebarRowHeight = catalogSidebarRowHeight + 2;
 constexpr int cardWidth = 230;
 using ThumbnailLookup = std::function<QPixmap(const DanceCard &)>;
 
@@ -97,44 +96,6 @@ QString openTargetText(const DanceFields &fields, const QHash<int, QString> &lev
     const auto name = levels.value(*fields.targetLevelId);
     return name.isEmpty() ? QString() : QStringLiteral("Ziel: %1").arg(name);
 }
-
-class DanceStyleRow final : public QStyledItemDelegate {
-public:
-    explicit DanceStyleRow(QListWidget &list) : QStyledItemDelegate(&list), list(list) {}
-
-    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
-        return {list.viewport()->width(), sidebarRowHeight};
-    }
-
-    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        const QRect row(0, option.rect.top(), list.viewport()->width(), sidebarRowHeight);
-        const bool selected = option.state.testFlag(QStyle::State_Selected);
-        const int inset = Theme::metric("spaceMd");
-        const auto content = row.adjusted(inset, 0, -inset, 0);
-        const auto count = index.data(countRole).toString();
-
-        painter->save();
-        if (selected || option.state.testFlag(QStyle::State_MouseOver)) {
-            painter->fillRect(row, Theme::color(selected ? "statePressed" : "surfaceRaised"));
-        }
-        auto font = option.font;
-        font.setPixelSize(Theme::metric("fontCaption"));
-        painter->setFont(font);
-        painter->setPen(Theme::color("textDisabled"));
-        painter->drawText(content, Qt::AlignVCenter | Qt::AlignRight, count);
-        const int countWidth = QFontMetrics(font).horizontalAdvance(count);
-        font.setPixelSize(Theme::metric("fontDocumentReading") + 1);
-        painter->setFont(font);
-        painter->setPen(Theme::color("textPrimary"));
-        const auto label = content.adjusted(0, 0, -countWidth - inset, 0);
-        painter->drawText(label, Qt::AlignVCenter | Qt::TextSingleLine,
-                          QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, label.width()));
-        painter->restore();
-    }
-
-private:
-    QListWidget &list;
-};
 
 int previewHeight(const int width) {
     return width * 9 / 16;
@@ -319,28 +280,6 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    auto *sidebar = new QWidget(this);
-    sidebar->setFixedWidth(catalogSidebarWidth);
-    auto *sidebarLayout = new QVBoxLayout(sidebar);
-    sidebarLayout->setContentsMargins(0, 0, 0, gap);
-    sidebarLayout->setSpacing(inset);
-    genres = createCatalogSidebarList(sidebar, "Tanzstile");
-    auto *defaultDelegate = genres->itemDelegate();
-    genres->setItemDelegate(new DanceStyleRow(*genres));
-    delete defaultDelegate;
-    auto *all = new QListWidgetItem("Alle Tanzstile", genres);
-    all->setData(Qt::UserRole, 0);
-    genres->setCurrentItem(all);
-    sidebarLayout->addWidget(genres, 1);
-    genreNotice = notice(sidebar);
-    genreNotice->setContentsMargins(gap, 0, gap, 0);
-    sidebarLayout->addWidget(genreNotice);
-    layout->addWidget(sidebar);
-    auto *separator = new QWidget(this);
-    separator->setFixedWidth(Theme::metric("borderWidth"));
-    separator->setStyleSheet(Theme::style("background: ${borderSubtle};"));
-    layout->addWidget(separator);
-
     splitter = new WorkspaceSplitter(Qt::Horizontal, this);
     splitter->setOpaqueResize(true);
     layout->addWidget(splitter, 1);
@@ -349,31 +288,16 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     overviewLayout->setContentsMargins(0, 0, 0, gap);
     overviewLayout->setSpacing(inset);
 
-    auto *titleBar = new QFrame(overview);
-    titleBar->setObjectName("danceTitleBar");
-    titleBar->setStyleSheet(Theme::style("QFrame#danceTitleBar { background: ${surfaceRaised}; }"));
-    auto *heading = new QHBoxLayout(titleBar);
-    heading->setContentsMargins(gap, inset, gap, inset);
-    heading->setSpacing(gap);
-    styleName = new QLabel(all->text(), titleBar);
-    styleName->setTextFormat(Qt::PlainText);
-    styleName->setWordWrap(true);
-    styleFont(*styleName, "fontDocumentHeading", "fontWeightEmphasis");
-    heading->addWidget(styleName, 1);
-    moveCount = notice(titleBar);
-    moveCount->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    moveCount->setStyleSheet(Theme::style("color: ${textDisabled};"));
-    styleFont(*moveCount, "fontCaption");
-    heading->addWidget(moveCount);
-    overviewLayout->addWidget(titleBar);
-
     auto *controls = new QWidget(overview);
     auto *controlsLayout = new QVBoxLayout(controls);
-    controlsLayout->setContentsMargins(gap, 0, gap, 0);
+    controlsLayout->setContentsMargins(gap, inset, gap, 0);
     controlsLayout->setSpacing(inset);
     auto *searchRow = new QHBoxLayout;
+    searchRow->setSpacing(inset);
     controlsLayout->addLayout(searchRow);
     search = addSearchField(*searchRow, "Tanzbewegungen suchen");
+    genreFilter = addFilterComboBox(*searchRow, "Tanzstile");
+    genreFilter->addItem("Alle Tanzstile", 0);
 
     auto *filters = new FlowLayout;
     favoritesOnly = toggle(controls, "Favoriten");
@@ -386,6 +310,8 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
         connect(filter, &QToolButton::toggled, this, &DanceView::refreshCards);
     }
     controlsLayout->addLayout(filters);
+    genreNotice = notice(controls);
+    controlsLayout->addWidget(genreNotice);
     overviewLayout->addWidget(controls);
 
     cardsNotice = notice(overview);
@@ -398,7 +324,9 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     cardScroll->setWidgetResizable(true);
     cardScroll->setFrameShape(QFrame::NoFrame);
     cardScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    cardScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+    cardScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    cardScroll->horizontalScrollBar()->setProperty("nativeScrolling", true);
+    cardScroll->verticalScrollBar()->setProperty("nativeScrolling", true);
     cardScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *cardContent = new QWidget(cardScroll);
     auto *cardLayout = new QVBoxLayout(cardContent);
@@ -446,6 +374,9 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     detail->setWidgetResizable(true);
     detail->setFrameShape(QFrame::NoFrame);
     detail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    detail->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    detail->horizontalScrollBar()->setProperty("nativeScrolling", true);
+    detail->verticalScrollBar()->setProperty("nativeScrolling", true);
     detail->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *content = new QWidget(detail);
     auto *detailLayout = new QVBoxLayout(content);
@@ -532,7 +463,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
         cameraLayoutToggle->setToolTip(sideBySide ? "Kameraansichten untereinander" : "Kameraansichten nebeneinander");
         cameraLayoutToggle->setAccessibleName(cameraLayoutToggle->toolTip());
     });
-    connect(genres, &QListWidget::currentItemChanged, this, [this] {
+    connect(genreFilter, &QComboBox::currentIndexChanged, this, [this] {
         closeDetails();
         cardScroll->verticalScrollBar()->setValue(0);
         refreshCards();
@@ -547,8 +478,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
         }
         for (const auto &genre : *result) {
             genreNames.insert(genre.id, genre.name);
-            auto *item = new QListWidgetItem(genre.name, genres);
-            item->setData(Qt::UserRole, genre.id);
+            genreFilter->addItem(genre.name, genre.id);
         }
         if (activeDanceEntityId != 0 && catalog) {
             const auto active = std::ranges::find(*catalog, activeDanceEntityId, &DanceCard::entityId);
@@ -577,9 +507,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
 }
 
 void DanceView::refreshCards() {
-    const auto *selected = genres->currentItem();
-    const int genreId = selected ? selected->data(Qt::UserRole).toInt() : 0;
-    if (selected) styleName->setText(selected->text());
+    const int genreId = genreFilter->currentData().toInt();
     if (!catalog) return;
 
     QHash<int, int> counts;
@@ -602,19 +530,14 @@ void DanceView::refreshCards() {
     }
 
     const auto total = static_cast<qsizetype>(catalog->size());
-    for (int row = 0; row < genres->count(); ++row) {
-        auto *item = genres->item(row);
-        const int id = item->data(Qt::UserRole).toInt();
+    for (int row = 0; row < genreFilter->count(); ++row) {
+        const int id = genreFilter->itemData(row).toInt();
         const qsizetype count = id == 0 ? total : counts.value(id);
-        item->setData(countRole, count);
-        item->setData(Qt::AccessibleTextRole, QStringLiteral("%1, %2").arg(item->text(), countLabel(count)));
+        genreFilter->setItemData(row, count, comboBoxCountRole);
+        genreFilter->setItemData(row, countLabel(count), Qt::AccessibleDescriptionRole);
     }
 
     const qsizetype styleTotal = genreId == 0 ? total : counts.value(genreId);
-    const auto visible = static_cast<qsizetype>(matches.size());
-    moveCount->setText(visible == styleTotal ? countLabel(visible)
-                      : QStringLiteral("%1 von %2").arg(visible).arg(countLabel(styleTotal)));
-    moveCount->show();
     cardsNotice->setText(styleTotal == 0 ? "Keine Tänze vorhanden." : "Keine passenden Tanzbewegungen.");
     cardsNotice->setVisible(matches.empty());
 
