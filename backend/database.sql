@@ -1632,12 +1632,20 @@ CREATE TABLE text_categories
 
 CREATE TABLE books
 (
-    id              INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    title           text    NOT NULL,
-    author          text    NOT NULL,
-    epub_file_path  text    NOT NULL UNIQUE,
-    cover_file_path text,
-    chapter_index   integer NOT NULL DEFAULT 0 CHECK (chapter_index >= 0)
+    id               INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    title            text        NOT NULL,
+    author           text        NOT NULL,
+    epub_file_path   text        NOT NULL UNIQUE,
+    cover_file_path  text,
+    description      text,
+    language         text,
+    publication_year integer     CHECK (publication_year BETWEEN 1 AND 9999),
+    word_count       integer     CHECK (word_count >= 0),
+    chapter_index    integer     NOT NULL DEFAULT 0 CHECK (chapter_index >= 0),
+    progress_words   integer     NOT NULL DEFAULT 0 CHECK (progress_words >= 0 AND progress_words <= word_count),
+    is_read          boolean     NOT NULL DEFAULT false,
+    added_at         timestamptz NOT NULL DEFAULT now(),
+    last_read_at     timestamptz
 );
 
 CREATE TABLE text_entry_kinds

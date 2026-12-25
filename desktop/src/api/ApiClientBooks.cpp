@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "../books/Epub.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -15,8 +16,20 @@ Book bookFromJson(const QJsonObject &book) {
         book["author"].toString(),
         book["epub_file_path"].toString(),
         book["cover_file_path"].toString(),
-        book["chapter_index"].toInt()
+        book["description"].toString(),
+        book["language"].toString(),
+        book["publication_year"].toInt(),
+        book["word_count"].toInt(-1),
+        book["chapter_index"].toInt(),
+        book["progress_words"].toInt(),
+        book["is_read"].toBool(),
+        QDateTime::fromString(book["added_at"].toString(), Qt::ISODate),
+        QDateTime::fromString(book["last_read_at"].toString(), Qt::ISODate)
     };
+}
+
+QJsonValue publicationYear(const int year) {
+    return year > 0 ? QJsonValue(year) : QJsonValue(QJsonValue::Null);
 }
 
 }
@@ -52,18 +65,20 @@ void ApiClient::getBook(
 }
 
 void ApiClient::createBook(
-    const qint64 directoryId, const QString &title, const QString &author, const bool hasCover,
-    std::function<void()> rejected
+    const qint64 directoryId, const EpubImport &book, std::function<void()> rejected
 ) {
     QNetworkRequest request(buildUrl(PATH_BOOKS));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     const QJsonObject body{
-        {"directory_id", directoryId}, {"title", title}, {"author", author}, {"has_cover", hasCover}
+        {"directory_id", directoryId}, {"title", book.title}, {"author", book.author},
+        {"description", book.description}, {"language", book.language},
+        {"publication_year", publicationYear(book.publicationYear)}, {"word_count", book.wordCount},
+        {"has_cover", book.hasCover}
     };
     auto *reply = manager.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     connect(reply, &QNetworkReply::finished, this, [this, reply, rejected = std::move(rejected)] {
         if (requestSucceeded(reply)) {
-            emit bookCreated();
+            emit booksChanged();
         } else if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() >= 400) {
             rejected();
         }
@@ -71,7 +86,51 @@ void ApiClient::createBook(
     });
 }
 
-void ApiClient::updateBookChapter(const int id, const int chapterIndex, LoadFinished finished) {
-    sendChange(QString("%1/%2").arg(PATH_BOOKS).arg(id), "PATCH", {{"chapter_index", chapterIndex}},
-               nullptr, std::move(finished));
+void ApiClient::saveBookMetadata(const Book &book, LoadFinished finished) {
+    const QJsonObject body{
+        {"action", "metadata"}, {"title", book.title}, {"author", book.author},
+        {"description", book.description}, {"language", book.language},
+        {"publication_year", publicationYear(book.publicationYear)}
+    };
+    sendChange(QString("%1/%2").arg(PATH_BOOKS).arg(book.id), "PATCH", body, &ApiClient::booksChanged,
+        [this, id = book.id, title = book.title, author = book.author, finished = std::move(finished)](bool success) {
+            if (success) {
+                emit bookMetadataChanged(id, title, author);
+                emit textEntriesChanged();
+            }
+            finished(success);
+        });
+}
+
+void ApiClient::registerBookCover(const int id, LoadFinished finished) {
+    sendChange(QString("%1/%2").arg(PATH_BOOKS).arg(id), "PATCH", {{"action", "register_cover"}},
+        &ApiClient::booksChanged, std::move(finished));
+}
+
+void ApiClient::recordBookOpened(const int id) {
+    sendChange(QString("%1/%2/progress").arg(PATH_BOOKS).arg(id), "PATCH", {{"action", "opened"}},
+        &ApiClient::booksChanged);
+}
+
+void ApiClient::saveBookBookmark(const int id, const int chapterIndex, const int progressWords,
+                                const int wordCount, LoadFinished finished) {
+    sendChange(QString("%1/%2/progress").arg(PATH_BOOKS).arg(id), "PATCH", {
+        {"action", "bookmark"}, {"chapter_index", chapterIndex},
+        {"progress_words", progressWords}, {"word_count", wordCount}
+    }, &ApiClient::booksChanged, std::move(finished));
+}
+
+void ApiClient::markBookRead(const int id, LoadFinished finished) {
+    sendChange(QString("%1/%2/progress").arg(PATH_BOOKS).arg(id), "PATCH", {{"action", "mark_read"}},
+        &ApiClient::booksChanged, std::move(finished));
+}
+
+void ApiClient::deleteBook(const int id, LoadFinished finished) {
+    sendChange(QString("%1/%2").arg(PATH_BOOKS).arg(id), "DELETE", {}, &ApiClient::booksChanged,
+        [this, finished = std::move(finished)](bool success) {
+            if (success) {
+                emit textEntriesChanged();
+            }
+            finished(success);
+        });
 }

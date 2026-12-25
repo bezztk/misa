@@ -167,6 +167,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
 
     auto *navigation = new NavigationSidebar(apiClient, workspacePage);
     workspaceManager = new WorkspaceManager(speech, workspacePage);
+    connect(&apiClient, &ApiClient::bookMetadataChanged, this, [this](const int id, const QString &title) {
+        workspaceManager->setViewTitle(QString("books:%1").arg(id), title);
+    });
     bodyLayout->addWidget(navigation);
     bodyLayout->addWidget(workspaceManager, 1);
 
@@ -699,7 +702,7 @@ TextCollectionView *MainWindow::openTextEntries() {
 BooksView *MainWindow::openBooks() {
     return static_cast<BooksView *>(workspaceManager->openView(
         "books", "Bücher", Icons::get(Icons::Book), [this] {
-            auto *view = new BooksView(apiClient);
+            auto *view = new BooksView(apiClient, *workspaceManager);
             connect(view, &BooksView::bookRequested, this, [this](const int id, const QString &title) {
                 openBook(id, title);
             });

@@ -16,11 +16,12 @@
 #include <QTextDocumentFragment>
 #include <QXmlStreamReader>
 
+#include <numeric>
 #include <utility>
 
 namespace {
 const QUrl archiveRoot("epub:/");
-constexpr quint32 chapterIndexFormat = 0x4D495301;
+constexpr quint32 chapterIndexFormat = 0x4D495302;
 
 struct ChapterNavigation {
     QString title;
@@ -43,6 +44,9 @@ public:
 
     QString title;
     QString author;
+    QString description;
+    QString language;
+    int publicationYear = 0;
     QUrl cover;
     QList<ManifestItem> spine;
 
@@ -86,6 +90,7 @@ EpubArchive::EpubArchive(const QString &file) : zip(file) {
     QStringList authors;
     QString coverId;
     QString ncxId;
+    int unqualifiedYear = 0;
     while (package.readNextStartElement()) {
         if (package.name() == u"metadata") {
             while (package.readNextStartElement()) {
@@ -93,6 +98,26 @@ EpubArchive::EpubArchive(const QString &file) : zip(file) {
                     title = package.readElementText().simplified();
                 } else if (package.name() == u"creator") {
                     authors.append(package.readElementText().simplified());
+                } else if (package.name() == u"description" && description.isEmpty()) {
+                    description = QTextDocumentFragment::fromHtml(
+                        package.readElementText(QXmlStreamReader::IncludeChildElements)
+                    ).toPlainText().trimmed();
+                } else if (package.name() == u"language" && language.isEmpty()) {
+                    language = package.readElementText().trimmed();
+                } else if (package.name() == u"date") {
+                    QString event;
+                    for (const auto &attribute : package.attributes()) {
+                        if (attribute.name() == u"event") {
+                            event = attribute.value().toString();
+                        }
+                    }
+                    static const QRegularExpression datePattern(R"(^([0-9]{4})(?:-|$))");
+                    const int year = datePattern.match(package.readElementText().trimmed()).captured(1).toInt();
+                    if (event == "publication" && publicationYear == 0) {
+                        publicationYear = year;
+                    } else if (event.isEmpty() && unqualifiedYear == 0) {
+                        unqualifiedYear = year;
+                    }
                 } else {
                     if (package.name() == u"meta" && package.attributes().value("name") == u"cover") {
                         coverId = package.attributes().value("content").toString();
@@ -130,6 +155,9 @@ EpubArchive::EpubArchive(const QString &file) : zip(file) {
     }
     authors.removeAll(QString());
     author = authors.join(", ");
+    if (publicationYear == 0) {
+        publicationYear = unqualifiedYear;
+    }
     if (cover.isEmpty()) {
         cover = manifest.value(coverId).url;
     }
@@ -398,20 +426,30 @@ QList<EpubChapter> writeChapterIndex(const EpubArchive &archive, const QString &
     stream << chapterIndexFormat << qint64(0);
     QList<EpubChapter> chapters;
     const auto titlesByEntry = archive.chapterNavigation();
-    const auto addChapter = [&chapters](ChapterNavigation navigation, const ManifestItem &item, const qint64 offset) {
+    const auto addChapter = [&chapters](ChapterNavigation navigation, const ManifestItem &item,
+                                        const qint64 offset, const QString &html) {
         if (navigation.title.isEmpty()) {
             navigation.title = QString("Kapitel %1").arg(chapters.size() + 1);
         }
-        chapters.append({std::move(navigation.title), item.url, offset, item.mediaType == "image/svg+xml",
-                         navigation.volumeId, std::move(navigation.volumeTitle)});
+        const bool svg = item.mediaType == "image/svg+xml";
+        int wordCount = 0;
+        if (!svg) {
+            QTextDocument document;
+            document.setLayoutEnabled(false);
+            document.setBaseUrl(item.url);
+            document.setHtml(chapterHtml(html));
+            wordCount = int(epubWordStarts(document.toRawText()).size());
+        }
+        chapters.append({std::move(navigation.title), item.url, offset, svg,
+                         navigation.volumeId, std::move(navigation.volumeTitle), wordCount});
     };
 
     for (const auto &item : archive.spine) {
         const auto titles = titlesByEntry.value(item.url);
         auto navigation = titles.value(QString());
         const bool hasAnchors = !titles.isEmpty() && (titles.size() > 1 || !titles.contains(QString()));
-        if (item.mediaType == "image/svg+xml" || (!hasAnchors && !navigation.title.isEmpty())) {
-            addChapter(std::move(navigation), item, -1);
+        if (item.mediaType == "image/svg+xml") {
+            addChapter(std::move(navigation), item, -1, {});
             continue;
         }
 
@@ -420,6 +458,10 @@ QList<EpubChapter> writeChapterIndex(const EpubArchive &archive, const QString &
             return {};
         }
         const QString html = decodeHtml(data);
+        if (!hasAnchors && !navigation.title.isEmpty()) {
+            addChapter(std::move(navigation), item, -1, html);
+            continue;
+        }
         const auto boundaries = hasAnchors ? chapterBoundaries(html, titles) : QList<ChapterBoundary>{};
         if (!boundaries.isEmpty()) {
             navigation = boundaries.first().navigation;
@@ -428,7 +470,7 @@ QList<EpubChapter> writeChapterIndex(const EpubArchive &archive, const QString &
             navigation.title = heading(html);
         }
         if (boundaries.size() <= 2) {
-            addChapter(std::move(navigation), item, -1);
+            addChapter(std::move(navigation), item, -1, html);
             continue;
         }
 
@@ -440,7 +482,7 @@ QList<EpubChapter> writeChapterIndex(const EpubArchive &archive, const QString &
             const auto &end = boundaries[i + 1];
             const QString section = header + start.openingTags
                 + contents.sliced(start.offset, end.offset - start.offset) + end.closingTags + footer;
-            addChapter(i == 0 ? navigation : start.navigation, item, output.pos());
+            addChapter(i == 0 ? navigation : start.navigation, item, output.pos(), section);
             stream << section.toUtf8();
         }
     }
@@ -449,7 +491,7 @@ QList<EpubChapter> writeChapterIndex(const EpubArchive &archive, const QString &
     stream << quint32(chapters.size());
     for (const auto &chapter : std::as_const(chapters)) {
         stream << chapter.title << chapter.entry << chapter.contentOffset << chapter.svg
-               << chapter.volumeId << chapter.volumeTitle;
+               << chapter.volumeId << chapter.volumeTitle << chapter.wordCount;
     }
     if (!output.seek(0)) {
         return {};
@@ -497,6 +539,16 @@ void prepareImages(ChapterDocument &document) {
 }
 }
 
+QList<int> epubWordStarts(const QStringView text) {
+    static const QRegularExpression word(R"([\p{L}\p{N}][\p{L}\p{M}\p{N}]*)");
+    QList<int> starts;
+    auto matches = word.globalMatchView(text);
+    while (matches.hasNext()) {
+        starts.append(int(matches.next().capturedStart()));
+    }
+    return starts;
+}
+
 EpubImport importEpub(const QString &source, const QString &file, const QString &coverFile) {
     if (!QFile::copy(source, file)) {
         QDir().rmdir(QFileInfo(file).absolutePath());
@@ -506,11 +558,21 @@ EpubImport importEpub(const QString &source, const QString &file, const QString 
     EpubImport result;
     {
         const EpubArchive archive(file);
-        if (writeChapterIndex(archive, file).isEmpty()) {
+        const auto chapters = writeChapterIndex(archive, file);
+        if (chapters.isEmpty()) {
             result.error = "Die Kapitel der EPUB-Datei konnten nicht aufbereitet werden.";
         } else {
             const QImage image = QImage::fromData(archive.read(archive.cover));
-            result = {.title = archive.title, .author = archive.author, .hasCover = !image.isNull()};
+            result = {
+                .title = archive.title,
+                .author = archive.author,
+                .description = archive.description,
+                .language = archive.language,
+                .publicationYear = archive.publicationYear,
+                .wordCount = std::accumulate(chapters.begin(), chapters.end(), 0,
+                    [](const int total, const EpubChapter &chapter) { return total + chapter.wordCount; }),
+                .hasCover = !image.isNull()
+            };
             if (result.hasCover) {
                 QSaveFile cover(coverFile);
                 if (!cover.open(QIODevice::WriteOnly) || !image.save(&cover, "PNG") || !cover.commit()) {
@@ -525,11 +587,15 @@ EpubImport importEpub(const QString &source, const QString &file, const QString 
     return result;
 }
 
-void removeEpub(const QString &file, const QString &coverFile) {
-    QFile::remove(indexPath(file));
-    QFile::remove(file);
-    QFile::remove(coverFile);
-    QDir().rmdir(QFileInfo(file).absolutePath());
+bool removeEpub(const QString &file, const QString &coverFile) {
+    bool removed = true;
+    for (const QString &path : {indexPath(file), file, coverFile}) {
+        if (QFileInfo::exists(path) && !QFile::remove(path)) {
+            removed = false;
+        }
+    }
+    const QString directory = QFileInfo(file).absolutePath();
+    return removed && (!QDir(directory).exists() || QDir().rmdir(directory));
 }
 
 QList<EpubChapter> loadEpubIndex(const QString &file) {
@@ -560,7 +626,7 @@ QList<EpubChapter> loadEpubIndex(const QString &file) {
     for (quint32 i = 0; i < count && stream.status() == QDataStream::Ok; ++i) {
         EpubChapter chapter;
         stream >> chapter.title >> chapter.entry >> chapter.contentOffset >> chapter.svg
-               >> chapter.volumeId >> chapter.volumeTitle;
+               >> chapter.volumeId >> chapter.volumeTitle >> chapter.wordCount;
         chapters.append(std::move(chapter));
     }
     return stream.status() == QDataStream::Ok ? chapters : QList<EpubChapter>{};

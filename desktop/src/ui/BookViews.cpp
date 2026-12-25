@@ -7,6 +7,7 @@
 #include "../books/Epub.h"
 #include "CoverCard.h"
 #include "DialogUtils.h"
+#include "ListUi.h"
 #include "TextCollectionView.h"
 #include "MediaImages.h"
 #include "Theme.h"
@@ -14,14 +15,23 @@
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
 #include <QApplication>
+#include <QCollator>
+#include <QComboBox>
 #include <QContextMenuEvent>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFileInfo>
+#include <QFormLayout>
 #include <QFutureWatcher>
 #include <QHash>
 #include <QHBoxLayout>
+#include <QImage>
+#include <QImageReader>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
 #include <QMenu>
@@ -29,9 +39,13 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
+#include <QPlainTextEdit>
 #include <QPointer>
+#include <QPushButton>
+#include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QScrollBar>
+#include <QSpinBox>
 #include <QStackedLayout>
 #include <QStandardItemModel>
 #include <QStandardPaths>
@@ -56,6 +70,26 @@
 
 namespace {
 constexpr int bookAuthorRole = Qt::UserRole + 1;
+constexpr int bookProgressRole = Qt::UserRole + 2;
+constexpr CoverCardLayout bookCardLayout{
+    .imageSize = {200, 300}, .textHeight = 75, .twoLineTitle = true, .hoverOutline = true
+};
+
+enum class BookStatus { All, Unread, Reading, Read };
+enum class BookSort { Title, Author, Added, LastRead, Progress, WordCount };
+
+BookStatus bookStatus(const Book &book) {
+    if (book.isRead) {
+        return BookStatus::Read;
+    }
+    const bool started = book.lastReadAt.isValid() || book.chapterIndex > 0 || book.progressWords > 0;
+    return started ? BookStatus::Reading : BookStatus::Unread;
+}
+
+QString displayBookDate(const QDateTime &date) {
+    return date.isValid() ? date.toLocalTime().toString("dd.MM.yyyy HH:mm") : QStringLiteral("–");
+}
+
 constexpr int readingWidth = 800;
 constexpr int readingInset = 24;
 constexpr int readingFontSize = 18;
@@ -76,13 +110,37 @@ public:
         : QStyledItemDelegate(parent), placeholder(Icons::get(Icons::Book)) {}
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
-        return coverCardSize;
+        return bookCardLayout.size();
     }
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const QPixmap cover = index.data(Qt::DecorationRole).value<QPixmap>();
         paintCoverCard(*painter, option, cover, placeholder,
-            index.data(Qt::DisplayRole).toString(), index.data(bookAuthorRole).toString());
+            index.data(Qt::DisplayRole).toString(), index.data(bookAuthorRole).toString(), bookCardLayout);
+
+        const int percent = index.data(bookProgressRole).toInt();
+        const QRect area = coverCardTextArea(option.rect.topLeft(), bookCardLayout);
+        const int y = area.top() + 52 + bookCardLayout.extraTitleHeight();
+        painter->save();
+        QFont font = option.font;
+        font.setPixelSize(Theme::metric("fontCaption"));
+        painter->setFont(font);
+        painter->setPen(Theme::color("textSecondary"));
+        const QString label = QString("%1 %").arg(percent);
+        const int labelWidth = painter->fontMetrics().horizontalAdvance("100 %");
+        painter->drawText(QRect(area.right() - labelWidth + 1, y - 5, labelWidth, 16),
+            Qt::AlignVCenter | Qt::AlignRight, label);
+        const QRect track(area.left(), y, area.width() - labelWidth - 8, 5);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(Theme::color("borderControl"));
+        painter->drawRoundedRect(track, 2, 2);
+        if (percent > 0) {
+            QRect fill = track;
+            fill.setWidth(qMax(1, track.width() * percent / 100));
+            painter->setBrush(Theme::color("accent"));
+            painter->drawRoundedRect(fill, 2, 2);
+        }
+        painter->restore();
     }
 
 private:
@@ -219,6 +277,12 @@ public:
     void resetScroll() {
         stopScrolling();
         setScrollPosition(0.0);
+    }
+
+    void scrollToTextPosition(const int position) {
+        QTextCursor cursor(document());
+        cursor.setPosition(position);
+        setScrollPosition(verticalScrollBar()->value() + cursorRect(cursor).top());
     }
 
 signals:
@@ -468,13 +532,29 @@ private:
 };
 }
 
-BooksView::BooksView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient) {
+BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, QWidget *parent)
+    : QWidget(parent), apiClient(apiClient), workspaceManager(workspaceManager) {
     auto *layout = new QVBoxLayout(this);
     const int padding = Theme::metric("spaceLg");
     layout->setContentsMargins(padding, padding, padding, padding);
 
-    emptyLabel = new QLabel("Noch keine Bücher importiert.", this);
+    auto *controls = new QHBoxLayout;
+    search = addSearchField(*controls, "Nach Titel oder Autor suchen");
+    statusFilter = addFilterComboBox(*controls, "Lesestatus");
+    statusFilter->addItem("Alle Status", int(BookStatus::All));
+    statusFilter->addItem("Ungelesen", int(BookStatus::Unread));
+    statusFilter->addItem("In Bearbeitung", int(BookStatus::Reading));
+    statusFilter->addItem("Gelesen", int(BookStatus::Read));
+    sortOrder = addFilterComboBox(*controls, "Sortierung");
+    sortOrder->addItem("Titel", int(BookSort::Title));
+    sortOrder->addItem("Autor", int(BookSort::Author));
+    sortOrder->addItem("Hinzugefügt am", int(BookSort::Added));
+    sortOrder->addItem("Zuletzt gelesen", int(BookSort::LastRead));
+    sortOrder->addItem("Lesefortschritt", int(BookSort::Progress));
+    sortOrder->addItem("Wortanzahl", int(BookSort::WordCount));
+    layout->addLayout(controls);
+
+    emptyLabel = new QLabel(this);
     emptyLabel->hide();
     layout->addWidget(emptyLabel);
     list = new QListWidget(this);
@@ -487,7 +567,9 @@ BooksView::BooksView(ApiClient &apiClient, QWidget *parent)
     list->setResizeMode(QListView::Adjust);
     list->setUniformItemSizes(true);
     list->setSelectionMode(QAbstractItemView::NoSelection);
-    list->setGridSize(coverCardGridSize);
+    list->setGridSize(bookCardLayout.gridSize());
+    list->setContextMenuPolicy(Qt::CustomContextMenu);
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setItemDelegate(new BookCardDelegate(list));
     list->setStyleSheet(Theme::style(Theme::mediaLibrary));
@@ -505,33 +587,245 @@ BooksView::BooksView(ApiClient &apiClient, QWidget *parent)
     };
     connect(list, &QListWidget::itemClicked, this, openBook);
     connect(list, &QListWidget::itemActivated, this, openBook);
-    connect(&apiClient, &ApiClient::bookCreated, this, &BooksView::refresh);
+    connect(list, &QListWidget::customContextMenuRequested, this, &BooksView::showBookMenu);
+    connect(search, &QLineEdit::textChanged, this, &BooksView::renderBooks);
+    connect(statusFilter, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
+    connect(sortOrder, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
+    connect(&apiClient, &ApiClient::booksChanged, this, &BooksView::refresh);
     refresh();
 }
 
 void BooksView::refresh() {
     const int request = ++listRequest;
-    apiClient.getBooks(*this, [this, request](const QList<Book> &books) {
-        if (request != listRequest) {
-            return;
+    apiClient.getBooks(*this, [this, request](QList<Book> received) {
+        if (request == listRequest) {
+            books = std::move(received);
+            renderBooks();
         }
-        list->clear();
-        emptyLabel->setVisible(books.isEmpty());
-        const QDir directory = booksDirectory();
-        for (const Book &book : books) {
-            auto *item = new QListWidgetItem(book.title, list);
-            item->setData(Qt::UserRole, book.id);
-            item->setData(bookAuthorRole, book.author);
-            item->setToolTip(book.author.isEmpty() ? book.title : book.title + '\n' + book.author);
-            if (!book.coverFilePath.isEmpty()) {
-                loadMediaPixmap(*this, directory.filePath(book.coverFilePath), coverCardImageSize,
-                    [this, request, item](const QPixmap &cover) {
-                        if (request == listRequest && !cover.isNull()) {
-                            item->setData(Qt::DecorationRole, cover);
-                        }
-                    });
+    });
+}
+
+void BooksView::renderBooks() {
+    const int request = ++renderRequest;
+    const QString query = search->text().trimmed();
+    const auto filter = BookStatus(statusFilter->currentData().toInt());
+    const auto sort = BookSort(sortOrder->currentData().toInt());
+    QList<const Book *> visible;
+    for (const Book &book : std::as_const(books)) {
+        if ((filter == BookStatus::All || bookStatus(book) == filter)
+            && (book.title.contains(query, Qt::CaseInsensitive) || book.author.contains(query, Qt::CaseInsensitive))) {
+            visible.append(&book);
+        }
+    }
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::ranges::sort(visible, [&](const Book *first, const Book *second) {
+        switch (sort) {
+            case BookSort::Title:
+                break;
+            case BookSort::Author:
+                if (const int order = collator.compare(first->author, second->author); order != 0) {
+                    return order < 0;
+                }
+                break;
+            case BookSort::Added:
+                if (first->addedAt != second->addedAt) return first->addedAt > second->addedAt;
+                break;
+            case BookSort::LastRead:
+                if (first->lastReadAt != second->lastReadAt) return first->lastReadAt > second->lastReadAt;
+                break;
+            case BookSort::Progress:
+                if (first->isRead != second->isRead) return first->isRead;
+                if (!first->isRead && first->progress() != second->progress()) return first->progress() > second->progress();
+                break;
+            case BookSort::WordCount:
+                if (first->wordCount != second->wordCount) return first->wordCount > second->wordCount;
+                break;
+        }
+        if (const int order = collator.compare(first->title, second->title); order != 0) {
+            return order < 0;
+        }
+        if (const int order = collator.compare(first->author, second->author); order != 0) {
+            return order < 0;
+        }
+        return first->id < second->id;
+    });
+
+    const int scroll = list->verticalScrollBar()->value();
+    list->clear();
+    emptyLabel->setText(books.isEmpty() ? "Noch keine Bücher importiert." : "Keine passenden Bücher gefunden.");
+    emptyLabel->setVisible(visible.isEmpty());
+    const QDir directory = booksDirectory();
+    for (const Book *book : visible) {
+        auto *item = new QListWidgetItem(book->title, list);
+        item->setData(Qt::UserRole, book->id);
+        item->setData(bookAuthorRole, book->author);
+        item->setData(bookProgressRole, book->progressPercent());
+        const QString details = QString("%1 % gelesen").arg(book->progressPercent());
+        item->setToolTip(book->author.isEmpty() ? book->title + '\n' + details
+                                              : book->title + '\n' + book->author + '\n' + details);
+        item->setData(Qt::AccessibleDescriptionRole, details);
+        if (!book->coverFilePath.isEmpty()) {
+            loadMediaPixmap(*this, directory.filePath(book->coverFilePath), bookCardLayout.imageSize,
+                [this, request, item](const QPixmap &cover) {
+                    if (request == renderRequest && !cover.isNull()) {
+                        item->setData(Qt::DecorationRole, cover);
+                    }
+                });
+        }
+    }
+    list->doItemsLayout();
+    list->verticalScrollBar()->setValue(scroll);
+}
+
+void BooksView::showBookMenu(const QPoint &position) {
+    const auto *item = list->itemAt(position);
+    if (!item) {
+        return;
+    }
+    const auto found = std::ranges::find(std::as_const(books), item->data(Qt::UserRole).toInt(), &Book::id);
+    if (found == books.cend()) {
+        return;
+    }
+    const Book book = *found;
+    QMenu menu(this);
+    menu.addAction(Icons::get(Icons::Edit), "Metadaten bearbeiten …", this, [this, book] { editMetadata(book); });
+    menu.addAction("Cover ändern …", this, [this, book] { changeCover(book); });
+    auto *markRead = menu.addAction("Als gelesen markieren", this, [this, id = book.id] {
+        apiClient.markBookRead(id, [view = QPointer(this)](const bool success) {
+            if (!success && view) {
+                QMessageBox::warning(view, "Buchverwaltung", "Das Buch konnte nicht als gelesen markiert werden.");
             }
+        });
+    });
+    markRead->setEnabled(!book.isRead);
+    menu.addSeparator();
+    menu.addAction(Icons::get(Icons::Delete), "Buch löschen …", this, [this, book] { deleteBook(book); });
+    menu.exec(list->viewport()->mapToGlobal(position));
+}
+
+void BooksView::editMetadata(const Book &book) {
+    QDialog dialog(this);
+    dialog.setWindowTitle("Buchmetadaten bearbeiten");
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    layout->addLayout(form);
+    auto *title = new QLineEdit(book.title, &dialog);
+    auto *author = new QLineEdit(book.author, &dialog);
+    auto *description = new QPlainTextEdit(book.description, &dialog);
+    auto *language = new QLineEdit(book.language, &dialog);
+    auto *year = new QSpinBox(&dialog);
+    year->setRange(0, 9999);
+    year->setSpecialValueText("–");
+    year->setGroupSeparatorShown(false);
+    year->setValue(book.publicationYear);
+    form->addRow("Titel", title);
+    form->addRow("Autor", author);
+    form->addRow("Beschreibung", description);
+    form->addRow("Sprache", language);
+    form->addRow("Erscheinungsjahr", year);
+    form->addRow("Wortanzahl", new QLabel(book.wordCount < 0 ? QStringLiteral("–")
+        : locale().toString(book.wordCount), &dialog));
+    form->addRow("Lesefortschritt", new QLabel(QString("%1 %").arg(book.progressPercent()), &dialog));
+    form->addRow("Zuletzt gelesen", new QLabel(displayBookDate(book.lastReadAt), &dialog));
+    form->addRow("Hinzugefügt am", new QLabel(displayBookDate(book.addedAt), &dialog));
+    auto *error = new QLabel("Die Buchmetadaten konnten nicht gespeichert werden.", &dialog);
+    error->hide();
+    layout->addWidget(error);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    auto *save = buttons->button(QDialogButtonBox::Save);
+    save->setText("Speichern");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    const auto updateSave = [title, save] { save->setEnabled(!title->text().trimmed().isEmpty()); };
+    connect(title, &QLineEdit::textChanged, &dialog, updateSave);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        Book edited = book;
+        edited.title = title->text().trimmed();
+        edited.author = author->text().trimmed();
+        edited.description = description->toPlainText().trimmed();
+        edited.language = language->text().trimmed();
+        edited.publicationYear = year->value();
+        dialog.setEnabled(false);
+        error->hide();
+        apiClient.saveBookMetadata(edited, [window = QPointer(&dialog), error](const bool success) {
+            if (!window) return;
+            window->setEnabled(true);
+            if (success) {
+                window->accept();
+            } else {
+                error->show();
+            }
+        });
+    });
+    layout->addWidget(buttons);
+    updateSave();
+    prepareFormDialog(dialog, *buttons);
+    execDialog(dialog);
+}
+
+void BooksView::changeCover(const Book &book) {
+    const QString source = showMediaFileDialog(this, "Buchcover auswählen", MediaFileType::Image);
+    if (source.isEmpty()) {
+        return;
+    }
+    QImageReader reader(source);
+    reader.setAutoTransform(true);
+    const QImage image = reader.read();
+    const QString directory = QFileInfo(booksDirectory().filePath(book.epubFilePath)).absolutePath();
+    QSaveFile cover(QDir(directory).filePath("cover.png"));
+    if (image.isNull() || !cover.open(QIODevice::WriteOnly) || !image.save(&cover, "PNG") || !cover.commit()) {
+        QMessageBox::warning(this, "Buchcover ändern", "Das Cover konnte nicht gespeichert werden.");
+        return;
+    }
+    if (!book.coverFilePath.isEmpty()) {
+        renderBooks();
+        return;
+    }
+    apiClient.registerBookCover(book.id, [view = QPointer(this)](const bool success) {
+        if (!success && view) {
+            QMessageBox::warning(view, "Buchcover ändern", "Das Cover konnte dem Buch nicht zugeordnet werden.");
         }
+    });
+}
+
+void BooksView::deleteBook(const Book &book) {
+    const auto answer = QMessageBox::question(this, "Buch löschen",
+        QString("„%1“ und die zugehörigen EPUB-Dateien löschen? Gespeicherte Auszüge bleiben in der Textsammlung.")
+            .arg(book.title), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (answer != QMessageBox::Yes) {
+        return;
+    }
+
+    const QString key = QString("books:%1").arg(book.id);
+    const QString epub = booksDirectory().filePath(book.epubFilePath);
+    const QString cover = QDir(QFileInfo(epub).absolutePath()).filePath("cover.png");
+    workspaceManager.prepareView(key, [view = QPointer(this), key, id = book.id, epub, cover] {
+        if (!view) return;
+        view->apiClient.deleteBook(id,
+            [view, workspace = QPointer(&view->workspaceManager), client = &view->apiClient, key, epub, cover]
+            (const bool success) {
+                if (!success) {
+                    if (view) QMessageBox::warning(view, "Buch löschen", "Das Buch konnte nicht gelöscht werden.");
+                    return;
+                }
+                const auto cleanup = [workspace, client, key, epub, cover] {
+                    if (workspace) workspace->closeView(key);
+                    auto *watcher = new QFutureWatcher<bool>(client);
+                    connect(watcher, &QFutureWatcher<bool>::finished, client, [client, watcher] {
+                        if (!watcher->result()) {
+                            emit client->requestFailed("Die Dateien des gelöschten Buchs konnten nicht vollständig entfernt werden.");
+                        }
+                        watcher->deleteLater();
+                    });
+                    watcher->setFuture(QtConcurrent::run(removeEpub, epub, cover));
+                };
+                if (workspace) {
+                    workspace->prepareView(key, cleanup);
+                } else {
+                    cleanup();
+                }
+            });
     });
 }
 
@@ -569,7 +863,7 @@ void BooksView::importBook(QAction &action) {
                 }
                 return;
             }
-            client->createBook(directoryId, result.title, result.author, result.hasCover, [epubPath, coverPath] {
+            client->createBook(directoryId, result, [epubPath, coverPath] {
                 (void)QtConcurrent::run(removeEpub, epubPath, coverPath);
             });
         });
@@ -613,7 +907,9 @@ BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
     body->setSpacing(0);
     layout->addLayout(body, 1);
 
-    navigation = new ChapterNavigation([this](const int chapter) { setBookmark(chapter); }, this);
+    navigation = new ChapterNavigation([this](const int chapter) {
+        setBookmark(chapter, wordsBeforeChapter.at(chapter));
+    }, this);
     navigation->setObjectName("bookChapters");
     navigation->setAccessibleName("Kapitel");
     navigation->setFixedWidth(236);
@@ -656,6 +952,10 @@ BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
 
     connect(browser, &BookTextBrowser::extendContextMenu, this, &BookReader::extendReaderMenu);
     connect(&apiClient, &ApiClient::textEntriesChanged, this, &BookReader::refreshTextEntries);
+    connect(&apiClient, &ApiClient::bookMetadataChanged, this,
+        [this](const int id, const QString &, const QString &author) {
+            if (id == bookId) bookAuthor = author;
+        });
 
     connect(navigation->selectionModel(), &QItemSelectionModel::currentChanged, this,
         [this](const QModelIndex &index) {
@@ -675,7 +975,11 @@ BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
         selectChapter(selectedChapter + 1, advanceBookmark);
     });
     connect(bookmarkButton, &QToolButton::clicked, this, [this] {
-        setBookmark(currentChapter);
+        const int position = browser->cursorForPosition(QPoint(0, 0)).position() - chapterTextStart;
+        const auto firstVisibleWord = std::lower_bound(wordStarts.cbegin(), wordStarts.cend(), position);
+        const int start = wordsBeforeChapter.at(currentChapter);
+        const int end = wordsBeforeChapter.at(currentChapter + 1);
+        setBookmark(currentChapter, qMin(end, start + int(firstVisibleWord - wordStarts.cbegin())));
     });
     apiClient.getBook(id, *this, [this](const std::optional<Book> &book) {
         if (book) {
@@ -689,19 +993,33 @@ BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
 void BookReader::load(const Book &book) {
     epubFile = booksDirectory().filePath(book.epubFilePath);
     bookAuthor = book.author;
+    bookmarkedWords = book.progressWords;
+    loadingChapter = true;
     auto *watcher = new QFutureWatcher<QList<EpubChapter>>(this);
-    connect(watcher, &QFutureWatcher<QList<EpubChapter>>::finished, this, [this, watcher, bookmark = book.chapterIndex] {
+    connect(watcher, &QFutureWatcher<QList<EpubChapter>>::finished, this,
+        [this, watcher, savedChapter = book.chapterIndex, savedTotal = book.wordCount] {
         auto index = watcher->result();
         watcher->deleteLater();
+        loadingChapter = false;
         if (index.isEmpty()) {
             status->setText("Die Kapitel der EPUB-Datei konnten nicht geladen werden.");
+            finishClosePreparation();
             return;
         }
         const QScopedValueRollback guard(syncingChapterSelection, true);
+        wordsBeforeChapter.reserve(index.size() + 1);
+        wordsBeforeChapter.append(0);
+        for (const auto &chapter : std::as_const(index)) {
+            wordsBeforeChapter.append(wordsBeforeChapter.constLast() + chapter.wordCount);
+        }
+        const int bookmark = std::clamp(savedChapter, 0, int(index.size()) - 1);
+        if (savedTotal != wordsBeforeChapter.constLast()) {
+            bookmarkedWords = wordsBeforeChapter.at(bookmark);
+        }
         chapters->setChapters(std::move(index));
         chapters->setBookmarkedChapter(bookmark);
         const int chapter = pendingTextEntry && *pendingTextEntry->chapterIndex < chapters->chapterCount()
-            ? *pendingTextEntry->chapterIndex : std::clamp(bookmark, 0, chapters->chapterCount() - 1);
+            ? *pendingTextEntry->chapterIndex : bookmark;
         selectChapter(chapter);
     });
     watcher->setFuture(QtConcurrent::run(loadEpubIndex, epubFile));
@@ -780,11 +1098,13 @@ void BookReader::loadSelectedChapter() {
             loadingChapter = false;
             if (index != selectedChapter) {
                 loadSelectedChapter();
+                finishClosePreparation();
                 return;
             }
             const bool advanceBookmark = std::exchange(advanceBookmarkOnLoad, false);
             if (!document) {
                 status->setText("Das Kapitel konnte nicht geladen werden.");
+                finishClosePreparation();
                 return;
             }
 
@@ -801,12 +1121,24 @@ void BookReader::loadSelectedChapter() {
             currentChapter = index;
             updateBookmarkButton();
             chapterTextStart = chapter.textStart;
+            const QString text = browser->document()->toRawText();
+            wordStarts = epubWordStarts(QStringView(text).sliced(chapterTextStart));
+            if (std::exchange(openingBook, false)) {
+                apiClient.recordBookOpened(bookId);
+                if (!pendingTextEntry && index == chapters->bookmarkedChapter() && !wordStarts.isEmpty()) {
+                    const int word = bookmarkedWords - wordsBeforeChapter.at(index);
+                    if (word > 0) {
+                        browser->scrollToTextPosition(chapterTextStart + wordStarts.at(qMin(word, int(wordStarts.size()) - 1)));
+                    }
+                }
+            }
             textEntries.clear();
             refreshTextEntries();
             revealTextEntry();
             if (advanceBookmark) {
-                setBookmark(index);
+                setBookmark(index, wordsBeforeChapter.at(index));
             }
+            finishClosePreparation();
         });
     watcher->setFuture(QtConcurrent::run(
         [file = epubFile, chapter = chapters->chapter(index), font = browser->font(),
@@ -961,9 +1293,9 @@ void BookReader::clearTextSelection() {
     }
 }
 
-void BookReader::setBookmark(const int index) {
+void BookReader::setBookmark(const int index, const int words) {
     advanceBookmarkOnLoad = false;
-    pendingBookmark = index;
+    pendingBookmark = Bookmark{index, words};
     savePendingBookmark();
 }
 
@@ -971,7 +1303,7 @@ void BookReader::updateBookmarkButton() {
     const bool chapterVisible = currentChapter >= 0 && currentChapter == selectedChapter;
     const bool bookmarked = chapterVisible && currentChapter == chapters->bookmarkedChapter();
     const QString label = bookmarked
-        ? "Aktuelles Kapitel ist als Lesezeichen gespeichert" : "Aktuelles Kapitel als Lesezeichen setzen";
+        ? "Lesezeichen auf diese Leseposition setzen" : "Aktuelle Leseposition als Lesezeichen setzen";
     bookmarkButton->setEnabled(chapterVisible);
     bookmarkButton->setCursor(chapterVisible ? Qt::PointingHandCursor : Qt::ArrowCursor);
     bookmarkButton->setIcon(Icons::get(bookmarked ? Icons::BookmarkSelected : Icons::Bookmark));
@@ -983,34 +1315,38 @@ void BookReader::savePendingBookmark() {
     if (savingBookmark || !pendingBookmark) {
         return;
     }
-    const int index = *std::exchange(pendingBookmark, std::nullopt);
-    if (index == chapters->bookmarkedChapter()) {
+    const Bookmark bookmark = *std::exchange(pendingBookmark, std::nullopt);
+    if (bookmark == Bookmark{chapters->bookmarkedChapter(), bookmarkedWords}) {
         return;
     }
     savingBookmark = true;
-    apiClient.updateBookChapter(bookId, index, [reader = QPointer(this), index](const bool success) {
-        if (!reader) {
-            return;
-        }
-        if (success) {
-            reader->chapters->setBookmarkedChapter(index);
-            reader->updateBookmarkButton();
-        }
-        reader->savingBookmark = false;
-        reader->savePendingBookmark();
-        if (!reader->savingBookmark) {
-            const auto continuations = std::exchange(reader->closeContinuations, {});
-            for (const auto &continuation : continuations) {
-                continuation();
+    apiClient.saveBookBookmark(bookId, bookmark.chapter, bookmark.words, wordsBeforeChapter.constLast(),
+        [reader = QPointer(this), bookmark](const bool success) {
+            if (!reader) {
+                return;
             }
-        }
-    });
+            if (success) {
+                reader->chapters->setBookmarkedChapter(bookmark.chapter);
+                reader->bookmarkedWords = bookmark.words;
+                reader->updateBookmarkButton();
+            }
+            reader->savingBookmark = false;
+            reader->savePendingBookmark();
+            reader->finishClosePreparation();
+        });
 }
 
 void BookReader::saveBeforeClose(std::function<void()> continuation) {
-    if (savingBookmark) {
-        closeContinuations.append(std::move(continuation));
-    } else {
+    closeContinuations.append(std::move(continuation));
+    finishClosePreparation();
+}
+
+void BookReader::finishClosePreparation() {
+    if (savingBookmark || loadingChapter) {
+        return;
+    }
+    const auto continuations = std::exchange(closeContinuations, {});
+    for (const auto &continuation : continuations) {
         continuation();
     }
 }

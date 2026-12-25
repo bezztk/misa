@@ -7,12 +7,16 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
 
 class ApiClient;
 class BookTextBrowser;
 class ChapterTreeModel;
+class WorkspaceManager;
 class QAction;
+class QComboBox;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QMenu;
 class QShowEvent;
@@ -25,7 +29,7 @@ class BooksView final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit BooksView(ApiClient &apiClient, QWidget *parent = nullptr);
+    BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, QWidget *parent = nullptr);
     void importBook(QAction &action);
 
 signals:
@@ -33,11 +37,22 @@ signals:
 
 private:
     void refresh();
+    void renderBooks();
+    void showBookMenu(const QPoint &position);
+    void editMetadata(const Book &book);
+    void changeCover(const Book &book);
+    void deleteBook(const Book &book);
 
     ApiClient &apiClient;
+    WorkspaceManager &workspaceManager;
+    QLineEdit *search;
+    QComboBox *statusFilter;
+    QComboBox *sortOrder;
     QListWidget *list;
     QLabel *emptyLabel;
+    QList<Book> books;
     int listRequest = 0;
+    int renderRequest = 0;
 };
 
 class BookReader final : public QWidget {
@@ -50,6 +65,12 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
+    struct Bookmark {
+        int chapter;
+        int words;
+        bool operator==(const Bookmark &) const = default;
+    };
+
     void load(const Book &book);
     void selectChapter(int index, bool advanceBookmark = false);
     void syncChapterSelection();
@@ -60,9 +81,10 @@ private:
     void revealTextEntry();
     void extendReaderMenu(QMenu &menu, int clickedPosition);
     void clearTextSelection();
-    void setBookmark(int index);
+    void setBookmark(int index, int words);
     void updateBookmarkButton();
     void savePendingBookmark();
+    void finishClosePreparation();
 
     ApiClient &apiClient;
     int bookId;
@@ -81,12 +103,16 @@ private:
     int chapterTextStart = 0;
     int textEntriesRequest = 0;
     QList<TextEntry> textEntries;
+    QList<int> wordsBeforeChapter;
+    QList<int> wordStarts;
     std::optional<TextEntry> pendingTextEntry;
-    std::optional<int> pendingBookmark;
+    std::optional<Bookmark> pendingBookmark;
+    int bookmarkedWords = 0;
     bool loadingChapter = false;
     bool syncingChapterSelection = false;
     bool advanceBookmarkOnLoad = false;
     bool savingBookmark = false;
+    bool openingBook = true;
     QList<std::function<void()>> closeContinuations;
 };
 

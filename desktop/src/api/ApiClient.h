@@ -40,6 +40,7 @@
 class QJsonArray;
 class QJsonDocument;
 class QNetworkReply;
+struct EpubImport;
 
 class ApiClient : public QObject {
     Q_OBJECT
@@ -156,7 +157,8 @@ signals:
     void journalEntriesChanged();
     void expressionsChanged();
     void journalPromptAppearanceChanged();
-    void bookCreated();
+    void booksChanged();
+    void bookMetadataChanged(int id, const QString &title, const QString &author);
 
 public:
     using LoadFinished = std::function<void(bool)>;
@@ -324,9 +326,13 @@ public:
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
     void getBook(int id, QObject &context,
                  std::function<void(std::optional<Book>)> received);
-    void createBook(qint64 directoryId, const QString &title, const QString &author,
-                    bool hasCover, std::function<void()> rejected);
-    void updateBookChapter(int id, int chapterIndex, LoadFinished finished);
+    void createBook(qint64 directoryId, const EpubImport &book, std::function<void()> rejected);
+    void saveBookMetadata(const Book &book, LoadFinished finished);
+    void registerBookCover(int id, LoadFinished finished);
+    void recordBookOpened(int id);
+    void saveBookBookmark(int id, int chapterIndex, int progressWords, int wordCount, LoadFinished finished);
+    void markBookRead(int id, LoadFinished finished);
+    void deleteBook(int id, LoadFinished finished);
     void getFileRoots(QObject &context, std::function<void(std::vector<FileRoot>)> received);
     void getFileEntries(const FileLocation &location, QObject &context,
                         std::function<void(std::vector<FileEntry>)> received);

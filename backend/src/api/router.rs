@@ -109,8 +109,9 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
         .route("/books", get(book_handler::list).post(book_handler::create))
         .route(
             "/books/{id}",
-            get(book_handler::get).patch(book_handler::update_chapter),
+            get(book_handler::get).patch(book_handler::update).delete(book_handler::delete),
         )
+        .route("/books/{id}/progress", patch(book_handler::update_progress))
         .route(
             "/books/{id}/chapters/{chapter_index}/text-entries",
             get(text_entry_handler::get_chapter_entries),
