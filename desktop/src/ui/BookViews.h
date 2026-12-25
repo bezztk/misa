@@ -19,6 +19,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QMenu;
+class QResizeEvent;
 class QShowEvent;
 class QStackedLayout;
 class QTextCursor;
@@ -35,9 +36,13 @@ public:
 signals:
     void bookRequested(int id, const QString &title);
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     void refresh();
     void renderBooks();
+    void updateGridWidth();
     void showBookMenu(const QPoint &position);
     void editMetadata(const Book &book);
     void changeCover(const Book &book);
@@ -49,6 +54,7 @@ private:
     QComboBox *statusFilter;
     QComboBox *sortOrder;
     QListWidget *list;
+    QLabel *bookCount;
     QLabel *emptyLabel;
     QList<Book> books;
     int listRequest = 0;

@@ -11,6 +11,7 @@
 #include "TextCollectionView.h"
 #include "MediaImages.h"
 #include "Theme.h"
+#include "UiLocale.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
@@ -42,6 +43,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QScrollBar>
@@ -71,8 +73,13 @@
 namespace {
 constexpr int bookAuthorRole = Qt::UserRole + 1;
 constexpr int bookProgressRole = Qt::UserRole + 2;
+constexpr int bookStatusRole = Qt::UserRole + 3;
+constexpr int bookYearRole = Qt::UserRole + 4;
+constexpr int bookWordCountRole = Qt::UserRole + 5;
+constexpr int bookLastReadRole = Qt::UserRole + 6;
+constexpr int maxBookColumns = 6;
 constexpr CoverCardLayout bookCardLayout{
-    .imageSize = {200, 300}, .textHeight = 75, .twoLineTitle = true, .hoverOutline = true
+    .imageSize = {200, 300}, .textHeight = 93, .twoLineTitle = true, .hoverOutline = true
 };
 
 enum class BookStatus { All, Unread, Reading, Read };
@@ -104,6 +111,15 @@ struct ReaderChapter {
     int textStart = 0;
 };
 
+class BookGrid final : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+    QSize sizeHint() const override {
+        return {maximumWidth(), QListWidget::sizeHint().height()};
+    }
+};
+
 class BookCardDelegate final : public QStyledItemDelegate {
 public:
     explicit BookCardDelegate(QObject *parent)
@@ -115,19 +131,39 @@ public:
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const QPixmap cover = index.data(Qt::DecorationRole).value<QPixmap>();
-        paintCoverCard(*painter, option, cover, placeholder,
-            index.data(Qt::DisplayRole).toString(), index.data(bookAuthorRole).toString(), bookCardLayout);
-
-        const int percent = index.data(bookProgressRole).toInt();
         const QRect area = coverCardTextArea(option.rect.topLeft(), bookCardLayout);
-        const int y = area.top() + 52 + bookCardLayout.extraTitleHeight();
-        painter->save();
         QFont font = option.font;
         font.setPixelSize(Theme::metric("fontCaption"));
+        const QFontMetrics metrics(font);
+        QString caption = index.data(bookAuthorRole).toString();
+        const int year = index.data(bookYearRole).toInt();
+        if (year > 0) {
+            const QString yearText = QString::number(year);
+            if (caption.isEmpty()) {
+                caption = yearText;
+            } else {
+                const QString suffix = QStringLiteral(" · ") + yearText;
+                caption = metrics.elidedText(caption, Qt::ElideRight, area.width() - metrics.horizontalAdvance(suffix))
+                    + suffix;
+            }
+        }
+        paintCoverCard(*painter, option, cover, placeholder,
+            index.data(Qt::DisplayRole).toString(), caption, bookCardLayout);
+
+        const auto status = BookStatus(index.data(bookStatusRole).toInt());
+        QColor progressColor = Theme::color("statusIdle");
+        if (status == BookStatus::Reading) {
+            progressColor = Theme::color("statusInProgress");
+        } else if (status == BookStatus::Read) {
+            progressColor = Theme::color("statusCompleted");
+        }
+        const int percent = index.data(bookProgressRole).toInt();
+        const int y = area.top() + 52 + bookCardLayout.extraTitleHeight();
+        painter->save();
         painter->setFont(font);
-        painter->setPen(Theme::color("textSecondary"));
+        painter->setPen(progressColor);
         const QString label = QString("%1 %").arg(percent);
-        const int labelWidth = painter->fontMetrics().horizontalAdvance("100 %");
+        const int labelWidth = metrics.horizontalAdvance("100 %");
         painter->drawText(QRect(area.right() - labelWidth + 1, y - 5, labelWidth, 16),
             Qt::AlignVCenter | Qt::AlignRight, label);
         const QRect track(area.left(), y, area.width() - labelWidth - 8, 5);
@@ -137,8 +173,22 @@ public:
         if (percent > 0) {
             QRect fill = track;
             fill.setWidth(qMax(1, track.width() * percent / 100));
-            painter->setBrush(Theme::color("accent"));
+            painter->setBrush(progressColor);
             painter->drawRoundedRect(fill, 2, 2);
+        }
+
+        const QString words = index.data(bookWordCountRole).toString();
+        const QString lastRead = index.data(bookLastReadRole).toString();
+        const QRect metadataRow(area.left(), y + 10, area.width(), 16);
+        const int dateWidth = metrics.horizontalAdvance(lastRead);
+        const int wordsWidth = lastRead.isEmpty() ? metadataRow.width() : metadataRow.width() - dateWidth - 8;
+        painter->setPen(Theme::color("textSecondary"));
+        if (!words.isEmpty()) {
+            painter->drawText(QRect(metadataRow.topLeft(), QSize(wordsWidth, metadataRow.height())), coverCardTextFlags,
+                metrics.elidedText(words, Qt::ElideRight, wordsWidth));
+        }
+        if (!lastRead.isEmpty()) {
+            painter->drawText(metadataRow, Qt::AlignVCenter | Qt::AlignRight | Qt::TextSingleLine, lastRead);
         }
         painter->restore();
     }
@@ -537,6 +587,7 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     auto *layout = new QVBoxLayout(this);
     const int padding = Theme::metric("spaceLg");
     layout->setContentsMargins(padding, padding, padding, padding);
+    layout->setSpacing(0);
 
     auto *controls = new QHBoxLayout;
     search = addSearchField(*controls, "Nach Titel oder Autor suchen");
@@ -553,11 +604,16 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     sortOrder->addItem("Lesefortschritt", int(BookSort::Progress));
     sortOrder->addItem("Wortanzahl", int(BookSort::WordCount));
     layout->addLayout(controls);
+    layout->addSpacing(Theme::metric("spaceMd"));
+    bookCount = new QLabel(this);
+    bookCount->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
+    layout->addWidget(bookCount);
+    layout->addSpacing(Theme::metric("spaceLg"));
 
     emptyLabel = new QLabel(this);
     emptyLabel->hide();
     layout->addWidget(emptyLabel);
-    list = new QListWidget(this);
+    list = new BookGrid(this);
     list->setObjectName("coverCardGrid");
     list->setAccessibleName("Importierte Bücher");
     list->setViewMode(QListView::IconMode);
@@ -568,8 +624,10 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     list->setUniformItemSizes(true);
     list->setSelectionMode(QAbstractItemView::NoSelection);
     list->setGridSize(bookCardLayout.gridSize());
+    list->setFrameShape(QFrame::NoFrame);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setItemDelegate(new BookCardDelegate(list));
     list->setStyleSheet(Theme::style(Theme::mediaLibrary));
@@ -580,7 +638,8 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
         viewport->setCursor(Qt::PointingHandCursor);
     });
     connect(list, &QListWidget::viewportEntered, viewport, &QWidget::unsetCursor);
-    layout->addWidget(list, 1);
+    updateGridWidth();
+    layout->addWidget(list, 1, Qt::AlignHCenter);
 
     const auto openBook = [this](const QListWidgetItem *item) {
         emit bookRequested(item->data(Qt::UserRole).toInt(), item->text());
@@ -593,6 +652,21 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     connect(sortOrder, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
     connect(&apiClient, &ApiClient::booksChanged, this, &BooksView::refresh);
     refresh();
+}
+
+void BooksView::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    updateGridWidth();
+}
+
+void BooksView::updateGridWidth() {
+    const QMargins margins = layout()->contentsMargins();
+    const int available = contentsRect().width() - margins.left() - margins.right();
+    const int cellWidth = bookCardLayout.gridSize().width();
+    const int maxColumns = std::clamp(list->count(), 1, maxBookColumns);
+    // Icon mode compares the cell endpoint with the inclusive right edge of the viewport.
+    const int columns = std::clamp((available - 1) / cellWidth, 1, maxColumns);
+    list->setMaximumWidth(columns * cellWidth + 1);
 }
 
 void BooksView::refresh() {
@@ -653,6 +727,14 @@ void BooksView::renderBooks() {
 
     const int scroll = list->verticalScrollBar()->value();
     list->clear();
+    const auto &locale = germanUiLocale();
+    if (!query.isEmpty() || filter != BookStatus::All) {
+        const QString pattern = books.size() == 1 ? "%1 von %2 Buch" : "%1 von %2 Büchern";
+        bookCount->setText(pattern.arg(locale.toString(visible.size()), locale.toString(books.size())));
+    } else {
+        bookCount->setText(books.size() == 1 ? QStringLiteral("1 Buch")
+            : QString("%1 Bücher").arg(locale.toString(books.size())));
+    }
     emptyLabel->setText(books.isEmpty() ? "Noch keine Bücher importiert." : "Keine passenden Bücher gefunden.");
     emptyLabel->setVisible(visible.isEmpty());
     const QDir directory = booksDirectory();
@@ -661,7 +743,20 @@ void BooksView::renderBooks() {
         item->setData(Qt::UserRole, book->id);
         item->setData(bookAuthorRole, book->author);
         item->setData(bookProgressRole, book->progressPercent());
-        const QString details = QString("%1 % gelesen").arg(book->progressPercent());
+        item->setData(bookStatusRole, int(bookStatus(*book)));
+        item->setData(bookYearRole, book->publicationYear);
+        QString details = QString("%1 % gelesen").arg(book->progressPercent());
+        if (book->wordCount >= 0) {
+            const QString words = book->wordCount == 1 ? QStringLiteral("1 Wort")
+                : QString("%1 Wörter").arg(locale.toString(book->wordCount));
+            item->setData(bookWordCountRole, words);
+            details += '\n' + words;
+        }
+        if (book->lastReadAt.isValid()) {
+            const QString date = book->lastReadAt.toLocalTime().toString("dd.MM.yyyy");
+            item->setData(bookLastReadRole, date);
+            details += "\nZuletzt gelesen am " + date;
+        }
         item->setToolTip(book->author.isEmpty() ? book->title + '\n' + details
                                               : book->title + '\n' + book->author + '\n' + details);
         item->setData(Qt::AccessibleDescriptionRole, details);
@@ -674,6 +769,8 @@ void BooksView::renderBooks() {
                 });
         }
     }
+    updateGridWidth();
+    layout()->activate();
     list->doItemsLayout();
     list->verticalScrollBar()->setValue(scroll);
 }
