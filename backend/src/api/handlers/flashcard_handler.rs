@@ -86,6 +86,9 @@ pub async fn update_flashcard_field(
         FlashcardField::RetentionClass => FlashcardFieldUpdate::RetentionClass(
             serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
         ),
+        FlashcardField::DomainNode => FlashcardFieldUpdate::DomainNode(
+            serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
+        ),
     };
 
     match flashcard_repository::update_flashcard_field(&pool, id, update).await {

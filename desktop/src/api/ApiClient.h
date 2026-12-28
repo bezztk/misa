@@ -28,6 +28,7 @@
 #include "../models/Source.h"
 #include "../models/ShortTermLearning.h"
 #include "../models/Product.h"
+#include <QHash>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QNetworkAccessManager>
@@ -353,7 +354,7 @@ public:
     void getAllFlashcards(QObject &context, std::function<void(std::vector<Flashcard>)> received);
     void createFlashcard(std::optional<int> nodeId, const QString& front, const QString& back);
     void updateFlashcardField(std::optional<int> nodeId, int id, FlashcardField field,
-                              const QJsonValue& value);
+                              const QJsonValue& value, std::optional<int> otherNodeId = std::nullopt);
     void deleteFlashcard(std::optional<int> nodeId, int id);
     void getShortTermLearningSets(QObject &context,
         std::function<void(std::optional<std::vector<ShortTermLearningSet>>)> received);
@@ -374,6 +375,9 @@ public:
     void linkNodeSource(int nodeId, int sourceId);
     void unlinkNodeSource(int nodeId, int sourceId);
     void getDomainTree(LoadFinished finished = {});
+    void getDomainTree(QObject &context,
+                       std::function<void(const std::vector<MetadataItem> &, const std::vector<DomainNode> &)> received,
+                       LoadFinished finished = {});
     void updateDomain(int id, const std::optional<QString>& color, const IconAppearance &icon);
     void createDomainNode(int parentId, const QString& name);
     void createRootDomainNode(std::optional<int> domainId, const QString& name);
@@ -460,7 +464,7 @@ private:
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     void requestFlashcards(const QString &path, QObject &context,
                            std::function<void(std::vector<Flashcard>)> received);
-    void notifyFlashcardsChanged(std::optional<int> nodeId);
+    void notifyFlashcardsChanged(std::optional<int> nodeId, std::optional<int> otherNodeId = std::nullopt);
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);
     void getShoppingData(const QString &path, QObject &context,
@@ -487,6 +491,8 @@ private:
                        std::function<void(int, bool)> finished);
 
     QNetworkAccessManager manager;
+    QHash<int, quint64> nodeFlashcardLoads;
+    quint64 nodeFlashcardLoadSequence = 0;
     struct PendingPlaybackEvent {
         QJsonObject payload;
         int reservedId = 0;

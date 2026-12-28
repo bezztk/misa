@@ -24,6 +24,7 @@
 namespace {
 
 constexpr int retentionTextRole = Qt::UserRole + 1;
+constexpr int documentNameRole = Qt::UserRole + 2;
 constexpr int rowHeight = 34;
 
 class FlashcardRowDelegate final : public QStyledItemDelegate {
@@ -50,9 +51,40 @@ public:
 
         painter->setFont(option.font);
         painter->setPen(option.palette.text().color());
-        const QString front = option.fontMetrics.elidedText(index.data().toString(), Qt::ElideRight, frontBounds.width());
-        painter->drawText(frontBounds, Qt::AlignLeft | Qt::AlignVCenter, front);
         painter->drawText(textBounds, Qt::AlignRight | Qt::AlignVCenter, retention);
+
+        const QString frontText = index.data().toString();
+        const QString documentName = index.data(documentNameRole).toString();
+        const auto &metrics = option.fontMetrics;
+        const int gap = Theme::metric("spaceSm");
+        const int padding = Theme::metric("spaceXs");
+        const int ellipsisWidth = metrics.horizontalAdvance(u'…');
+        int tagWidth = 0;
+        const int maxFrontWidth = frontBounds.width() - gap - ellipsisWidth - 2 * padding;
+        if (!documentName.isEmpty() && maxFrontWidth >= ellipsisWidth) {
+            const int minFrontWidth = std::min({metrics.horizontalAdvance(frontText), frontBounds.width() / 2, maxFrontWidth});
+            const int available = frontBounds.width() - minFrontWidth - gap - 2 * padding;
+            tagWidth = qMin(available, metrics.horizontalAdvance(documentName)) + 2 * padding;
+            frontBounds.setWidth(frontBounds.width() - tagWidth - gap);
+        }
+
+        const QString front = metrics.elidedText(frontText, Qt::ElideRight, frontBounds.width());
+        painter->drawText(frontBounds, Qt::AlignLeft | Qt::AlignVCenter, front);
+        if (tagWidth > 0) {
+            const int height = qMin(option.rect.height(), metrics.height() + padding);
+            const QRect tag(
+                frontBounds.left() + metrics.horizontalAdvance(front) + gap,
+                option.rect.top() + (option.rect.height() - height) / 2, tagWidth, height
+            );
+            const int radius = Theme::metric("radiusMd");
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(Theme::color("surfaceInput"));
+            painter->drawRoundedRect(tag, radius, radius);
+            painter->setPen(Theme::color("textSecondary"));
+            const QString label = metrics.elidedText(documentName, Qt::ElideRight, tagWidth - 2 * padding);
+            painter->drawText(tag, Qt::AlignCenter, label);
+        }
         painter->restore();
     }
 };
@@ -95,8 +127,15 @@ FlashcardListView::FlashcardListView(ApiClient &apiClient, QWidget *parent)
     connect(search, &QLineEdit::textChanged, this, &FlashcardListView::applyFilters);
     connect(assignment, &QComboBox::currentIndexChanged, this, &FlashcardListView::applyFilters);
     connect(retentionFilter, &QComboBox::currentIndexChanged, this, &FlashcardListView::applyFilters);
-    connect(&apiClient, &ApiClient::flashcardsChanged, this, [this] {
+    const auto reloadIfVisible = [this] {
         if (isVisible()) reload();
+    };
+    connect(&apiClient, &ApiClient::flashcardsChanged, this, reloadIfVisible);
+    connect(&apiClient, &ApiClient::documentCreated, this, reloadIfVisible);
+    connect(&apiClient, &ApiClient::documentDeleted, this, reloadIfVisible);
+    connect(&apiClient, &ApiClient::domainNodeDeleted, this, reloadIfVisible);
+    connect(&apiClient, &ApiClient::domainNodeFieldUpdated, this, [reloadIfVisible](int, const DomainNodeField field) {
+        if (field == DomainNodeField::Name) reloadIfVisible();
     });
     connect(&apiClient, &ApiClient::metadataReceived, this, [this] {
         refreshRetentionFilter();
@@ -137,6 +176,7 @@ void FlashcardListView::renderCards() {
     const auto &levels = apiClient.metadata().flashcardRetentionClasses;
     const auto metrics = list->fontMetrics();
     int widestRetention = 0;
+    bool hasDocumentTags = false;
     for (int row = 0; row < count; ++row) {
         const auto &card = cards[row];
         auto *item = list->item(row);
@@ -144,13 +184,20 @@ void FlashcardListView::renderCards() {
         item->setText(card.front.simplified());
         const auto level = std::ranges::find(levels, card.retentionClassId, &FlashcardRetentionClass::id);
         const QString retention = level != levels.end() ? formatFlashcardRetention(*level) : QString{};
+        const QString documentName = card.documentName.simplified();
+        hasDocumentTags = hasDocumentTags || !documentName.isEmpty();
         item->setData(retentionTextRole, retention);
-        item->setData(Qt::AccessibleDescriptionRole, retention);
+        item->setData(documentNameRole, documentName);
+        item->setData(Qt::AccessibleDescriptionRole, documentName.isEmpty() || retention.isEmpty()
+            ? documentName + retention : documentName + ", " + retention);
+        item->setToolTip(documentName.isEmpty() ? QString{} : QStringLiteral("<qt>%1</qt>").arg(documentName.toHtmlEscaped()));
         widestRetention = qMax(widestRetention, metrics.horizontalAdvance(retention));
     }
 
     const int scrollbar = list->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, list);
-    list->setMinimumWidth(widestRetention + metrics.horizontalAdvance(u'…') + 3 * Theme::metric("spaceMd") + scrollbar);
+    const int ellipsisWidth = metrics.horizontalAdvance(u'…');
+    const int tagSpace = hasDocumentTags ? ellipsisWidth + Theme::metric("spaceSm") + 2 * Theme::metric("spaceXs") : 0;
+    list->setMinimumWidth(widestRetention + ellipsisWidth + tagSpace + 3 * Theme::metric("spaceMd") + scrollbar);
     applyFilters();
 }
 

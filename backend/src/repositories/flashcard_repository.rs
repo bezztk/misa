@@ -49,9 +49,12 @@ pub async fn create_flashcard(
 
 pub async fn get_all_flashcards(pool: &PgPool) -> Result<Vec<FlashcardListItem>, sqlx::Error> {
     sqlx::query_as::<_, FlashcardListItem>(
-        "SELECT entity_id AS id, domain_node_id, front, back, retention_class_id
-         FROM flashcards
-         ORDER BY entity_id",
+        "SELECT f.entity_id AS id, f.domain_node_id, n.name AS document_name,
+                f.front, f.back, f.retention_class_id
+         FROM flashcards f
+         LEFT JOIN documents d ON d.domain_node_id = f.domain_node_id
+         LEFT JOIN knowledge_nodes n ON n.entity_id = d.domain_node_id
+         ORDER BY f.entity_id",
     )
     .fetch_all(pool)
     .await
@@ -140,6 +143,20 @@ pub async fn update_flashcard_field(
                     .bind(class_id)
                     .execute(&mut *transaction)
                     .await?;
+            transaction.commit().await?;
+            return Ok(result.rows_affected() > 0);
+        }
+        FlashcardFieldUpdate::DomainNode(node_id) => {
+            let result = sqlx::query(
+                "UPDATE flashcards SET domain_node_id = $2
+                 WHERE entity_id = $1 AND ($2 IS NULL OR EXISTS (
+                     SELECT 1 FROM documents WHERE domain_node_id = $2
+                 ))",
+            )
+            .bind(id)
+            .bind(node_id)
+            .execute(&mut *transaction)
+            .await?;
             transaction.commit().await?;
             return Ok(result.rows_affected() > 0);
         }

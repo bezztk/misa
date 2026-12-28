@@ -258,8 +258,12 @@ static DomainNode parseDomainNode(const QJsonObject &object) {
 }
 
 void ApiClient::getNodeFlashcards(const int nodeId) {
+    const quint64 sequence = ++nodeFlashcardLoadSequence;
+    nodeFlashcardLoads.insert(nodeId, sequence);
     requestFlashcards(QString("/domain-nodes/%1/flashcards").arg(nodeId), *this,
-                      [this, nodeId](const std::vector<Flashcard> &flashcards) {
+                      [this, nodeId, sequence](const std::vector<Flashcard> &flashcards) {
+                          if (nodeFlashcardLoads.value(nodeId) != sequence) return;
+                          nodeFlashcardLoads.remove(nodeId);
                           emit nodeFlashcardsReceived(nodeId, flashcards);
                       });
 }
@@ -293,15 +297,17 @@ void ApiClient::requestFlashcards(
                 .back = object["back"].toString(),
                 .retentionClassId = object["retention_class_id"].toInt(),
                 .comments = parseComments(object["comments"].toArray()),
-                .domainNodeId = nodeId.isDouble() ? std::optional(nodeId.toInt()) : std::nullopt
+                .domainNodeId = nodeId.isDouble() ? std::optional(nodeId.toInt()) : std::nullopt,
+                .documentName = object["document_name"].toString()
             });
         }
         received(std::move(flashcards));
     });
 }
 
-void ApiClient::notifyFlashcardsChanged(const std::optional<int> nodeId) {
+void ApiClient::notifyFlashcardsChanged(const std::optional<int> nodeId, const std::optional<int> otherNodeId) {
     if (nodeId) emit nodeFlashcardsChanged(*nodeId);
+    if (otherNodeId && otherNodeId != nodeId) emit nodeFlashcardsChanged(*otherNodeId);
     emit flashcardsChanged();
 }
 
@@ -322,12 +328,13 @@ void ApiClient::updateFlashcardField(
     const std::optional<int> nodeId,
     const int id,
     const FlashcardField field,
-    const QJsonValue &value
+    const QJsonValue &value,
+    const std::optional<int> otherNodeId
 ) {
     const QString path = QString("/flashcards/%1/fields/%2").arg(id).arg(static_cast<int>(field));
     sendChange(path, "PATCH", {{"value", value}}, &ApiClient::flashcardUpdated,
-               [this, nodeId](const bool success) {
-                   if (success) notifyFlashcardsChanged(nodeId);
+               [this, nodeId, otherNodeId](const bool success) {
+                   if (success) notifyFlashcardsChanged(nodeId, otherNodeId);
                });
 }
 
@@ -508,15 +515,25 @@ void ApiClient::getEntityFieldVersions(const int entityId) {
 }
 
 void ApiClient::getDomainTree(LoadFinished finished) {
+    getDomainTree(*this, [this](const std::vector<MetadataItem> &domains, const std::vector<DomainNode> &nodes) {
+        emit domainTreeReceived(domains, nodes);
+    }, std::move(finished));
+}
+
+void ApiClient::getDomainTree(
+    QObject &context,
+    std::function<void(const std::vector<MetadataItem> &, const std::vector<DomainNode> &)> received,
+    LoadFinished finished
+) {
     auto *reply = getData("/domain-tree", finished);
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, finished = std::move(finished)] {
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received), finished = std::move(finished)] {
         QJsonDocument response;
         if (!readJson(reply, "Knowledge Domains laden", response) || !response.isObject()) {
             if (!finished && !response.isNull() && !response.isObject()) {
                 emit requestFailed("Knowledge Domains laden: Unerwartetes Datenformat");
             }
-            reply->deleteLater();
             if (finished) finished(false);
             return;
         }
@@ -529,8 +546,7 @@ void ApiClient::getDomainTree(LoadFinished finished) {
             nodes.push_back(parseDomainNode(value.toObject()));
         }
 
-        emit domainTreeReceived(domains, nodes);
-        reply->deleteLater();
+        received(domains, nodes);
         if (finished) finished(true);
     });
 }

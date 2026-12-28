@@ -2334,6 +2334,7 @@ void DomainView::updateCurrentTaskCount() {
 
 void DomainView::updateFlashcardCount(const int nodeId, const int count) {
     QStandardItem *item = findDomainNodeItem(nodeId);
+    if (!item) return;
     item->setData(count, FLASHCARD_COUNT_ROLE);
     refreshDomainNodeText(item);
 }
