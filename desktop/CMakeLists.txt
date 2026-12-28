@@ -67,6 +67,8 @@ add_executable(desktop
         src/ui/FlowLayout.h
         src/ui/MainWindow.cpp
         src/ui/MainWindow.h
+        src/ui/StartupView.cpp
+        src/ui/StartupView.h
         src/ui/ChromeBar.cpp
         src/ui/ChromeBar.h
         src/ui/SpeechController.cpp
@@ -299,6 +301,11 @@ if (WIN32)
             VERBATIM
     )
 endif()
+
+qt_add_resources(desktop "startup_audio"
+        PREFIX "/"
+        FILES assets/love-death-robots-intro-abschnitt.wav
+)
 
 qt_add_resources(desktop "icons"
         PREFIX "/"

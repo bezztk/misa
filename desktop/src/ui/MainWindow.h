@@ -2,18 +2,16 @@
 #define DESKTOP_MAINWINDOW_H
 
 #include <QMainWindow>
-#include <QStringList>
 #include "../api/ApiClient.h"
 #include "SpeechController.h"
 
 class QCloseEvent;
 class QLabel;
-class QProgressBar;
-class QPushButton;
 class QResizeEvent;
-class QStackedWidget;
+class QStackedLayout;
 class QTimer;
 class ChromeBar;
+class StartupView;
 class WorkspaceManager;
 class TaskView;
 class PersonView;
@@ -47,11 +45,10 @@ protected:
 #endif
 
 private:
-    QWidget *createStartupPage();
     void startStartup();
     void checkStartupServer();
     void loadStartupData();
-    void finishStartupRequest(const QString &name, bool loaded);
+    void finishStartupRequest(int step, bool loaded);
     void showToast(const QString &message);
     void positionToast();
     TaskView *openTasks();
@@ -81,16 +78,12 @@ private:
     ApiClient apiClient;
     SpeechController speech;
     ChromeBar *chromeBar = nullptr;
-    QStackedWidget *pages;
+    QStackedLayout *pages;
     QWidget *workspacePage;
-    QLabel *startupConnection;
-    QLabel *startupDetails;
-    QLabel *startupError;
-    QProgressBar *startupProgress;
-    QPushButton *startupRetry;
-    QStringList startupMessages;
-    QStringList startupFailures;
+    StartupView *startupView;
     int startupPending = 0;
+    bool startupFailed = false;
+    bool startupQuoteRequested = false;
     WorkspaceManager *workspaceManager;
     QLabel *toastLabel;
     QTimer *toastTimer;

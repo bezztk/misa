@@ -18,6 +18,7 @@
 #include "ShoppingView.h"
 #include "ShortTermLearningView.h"
 #include "SourceView.h"
+#include "StartupView.h"
 #include "TextCollectionView.h"
 #include "JournalView.h"
 #include "LanguageView.h"
@@ -36,9 +37,9 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPointer>
-#include <QProgressBar>
-#include <QPushButton>
+#include <QRandomGenerator>
 #include <QResizeEvent>
+#include <QStackedLayout>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTimer>
@@ -64,6 +65,7 @@ constexpr std::array startupRequests{
     StartupRequest{"RSS-Einträge", &ApiClient::getRssEntries},
     StartupRequest{"Routine-Ausführungen", &ApiClient::generateRoutineExecutions},
 };
+static_assert(startupRequests.size() + 1 == StartupView::stepCount);
 }
 
 class LearningArea final : public QWidget {
@@ -133,11 +135,28 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     setWindowTitle("Misa");
     resize(1600, 900);
 
-    pages = new QStackedWidget(this);
-    pages->addWidget(createStartupPage());
-    workspacePage = new QWidget(pages);
+    auto *body = new QWidget(this);
+    pages = new QStackedLayout(body);
+    pages->setContentsMargins(0, 0, 0, 0);
+    std::array<QString, StartupView::stepCount> stepNames;
+    stepNames[0] = "Serververbindung";
+    for (int i = 1; i < StartupView::stepCount; ++i) {
+        stepNames[i] = QString::fromUtf8(startupRequests[i - 1].name);
+    }
+    startupView = new StartupView(stepNames, body);
+    pages->addWidget(startupView);
+    workspacePage = new QWidget(body);
     pages->addWidget(workspacePage);
-    setCentralWidget(pages);
+    setCentralWidget(body);
+    connect(startupView, &StartupView::retryRequested, this, &MainWindow::startStartup);
+    connect(startupView, &StartupView::workspaceTransitionStarted, this, [this] {
+        pages->setStackingMode(QStackedLayout::StackAll);
+        startupView->raise();
+    });
+    connect(startupView, &StartupView::finished, this, [this] {
+        pages->setCurrentWidget(workspacePage);
+        pages->setStackingMode(QStackedLayout::StackOne);
+    });
 
     chromeBar = new ChromeBar(this);
     setMenuWidget(chromeBar);
@@ -154,7 +173,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     chromeBar->addControl(sidebarToggle);
     chromeBar->addSpeechControls(speech);
     sidebarToggle->hide();
-    connect(pages, &QStackedWidget::currentChanged, sidebarToggle,
+    connect(pages, &QStackedLayout::currentChanged, sidebarToggle,
             [this, sidebarToggle] { sidebarToggle->setVisible(pages->currentWidget() == workspacePage); });
 
     auto *bodyLayout = new QHBoxLayout(workspacePage);
@@ -408,112 +427,69 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             [this](const Document &) { showToast("Aufschrieb erstellt"); });
 
     openTasks();
-    QTimer::singleShot(0, this, &MainWindow::startStartup);
-}
-
-QWidget *MainWindow::createStartupPage() {
-    auto *page = new QWidget(pages);
-    auto *layout = new QVBoxLayout(page);
-    auto *panel = new QWidget(page);
-    panel->setFixedWidth(Theme::metric("dialogMinWidth"));
-    auto *content = new QVBoxLayout(panel);
-    content->setSpacing(Theme::metric("spaceMd"));
-
-    startupProgress = new QProgressBar(panel);
-    startupProgress->setAccessibleName("Startfortschritt");
-    startupProgress->setTextVisible(false);
-    startupProgress->setRange(0, 0);
-    content->addWidget(startupProgress);
-
-    startupConnection = new QLabel("Verbindung zum Server wird geprüft …", panel);
-    content->addWidget(startupConnection);
-
-    startupDetails = new QLabel(panel);
-    startupDetails->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    startupDetails->setMinimumHeight(static_cast<int>(startupRequests.size()) * startupDetails->fontMetrics().lineSpacing());
-    content->addWidget(startupDetails);
-
-    startupError = new QLabel(panel);
-    startupError->setWordWrap(true);
-    auto errorPalette = startupError->palette();
-    errorPalette.setColor(QPalette::WindowText, Theme::color("error"));
-    startupError->setPalette(errorPalette);
-    startupError->hide();
-    content->addWidget(startupError);
-
-    startupRetry = new QPushButton("Erneut versuchen", panel);
-    startupRetry->hide();
-    content->addWidget(startupRetry, 0, Qt::AlignLeft);
-    connect(startupRetry, &QPushButton::clicked, this, &MainWindow::startStartup);
-
-    layout->addWidget(panel, 0, Qt::AlignCenter);
-    return page;
+    QTimer::singleShot(0, this, [this] {
+        startupView->start();
+        startStartup();
+    });
 }
 
 void MainWindow::startStartup() {
-    startupMessages.clear();
-    startupFailures.clear();
-    startupDetails->clear();
-    startupError->hide();
-    startupRetry->hide();
-    startupProgress->setRange(0, 0);
-    startupProgress->show();
-    startupConnection->setText("Verbindung zum Server wird geprüft …");
-    startupConnection->setPalette(palette());
+    startupFailed = false;
+    startupView->resetSteps();
+    startupView->setStepState(0, StartupView::StepState::Loading);
     checkStartupServer();
 }
 
 void MainWindow::checkStartupServer() {
     apiClient.checkServer([this](const bool reachable) {
         if (!reachable) {
-            startupConnection->setText("Warte auf Server …");
+            startupView->setStepState(0, StartupView::StepState::WaitingForServer);
             QTimer::singleShot(1000, this, &MainWindow::checkStartupServer);
             return;
         }
 
-        startupConnection->setText("✓ Server erreichbar");
-        auto connectedPalette = startupConnection->palette();
-        connectedPalette.setColor(QPalette::WindowText, Theme::color("success"));
-        startupConnection->setPalette(connectedPalette);
+        startupView->setStepState(0, StartupView::StepState::Complete);
         loadStartupData();
     });
 }
 
 void MainWindow::loadStartupData() {
+    if (!startupQuoteRequested) {
+        startupQuoteRequested = true;
+        apiClient.getTextEntries([this](const std::vector<TextEntry> &entries) {
+            std::vector<const TextEntry *> quotes;
+            for (const auto &entry : entries) {
+                if (entry.kind == TextEntryKind::Quote && !entry.content.trimmed().isEmpty()) {
+                    quotes.push_back(&entry);
+                }
+            }
+            if (!quotes.empty()) {
+                const auto &entry = *quotes[QRandomGenerator::global()->bounded(static_cast<int>(quotes.size()))];
+                startupView->setQuote(entry.content.trimmed(), entry.author.trimmed());
+            }
+        });
+    }
+
     startupPending = static_cast<int>(startupRequests.size());
-    startupProgress->setRange(0, startupPending);
-    startupProgress->setValue(0);
-    for (const auto &request : startupRequests) {
-        (apiClient.*request.load)([this, name = QString::fromUtf8(request.name)](const bool loaded) {
-            finishStartupRequest(name, loaded);
+    for (int step = 1; step < StartupView::stepCount; ++step) {
+        startupView->setStepState(step, StartupView::StepState::Loading);
+        (apiClient.*startupRequests[step - 1].load)([this, step](const bool loaded) {
+            finishStartupRequest(step, loaded);
         });
     }
 }
 
-void MainWindow::finishStartupRequest(const QString &name, const bool loaded) {
-    if (loaded) {
-        startupMessages.append(name + " geladen");
-        startupDetails->setText(startupMessages.join('\n'));
-    } else {
-        startupFailures.append(name);
-        startupError->setText("Laden fehlgeschlagen · " + startupFailures.join(", "));
-        startupError->show();
-    }
-
-    --startupPending;
-    startupProgress->setValue(startupProgress->maximum() - startupPending);
-    if (startupPending != 0) {
-        return;
-    }
-    if (!startupFailures.isEmpty()) {
-        startupProgress->hide();
-        startupRetry->show();
-        startupRetry->setFocus();
+void MainWindow::finishStartupRequest(const int step, const bool loaded) {
+    startupView->setStepState(step, loaded ? StartupView::StepState::Complete : StartupView::StepState::Failed);
+    startupFailed = startupFailed || !loaded;
+    if (--startupPending != 0) return;
+    if (startupFailed) {
+        startupView->showRetry();
         return;
     }
 
     startupComplete = true;
-    pages->setCurrentWidget(workspacePage);
+    startupView->setReady();
     apiClient.getCalendarEntries();
     apiClient.refreshAllRssFeeds([this](const bool refreshed) {
         if (refreshed) {

@@ -256,7 +256,7 @@ public:
     void getSourceCategories();
     void saveSourceCategory(int id, const QString &name);
     void deleteSourceCategory(int id);
-    void getTextEntries();
+    void getTextEntries(std::function<void(const std::vector<TextEntry> &)> received = {});
     void getChapterTextEntries(int bookId, int chapterIndex, QObject &context,
                                std::function<void(QList<TextEntry>)> received);
     void getTextCategories(QObject &context, std::function<void(std::vector<TextCategory>)> received);

@@ -52,9 +52,9 @@ QString textEntryKindValue(const TextEntryKind kind) {
 }
 }
 
-void ApiClient::getTextEntries() {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(PATH_TEXT_ENTRIES)));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+void ApiClient::getTextEntries(std::function<void(const std::vector<TextEntry> &)> received) {
+    auto *reply = getData(PATH_TEXT_ENTRIES, static_cast<bool>(received));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, received = std::move(received)] {
         QJsonDocument response;
         if (readJson(reply, "Textsammlung laden", response) && response.isObject()) {
             const QJsonObject collection = response.object();
@@ -62,7 +62,11 @@ void ApiClient::getTextEntries() {
             for (const QJsonValue &value : collection["entries"].toArray()) {
                 entries.push_back(textEntryFromJson(value.toObject()));
             }
-            emit textEntriesReceived(entries, textCategoriesFromJson(collection["categories"].toArray()));
+            if (received) {
+                received(entries);
+            } else {
+                emit textEntriesReceived(entries, textCategoriesFromJson(collection["categories"].toArray()));
+            }
         }
         reply->deleteLater();
     });
