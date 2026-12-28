@@ -314,7 +314,6 @@ public:
     void getFitnessExercise(int entityId, QObject &context,
                             std::function<void(std::optional<FitnessExerciseDetails>)> received);
     void getMediaAssetBytes(int assetId, QObject &context, std::function<void(QByteArray)> received);
-    void getExpression(int id, QObject &context, std::function<void(std::optional<Expression>)> received);
     void saveLanguageContext(int id, const QString &name);
     void deleteLanguageContext(int id);
     void saveMeaning(int id, int contextId, const QString &title);

@@ -1,7 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::language::{
     Expression, ExpressionAssignment, ExpressionDetails, ExpressionInput, LanguageContextInput,
-    LanguageData, MeaningInput, WORD_EXPRESSION_TYPE_ID,
+    LanguageData, MeaningInput,
 };
 use crate::repositories::language_repository;
 use axum::Json;
@@ -158,41 +158,14 @@ async fn save_expression(
         }
     }
 
-    if fields.expression_type_id == WORD_EXPRESSION_TYPE_ID {
-        if fields.part_of_speech_id.is_none() {
-            return Err(ApiError::BadRequest);
-        }
-    } else {
-        fields.part_of_speech_id = None;
-    }
-
-    trim_optional(&mut fields.explanation);
-    for (content, example, missing_translation) in [
-        (
-            &mut fields.de_content,
-            &mut fields.de_example_sentence,
-            &mut fields.de_no_direct_translation,
-        ),
-        (
-            &mut fields.en_content,
-            &mut fields.en_example_sentence,
-            &mut fields.en_no_direct_translation,
-        ),
-        (
-            &mut fields.tr_content,
-            &mut fields.tr_example_sentence,
-            &mut fields.tr_no_direct_translation,
-        ),
-    ] {
-        trim_optional(content);
-        trim_optional(example);
-        if content.is_some() {
-            *missing_translation = false;
-        }
-    }
-    if fields.de_content.is_none() && fields.en_content.is_none() && fields.tr_content.is_none() {
+    fields.content = fields.content.trim().to_owned();
+    if fields.content.is_empty() {
         return Err(ApiError::BadRequest);
     }
+    fields.english_variant = fields.english_variant.take().and_then(|text| {
+        let trimmed = text.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    });
 
     language_repository::save_expression(pool, id, &input)
         .await
@@ -206,13 +179,6 @@ fn reference_error(error: sqlx::Error) -> ApiError {
         sqlx::Error::Database(error) if error.is_foreign_key_violation() => ApiError::BadRequest,
         error => error.into(),
     }
-}
-
-fn trim_optional(value: &mut Option<String>) {
-    *value = value.take().and_then(|text| {
-        let trimmed = text.trim();
-        (!trimmed.is_empty()).then(|| trimmed.to_owned())
-    });
 }
 
 fn change_status(changed: bool) -> ApiResult<StatusCode> {

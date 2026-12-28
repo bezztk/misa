@@ -24,28 +24,6 @@ QJsonValue nullableText(const QString &text) {
 QJsonValue nullableId(const int id) {
     return id == 0 ? QJsonValue::Null : QJsonValue(id);
 }
-
-Expression parseExpression(const QJsonObject &item) {
-    Expression expression{
-        .id = item["id"].toInt(),
-        .meaningId = item["meaning_id"].toInt(),
-        .expressionTypeId = item["expression_type_id"].toInt(),
-        .partOfSpeechId = item["part_of_speech_id"].toInt(),
-        .explanation = item["explanation"].toString(),
-        .translations = {}
-    };
-    for (std::size_t index = 0; index < expression.translations.size(); ++index) {
-        const auto prefix = QString::fromLatin1(expressionLanguages[index].code) + '_';
-        expression.translations[index] = {
-            .content = item[prefix + "content"].toString(),
-            .exampleSentence = item[prefix + "example_sentence"].toString(),
-            .noDirectTranslation = item[prefix + "no_direct_translation"].toBool(),
-            .usageGoalId = item[prefix + "usage_goal_id"].toInt(),
-            .isFavorite = item[prefix + "is_favorite"].toBool()
-        };
-    }
-    return expression;
-}
 }
 
 void ApiClient::getLanguageData(QObject &context, std::function<void(std::optional<LanguageData>)> received) {
@@ -59,8 +37,6 @@ void ApiClient::getLanguageData(QObject &context, std::function<void(std::option
         }
         const auto data = response.object();
         LanguageData result;
-        result.expressionTypes = parseOptions(data["expression_types"].toArray());
-        result.partsOfSpeech = parseOptions(data["parts_of_speech"].toArray());
         result.usageGoals = parseOptions(data["usage_goals"].toArray());
 
         for (const auto &value : data["contexts"].toArray()) {
@@ -73,64 +49,29 @@ void ApiClient::getLanguageData(QObject &context, std::function<void(std::option
         }
         for (const auto &value : data["expressions"].toArray()) {
             const auto item = value.toObject();
-            ExpressionRow expression{
+            result.expressions.push_back({
                 .id = item["id"].toInt(),
                 .meaningId = item["meaning_id"].toInt(),
-                .expressionTypeId = item["expression_type_id"].toInt(),
-                .partOfSpeechId = item["part_of_speech_id"].toInt(),
-                .hasExplanation = item["has_explanation"].toBool(),
-                .translations = {}
-            };
-            for (std::size_t index = 0; index < expression.translations.size(); ++index) {
-                const auto prefix = QString::fromLatin1(expressionLanguages[index].code) + '_';
-                expression.translations[index] = {
-                    .content = item[prefix + "content"].toString(),
-                    .noDirectTranslation = item[prefix + "no_direct_translation"].toBool(),
-                    .usageGoalId = item[prefix + "usage_goal_id"].toInt(),
-                    .isFavorite = item[prefix + "is_favorite"].toBool(),
-                    .hasExampleSentence = item[prefix + "has_example_sentence"].toBool()
-                };
-            }
-            result.expressions.push_back(std::move(expression));
+                .content = item["content"].toString(),
+                .englishVariant = item["english_variant"].toString(),
+                .usageGoalId = item["usage_goal_id"].toInt()
+            });
         }
         received(std::move(result));
-    });
-}
-
-void ApiClient::getExpression(const int id, QObject &context,
-                              std::function<void(std::optional<Expression>)> received) {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(QString("%1/%2").arg(PATH_EXPRESSIONS).arg(id))));
-    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
-        QJsonDocument response;
-        if (!readJson(reply, "Ausdruck laden", response) || !response.isObject()) {
-            received(std::nullopt);
-            return;
-        }
-        received(parseExpression(response.object()));
     });
 }
 
 void ApiClient::saveExpression(const Expression &expression, const QString &newMeaningTitle,
                                const int newMeaningContextId,
                                std::function<void(bool)> finished) {
-    QJsonObject body{
+    const QJsonObject body{
         {"meaning_id", nullableId(expression.meaningId)},
         {"new_meaning_title", nullableText(newMeaningTitle)},
         {"new_meaning_context_id", nullableId(newMeaningContextId)},
-        {"expression_type_id", expression.expressionTypeId},
-        {"part_of_speech_id", nullableId(expression.partOfSpeechId)},
-        {"explanation", nullableText(expression.explanation)}
+        {"content", expression.content},
+        {"english_variant", nullableText(expression.englishVariant)},
+        {"usage_goal_id", expression.usageGoalId}
     };
-    for (std::size_t index = 0; index < expression.translations.size(); ++index) {
-        const auto &translation = expression.translations[index];
-        const auto prefix = QString::fromLatin1(expressionLanguages[index].code) + '_';
-        body.insert(prefix + "content", nullableText(translation.content));
-        body.insert(prefix + "example_sentence", nullableText(translation.exampleSentence));
-        body.insert(prefix + "no_direct_translation", translation.noDirectTranslation);
-        body.insert(prefix + "usage_goal_id", translation.usageGoalId);
-        body.insert(prefix + "is_favorite", translation.isFavorite);
-    }
     if (expression.id == 0) {
         sendChange(PATH_EXPRESSIONS, "POST", body, &ApiClient::expressionsChanged, std::move(finished));
     } else {

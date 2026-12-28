@@ -7,7 +7,6 @@
 #include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -19,38 +18,28 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
-#include <QPainter>
-#include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QScrollBar>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QStringList>
-#include <QStyledItemDelegate>
-#include <QTabBar>
-#include <QTabWidget>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 namespace {
 constexpr int NewMeaning = -1;
-constexpr int AnyLanguage = -1;
 constexpr int UseMoreOften = 2;
 constexpr int UseLessOften = 3;
 constexpr int AvoidUsage = 4;
-constexpr int IndicatorSize = 14;
 
 enum ExpressionItemRole {
-    HasExplanationRole = Qt::UserRole + 1,
-    HasExampleRole,
-    FavoriteRole,
-    IdRole,
+    IdRole = Qt::UserRole + 1,
     MeaningIdRole,
     ContextIdRole
 };
@@ -70,58 +59,6 @@ QColor usageColor(const int id) {
         default: return Theme::color("textPrimary");
     }
 }
-
-class ExpressionRowDelegate final : public QStyledItemDelegate {
-public:
-    explicit ExpressionRowDelegate(QObject *parent)
-        : QStyledItemDelegate(parent),
-          quote(Icons::get(Icons::Quotes, Theme::color("textSecondary"))),
-          favorite(Icons::get(Icons::Star, Theme::color("textSecondary"))) {}
-
-    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        auto size = QStyledItemDelegate::sizeHint(option, index);
-        size.setHeight(option.fontMetrics.height() + 2 * Theme::metric("spaceXs"));
-        return size;
-    }
-
-    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        QStyleOptionViewItem item(option);
-        initStyleOption(&item, index);
-        painter->save();
-        painter->setClipRect(item.rect);
-        const auto background = item.features.testFlag(QStyleOptionViewItem::Alternate)
-            ? Theme::color("surfaceRaised") : Theme::color("surfaceBase");
-        painter->fillRect(item.rect, background);
-        paintListItemState(*painter, item.rect, item, false);
-
-        const int padding = Theme::metric("spaceSm");
-        const int gap = Theme::metric("spaceXs");
-        auto textRect = item.rect.adjusted(padding, 0, -padding, 0);
-        const auto paintIndicator = [&](const QIcon &icon) {
-            icon.paint(painter, QRect(textRect.right() - IndicatorSize + 1,
-                                     item.rect.center().y() - IndicatorSize / 2,
-                                     IndicatorSize, IndicatorSize));
-            textRect.adjust(0, 0, -IndicatorSize - gap, 0);
-        };
-        if (index.data(HasExplanationRole).toBool() || index.data(HasExampleRole).toBool()) {
-            paintIndicator(quote);
-        }
-        if (index.data(FavoriteRole).toBool()) {
-            paintIndicator(favorite);
-        }
-
-        painter->setFont(item.font);
-        painter->setPen(item.palette.color(QPalette::Text));
-        const auto content = item.fontMetrics.elidedText(item.text, Qt::ElideRight, textRect.width());
-        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, content);
-
-        painter->restore();
-    }
-
-private:
-    QIcon quote;
-    QIcon favorite;
-};
 
 QLabel *plainLabel(const QString &text, QWidget *parent) {
     auto *label = new QLabel(text, parent);
@@ -179,13 +116,6 @@ QLabel *detailLabel(const QString &text, QWidget *parent, const char *size = "fo
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     label->setContextMenuPolicy(Qt::NoContextMenu);
     return label;
-}
-
-void addDivider(QVBoxLayout &layout, QWidget *parent) {
-    auto *divider = new QFrame(parent);
-    divider->setFixedHeight(Theme::metric("borderWidth"));
-    divider->setStyleSheet(Theme::style("background: ${textCollectionDivider};"));
-    layout.addWidget(divider);
 }
 
 void setNavigationCount(QTreeWidgetItem &item, const qsizetype count) {
@@ -287,58 +217,19 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
 
     auto *toolbar = new QHBoxLayout;
     toolbar->setContentsMargins(inset, 0, inset, 0);
-    search = addSearchField(*toolbar, "In Deutsch, Englisch und Türkisch suchen");
+    search = addSearchField(*toolbar, "Ausdrücke suchen");
     search->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    usageGoalFilter = addFilterComboBox(*toolbar, "Ziel");
+    updateFilter(*usageGoalFilter, "Alle Ziele", {});
+    connect(usageGoalFilter, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); });
     layout->addLayout(toolbar);
-
-    auto *filterScroll = new QScrollArea(middle);
-    filterScroll->setWidgetResizable(true);
-    filterScroll->setFrameShape(QFrame::NoFrame);
-    filterScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    filterScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    filterScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
-    const int filterHeight = Theme::metric("formFieldHeight");
-    filterScroll->setFixedHeight(filterHeight);
-    auto *scrollBar = filterScroll->horizontalScrollBar();
-    connect(scrollBar, &QScrollBar::rangeChanged, filterScroll,
-            [filterScroll, scrollBar, filterHeight](const int min, const int max) {
-        filterScroll->setFixedHeight(filterHeight + (min < max ? scrollBar->sizeHint().height() : 0));
-    });
-
-    auto *filterContent = new QWidget;
-    auto *filters = new QHBoxLayout(filterContent);
-    filters->setContentsMargins(inset, 0, inset, 0);
-    filters->setSpacing(Theme::metric("spaceXs"));
-    typeFilter = addFilterComboBox(*filters, "Ausdruckstyp");
-    partOfSpeechFilter = addFilterComboBox(*filters, "Wortart");
-    languageFilter = addFilterComboBox(*filters, "Sprache");
-    usageGoalFilter = addFilterComboBox(*filters, "Sprachgebrauchsziel");
-    favoriteFilter = addFilterComboBox(*filters, "Favoriten");
-    updateFilter(*typeFilter, "Alle Typen", {});
-    updateFilter(*partOfSpeechFilter, "Alle Wortarten", {});
-    updateFilter(*usageGoalFilter, "Alle Gebrauchsziele", {});
-    languageFilter->addItem("Alle Sprachen", AnyLanguage);
-    QStringList headers{"Typ / Wortart"};
-    for (std::size_t index = 0; index < std::size(expressionLanguages); ++index) {
-        const auto name = QString::fromUtf8(expressionLanguages[index].name);
-        languageFilter->addItem(name, static_cast<int>(index));
-        headers.append(name);
-    }
-    favoriteFilter->addItem("Alle Einträge", false);
-    favoriteFilter->addItem("Nur Favoriten", true);
-    for (auto *filter : {typeFilter, partOfSpeechFilter, languageFilter, usageGoalFilter, favoriteFilter}) {
-        connect(filter, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); });
-    }
-    filters->addStretch();
-    filterScroll->setWidget(filterContent);
-    layout->addWidget(filterScroll);
 
     listMessage = detailLabel("Ausdrücke werden geladen …", middle, "fontCaption", "textSecondary");
     listMessage->setContentsMargins(inset, 0, inset, 0);
     layout->addWidget(listMessage);
 
     table = new QTreeWidget(middle);
-    table->setHeaderLabels(headers);
+    table->setHeaderLabels({"Ausdruck", "Englische Variante", "Ziel"});
     table->setAccessibleName("Ausdrücke");
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -350,7 +241,6 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     table->setItemsExpandable(false);
     table->setUniformRowHeights(true);
     table->setMouseTracking(true);
-    table->setItemDelegate(new ExpressionRowDelegate(table));
     auto tableFont = table->font();
     tableFont.setPixelSize(Theme::metric("fontBody") + 1);
     table->setFont(tableFont);
@@ -358,7 +248,7 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     table->header()->setSectionsMovable(false);
     table->header()->setStretchLastSection(false);
     table->header()->setSectionResizeMode(QHeaderView::Stretch);
-    table->header()->setSectionResizeMode(0, QHeaderView::Fixed);
+    table->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     table->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table, &QTreeWidget::customContextMenuRequested, this, &LanguageView::showTableMenu);
     layout->addWidget(table, 1);
@@ -396,8 +286,10 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
             contextTree->setCurrentItem(context);
         }
     });
-    connect(table, &QTreeWidget::itemSelectionChanged, this, [this] { loadSelection(); });
-    connect(table, &QTreeWidget::itemDoubleClicked, this, [this] { loadSelection(false, true); });
+    connect(table, &QTreeWidget::itemSelectionChanged, this, [this] { renderSelection(); });
+    connect(table, &QTreeWidget::itemDoubleClicked, this, [this](const QTreeWidgetItem *item) {
+        editExpressionById(item->data(0, IdRole).toInt());
+    });
     connect(&apiClient, &ApiClient::expressionsChanged, this, &LanguageView::refresh);
     refresh();
 }
@@ -435,9 +327,7 @@ void LanguageView::refresh() {
         }
         loaded = true;
         data = std::move(*result);
-        updateFilter(*typeFilter, "Alle Typen", data.expressionTypes);
-        updateFilter(*partOfSpeechFilter, "Alle Wortarten", data.partsOfSpeech);
-        updateFilter(*usageGoalFilter, "Alle Gebrauchsziele", data.usageGoals);
+        updateFilter(*usageGoalFilter, "Alle Ziele", data.usageGoals);
         renderNavigation();
         renderTable();
         if (openEditor) {
@@ -509,13 +399,6 @@ void LanguageView::renderNavigation() {
 }
 
 void LanguageView::renderTable() {
-    const int padding = Theme::metric("spaceSm");
-    const int gap = Theme::metric("spaceXs");
-    const int iconSpace = IndicatorSize + gap;
-    auto typeFont = table->font();
-    typeFont.setPixelSize(Theme::metric("fontCaption"));
-    const QFontMetrics typeMetrics(typeFont);
-    int typeWidth = table->header()->fontMetrics().horizontalAdvance("Typ / Wortart") + padding * 2;
     QHash<int, int> meaningContexts;
     for (const auto &meaning : data.meanings) {
         meaningContexts.insert(meaning.id, meaning.contextId);
@@ -524,61 +407,24 @@ void LanguageView::renderTable() {
         const QSignalBlocker block(table);
         table->clear();
         for (const auto &expression : data.expressions) {
-            auto *item = new QTreeWidgetItem(table);
+            auto *item = new QTreeWidgetItem(table, {
+                expression.content, expression.englishVariant, optionName(data.usageGoals, expression.usageGoalId)
+            });
             item->setData(0, IdRole, expression.id);
             item->setData(0, MeaningIdRole, expression.meaningId);
             item->setData(0, ContextIdRole, meaningContexts.value(expression.meaningId));
-            const auto type = optionName(data.expressionTypes, expression.expressionTypeId);
-            const auto part = optionName(data.partsOfSpeech, expression.partOfSpeechId);
-            const auto metadata = part.isEmpty() ? type : QString("%1 · %2").arg(type, part);
-            item->setText(0, metadata);
-            item->setFont(0, typeFont);
-            item->setForeground(0, Theme::color("textSecondary"));
-            item->setData(0, HasExplanationRole, expression.hasExplanation);
-            QStringList description{type};
-            if (!part.isEmpty()) {
-                description.append(part);
-            }
-            if (expression.hasExplanation) {
-                description.append("Erklärung vorhanden");
-            }
-            item->setToolTip(0, description.join('\n'));
-            item->setData(0, Qt::AccessibleTextRole, description.join(", "));
-            const int width = typeMetrics.horizontalAdvance(metadata) + padding * 2
-                + (expression.hasExplanation ? iconSpace : 0);
-            typeWidth = std::max(typeWidth, width);
-
-            for (std::size_t column = 0; column < expression.translations.size(); ++column) {
-                const auto &translation = expression.translations[column];
-                const bool missing = translation.content.isEmpty();
-                const int cell = static_cast<int>(column) + 1;
-                item->setText(cell, missing ? QString("—") : translation.content);
-                item->setData(cell, FavoriteRole, translation.isFavorite);
-                item->setData(cell, HasExampleRole, translation.hasExampleSentence);
-                item->setForeground(cell, missing ? Theme::color("textSecondary") : usageColor(translation.usageGoalId));
-                auto font = table->font();
-                font.setStrikeOut(!missing && translation.usageGoalId == AvoidUsage);
-                item->setFont(cell, font);
-
-                const QString description = translation.noDirectTranslation ? "Keine direkte Übersetzung" : "Noch nicht erfasst";
-                QStringList tooltip{missing ? description : translation.content};
-                if (translation.usageGoalId != NeutralUsageGoalId) {
-                    tooltip.append(optionName(data.usageGoals, translation.usageGoalId));
-                }
-                if (translation.isFavorite) {
-                    tooltip.append("Favorit");
-                }
-                if (translation.hasExampleSentence) {
-                    tooltip.append("Beispielsatz vorhanden");
-                }
-                item->setToolTip(cell, QString("<qt>%1</qt>").arg(tooltip.join('\n').toHtmlEscaped().replace('\n', "<br>")));
-                item->setData(cell, Qt::AccessibleTextRole, tooltip.join(", "));
+            item->setForeground(0, usageColor(expression.usageGoalId));
+            auto font = table->font();
+            font.setStrikeOut(expression.usageGoalId == AvoidUsage);
+            item->setFont(0, font);
+            item->setToolTip(0, QString("<qt>%1</qt>").arg(expression.content.toHtmlEscaped()));
+            if (!expression.englishVariant.isEmpty()) {
+                item->setToolTip(1, QString("<qt>%1</qt>").arg(expression.englishVariant.toHtmlEscaped()));
             }
             if (expression.id == selectedId) {
                 table->setCurrentItem(item);
             }
         }
-        table->setColumnWidth(0, typeWidth);
     }
     applyFilters(true);
 }
@@ -593,11 +439,7 @@ void LanguageView::applyFilters(const bool refreshDetails) {
         ? QString("%1 / %2").arg(group->parent()->text(0), group->text(0)) : group->text(0));
 
     const auto query = search->text().trimmed();
-    const int type = typeFilter->currentData().toInt();
-    const int partOfSpeech = partOfSpeechFilter->currentData().toInt();
-    const int language = languageFilter->currentData().toInt();
     const int goal = usageGoalFilter->currentData().toInt();
-    const bool favorites = favoriteFilter->currentData().toBool();
 
     bool hasExpressions = false;
     bool hasMatches = false;
@@ -618,17 +460,9 @@ void LanguageView::applyFilters(const bool refreshDetails) {
                 continue;
             }
             hasExpressions = true;
-            const bool matchesSearch = query.isEmpty() || std::ranges::any_of(expression.translations,
-                [&query](const auto &translation) { return translation.content.contains(query, Qt::CaseInsensitive); });
-            const auto matchesPreferences = [goal, favorites](const ExpressionTranslationRow &translation) {
-                return (goal == 0 || translation.usageGoalId == goal) && (!favorites || translation.isFavorite);
-            };
-            const bool matchesLanguage = language == AnyLanguage
-                ? std::ranges::any_of(expression.translations, matchesPreferences)
-                : !expression.translations[language].content.isEmpty() && matchesPreferences(expression.translations[language]);
-            const bool visible = matchesSearch && matchesLanguage &&
-                (type == 0 || type == expression.expressionTypeId) &&
-                (partOfSpeech == 0 || partOfSpeech == expression.partOfSpeechId);
+            const bool matchesSearch = query.isEmpty() || expression.content.contains(query, Qt::CaseInsensitive) ||
+                expression.englishVariant.contains(query, Qt::CaseInsensitive);
+            const bool visible = matchesSearch && (goal == 0 || goal == expression.usageGoalId);
             item->setHidden(!visible);
             hasMatches |= visible;
         }
@@ -639,48 +473,25 @@ void LanguageView::applyFilters(const bool refreshDetails) {
     }
     listMessage->setText(hasExpressions ? "Keine passenden Ausdrücke gefunden." : "Noch keine Ausdrücke vorhanden.");
     listMessage->setVisible(!hasMatches);
-    loadSelection(refreshDetails);
+    renderSelection(refreshDetails);
 }
 
-void LanguageView::loadSelection(const bool reload, const bool edit) {
+void LanguageView::renderSelection(const bool refresh) {
     const auto *item = table->selectedItems().value(0);
     const int id = item && !item->isHidden() ? item->data(0, IdRole).toInt() : 0;
-    if (edit && selectedExpression && id == selectedId) {
-        editExpression(*selectedExpression);
-        return;
-    }
-    if (!reload && !edit && id == selectedId) {
+    if (!refresh && id == selectedId) {
         return;
     }
     selectedId = id;
-    const int request = ++detailRequestId;
-    selectedExpression.reset();
     if (id == 0) {
         details->hide();
         delete details->takeWidget();
         return;
     }
 
-    auto *loading = detailLabel("Ausdruck wird geladen …", details, "fontCaption", "textSecondary");
-    loading->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    loading->setMargin(Theme::metric("spaceLg"));
-    details->setWidget(loading);
+    const auto expression = std::ranges::find(data.expressions, id, &Expression::id);
+    renderDetails(*expression);
     details->show();
-
-    apiClient.getExpression(id, *this, [this, request, loading, edit](std::optional<Expression> result) {
-        if (request != detailRequestId) {
-            return;
-        }
-        if (!result) {
-            loading->setText("Ausdruck konnte nicht geladen werden.");
-            return;
-        }
-        selectedExpression = std::move(result);
-        renderDetails(*selectedExpression);
-        if (edit) {
-            editExpression(*selectedExpression);
-        }
-    });
 }
 
 void LanguageView::renderDetails(const Expression &expression) {
@@ -702,58 +513,19 @@ void LanguageView::renderDetails(const Expression &expression) {
         fields->addWidget(detailLabel(QString("%1 / %2").arg(context->name, meaning->title), content, "fontTitle"));
     }
 
-    auto type = optionName(data.expressionTypes, expression.expressionTypeId);
-    if (expression.partOfSpeechId != 0) {
-        type += " · " + optionName(data.partsOfSpeech, expression.partOfSpeechId);
+    auto *term = detailLabel(expression.content, content, "fontSection");
+    auto font = term->font();
+    font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+    font.setStrikeOut(expression.usageGoalId == AvoidUsage);
+    term->setFont(font);
+    term->setStyleSheet(QString("color: %1;").arg(usageColor(expression.usageGoalId).name()));
+    fields->addWidget(term);
+    if (!expression.englishVariant.isEmpty()) {
+        fields->addWidget(detailLabel("Englische Variante", content, "fontCaption", "textSecondary"));
+        fields->addWidget(detailLabel(expression.englishVariant, content));
     }
-    fields->addWidget(detailLabel(type, content, "fontCaption", "textSecondary"));
-    if (!expression.explanation.isEmpty()) {
-        fields->addWidget(detailLabel(expression.explanation, content));
-    }
-
-    for (std::size_t index = 0; index < expression.translations.size(); ++index) {
-        const auto &translation = expression.translations[index];
-        const bool hasContent = !translation.content.isEmpty();
-        if (!hasContent && !translation.noDirectTranslation && translation.exampleSentence.isEmpty()
-            && !translation.isFavorite) {
-            continue;
-        }
-        addDivider(*fields, content);
-        auto *language = new QVBoxLayout;
-        language->setSpacing(Theme::metric("spaceXs"));
-        auto *heading = new QHBoxLayout;
-        auto *languageName = detailLabel(QString::fromUtf8(expressionLanguages[index].name), content,
-                                         "fontCaption", "textSecondary");
-        auto languageFont = languageName->font();
-        languageFont.setWeight(Theme::fontWeight("fontWeightMedium"));
-        languageName->setFont(languageFont);
-        heading->addWidget(languageName, 1);
-        if (translation.isFavorite) {
-            auto *star = new QLabel(content);
-            star->setPixmap(Icons::get(Icons::Star, Theme::color("textSecondary"))
-                                .pixmap(QSize(IndicatorSize, IndicatorSize), content->devicePixelRatioF()));
-            star->setToolTip("Favorit");
-            star->setAccessibleName("Favorit");
-            heading->addWidget(star);
-        }
-        language->addLayout(heading);
-
-        if (hasContent) {
-            auto *term = detailLabel(translation.content, content, "fontSection");
-            auto font = term->font();
-            font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-            font.setStrikeOut(translation.usageGoalId == AvoidUsage);
-            term->setFont(font);
-            term->setStyleSheet(QString("color: %1;").arg(usageColor(translation.usageGoalId).name()));
-            language->addWidget(term);
-        } else if (translation.noDirectTranslation) {
-            language->addWidget(detailLabel("Keine direkte Übersetzung", content, "fontCaption", "textSecondary"));
-        }
-        if (!translation.exampleSentence.isEmpty()) {
-            language->addWidget(detailLabel(translation.exampleSentence, content, "fontBody", "textSecondary"));
-        }
-        fields->addLayout(language);
-    }
+    fields->addWidget(detailLabel(QString("Ziel: %1").arg(optionName(data.usageGoals, expression.usageGoalId)),
+                                  content, "fontCaption", "textSecondary"));
     details->setWidget(content);
 }
 
@@ -823,15 +595,7 @@ void LanguageView::showExpressionMenu(const int id, const int meaningId, const Q
     const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Ausdruck löschen");
     const auto *action = menu.exec(position);
     if (action == edit) {
-        if (selectedExpression && selectedExpression->id == id) {
-            editExpression(*selectedExpression);
-        } else {
-            apiClient.getExpression(id, *this, [this](std::optional<Expression> result) {
-                if (result) {
-                    editExpression(std::move(*result));
-                }
-            });
-        }
+        editExpressionById(id);
     } else if (action == assign) {
         changeAssignment(id, meaningId);
     } else if (action == remove && QMessageBox::question(
@@ -917,23 +681,27 @@ void LanguageView::changeAssignment(const int id, const int meaningId) {
     }
 }
 
+void LanguageView::editExpressionById(const int id) {
+    const auto expression = std::ranges::find(data.expressions, id, &Expression::id);
+    if (expression != data.expressions.end()) {
+        editExpression(*expression);
+    }
+}
+
 void LanguageView::editExpression(Expression expression) {
     QDialog dialog(this);
     dialog.setWindowTitle(expression.id == 0 ? "Ausdruck erstellen" : "Ausdruck bearbeiten");
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *form = new QFormLayout;
-    layout->addLayout(form);
+    auto *form = new QFormLayout(&dialog);
 
-    auto *type = new QComboBox(&dialog);
-    addOptions(*type, data.expressionTypes);
-    type->setCurrentIndex(type->findData(expression.expressionTypeId));
-    form->addRow("Ausdruckstyp", type);
+    auto *content = new QLineEdit(expression.content, &dialog);
+    form->addRow("Ausdruck", content);
+    auto *englishVariant = new QLineEdit(expression.englishVariant, &dialog);
+    form->addRow("Englische Variante (optional)", englishVariant);
 
-    auto *partOfSpeech = new QComboBox(&dialog);
-    partOfSpeech->addItem("Wortart auswählen", 0);
-    addOptions(*partOfSpeech, data.partsOfSpeech);
-    partOfSpeech->setCurrentIndex(partOfSpeech->findData(expression.partOfSpeechId));
-    form->addRow("Wortart", partOfSpeech);
+    auto *goal = new QComboBox(&dialog);
+    addOptions(*goal, data.usageGoals);
+    goal->setCurrentIndex(goal->findData(expression.usageGoalId));
+    form->addRow("Ziel", goal);
 
     auto *meaning = new QComboBox(&dialog);
     meaning->addItem("Ohne Bedeutung", 0);
@@ -950,115 +718,34 @@ void LanguageView::editExpression(Expression expression) {
     addContexts(*newContext, data);
     form->addRow("Kontext der Bedeutung", newContext);
 
-    auto *explanation = new QPlainTextEdit(expression.explanation, &dialog);
-    explanation->setFixedHeight(explanation->fontMetrics().lineSpacing() * 3 + Theme::metric("spaceSm"));
-    form->addRow("Erklärung auf Deutsch", explanation);
-
-    struct TranslationFields {
-        QLineEdit *content;
-        QPlainTextEdit *example;
-        QCheckBox *noDirectTranslation;
-        QComboBox *usageGoal;
-        QCheckBox *favorite;
-    };
-    std::array<TranslationFields, std::size(expressionLanguages)> translations;
-    auto *tabs = new QTabWidget(&dialog);
-    tabs->setObjectName("expressionTabs");
-    tabs->tabBar()->setObjectName("expressionTabBar");
-    tabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    tabs->setStyleSheet(Theme::style(R"(
-        QTabWidget#expressionTabs::pane { border: none; }
-        QTabBar#expressionTabBar::tab {
-            background: transparent;
-            border: none;
-            border-bottom: ${accentBorderWidth}px solid transparent;
-            color: ${textSecondary};
-            padding: ${spaceXs}px ${spaceMd}px;
-        }
-        QTabBar#expressionTabBar::tab:hover,
-        QTabBar#expressionTabBar::tab:selected { color: ${textPrimary}; }
-        QTabBar#expressionTabBar::tab:selected { border-bottom-color: ${borderFocus}; }
-    )"));
-    for (std::size_t index = 0; index < translations.size(); ++index) {
-        const auto &initial = expression.translations[index];
-        auto *page = new QWidget(tabs);
-        auto *fields = new QFormLayout(page);
-        auto &[content, example, missing, goal, favorite] = translations[index];
-        content = new QLineEdit(initial.content, page);
-        example = new QPlainTextEdit(initial.exampleSentence, page);
-        example->setFixedHeight(example->fontMetrics().lineSpacing() * 3 + Theme::metric("spaceSm"));
-        missing = new QCheckBox("Keine direkte Übersetzung", page);
-        missing->setChecked(initial.noDirectTranslation);
-        goal = new QComboBox(page);
-        addOptions(*goal, data.usageGoals);
-        goal->setCurrentIndex(goal->findData(initial.usageGoalId));
-        favorite = new QCheckBox("Favorit", page);
-        favorite->setChecked(initial.isFavorite);
-        fields->addRow("Ausdruck", content);
-        fields->addRow(missing);
-        fields->addRow("Beispielsatz", example);
-        fields->addRow("Sprachgebrauchsziel", goal);
-        fields->addRow(favorite);
-        tabs->addTab(page, QString::fromUtf8(expressionLanguages[index].name));
-        if (expression.id != 0 && !initial.content.isEmpty() &&
-            expression.translations[tabs->currentIndex()].content.isEmpty()) {
-            tabs->setCurrentIndex(static_cast<int>(index));
-        }
-    }
-    layout->addWidget(tabs);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     auto *save = buttons->button(QDialogButtonBox::Save);
     save->setText("Speichern");
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    layout->addWidget(buttons);
 
     const auto updateForm = [&] {
-        const bool word = type->currentData().toInt() == WordExpressionTypeId;
         const bool createMeaning = meaning->currentData().toInt() == NewMeaning;
-        const bool resize = form->isRowVisible(partOfSpeech) != word || form->isRowVisible(newTitle) != createMeaning;
-        form->setRowVisible(partOfSpeech, word);
+        const bool resize = form->isRowVisible(newTitle) != createMeaning;
         form->setRowVisible(newTitle, createMeaning);
         form->setRowVisible(newContext, createMeaning);
         if (resize && dialog.isVisible()) {
             dialog.adjustSize();
         }
 
-        bool hasContent = false;
-        for (const auto &fields : translations) {
-            const bool filled = !fields.content->text().trimmed().isEmpty();
-            hasContent |= filled;
-            fields.noDirectTranslation->setEnabled(!filled);
-            if (filled) {
-                fields.noDirectTranslation->setChecked(false);
-            }
-        }
-        save->setEnabled(hasContent && (!word || partOfSpeech->currentData().toInt() != 0) &&
+        save->setEnabled(!content->text().trimmed().isEmpty() &&
                          (!createMeaning || (!newTitle->text().trimmed().isEmpty() && newContext->currentIndex() > 0)));
     };
-    for (auto *combo : {type, partOfSpeech, meaning, newContext}) {
-        connect(combo, &QComboBox::currentIndexChanged, &dialog, updateForm);
-    }
+    connect(meaning, &QComboBox::currentIndexChanged, &dialog, updateForm);
+    connect(newContext, &QComboBox::currentIndexChanged, &dialog, updateForm);
     connect(newTitle, &QLineEdit::textChanged, &dialog, updateForm);
-    for (const auto &fields : translations) {
-        connect(fields.content, &QLineEdit::textChanged, &dialog, updateForm);
-    }
+    connect(content, &QLineEdit::textChanged, &dialog, updateForm);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         const int meaningId = meaning->currentData().toInt();
         expression.meaningId = meaningId == NewMeaning ? 0 : meaningId;
-        expression.expressionTypeId = type->currentData().toInt();
-        expression.partOfSpeechId = expression.expressionTypeId == WordExpressionTypeId ? partOfSpeech->currentData().toInt() : 0;
-        expression.explanation = explanation->toPlainText().trimmed();
-        for (std::size_t index = 0; index < translations.size(); ++index) {
-            const auto &fields = translations[index];
-            expression.translations[index] = {
-                .content = fields.content->text().trimmed(),
-                .exampleSentence = fields.example->toPlainText().trimmed(),
-                .noDirectTranslation = fields.noDirectTranslation->isChecked(),
-                .usageGoalId = fields.usageGoal->currentData().toInt(),
-                .isFavorite = fields.favorite->isChecked()
-            };
-        }
+        expression.content = content->text().trimmed();
+        expression.englishVariant = englishVariant->text().trimmed();
+        expression.usageGoalId = goal->currentData().toInt();
 
         dialog.setEnabled(false);
         apiClient.saveExpression(expression, meaningId == NewMeaning ? newTitle->text().trimmed() : QString{},
@@ -1072,16 +759,9 @@ void LanguageView::editExpression(Expression expression) {
             }
         });
     });
-    prepareFormDialog(dialog, *buttons);
-    layout->setSpacing(Theme::metric("spaceSm"));
-    form->setVerticalSpacing(Theme::metric("spaceXs"));
-    for (int index = 0; index < tabs->count(); ++index) {
-        auto *fields = tabs->widget(index)->layout();
-        fields->setContentsMargins(0, Theme::metric("spaceSm"), 0, 0);
-        fields->setSpacing(Theme::metric("spaceXs"));
-    }
     updateForm();
+    prepareFormDialog(dialog, *buttons);
     dialog.adjustSize();
-    translations[tabs->currentIndex()].content->setFocus();
+    content->setFocus();
     execDialog(dialog);
 }

@@ -5,8 +5,6 @@
 
 #include <QWidget>
 
-#include <optional>
-
 class ApiClient;
 class QComboBox;
 class QLabel;
@@ -25,7 +23,7 @@ private:
     void renderNavigation();
     void renderTable();
     void applyFilters(bool refreshDetails = false);
-    void loadSelection(bool reload = false, bool edit = false);
+    void renderSelection(bool refresh = false);
     void renderDetails(const Expression &expression);
     void showNavigationMenu(QTreeWidget &tree, const QPoint &position);
     void showTableMenu(const QPoint &position);
@@ -35,15 +33,12 @@ private:
     void editContext(int id, const QString &name);
     void editMeaning(Meaning meaning);
     void changeAssignment(int id, int meaningId);
+    void editExpressionById(int id);
     void editExpression(Expression expression);
 
     ApiClient &apiClient;
     QLineEdit *search;
-    QComboBox *typeFilter;
-    QComboBox *partOfSpeechFilter;
-    QComboBox *languageFilter;
     QComboBox *usageGoalFilter;
-    QComboBox *favoriteFilter;
     QTreeWidget *quickNavigation;
     QTreeWidget *contextTree;
     QLabel *listTitle;
@@ -52,9 +47,7 @@ private:
     QScrollArea *details;
 
     LanguageData data;
-    std::optional<Expression> selectedExpression;
     int requestId = 0;
-    int detailRequestId = 0;
     int selectedId = 0;
     bool loading = false;
     bool loaded = false;
