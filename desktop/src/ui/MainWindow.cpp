@@ -20,11 +20,7 @@
 #include "SourceView.h"
 #include "TextCollectionView.h"
 #include "JournalView.h"
-#include "DecisionJournalView.h"
-#include "ExperimentView.h"
-#include "SelfImageView.h"
 #include "LanguageView.h"
-#include "FileView.h"
 #include "GalleryView.h"
 #include "DanceView.h"
 #include "FitnessView.h"
@@ -199,30 +195,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openCalendarRequested,
             this, &MainWindow::openCalendar);
     connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
-    connect(navigation, &NavigationSidebar::openDecisionJournalRequested, this, &MainWindow::openDecisionJournal);
-    connect(navigation, &NavigationSidebar::createDecisionRequested, this,
-            [this] { openDecisionJournal()->createDecision(); });
-    connect(navigation, &NavigationSidebar::openExperimentsRequested, this, &MainWindow::openExperiments);
-    connect(navigation, &NavigationSidebar::createExperimentRequested, this,
-            [this] { openExperiments()->createExperiment(); });
-    connect(navigation, &NavigationSidebar::openSelfImageRequested, this,
-            [this] { openSelfImage()->refresh(); });
-    connect(navigation, &NavigationSidebar::createCharacterTraitRequested, this,
-            [this] { openSelfImage()->create(SelfImageView::EntryKind::CharacterTrait); });
-    connect(navigation, &NavigationSidebar::createStrengthRequested, this,
-            [this] { openSelfImage()->create(SelfImageView::EntryKind::Strength); });
-    connect(navigation, &NavigationSidebar::createWeaknessRequested, this,
-            [this] { openSelfImage()->create(SelfImageView::EntryKind::Weakness); });
-    connect(navigation, &NavigationSidebar::createLifeGoalRequested, this,
-            [this] { openSelfImage()->create(SelfImageView::EntryKind::LifeGoal); });
-    connect(navigation, &NavigationSidebar::createPrincipleRequested, this,
-            [this] { openSelfImage()->create(SelfImageView::EntryKind::Principle); });
-    connect(navigation, &NavigationSidebar::createPersonalRuleRequested, this,
-            [this] { openSelfImage()->create(SelfImageView::EntryKind::Rule); });
-    connect(navigation, &NavigationSidebar::createPersonalBoundaryRequested, this,
-            [this] { openSelfImage()->create(SelfImageView::EntryKind::Boundary); });
-    connect(navigation, &NavigationSidebar::toggleSelfImageArchiveRequested, this,
-            [this] { openSelfImage()->toggleArchived(); });
     connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
     connect(navigation, &NavigationSidebar::createExpressionRequested, this,
             [this] { openLanguages()->createExpression(); });
@@ -240,8 +212,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, &MainWindow::openRss);
     connect(navigation, &NavigationSidebar::openSourcesRequested,
             this, &MainWindow::openSources);
-    connect(navigation, &NavigationSidebar::openFilesRequested,
-            this, &MainWindow::openFiles);
     connect(navigation, &NavigationSidebar::createUrlSourceRequested,
             this, [this] { openSources()->openCreateUrlDialog(); });
     connect(navigation, &NavigationSidebar::createDocumentSourceRequested,
@@ -612,29 +582,6 @@ void MainWindow::openJournal() {
     );
 }
 
-DecisionJournalView *MainWindow::openDecisionJournal() {
-    auto *view = static_cast<DecisionJournalView *>(workspaceManager->openView(
-        "decisions", "Entscheidungen", Icons::get(Icons::Checklist),
-        [this] { return new DecisionJournalView(apiClient); }
-    ));
-    view->showOverview();
-    return view;
-}
-
-ExperimentView *MainWindow::openExperiments() {
-    auto *view = static_cast<ExperimentView *>(workspaceManager->openView(
-        "experiments", "Experimente", Icons::get(Icons::Blueprint), [this] { return new ExperimentView(apiClient); }
-    ));
-    view->refresh();
-    return view;
-}
-
-SelfImageView *MainWindow::openSelfImage() {
-    return static_cast<SelfImageView *>(workspaceManager->openView(
-        "self-image", "Selbstbild", Icons::get(Icons::Person), [this] { return new SelfImageView(apiClient); }
-    ));
-}
-
 LanguageView *MainWindow::openLanguages() {
     return static_cast<LanguageView *>(workspaceManager->openView(
         "languages", "Sprachen", Icons::get(Icons::Language), [this] { return new LanguageView(apiClient); }
@@ -727,13 +674,6 @@ BookReader *MainWindow::openBook(const int id, const QString &title) {
             }
         }
     ));
-}
-
-void MainWindow::openFiles() {
-    workspaceManager->openView(
-        "files", "Dateien", Icons::get(Icons::Folder),
-        [this] { return new FileView(apiClient); }
-    );
 }
 
 MediaView *MainWindow::openMedia() {

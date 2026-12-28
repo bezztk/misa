@@ -127,19 +127,6 @@ signals:
     void createContextRequested();
     void openCalendarRequested();
     void openJournalRequested();
-    void openDecisionJournalRequested();
-    void openExperimentsRequested();
-    void createExperimentRequested();
-    void openSelfImageRequested();
-    void createCharacterTraitRequested();
-    void createStrengthRequested();
-    void createWeaknessRequested();
-    void createLifeGoalRequested();
-    void createPrincipleRequested();
-    void createPersonalRuleRequested();
-    void createPersonalBoundaryRequested();
-    void toggleSelfImageArchiveRequested();
-    void createDecisionRequested();
     void openLanguagesRequested();
     void createExpressionRequested();
     void createLanguageContextRequested();
@@ -149,7 +136,6 @@ signals:
     void createLearningSetRequested();
     void openRssRequested();
     void openSourcesRequested();
-    void openFilesRequested();
     void createUrlSourceRequested();
     void createDocumentSourceRequested();
     void manageSourceCategoriesRequested();

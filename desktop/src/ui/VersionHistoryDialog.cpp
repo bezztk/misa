@@ -85,12 +85,6 @@ static QString fieldName(const QString &name, const bool idea) {
     if (name == "birthplace") return "Geburtsort";
     if (name == "nationality") return "Nationalität";
     if (name == "description") return "Beschreibung";
-    if (name == "statement") return "Formulierung";
-    if (name == "type") return "Eintragstyp";
-    if (name == "status") return "Status";
-    if (name == "principle_id") return "Prinzip";
-    if (name == "initial_response") return "Erste Überschreitung";
-    if (name == "repeated_response") return "Wiederholte Überschreitung";
     if (name == "email") return "E-Mail";
     if (name == "phone_number") return "Telefonnummer";
     if (name == "residence") return "Wohnort";
@@ -139,17 +133,6 @@ static QString fieldValue(
     }
     if (value.isNull()) {
         return "—";
-    }
-    if (field == "status") {
-        const auto key = value.toString();
-        for (const auto &status : metadata.characterTraitStatuses) {
-            if (status.name == key) return status.displayName.value_or(status.name);
-        }
-    }
-    if (field == "type") {
-        if (value.toString() == "strength") return "Stärke";
-        if (value.toString() == "weakness") return "Schwäche";
-        if (value.toString() == "life_goal") return "Lebensziel";
     }
     if (field == "due_at") {
         return QDateTime::fromString(value.toString(), Qt::ISODate)

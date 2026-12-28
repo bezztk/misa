@@ -6,7 +6,6 @@ use std::{env, fs};
 use cap_fs_ext::{DirExt, FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, File, Metadata, OpenOptions};
-use cap_tempfile::TempDir;
 
 pub fn app_data_path() -> io::Result<PathBuf> {
     env::var_os("MISA_APP_DATA_DIR")
@@ -115,23 +114,6 @@ pub fn open_parent<'a>(root: &Dir, path: &'a str) -> io::Result<(Dir, &'a str)> 
     Ok((open_directory(root, parent)?, name))
 }
 
-pub fn list(directory: &Dir) -> io::Result<Vec<(String, Metadata)>> {
-    let mut entries = Vec::new();
-    for entry in directory.entries()? {
-        let entry = entry?;
-        let Ok(name) = entry.file_name().into_string() else {
-            continue;
-        };
-        if valid_name(&name) {
-            let metadata = directory.symlink_metadata(&name)?;
-            if ordinary_entry(&metadata) {
-                entries.push((name, metadata));
-            }
-        }
-    }
-    Ok(entries)
-}
-
 pub fn entry_metadata(parent: &Dir, name: impl AsRef<Path>) -> io::Result<Metadata> {
     let metadata = parent.symlink_metadata(name)?;
     if !ordinary_entry(&metadata) {
@@ -155,51 +137,6 @@ pub fn open_file(parent: &Dir, name: &str) -> io::Result<File> {
     Ok(file)
 }
 
-pub fn create(parent: &Dir, name: &str, directory: bool) -> io::Result<()> {
-    if directory {
-        parent.create_dir(name)
-    } else {
-        create_file(parent, name).map(drop)
-    }
-}
-
-pub fn create_file(parent: &Dir, name: &str) -> io::Result<File> {
-    parent.open_with(name, OpenOptions::new().write(true).create_new(true))
-}
-
-pub fn remove(parent: &Dir, name: &str) -> io::Result<()> {
-    if entry_metadata(parent, name)?.is_dir() {
-        remove_tree(parent, name)
-    } else {
-        parent.remove_file(name)
-    }
-}
-
-fn remove_tree(parent: &Dir, name: impl AsRef<Path>) -> io::Result<()> {
-    let directory = open_child_directory(parent, &name)?;
-    for entry in directory.entries()? {
-        let child = entry?.file_name();
-        let metadata = directory.symlink_metadata(&child)?;
-        if metadata.is_dir() && ordinary_entry(&metadata) {
-            remove_tree(&directory, &child)?;
-        } else if metadata.is_dir() {
-            directory.remove_dir(&child)?;
-        } else {
-            directory.remove_file_or_symlink(&child)?;
-        }
-    }
-    drop(directory);
-    parent.remove_dir(name)
-}
-
-pub fn require_absent(parent: &Dir, name: &str) -> io::Result<()> {
-    match parent.symlink_metadata(name) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
-        Ok(_) => Err(ErrorKind::AlreadyExists.into()),
-    }
-}
-
 pub fn rename(parent: &Dir, name: &str, new_name: &str) -> io::Result<()> {
     let source = entry_metadata(parent, name)?;
     if name == new_name {
@@ -219,47 +156,4 @@ pub fn rename(parent: &Dir, name: &str, new_name: &str) -> io::Result<()> {
         Ok(_) => return Err(ErrorKind::AlreadyExists.into()),
     }
     parent.rename(name, parent, new_name)
-}
-
-pub fn move_entry(source: &Dir, name: &str, target: &Dir, new_name: &str) -> io::Result<()> {
-    entry_metadata(source, name)?;
-    require_absent(target, new_name)?;
-    source.rename(name, target, new_name)
-}
-
-pub fn copy(
-    source: &Dir,
-    name: &str,
-    target: &Dir,
-    new_name: &str,
-    staging: &Dir,
-) -> io::Result<()> {
-    require_absent(target, new_name)?;
-    let staged = TempDir::new_in(staging)?;
-    copy_entry(source, name, &staged, "entry")?;
-    move_entry(&staged, "entry", target, new_name)
-}
-
-fn copy_entry(source: &Dir, name: &str, target: &Dir, new_name: &str) -> io::Result<()> {
-    if entry_metadata(source, name)?.is_dir() {
-        let source_directory = open_child_directory(source, name)?;
-        target.create_dir(new_name)?;
-        let target_directory = open_child_directory(target, new_name)?;
-        for entry in source_directory.entries()? {
-            let name = entry?
-                .file_name()
-                .into_string()
-                .map_err(|_| ErrorKind::InvalidInput)?;
-            if !valid_name(&name) {
-                return Err(ErrorKind::InvalidInput.into());
-            }
-            copy_entry(&source_directory, &name, &target_directory, &name)?;
-        }
-    } else {
-        io::copy(
-            &mut open_file(source, name)?,
-            &mut create_file(target, new_name)?,
-        )?;
-    }
-    Ok(())
 }

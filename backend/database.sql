@@ -19,15 +19,7 @@ VALUES (1, 'domain_node'),
        (17, 'product'),
        (18, 'dance'),
        (19, 'fitness_exercise'),
-       (20, 'workout_plan'),
-       (21, 'decision'),
-       (22, 'decision_forecast'),
-       (23, 'experiment'),
-       (24, 'principle'),
-       (25, 'personal_rule'),
-       (26, 'personal_boundary'),
-       (27, 'self_image_entry'),
-       (28, 'character_trait');
+       (20, 'workout_plan');
 
 CREATE TABLE importance_levels
 (
@@ -67,8 +59,7 @@ CREATE TABLE entities
     created_at    timestamptz NOT NULL DEFAULT NOW(),
     updated_at    timestamptz NOT NULL DEFAULT NOW(),
     importance_id INT REFERENCES importance_levels (id),
-    urgency_id    INT REFERENCES urgency_levels (id),
-    archived_at   timestamptz
+    urgency_id    INT REFERENCES urgency_levels (id)
 );
 
 CREATE TABLE entity_relation_types
@@ -194,20 +185,7 @@ VALUES (1, 1, 1, 'name'),
        (72, 18, 4, 'target_level_id'),
        (73, 18, 5, 'notes'),
        (74, 19, 1, 'name'),
-       (75, 11, 12, 'workout_plan_id'),
-       (76, 24, 1, 'name'),
-       (77, 24, 2, 'description'),
-       (78, 25, 1, 'statement'),
-       (79, 25, 2, 'principle_id'),
-       (80, 26, 1, 'statement'),
-       (81, 26, 2, 'principle_id'),
-       (82, 26, 3, 'initial_response'),
-       (83, 26, 4, 'repeated_response'),
-       (84, 27, 1, 'content'),
-       (85, 27, 2, 'type'),
-       (86, 28, 1, 'name'),
-       (87, 28, 2, 'description'),
-       (88, 28, 3, 'status');
+       (75, 11, 12, 'workout_plan_id');
 
 CREATE TABLE entity_field_versions
 (
@@ -1717,134 +1695,6 @@ CREATE TABLE journal_entries
 );
 
 CREATE INDEX journal_entries_date_idx ON journal_entries (date);
-
---region Entscheidungsjournal
-CREATE TABLE decisions
-(
-    entity_id                  INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    title                      text NOT NULL CHECK (btrim(title) <> ''),
-    situation                  text,
-    motivation                 text,
-    criteria                   text,
-    constraints                text,
-    uncertainties              text,
-    deadline                   date,
-    emotional_state            text,
-    status                     text NOT NULL DEFAULT 'deliberating' CHECK (
-        status IN ('deliberating', 'deferred', 'decided', 'superseded', 'abandoned')
-    ),
-    selected_alternative_id    INT,
-    rationale                  text,
-    accepted_drawbacks         text,
-    remaining_doubts           text,
-    decided_at                 timestamptz,
-    recorded_at                timestamptz
-);
-
-CREATE TABLE decision_alternatives
-(
-    id                       INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    decision_id              INT NOT NULL REFERENCES decisions (entity_id) ON DELETE CASCADE,
-    name                     text NOT NULL CHECK (btrim(name) <> ''),
-    description              text,
-    advantages               text,
-    disadvantages            text,
-    prerequisites            text,
-    risks                    text,
-    opportunities            text,
-    short_term_consequences   text,
-    long_term_consequences    text,
-    opportunity_costs        text,
-    reversibility            text,
-    personal_values          text,
-    UNIQUE (decision_id, id)
-);
-
-ALTER TABLE decisions ADD CONSTRAINT decisions_selected_alternative_fk
-    FOREIGN KEY (entity_id, selected_alternative_id) REFERENCES decision_alternatives (decision_id, id);
-
-CREATE TABLE decision_forecasts
-(
-    entity_id            INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    decision_id          INT NOT NULL REFERENCES decisions (entity_id) ON DELETE CASCADE,
-    expected_development text NOT NULL CHECK (btrim(expected_development) <> '')
-);
-CREATE INDEX idx_decision_forecasts_decision ON decision_forecasts (decision_id, entity_id);
-
---endregion
-
-CREATE TABLE experiments
-(
-    entity_id             INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    title                 text NOT NULL CHECK (btrim(title) <> ''),
-    hypothesis            text,
-    initial_situation     text,
-    rules                 text,
-    status                text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'completed', 'cancelled')),
-    start_date            date NOT NULL,
-    end_date              date NOT NULL,
-    result                text,
-    hypothesis_assessment text CHECK (hypothesis_assessment IN (
-        'confirmed', 'partially_confirmed', 'disproved', 'inconclusive'
-    )),
-    CHECK (start_date <= end_date)
-);
-
---region Selbstbild
-CREATE TABLE principles
-(
-    entity_id   INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    name        text NOT NULL CHECK (btrim(name) <> ''),
-    description text
-);
-
-CREATE TABLE personal_rules
-(
-    entity_id    INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    principle_id INT REFERENCES principles (entity_id) ON DELETE SET NULL,
-    statement    text NOT NULL CHECK (btrim(statement) <> '')
-);
-CREATE INDEX idx_personal_rules_principle ON personal_rules (principle_id);
-
-CREATE TABLE personal_boundaries
-(
-    entity_id         INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    principle_id      INT REFERENCES principles (entity_id) ON DELETE SET NULL,
-    statement         text NOT NULL CHECK (btrim(statement) <> ''),
-    initial_response  text,
-    repeated_response text
-);
-CREATE INDEX idx_personal_boundaries_principle ON personal_boundaries (principle_id);
-
-CREATE TABLE self_image_entries
-(
-    entity_id INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    type      text NOT NULL CHECK (type IN ('strength', 'weakness', 'life_goal')),
-    content   text NOT NULL CHECK (content ~ '[^[:space:]]')
-);
-
-CREATE TABLE character_trait_statuses
-(
-    id           INT PRIMARY KEY,
-    name         text NOT NULL UNIQUE,
-    display_name text NOT NULL
-);
-INSERT INTO character_trait_statuses (id, name, display_name)
-VALUES (1, 'lost', 'Verloren'),
-       (2, 'discarded', 'Bewusst abgelegt'),
-       (3, 'diminishing', 'Im Abbau'),
-       (4, 'established', 'Ausgeprägt'),
-       (5, 'developing', 'In Entwicklung'),
-       (6, 'aspired', 'Angestrebt');
-
-CREATE TABLE character_traits
-(
-    entity_id   INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    name        text NOT NULL CHECK (name ~ '[^[:space:]]'),
-    description text,
-    status      text NOT NULL REFERENCES character_trait_statuses (name)
-);
---endregion
 
 CREATE TABLE usage_goals
 (

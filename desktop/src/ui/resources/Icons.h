@@ -32,7 +32,6 @@ namespace Icons {
     inline constexpr Resource SplitRight{.path = ":/assets/icons/navigation/split-right.png"};
 
     inline constexpr Resource Pursuit{.path = ":/assets/icons/features/arrows-up-pursuit.png"};
-    inline constexpr Resource Blueprint{.path = ":/assets/icons/features/blueprint.png"};
     inline constexpr Resource Book{.path = ":/assets/icons/features/book.png"};
     inline constexpr Resource BoxProduct{.path = ":/assets/icons/features/box-product.png"};
     inline constexpr Resource Bookmark{.path = ":/assets/icons/features/bookmark.png"};
@@ -46,13 +45,11 @@ namespace Icons {
     inline constexpr Resource Check{.path = ":/assets/icons/features/check.png"};
     inline constexpr Resource Checklist{.path = ":/assets/icons/features/checklist.png"};
     inline constexpr Resource Clock{.path = ":/assets/icons/features/clock.png"};
-    inline constexpr Resource Decisions{.path = ":/assets/icons/features/arrows-decisions.png"};
     inline constexpr Resource DocumentCompleteness{.path = ":/assets/icons/features/document-completeness.png"};
     inline constexpr Resource DocumentVerificationCompleteness{
         .path = ":/assets/icons/features/document-verification-completeness.png"
     };
     inline constexpr Resource DocumentVerificationGrade{.path = ":/assets/icons/features/document-verification-grade.png"};
-    inline constexpr Resource Experiment{.path = ":/assets/icons/features/short-term-experiment.png"};
     inline constexpr Resource File{.path = ":/assets/icons/features/file.png"};
     inline constexpr Resource Flag{.path = ":/assets/icons/features/flag.png"};
     inline constexpr Resource Folder{.path = ":/assets/icons/features/folder.png"};

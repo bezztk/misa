@@ -1,11 +1,10 @@
 use crate::api::handlers::{
     artwork_handler, body_measurement_handler, book_handler, calendar_entry_handler, comment_handler, context_handler, dance_handler,
-    decision_handler, document_handler, domain_handler, entity_handler, experiment_handler, file_handler,
-    fitness_exercise_handler, flashcard_handler,
+    document_handler, domain_handler, entity_handler, fitness_exercise_handler, flashcard_handler,
     food_handler, goal_handler, idea_handler, journal_handler, language_handler, media_asset_handler,
     media_handler, metadata_handler, music_handler, person_handler, product_handler,
     purchase_decision_handler, recipe_handler, routine_handler, rss_handler, short_term_learning_handler,
-    self_image_handler, source_handler, speech_handler, task_handler, text_entry_handler,
+    source_handler, speech_handler, task_handler, text_entry_handler,
     workout_plan_handler,
 };
 use axum::{
@@ -15,7 +14,7 @@ use axum::{
 };
 use sqlx::PgPool;
 
-pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
+pub fn create_router(pool: PgPool) -> Router {
     let api_routes = Router::new()
         .route(
             "/speech/transcribe",
@@ -132,30 +131,6 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             "/text-categories/{id}",
             put(text_entry_handler::update_category).delete(text_entry_handler::delete_category),
         )
-        .route("/decisions", get(decision_handler::list).post(decision_handler::create))
-        .route("/decisions/{id}", get(decision_handler::details).put(decision_handler::update))
-        .route("/decisions/{id}/record", post(decision_handler::record))
-        .route("/decisions/{id}/status", put(decision_handler::set_status))
-        .route("/decisions/{id}/alternatives", post(decision_handler::add_alternative))
-        .route(
-            "/decisions/{id}/alternatives/{entry_id}",
-            put(decision_handler::update_alternative).delete(decision_handler::delete_alternative),
-        )
-        .route("/decisions/{id}/forecasts", post(decision_handler::add_forecast))
-        .route(
-            "/decisions/{id}/forecasts/{entry_id}",
-            put(decision_handler::update_forecast).delete(decision_handler::delete_forecast),
-        )
-        .route("/experiments", get(experiment_handler::list).post(experiment_handler::create))
-        .route(
-            "/experiments/{id}",
-            get(experiment_handler::details).put(experiment_handler::update).delete(experiment_handler::delete),
-        )
-        .route("/experiments/{id}/evaluation", put(experiment_handler::update_evaluation))
-        .route("/self-image", get(self_image_handler::list).post(self_image_handler::create))
-        .route("/self-image/{id}", put(self_image_handler::update).delete(self_image_handler::delete))
-        .route("/self-image/{id}/archive", put(self_image_handler::set_archived))
-        .route("/self-image/{id}/status", put(self_image_handler::set_trait_status))
         .route("/journal", get(journal_handler::get_journal))
         .route(
             "/journal/prompts/{id}/appearance",
@@ -583,10 +558,9 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(task_handler::get_tasks).post(task_handler::create_task),
         );
 
-    Ok(Router::new().route("/health", get(health)).nest(
-        "/api",
-        api_routes.with_state(pool).merge(file_handler::router()?),
-    ))
+    Router::new()
+        .route("/health", get(health))
+        .nest("/api", api_routes.with_state(pool))
 }
 
 async fn health() -> &'static str {

@@ -40,14 +40,6 @@ pub enum EntityType {
     Dance = 18,
     FitnessExercise = 19,
     WorkoutPlan = 20,
-    Decision = 21,
-    DecisionForecast = 22,
-    Experiment = 23,
-    Principle = 24,
-    PersonalRule = 25,
-    PersonalBoundary = 26,
-    SelfImageEntry = 27,
-    CharacterTrait = 28,
 }
 
 #[repr(i32)]

@@ -22,9 +22,6 @@ class BooksView;
 class BookReader;
 class ContextView;
 class CalendarView;
-class DecisionJournalView;
-class ExperimentView;
-class SelfImageView;
 class DomainView;
 class IdeaView;
 class LanguageView;
@@ -63,9 +60,6 @@ private:
     ContextView *openContexts();
     CalendarView *openCalendar();
     void openJournal();
-    DecisionJournalView *openDecisionJournal();
-    ExperimentView *openExperiments();
-    SelfImageView *openSelfImage();
     LanguageView *openLanguages();
     IdeaView *openIdeas();
     LearningArea *openLearning();
@@ -74,7 +68,6 @@ private:
     BooksView *openBooks();
     BookReader *openBook(int id, const QString &title);
     TextCollectionView *openTextEntries();
-    void openFiles();
     MediaView *openMedia();
     GalleryView *openGallery();
     DanceView *openDance();

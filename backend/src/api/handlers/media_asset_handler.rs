@@ -1,17 +1,18 @@
+use std::io::{self, ErrorKind};
+
 use axum::Json;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDateTime;
-use http_body_util::Limited;
+use http_body_util::{BodyExt, Limited};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tokio::fs::File;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
 use tokio_util::io::ReaderStream;
 
-use super::file_handler::receive_file;
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::media_asset::{
@@ -233,6 +234,29 @@ pub async fn upload_product_image(
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn receive_file(mut body: Body, mut file: File) -> ApiResult<()> {
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|_| ApiError::BadRequest)?;
+        if let Ok(data) = frame.into_data() {
+            file.write_all(&data).await.map_err(upload_write_error)?;
+        }
+    }
+    file.flush().await.map_err(upload_write_error)
+}
+
+fn upload_write_error(error: io::Error) -> ApiError {
+    match error.kind() {
+        ErrorKind::InvalidInput
+        | ErrorKind::InvalidFilename
+        | ErrorKind::NotADirectory
+        | ErrorKind::IsADirectory => ApiError::BadRequest,
+        ErrorKind::NotFound => ApiError::NotFound,
+        ErrorKind::PermissionDenied => ApiError::Forbidden,
+        ErrorKind::AlreadyExists | ErrorKind::DirectoryNotEmpty => ApiError::Conflict,
+        _ => ApiError::internal(error),
+    }
 }
 
 async fn store_upload(

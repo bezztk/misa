@@ -22,7 +22,6 @@ lookup_model!(DocumentFlashcardStatus);
 lookup_model!(DocumentVerificationStatus);
 lookup_model!(DocumentVerificationLevel);
 lookup_model!(MediaRatingLookup);
-lookup_model!(CharacterTraitStatus);
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
 pub struct KnowledgeLevel {
@@ -34,7 +33,6 @@ pub struct KnowledgeLevel {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Metadata {
-    pub character_trait_statuses: Vec<CharacterTraitStatus>,
     pub importance_levels: Vec<RatingLevel>,
     pub urgency_levels: Vec<RatingLevel>,
     pub knowledge_levels: Vec<KnowledgeLevel>,

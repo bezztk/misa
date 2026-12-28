@@ -34,11 +34,10 @@ add_executable(desktop
         src/api/ApiClient.cpp
         src/api/ApiClientBooks.cpp
         src/api/ApiClientContexts.cpp
-        src/api/ApiClientDecisionJournal.cpp
         src/api/ApiClientDance.cpp
         src/api/ApiClientFitness.cpp
         src/api/ApiClientFoods.cpp
-        src/api/ApiClientFiles.cpp
+        src/api/ApiClientFileTransfers.cpp
         src/api/ApiClientMediaAssets.cpp
         src/api/ApiClientIdeas.cpp
         src/api/ApiClientJournal.cpp
@@ -146,12 +145,6 @@ add_executable(desktop
         src/ui/IdeaView.h
         src/ui/JournalView.cpp
         src/ui/JournalView.h
-        src/ui/DecisionJournalView.cpp
-        src/ui/DecisionJournalView.h
-        src/ui/ExperimentView.cpp
-        src/ui/ExperimentView.h
-        src/ui/SelfImageView.cpp
-        src/ui/SelfImageView.h
         src/ui/LanguageView.cpp
         src/ui/LanguageView.h
         src/ui/RssView.cpp
@@ -172,8 +165,6 @@ add_executable(desktop
         src/ui/CoverCard.h
         src/ui/TextCollectionView.cpp
         src/ui/TextCollectionView.h
-        src/ui/FileView.cpp
-        src/ui/FileView.h
         src/ui/GalleryView.cpp
         src/ui/GalleryView.h
         src/ui/DanceView.cpp
@@ -243,7 +234,6 @@ add_executable(desktop
         src/models/Track.h
         src/models/Rss.h
         src/models/Source.h
-        src/models/FileEntry.h
         src/models/DomainNode.h
         src/models/Document.h
         src/ui/LearningUi.h
@@ -328,10 +318,8 @@ qt_add_resources(desktop "icons"
         assets/icons/navigation/sidebar.png
         assets/icons/navigation/split-down.png
         assets/icons/navigation/split-right.png
-        assets/icons/features/arrows-decisions.png
         assets/icons/features/arrows-up-pursuit.png
         assets/icons/features/arm.png
-        assets/icons/features/blueprint.png
         assets/icons/features/book.png
         assets/icons/features/box-product.png
         assets/icons/features/bookmark.png
@@ -381,7 +369,6 @@ qt_add_resources(desktop "icons"
         assets/icons/features/shopping-cart.png
         assets/icons/features/shopping-list.png
         assets/icons/features/shuffle.png
-        assets/icons/features/short-term-experiment.png
         assets/icons/features/star.png
         assets/icons/features/sprout.png
         assets/icons/features/thoughts.png

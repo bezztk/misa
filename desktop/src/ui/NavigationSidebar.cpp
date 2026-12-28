@@ -300,9 +300,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
 
     auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Language), cardContainer);
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
-    auto *decisionJournalSection = new NavigationCard("Entscheidungen", Icons::get(Icons::Decisions), cardContainer);
-    auto *experimentsSection = new NavigationCard("Experimente", Icons::get(Icons::Experiment), cardContainer);
-    auto *selfImageSection = new NavigationCard("Selbstbild", Icons::get(Icons::Person), cardContainer);
     auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), cardContainer);
     auto *textCollectionSection = new NavigationCard(
         "Textsammlungen", Icons::get(Icons::Quotes), cardContainer
@@ -322,7 +319,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *danceSection = new NavigationCard("Tanz", Icons::get(Icons::Dance), cardContainer);
     auto *fitnessSection = new NavigationCard("Fitness", Icons::get(Icons::Fitness), cardContainer);
     auto *nutritionSection = new NavigationCard("Ernährung", Icons::get(Icons::Sprout), cardContainer);
-    auto *filesSection = new NavigationCard("Dateien", Icons::get(Icons::Folder), cardContainer);
     const struct {
         QString key;
         NavigationCard *section;
@@ -338,9 +334,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
 
         {"languages", languagesSection, true},
         {"journal", journalSection},
-        {"decisions", decisionJournalSection},
-        {"experiments", experimentsSection},
-        {"self-image", selfImageSection},
         {"books", booksSection},
         {"text-entries", textCollectionSection},
 
@@ -353,34 +346,9 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"gallery", gallerySection},
         {"dance", danceSection},
         {"fitness", fitnessSection},
-        {"nutrition", nutritionSection},
-        {"files", filesSection}
+        {"nutrition", nutritionSection}
     };
 
-    const auto showDecisionsMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        menu.addAction(Icons::get(Icons::Add), "Neue Entscheidung", this, &NavigationSidebar::createDecisionRequested);
-        menu.exec(position);
-    };
-    const auto showExperimentsMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        menu.addAction(Icons::get(Icons::Add), "Neues Experiment", this, &NavigationSidebar::createExperimentRequested);
-        menu.exec(position);
-    };
-    const auto showSelfImageMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        menu.addAction(Icons::get(Icons::Add), "Charaktereigenschaft erstellen", this, &NavigationSidebar::createCharacterTraitRequested);
-        menu.addAction(Icons::get(Icons::Add), "Stärke erstellen", this, &NavigationSidebar::createStrengthRequested);
-        menu.addAction(Icons::get(Icons::Add), "Schwäche erstellen", this, &NavigationSidebar::createWeaknessRequested);
-        menu.addAction(Icons::get(Icons::Add), "Lebensziel erstellen", this, &NavigationSidebar::createLifeGoalRequested);
-        menu.addSeparator();
-        menu.addAction(Icons::get(Icons::Add), "Prinzip erstellen", this, &NavigationSidebar::createPrincipleRequested);
-        menu.addAction(Icons::get(Icons::Add), "Regel erstellen", this, &NavigationSidebar::createPersonalRuleRequested);
-        menu.addAction(Icons::get(Icons::Add), "Grenze erstellen", this, &NavigationSidebar::createPersonalBoundaryRequested);
-        menu.addSeparator();
-        menu.addAction("Archivierte Einträge ein-/ausblenden", this, &NavigationSidebar::toggleSelfImageArchiveRequested);
-        menu.exec(position);
-    };
     const auto showLanguagesMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Ausdruck erstellen", this,
@@ -471,12 +439,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(calendarSection, &CalendarNavigationSection::openRequested,
             this, &NavigationSidebar::openCalendarRequested);
     connect(journalSection, &NavigationCard::clicked, this, &NavigationSidebar::openJournalRequested);
-    connect(decisionJournalSection, &NavigationCard::clicked, this, &NavigationSidebar::openDecisionJournalRequested);
-    connect(decisionJournalSection, &NavigationCard::contextMenuRequested, this, showDecisionsMenu);
-    connect(experimentsSection, &NavigationCard::clicked, this, &NavigationSidebar::openExperimentsRequested);
-    connect(experimentsSection, &NavigationCard::contextMenuRequested, this, showExperimentsMenu);
-    connect(selfImageSection, &NavigationCard::clicked, this, &NavigationSidebar::openSelfImageRequested);
-    connect(selfImageSection, &NavigationCard::contextMenuRequested, this, showSelfImageMenu);
     connect(languagesSection, &NavigationCard::clicked, this, &NavigationSidebar::openLanguagesRequested);
     connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
     connect(ideasSection, &IdeasNavigationSection::openRequested,
@@ -516,8 +478,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             });
     connect(mediaSection, &MediaNavigationSection::openRequested,
             this, &NavigationSidebar::openMediaRequested);
-    connect(filesSection, &NavigationCard::clicked,
-            this, &NavigationSidebar::openFilesRequested);
     connect(mediaSection, &MediaNavigationSection::importRequested,
             this, &NavigationSidebar::importMediaRequested);
     connect(gallerySection, &NavigationCard::clicked, this, &NavigationSidebar::openGalleryRequested);
