@@ -8,11 +8,10 @@
 
 class ApiClient;
 class QComboBox;
-class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QScrollArea;
-class QTreeWidget;
+class QVBoxLayout;
 
 class LanguageView final : public QWidget {
 public:
@@ -20,16 +19,10 @@ public:
     void createExpression();
     void createContext();
 
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
 private:
     void refresh();
-    void renderNavigation();
     void renderExpressions();
-    void addExpressionGroup(QGridLayout &grid, const QString &title, const QList<const Expression *> &entries);
-    void arrangeExpressionGroups(int width);
-    void showNavigationMenu(const QPoint &position);
+    void addExpressionRows(QVBoxLayout &layout, const QList<const Expression *> &entries);
     void showContextMenu(LanguageContext context, const QPoint &position);
     void showMeaningMenu(Meaning meaning, const QPoint &position);
     void showExpressionMenu(int id, int meaningId, const QPoint &position);
@@ -42,14 +35,11 @@ private:
     ApiClient &apiClient;
     QLineEdit *search;
     QComboBox *usageGoalFilter;
-    QTreeWidget *navigation;
     QLabel *listMessage;
     QScrollArea *expressionScroll;
 
     LanguageData data;
-    std::vector<QGridLayout *> contextGrids;
     int requestId = 0;
-    int expressionColumns = 0;
     bool loading = false;
     bool loaded = false;
     bool createAfterLoad = false;
