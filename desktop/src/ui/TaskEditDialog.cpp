@@ -172,12 +172,14 @@ void showTaskEditDialog(
     }
 
     const QString name = nameEdit->text().trimmed();
-    if (!name.isEmpty() && name != task.name) {
-        apiClient.updateTaskField(task.id, TaskField::Name, name);
-    }
-
     const int stateId = stateEdit->currentData().toInt();
-    if (stateId != task.stateId) {
+    const bool stateChanged = stateId != task.stateId;
+    if (!name.isEmpty() && name != task.name) {
+        apiClient.updateTaskField(task.id, TaskField::Name, name,
+            [&apiClient, id = task.id, stateId, stateChanged](bool) {
+                if (stateChanged) apiClient.updateTaskField(id, TaskField::StateId, stateId);
+            });
+    } else if (stateChanged) {
         apiClient.updateTaskField(task.id, TaskField::StateId, stateId);
     }
 

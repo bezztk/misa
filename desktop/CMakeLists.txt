@@ -58,6 +58,10 @@ add_executable(desktop
         src/books/Epub.h
         src/ui/Theme.cpp
         src/ui/Theme.h
+        src/ui/SoundFeedback.cpp
+        src/ui/SoundFeedback.h
+        src/ui/AchievementNotifications.cpp
+        src/ui/AchievementNotifications.h
         src/ui/SmoothScrolling.cpp
         src/ui/SmoothScrolling.h
         src/ui/resources/Icons.h
@@ -272,6 +276,24 @@ target_link_libraries(desktop
         Qt6::Network
         Qt6::Multimedia
 )
+
+file(GLOB MISA_LOCAL_SOUND_FILES CONFIGURE_DEPENDS
+        assets/sounds/deck_ui_navigation.wav
+        assets/sounds/deck_ui_tab_transition_01.wav
+        assets/sounds/deck_ui_side_menu_fly_in.wav
+        assets/sounds/deck_ui_side_menu_fly_out.wav
+        assets/sounds/desktop_toast_short.wav
+        assets/sounds/desktop_toast_default.wav
+)
+if (MISA_LOCAL_SOUND_FILES)
+    set(MISA_LOCAL_SOUND_DIRECTORY "$<TARGET_FILE_DIR:desktop>/assets/sounds")
+    add_custom_target(desktop_sounds
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${MISA_LOCAL_SOUND_DIRECTORY}"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${MISA_LOCAL_SOUND_FILES} "${MISA_LOCAL_SOUND_DIRECTORY}"
+            VERBATIM
+    )
+    add_dependencies(desktop desktop_sounds)
+endif()
 
 if (WIN32)
     target_link_libraries(desktop Shell32 Dwmapi)

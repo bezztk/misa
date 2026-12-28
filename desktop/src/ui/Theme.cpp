@@ -1323,6 +1323,21 @@ const char toast[] = R"(
     }
 )";
 
+const char achievementNotification[] = R"(
+    QFrame#achievementNotification {
+        background: ${surfaceRaised};
+        border: ${borderWidth}px solid ${borderSubtle};
+        border-radius: ${radiusLg}px;
+    }
+    QLabel#achievementTitle {
+        color: ${textPrimary};
+        font-weight: ${fontWeightEmphasis};
+    }
+    QLabel#achievementDetail {
+        color: ${textSecondary};
+    }
+)";
+
 const char toolButtonWithoutMenuIndicator[] = "QToolButton::menu-indicator { image: none; }";
 
 const char transparentListBackground[] = "QListWidget { background: transparent; }";

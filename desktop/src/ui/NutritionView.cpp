@@ -3,6 +3,7 @@
 #include "ListUi.h"
 #include "MediaImages.h"
 #include "RecipeDialog.h"
+#include "SoundFeedback.h"
 #include "Theme.h"
 #include "UiLocale.h"
 #include "WorkspaceSplitter.h"
@@ -24,7 +25,6 @@
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyledItemDelegate>
-#include <QTabBar>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -344,7 +344,7 @@ NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent) : QWidget(pa
     catalogLayout->setContentsMargins(0, 0, 0, 0);
     catalogLayout->setSpacing(0);
 
-    tabs = new QTabBar(catalog);
+    tabs = new FeedbackTabBar(catalog);
     tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
     tabs->setAccessibleName("Ernährung");
     tabs->setDrawBase(false);

@@ -1,4 +1,5 @@
 #include "NavigationSidebar.h"
+#include "SoundFeedback.h"
 #include "resources/Icons.h"
 #include "Theme.h"
 
@@ -413,6 +414,9 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         }
         sections.insert(key, section);
         cardLayout->addWidget(section);
+        connect(section, &NavigationCard::clicked, this, [] {
+            SoundFeedback::instance().play(SoundFeedback::Cue::Navigation);
+        });
     }
     cardLayout->addStretch();
     scrollArea->setWidget(cardContainer);

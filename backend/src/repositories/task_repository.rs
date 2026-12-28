@@ -268,6 +268,7 @@ pub async fn update_task_contexts(
 
 pub enum TaskFieldUpdateResult {
     Updated,
+    Completed(String),
     NotFound,
     Blocked,
 }
@@ -279,7 +280,7 @@ pub async fn update_task_field(
 ) -> Result<TaskFieldUpdateResult, sqlx::Error> {
     let mut transaction = pool.begin().await?;
 
-    let (field, old_value, new_value) = match update {
+    let (field, old_value, new_value, completed_task_name) = match update {
         TaskFieldUpdate::Name(value) => {
             let Some(old_value) = sqlx::query_scalar::<_, String>(
                 "SELECT name FROM systemtasks WHERE entity_id = $1 FOR UPDATE",
@@ -298,11 +299,11 @@ pub async fn update_task_field(
                 .bind(&value)
                 .execute(&mut *transaction)
                 .await?;
-            (TaskField::Name, json!(old_value), json!(value))
+            (TaskField::Name, json!(old_value), json!(value), None)
         }
         TaskFieldUpdate::StateId(value) => {
-            let Some(old_value) = sqlx::query_scalar::<_, i32>(
-                "SELECT state_id FROM systemtasks WHERE entity_id = $1 FOR NO KEY UPDATE",
+            let Some((old_value, name)) = sqlx::query_as::<_, (i32, String)>(
+                "SELECT state_id, name FROM systemtasks WHERE entity_id = $1 FOR NO KEY UPDATE",
             )
             .bind(id)
             .fetch_optional(&mut *transaction)
@@ -340,7 +341,13 @@ pub async fn update_task_field(
                 .bind(value)
                 .execute(&mut *transaction)
                 .await?;
-            (TaskField::StateId, json!(old_value), json!(value))
+            let completed_task_name = (value == COMPLETED_SYSTEM_TASK_STATE_ID).then_some(name);
+            (
+                TaskField::StateId,
+                json!(old_value),
+                json!(value),
+                completed_task_name,
+            )
         }
         TaskFieldUpdate::DueAt(value) => {
             let Some(old_value) = sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
@@ -360,7 +367,7 @@ pub async fn update_task_field(
                 .bind(value)
                 .execute(&mut *transaction)
                 .await?;
-            (TaskField::DueAt, json!(old_value), json!(value))
+            (TaskField::DueAt, json!(old_value), json!(value), None)
         }
     };
 
@@ -375,7 +382,10 @@ pub async fn update_task_field(
     .await?;
     transaction.commit().await?;
 
-    Ok(TaskFieldUpdateResult::Updated)
+    Ok(completed_task_name.map_or(
+        TaskFieldUpdateResult::Updated,
+        TaskFieldUpdateResult::Completed,
+    ))
 }
 
 pub async fn delete_task(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {

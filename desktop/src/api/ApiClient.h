@@ -55,6 +55,7 @@ signals:
     void tasksLoadFailed();
     void taskCreated();
     void taskUpdated();
+    void taskCompleted(const QString &name);
     void taskDeleted();
     void contextsReceived(const std::vector<Context> &contexts);
     void contextsChanged();
@@ -183,7 +184,7 @@ public:
     void savePerson(const Person &person, LoadFinished finished);
     void deletePerson(int id);
     void createTask(const CreateTask& task);
-    void updateTaskField(int id, TaskField field, const QJsonValue& value);
+    void updateTaskField(int id, TaskField field, const QJsonValue &value, LoadFinished finished = {});
     void updateTaskRatings(const Task &task, std::optional<int> importanceId, std::optional<int> urgencyId);
     void updateTaskContexts(int id, const std::vector<int> &contextIds, const std::vector<int> &goalIds);
     void deleteTask(int id);

@@ -20,6 +20,7 @@ rustc-ice-*.txt
 # CMake
 # ==========================================
 **/cmake-build-*/
+**/assets/sounds/
 
 # ==========================================
 # Node.js / TypeScript / Svelte / Vite

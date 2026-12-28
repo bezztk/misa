@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 static QJsonValue ratingValue(const std::optional<int> id) {
     return id ? QJsonValue(*id) : QJsonValue(QJsonValue::Null);
@@ -286,7 +287,8 @@ void ApiClient::updateTaskRatings(
 void ApiClient::updateTaskField(
     const int id,
     const TaskField field,
-    const QJsonValue &value
+    const QJsonValue &value,
+    LoadFinished finished
 ) {
     QNetworkRequest networkRequest(buildUrl(
         "/tasks/" + QString::number(id)
@@ -305,9 +307,16 @@ void ApiClient::updateTaskField(
         QJsonDocument(json).toJson()
     );
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, isState] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, isState, finished = std::move(finished)] {
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (reply->error() == QNetworkReply::NoError && status == 204) {
+        const bool completed = isState && status == 200;
+        const bool succeeded = reply->error() == QNetworkReply::NoError && (status == 204 || completed);
+        if (succeeded) {
+            if (completed) {
+                const auto response = QJsonDocument::fromJson(reply->readAll()).object();
+                const QString name = response["completed_task_name"].toString();
+                if (!name.isEmpty()) emit taskCompleted(name);
+            }
             emit taskUpdated();
         } else if (isState) {
             emit requestFailed(status == 409
@@ -316,6 +325,7 @@ void ApiClient::updateTaskField(
         }
 
         reply->deleteLater();
+        if (finished) finished(succeeded);
     });
 }
 

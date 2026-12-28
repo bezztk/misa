@@ -1,4 +1,5 @@
 #include "DialogUtils.h"
+#include "SoundFeedback.h"
 #include "../models/Person.h"
 #include "resources/Icons.h"
 #include "Theme.h"
@@ -17,6 +18,7 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
@@ -131,6 +133,7 @@ protected:
             if (type == QEvent::Show) {
                 if (auto *dialog = qobject_cast<QDialog *>(widget)) {
                     showBackdrop(*dialog);
+                    playDialogOpened(*dialog);
                 }
             } else if (type == QEvent::Hide) {
                 removeBackdrop(widget);
@@ -141,6 +144,37 @@ protected:
     }
 
 private:
+    void playDialogOpened(QDialog &dialog) {
+        if (dialog.property(customBackdropProperty).toBool() || qobject_cast<QFileDialog *>(&dialog)) {
+            return;
+        }
+        connect(&dialog, &QDialog::finished, this, &DialogBackdropFilter::playDialogFinished,
+                Qt::UniqueConnection);
+        SoundFeedback::instance().play(SoundFeedback::Cue::DialogOpened);
+    }
+
+    void playDialogFinished(const int result) {
+        using Cue = SoundFeedback::Cue;
+        if (const auto *box = qobject_cast<QMessageBox *>(sender())) {
+            if (box->buttons().size() <= 1) return;
+            switch (box->buttonRole(box->clickedButton())) {
+                case QMessageBox::AcceptRole:
+                case QMessageBox::YesRole:
+                case QMessageBox::DestructiveRole:
+                    SoundFeedback::instance().play(Cue::DialogSucceeded);
+                    break;
+                case QMessageBox::RejectRole:
+                case QMessageBox::NoRole:
+                    SoundFeedback::instance().play(Cue::DialogCancelled);
+                    break;
+                default:
+                    break;
+            }
+        } else if (result == QDialog::Accepted || result == QDialog::Rejected) {
+            SoundFeedback::instance().play(result == QDialog::Accepted ? Cue::DialogSucceeded : Cue::DialogCancelled);
+        }
+    }
+
     static void raiseAboveSibling(QWidget &widget) {
         auto *parent = widget.parentWidget();
         if (parent && parent->isWindow()) {
@@ -238,7 +272,11 @@ QString showOpenFileDialog(
     QWidget *parent, const QString &title, const QString &directory, const QString &filter
 ) {
     const auto backdrop = showFileDialogBackdrop(parent);
-    return QFileDialog::getOpenFileName(parent, title, directory, filter);
+    auto &sounds = SoundFeedback::instance();
+    sounds.play(SoundFeedback::Cue::DialogOpened);
+    const auto selected = QFileDialog::getOpenFileName(parent, title, directory, filter);
+    sounds.play(selected.isEmpty() ? SoundFeedback::Cue::DialogCancelled : SoundFeedback::Cue::DialogSucceeded);
+    return selected;
 }
 
 QString showMediaFileDialog(QWidget *parent, const QString &title, const MediaFileType type) {
@@ -251,7 +289,11 @@ QString showMediaFileDialog(QWidget *parent, const QString &title, const MediaFi
 
 QString showSaveFileDialog(QWidget *parent, const QString &title, const QString &path) {
     const auto backdrop = showFileDialogBackdrop(parent);
-    return QFileDialog::getSaveFileName(parent, title, path);
+    auto &sounds = SoundFeedback::instance();
+    sounds.play(SoundFeedback::Cue::DialogOpened);
+    const auto selected = QFileDialog::getSaveFileName(parent, title, path);
+    sounds.play(selected.isEmpty() ? SoundFeedback::Cue::DialogCancelled : SoundFeedback::Cue::DialogSucceeded);
+    return selected;
 }
 
 QToolButton *createRemoveButton(QWidget *parent, const QString &label) {

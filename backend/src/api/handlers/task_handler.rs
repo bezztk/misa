@@ -11,6 +11,8 @@ use crate::validation::valid_name;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde_json::json;
 use sqlx::PgPool;
 
 pub async fn get_tasks(State(pool): State<PgPool>) -> ApiResult<Json<Vec<TaskListItem>>> {
@@ -133,7 +135,7 @@ pub async fn update_task_field(
     State(pool): State<PgPool>,
     Path((id, field_id)): Path<(i32, i32)>,
     Json(payload): Json<TaskFieldUpdateRequest>,
-) -> ApiResult<StatusCode> {
+) -> ApiResult<Response> {
     let field = TaskField::try_from(field_id).map_err(|_| ApiError::BadRequest)?;
     let update = match field {
         TaskField::Name => {
@@ -153,7 +155,10 @@ pub async fn update_task_field(
     };
 
     match task_repository::update_task_field(&pool, id, update).await? {
-        TaskFieldUpdateResult::Updated => Ok(StatusCode::NO_CONTENT),
+        TaskFieldUpdateResult::Updated => Ok(StatusCode::NO_CONTENT.into_response()),
+        TaskFieldUpdateResult::Completed(name) => {
+            Ok(Json(json!({"completed_task_name": name})).into_response())
+        }
         TaskFieldUpdateResult::NotFound => Err(ApiError::NotFound),
         TaskFieldUpdateResult::Blocked => Err(ApiError::Conflict),
     }

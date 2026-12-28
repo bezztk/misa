@@ -78,6 +78,7 @@ extern const char startLearning[];
 extern const char tabCloseButton[];
 extern const char timePicker[];
 extern const char toast[];
+extern const char achievementNotification[];
 extern const char toolButtonWithoutMenuIndicator[];
 extern const char transparentListBackground[];
 extern const char transparentScrollArea[];

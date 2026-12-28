@@ -2,6 +2,7 @@
 #include "resources/Icons.h"
 #include "Theme.h"
 
+#include "AchievementNotifications.h"
 #include "CalendarView.h"
 #include "BookViews.h"
 #include "ChromeBar.h"
@@ -17,6 +18,7 @@
 #include "RssView.h"
 #include "ShoppingView.h"
 #include "ShortTermLearningView.h"
+#include "SoundFeedback.h"
 #include "SourceView.h"
 #include "StartupView.h"
 #include "TextCollectionView.h"
@@ -78,7 +80,7 @@ public:
         const int gap = Theme::metric("spaceMd");
         auto *navigation = new QHBoxLayout;
         navigation->setContentsMargins(gap, 0, gap, 0);
-        tabs = new QTabBar(this);
+        tabs = new FeedbackTabBar(this);
         tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
         tabs->setAccessibleName("Lernkarten");
         tabs->setDrawBase(false);
@@ -194,6 +196,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
                 sidebarToggle->setToolTip(collapsed
                     ? "Hauptnavigation ausklappen" : "Hauptnavigation einklappen");
             });
+    connect(sidebarToggle, &QToolButton::clicked, this, [] {
+        SoundFeedback::instance().play(SoundFeedback::Cue::Navigation);
+    });
 
     connect(workspaceManager, &WorkspaceManager::activeViewChanged,
             navigation, &NavigationSidebar::setActiveView);
@@ -297,6 +302,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     toastTimer = new QTimer(this);
     toastTimer->setSingleShot(true);
     connect(toastTimer, &QTimer::timeout, toastLabel, &QLabel::hide);
+
+    auto *achievements = new AchievementNotifications(*this);
+    connect(&apiClient, &ApiClient::taskCompleted, achievements, [achievements](const QString &name) {
+        achievements->enqueue(Icons::get(Icons::Check, Theme::color("success")), "Aufgabe abgeschlossen", name);
+    });
 
     connect(&apiClient, &ApiClient::taskOpenRequested, this,
             [this](const int id) { openTasks()->showTask(id); }, Qt::QueuedConnection);
