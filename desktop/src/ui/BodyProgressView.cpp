@@ -4,7 +4,6 @@
 #include "DateTimePicker.h"
 #include "DialogUtils.h"
 #include "GalleryView.h"
-#include "SoundFeedback.h"
 #include "UiLocale.h"
 #include "resources/Icons.h"
 
@@ -20,6 +19,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -65,7 +65,7 @@ BodyProgressView::BodyProgressView(ApiClient &apiClient, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     const int gap = Theme::metric("spaceMd");
 
-    auto *tabs = new FeedbackTabBar(this);
+    auto *tabs = new QTabBar(this);
     tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
     tabs->setDrawBase(false);
     tabs->setExpanding(false);

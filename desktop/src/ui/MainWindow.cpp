@@ -80,7 +80,7 @@ public:
         const int gap = Theme::metric("spaceMd");
         auto *navigation = new QHBoxLayout;
         navigation->setContentsMargins(gap, 0, gap, 0);
-        tabs = new FeedbackTabBar(this);
+        tabs = new QTabBar(this);
         tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
         tabs->setAccessibleName("Lernkarten");
         tabs->setDrawBase(false);

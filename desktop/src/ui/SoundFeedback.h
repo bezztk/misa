@@ -3,7 +3,6 @@
 
 #include <QObject>
 #include <QQueue>
-#include <QTabBar>
 #include <QTimer>
 
 #include <array>
@@ -16,9 +15,7 @@ class SoundFeedback final : public QObject {
 public:
     enum class Cue {
         Navigation,
-        TabChanged,
         DialogOpened,
-        DialogCancelled,
         DialogSucceeded,
         Achievement,
         Count,
@@ -44,14 +41,6 @@ private:
     QTimer confirmationGap;
     QSoundEffect *interaction = nullptr;
     QSoundEffect *confirmation = nullptr;
-};
-
-class FeedbackTabBar : public QTabBar {
-public:
-    using QTabBar::QTabBar;
-
-protected:
-    bool event(QEvent *event) override;
 };
 
 #endif // DESKTOP_SOUNDFEEDBACK_H

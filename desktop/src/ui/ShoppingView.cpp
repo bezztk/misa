@@ -7,7 +7,6 @@
 #include "ProductCategoryPaths.h"
 #include "ProductEditDialog.h"
 #include "ProductSourcesDialog.h"
-#include "SoundFeedback.h"
 #include "UiLocale.h"
 #include "WorkspaceSplitter.h"
 #include "../api/ApiClient.h"
@@ -34,6 +33,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTabBar>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
@@ -260,7 +260,7 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     auto *navigation = new QHBoxLayout;
     const int inset = Theme::metric("spaceMd");
     navigation->setContentsMargins(inset, 0, inset, 0);
-    auto *tabs = new FeedbackTabBar(this);
+    auto *tabs = new QTabBar(this);
     tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
     tabs->setAccessibleName("Einkauf");
     tabs->setDrawBase(false);

@@ -163,15 +163,11 @@ private:
                 case QMessageBox::DestructiveRole:
                     SoundFeedback::instance().play(Cue::DialogSucceeded);
                     break;
-                case QMessageBox::RejectRole:
-                case QMessageBox::NoRole:
-                    SoundFeedback::instance().play(Cue::DialogCancelled);
-                    break;
                 default:
                     break;
             }
-        } else if (result == QDialog::Accepted || result == QDialog::Rejected) {
-            SoundFeedback::instance().play(result == QDialog::Accepted ? Cue::DialogSucceeded : Cue::DialogCancelled);
+        } else if (result == QDialog::Accepted) {
+            SoundFeedback::instance().play(Cue::DialogSucceeded);
         }
     }
 
@@ -275,7 +271,7 @@ QString showOpenFileDialog(
     auto &sounds = SoundFeedback::instance();
     sounds.play(SoundFeedback::Cue::DialogOpened);
     const auto selected = QFileDialog::getOpenFileName(parent, title, directory, filter);
-    sounds.play(selected.isEmpty() ? SoundFeedback::Cue::DialogCancelled : SoundFeedback::Cue::DialogSucceeded);
+    if (!selected.isEmpty()) sounds.play(SoundFeedback::Cue::DialogSucceeded);
     return selected;
 }
 
@@ -292,7 +288,7 @@ QString showSaveFileDialog(QWidget *parent, const QString &title, const QString 
     auto &sounds = SoundFeedback::instance();
     sounds.play(SoundFeedback::Cue::DialogOpened);
     const auto selected = QFileDialog::getSaveFileName(parent, title, path);
-    sounds.play(selected.isEmpty() ? SoundFeedback::Cue::DialogCancelled : SoundFeedback::Cue::DialogSucceeded);
+    if (!selected.isEmpty()) sounds.play(SoundFeedback::Cue::DialogSucceeded);
     return selected;
 }
 

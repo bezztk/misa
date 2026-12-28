@@ -2,7 +2,6 @@
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QEvent>
 #include <QFileInfo>
 #include <QSoundEffect>
 #include <QUrl>
@@ -12,10 +11,8 @@
 namespace {
 constexpr std::array filenames{
     "deck_ui_navigation.wav",
-    "deck_ui_tab_transition_01.wav",
     "deck_ui_side_menu_fly_in.wav",
-    "deck_ui_side_menu_fly_out.wav",
-    "desktop_toast_short.wav",
+    "deck_ui_navigation.wav",
     "desktop_toast_default.wav",
 };
 constexpr int achievementGapMs = 160;
@@ -101,23 +98,4 @@ void SoundFeedback::finishConfirmation() {
     confirmation = nullptr;
     // Let the audio backend finish before starting the next effect.
     confirmationGap.start(afterDialog ? achievementGapMs : 0);
-}
-
-bool FeedbackTabBar::event(QEvent *event) {
-    switch (event->type()) {
-        case QEvent::MouseButtonPress:
-        case QEvent::MouseButtonRelease:
-        case QEvent::KeyPress:
-        case QEvent::Shortcut:
-        case QEvent::Wheel: {
-            const int previous = currentIndex();
-            const bool handled = QTabBar::event(event);
-            if (previous != currentIndex() && currentIndex() >= 0) {
-                SoundFeedback::instance().play(SoundFeedback::Cue::TabChanged);
-            }
-            return handled;
-        }
-        default:
-            return QTabBar::event(event);
-    }
 }

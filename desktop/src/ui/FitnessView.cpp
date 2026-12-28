@@ -8,7 +8,6 @@
 #include "FitnessLabels.h"
 #include "FlowLayout.h"
 #include "ListUi.h"
-#include "SoundFeedback.h"
 #include "UiLocale.h"
 #include "WorkspaceSplitter.h"
 #include "WorkoutPlanView.h"
@@ -23,6 +22,7 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -203,7 +203,7 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     body->setSpacing(0);
     auto *navigation = new QHBoxLayout;
     navigation->setContentsMargins(gap, 0, gap, 0);
-    tabs = new FeedbackTabBar(this);
+    tabs = new QTabBar(this);
     tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
     tabs->setAccessibleName("Fitness");
     tabs->setDrawBase(false);

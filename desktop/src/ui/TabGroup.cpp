@@ -1,5 +1,4 @@
 #include "TabGroup.h"
-#include "SoundFeedback.h"
 #include "resources/Icons.h"
 #include "Theme.h"
 
@@ -51,9 +50,9 @@ private:
     QToolButton *button;
 };
 
-class WorkspaceTabBar final : public FeedbackTabBar {
+class WorkspaceTabBar final : public QTabBar {
 public:
-    explicit WorkspaceTabBar(QWidget *parent) : FeedbackTabBar(parent) {
+    explicit WorkspaceTabBar(QWidget *parent) : QTabBar(parent) {
         setAttribute(Qt::WA_Hover);
         setMouseTracking(true);
     }
@@ -76,7 +75,7 @@ protected:
     }
 
     bool event(QEvent *event) override {
-        const bool handled = FeedbackTabBar::event(event);
+        const bool handled = QTabBar::event(event);
         switch (event->type()) {
             case QEvent::Enter:
             case QEvent::Leave:
@@ -135,15 +134,6 @@ class WorkspaceTabWidget final : public QTabWidget {
 public:
     explicit WorkspaceTabWidget(QWidget *parent = nullptr) : QTabWidget(parent) {
         setTabBar(new WorkspaceTabBar(this));
-    }
-
-protected:
-    void keyPressEvent(QKeyEvent *event) override {
-        const auto *previous = currentWidget();
-        QTabWidget::keyPressEvent(event);
-        if (currentWidget() && previous != currentWidget()) {
-            SoundFeedback::instance().play(SoundFeedback::Cue::TabChanged);
-        }
     }
 };
 
