@@ -12,10 +12,11 @@
 #include <algorithm>
 
 #include <QAbstractTextDocumentLayout>
-#include <QColor>
+#include <QBrush>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFont>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
@@ -25,6 +26,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QProgressBar>
 #include <QPushButton>
@@ -34,18 +36,16 @@
 #include <QShortcut>
 #include <QStackedWidget>
 #include <QStringList>
-#include <QStyle>
 #include <QTextDocument>
-#include <QToolButton>
 #include <QVariant>
 #include <QVBoxLayout>
-#include <QWidgetAction>
 #include <QtMath>
 
 namespace {
 
 constexpr int actionHeight = 56;
 constexpr int ratingWidth = 170;
+constexpr int queuePanelWidth = 320;
 constexpr qint64 inactivityTimeoutMs = 10 * 60 * 1000;
 
 struct RatingOption {
@@ -333,10 +333,12 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
     setStyleSheet(Theme::style(Theme::learningSession));
 
-    auto *outerLayout = new QVBoxLayout(this);
+    auto *outerLayout = new QHBoxLayout(this);
     outerLayout->setContentsMargins(0, 0, 0, 0);
+    outerLayout->setSpacing(0);
+    outerLayout->addWidget(createQueuePanel());
     screens = new QStackedWidget(this);
-    outerLayout->addWidget(screens);
+    outerLayout->addWidget(screens, 1);
 
     startScreen = createStartScreen();
     sessionScreen = createSessionScreen();
@@ -352,11 +354,17 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
                 }
                 flashcards = receivedFlashcards;
                 currentIndex = 0;
+                queueList->clear();
+                for (const auto &flashcard : flashcards) {
+                    queueList->addItem(flashcard.front.simplified());
+                }
                 showStartScreen();
             });
     connect(&apiClient, &ApiClient::flashcardRated, this, [this] {
+        if (!ratingPending) return;
         ratingPending = false;
         ++currentIndex;
+        delete queueList->takeItem(0);
         if (screens->currentWidget() == startScreen || currentIndex >= flashcards.size()) {
             endSession();
         } else {
@@ -374,6 +382,62 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
     });
 
     reloadFlashcards();
+}
+
+QWidget *LearningView::createQueuePanel() {
+    auto *panel = new QFrame(this);
+    panel->setObjectName("learningQueuePanel");
+    panel->setFixedWidth(queuePanelWidth);
+    auto *layout = new QVBoxLayout(panel);
+    const int padding = Theme::metric("spaceMd");
+    layout->setContentsMargins(padding, padding, padding, padding);
+    layout->setSpacing(Theme::metric("spaceSm"));
+
+    metadataPanel = new QWidget(panel);
+    auto *metadataLayout = new QGridLayout(metadataPanel);
+    metadataLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceSm"));
+    metadataLayout->setHorizontalSpacing(padding);
+    metadataLayout->setVerticalSpacing(Theme::metric("spaceXs"));
+    metadataLayout->setColumnStretch(1, 1);
+    auto *metadataHeading = new QLabel("Aktuelle Karte", metadataPanel);
+    metadataHeading->setProperty("learningPanelHeading", true);
+    metadataLayout->addWidget(metadataHeading, 0, 0, 1, 2);
+    for (std::size_t i = 0; i < metadataCaptions.size(); ++i) {
+        auto *caption = new QLabel(metadataCaptions[i], metadataPanel);
+        caption->setObjectName("learningMutedText");
+        metadataValues[i] = new QLabel(metadataPanel);
+        metadataValues[i]->setTextFormat(Qt::PlainText);
+        metadataValues[i]->setWordWrap(true);
+        metadataValues[i]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        const int row = static_cast<int>(i) + 1;
+        metadataLayout->addWidget(caption, row, 0);
+        metadataLayout->addWidget(metadataValues[i], row, 1);
+    }
+    metadataPanel->hide();
+    layout->addWidget(metadataPanel);
+
+    auto *queueHeading = new QLabel("Warteschlange", panel);
+    queueHeading->setProperty("learningPanelHeading", true);
+    layout->addWidget(queueHeading);
+    remainingLabel = new QLabel(panel);
+    remainingLabel->setObjectName("learningMutedText");
+    layout->addWidget(remainingLabel);
+
+    queueList = new QListWidget(panel);
+    queueList->setObjectName("learningQueue");
+    queueList->setAccessibleName("Warteschlange der Lernkarten");
+    queueList->setFrameShape(QFrame::NoFrame);
+    queueList->setFocusPolicy(Qt::NoFocus);
+    queueList->setSelectionMode(QAbstractItemView::NoSelection);
+    queueList->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    queueList->setTextElideMode(Qt::ElideRight);
+    queueList->setWordWrap(false);
+    queueList->setUniformItemSizes(true);
+    queueList->setResizeMode(QListView::Adjust);
+    queueList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    queueList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    layout->addWidget(queueList, 1);
+    return panel;
 }
 
 QWidget *LearningView::createStartScreen() {
@@ -421,9 +485,6 @@ QWidget *LearningView::createSessionScreen() {
     header->setColumnStretch(2, 1);
     header->setHorizontalSpacing(Theme::metric("spaceMd"));
 
-    remainingLabel = new QLabel(screen);
-    header->addWidget(remainingLabel, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
-
     progress = new QProgressBar(screen);
     configureLearningProgress(*progress);
     header->addWidget(progress, 0, 1, Qt::AlignVCenter);
@@ -439,37 +500,6 @@ QWidget *LearningView::createSessionScreen() {
     commentButton->setAccessibleName("Kommentare anzeigen");
     headerActions->addWidget(commentButton);
     connect(commentButton, &QPushButton::clicked, this, &LearningView::showCurrentComments);
-
-    auto *infoButton = new QToolButton(screen);
-    infoButton->setObjectName("learningInfo");
-    infoButton->setProperty("learningAction", true);
-    infoButton->setFixedSize(headerActionHeight, headerActionHeight);
-    infoButton->setIcon(style()->standardIcon(QStyle::SP_MessageBoxInformation));
-    infoButton->setIconSize(Theme::iconSize("iconAction"));
-    infoButton->setToolTip("Karteninformationen");
-    infoButton->setAccessibleName("Karteninformationen");
-    infoButton->setPopupMode(QToolButton::InstantPopup);
-    metadataMenu = new QMenu(infoButton);
-    metadataMenu->setObjectName("learningMetadataPopup");
-    auto *metadataAction = new QWidgetAction(metadataMenu);
-    auto *metadata = new QWidget(metadataMenu);
-    auto *metadataLayout = new QGridLayout(metadata);
-    metadataLayout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceSm"),
-        Theme::metric("spaceLg"), Theme::metric("spaceSm"));
-    metadataLayout->setHorizontalSpacing(Theme::metric("spaceXl"));
-    for (std::size_t i = 0; i < metadataCaptions.size(); ++i) {
-        auto *caption = new QLabel(metadataCaptions[i], metadata);
-        caption->setObjectName("learningMutedText");
-        metadataValues[i] = new QLabel(metadata);
-        metadataValues[i]->setTextFormat(Qt::PlainText);
-        const int row = static_cast<int>(i);
-        metadataLayout->addWidget(caption, row, 0);
-        metadataLayout->addWidget(metadataValues[i], row, 1);
-    }
-    metadataAction->setDefaultWidget(metadata);
-    metadataMenu->addAction(metadataAction);
-    infoButton->setMenu(metadataMenu);
-    headerActions->addWidget(infoButton);
 
     auto *endButton = new QPushButton("Lernen beenden", screen);
     endButton->setObjectName("learningEnd");
@@ -653,8 +683,8 @@ void LearningView::showStartScreen() {
     dueCaptionLabel->setText(hasDueCards ? "Fällige Karten" : "Keine fälligen Karten");
     startButton->setVisible(hasDueCards);
 
-    metadataMenu->hide();
     screens->setCurrentWidget(startScreen);
+    updateQueuePanel(false);
     updateSessionActions();
 }
 
@@ -696,13 +726,9 @@ void LearningView::showCurrentFlashcard() {
     revealHint->setVisible(!flashcard.hint.isEmpty());
     revealAnswer->show();
     ratingWidget->hide();
-    metadataMenu->hide();
-    updateMetadata();
+    updateQueuePanel(true);
     updateCommentButton();
 
-    const auto remaining = flashcards.size() - currentIndex;
-    remainingLabel->setText(remaining == 1 ? "1 Karte verbleibend"
-                                          : QString("%1 Karten verbleibend").arg(remaining));
     progress->setRange(0, static_cast<int>(flashcards.size()));
     progress->setValue(static_cast<int>(currentIndex));
 
@@ -758,6 +784,22 @@ void LearningView::refreshMetadata() {
     if (screens->currentWidget() == sessionScreen && currentIndex < flashcards.size()) {
         updateMetadata();
     }
+}
+
+void LearningView::updateQueuePanel(const bool hasCurrentCard) {
+    const int remaining = queueList->count();
+    remainingLabel->setText(remaining == 1 ? "1 Karte verbleibend"
+                                          : QString("%1 Karten verbleibend").arg(remaining));
+    if (hasCurrentCard) updateMetadata();
+    metadataPanel->setVisible(hasCurrentCard);
+    if (auto *firstCard = queueList->item(0)) {
+        QFont font = queueList->font();
+        font.setBold(hasCurrentCard);
+        firstCard->setFont(font);
+        firstCard->setBackground(hasCurrentCard ? QBrush(Theme::color("stateSelected")) : QBrush{});
+        firstCard->setData(Qt::AccessibleDescriptionRole, hasCurrentCard ? QStringLiteral("Aktuelle Karte") : QString{});
+    }
+    queueList->scrollToTop();
 }
 
 void LearningView::updateMetadata() {

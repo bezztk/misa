@@ -12,7 +12,7 @@
 
 class QHideEvent;
 class QLabel;
-class QMenu;
+class QListWidget;
 class QProgressBar;
 class QPushButton;
 class QScrollArea;
@@ -53,14 +53,16 @@ private:
     QPushButton* revealAnswer;
     QShortcut* hintShortcut;
     QShortcut* answerShortcut;
-    QMenu* metadataMenu;
+    QWidget* metadataPanel;
     std::array<QLabel *, 5> metadataValues;
+    QListWidget* queueList;
     QWidget* ratingWidget;
     std::array<RatingControl, 4> ratingControls;
     QPushButton* startButton;
     QWidget* learningCard;
     QPushButton* commentButton;
 
+    QWidget *createQueuePanel();
     QWidget *createStartScreen();
     QWidget *createSessionScreen();
     void startSession();
@@ -72,6 +74,7 @@ private:
     void showAnswer();
     void rateFlashcard(FlashcardRating);
     void updateSessionActions();
+    void updateQueuePanel(bool hasCurrentCard);
     void updateMetadata();
     void showCurrentComments();
     void updateCommentButton();

@@ -20,7 +20,7 @@
 namespace {
 
 bool isActionMenu(const QWidget *widget) {
-    return qobject_cast<const QMenu *>(widget) && widget->objectName() != "learningMetadataPopup";
+    return qobject_cast<const QMenu *>(widget) != nullptr;
 }
 
 class ComboBoxItemDelegate final : public QStyledItemDelegate {

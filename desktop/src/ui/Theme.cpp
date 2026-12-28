@@ -825,6 +825,10 @@ const char learningSession[] = R"(
     QLabel#learningDueCount { font-size: ${fontStudyCount}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#learningDueCaption { font-size: ${fontTitle}px; color: ${textSecondary}; }
     QLabel#learningMutedText { color: ${textSecondary}; }
+    QFrame#learningQueuePanel { background: ${surfaceRaised}; border-right: ${borderWidth}px solid ${borderSubtle}; }
+    QLabel[learningPanelHeading="true"] { font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis}; }
+    QListWidget#learningQueue { background: transparent; outline: 0; }
+    QListWidget#learningQueue::item { padding: ${spaceXs}px ${spaceSm}px; }
     QAbstractButton[learningAction="true"] {
         background: ${surfaceRaised};
         color: ${textPrimary};
@@ -842,8 +846,6 @@ const char learningSession[] = R"(
     QLabel#learningHint { font-size: ${fontSection}px; color: ${textSecondary}; }
     QLabel#learningAnswer { font-size: ${fontLongTermAnswer}px; }
     QScrollArea#learningCardScroll { background: transparent; }
-    QToolButton#learningInfo { padding: 0; }
-    QToolButton#learningInfo::menu-indicator { image: none; width: 0; }
 )";
 
 const char learningSetTitle[] = "font-size: ${fontHeading}px; font-weight: ${fontWeightEmphasis};";
