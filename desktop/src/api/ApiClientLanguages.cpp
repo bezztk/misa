@@ -114,39 +114,3 @@ void ApiClient::saveMeaning(const int id, const int contextId, const QString &ti
 void ApiClient::deleteMeaning(const int id) {
     sendChange(QString("%1/%2").arg(PATH_MEANINGS).arg(id), "DELETE", {}, &ApiClient::expressionsChanged);
 }
-
-void ApiClient::getExpressionReplacements(
-    QObject &context, std::function<void(std::optional<std::vector<ExpressionReplacement>>)> received
-) {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(PATH_EXPRESSION_REPLACEMENTS)));
-    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
-        QJsonDocument response;
-        if (!readJson(reply, "Ersetzungen laden", response) || !response.isArray()) {
-            received(std::nullopt);
-            return;
-        }
-        std::vector<ExpressionReplacement> replacements;
-        for (const auto &value : response.array()) {
-            const auto item = value.toObject();
-            replacements.push_back({
-                .id = item["id"].toInt(),
-                .sourceExpression = item["source_expression"].toString(),
-                .replacementExpression = item["replacement_expression"].toString(),
-                .isDone = item["is_done"].toBool()
-            });
-        }
-        received(std::move(replacements));
-    });
-}
-
-void ApiClient::createExpressionReplacement(const QString &source, const QString &replacement, LoadFinished finished) {
-    const QJsonObject body{{"source_expression", source}, {"replacement_expression", replacement}};
-    sendChange(PATH_EXPRESSION_REPLACEMENTS, "POST", body,
-               &ApiClient::expressionReplacementsChanged, std::move(finished));
-}
-
-void ApiClient::updateExpressionReplacementStatus(const int id, const bool isDone, LoadFinished finished) {
-    const auto path = QString("%1/%2/status").arg(PATH_EXPRESSION_REPLACEMENTS).arg(id);
-    sendChange(path, "PUT", {{"is_done", isDone}}, &ApiClient::expressionReplacementsChanged, std::move(finished));
-}

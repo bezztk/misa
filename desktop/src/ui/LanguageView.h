@@ -3,7 +3,6 @@
 
 #include "../models/Language.h"
 
-#include <QHash>
 #include <QList>
 #include <QWidget>
 
@@ -19,7 +18,6 @@ class LanguageView final : public QWidget {
 public:
     explicit LanguageView(ApiClient &apiClient, QWidget *parent = nullptr);
     void createExpression();
-    void createReplacement();
     void createContext();
 
 protected:
@@ -31,8 +29,6 @@ private:
     void renderExpressions();
     void addExpressionGroup(QGridLayout &grid, const QString &title, const QList<const Expression *> &entries);
     void arrangeExpressionGroups(int width);
-    void refreshReplacements();
-    void renderReplacements(const std::vector<ExpressionReplacement> &replacements);
     void showNavigationMenu(const QPoint &position);
     void showContextMenu(LanguageContext context, const QPoint &position);
     void showMeaningMenu(Meaning meaning, const QPoint &position);
@@ -49,14 +45,10 @@ private:
     QTreeWidget *navigation;
     QLabel *listMessage;
     QScrollArea *expressionScroll;
-    QLabel *replacementMessage;
-    QScrollArea *replacementScroll;
 
     LanguageData data;
     std::vector<QGridLayout *> contextGrids;
-    QHash<int, bool> pendingReplacements;
     int requestId = 0;
-    int replacementRequestId = 0;
     int expressionColumns = 0;
     bool loading = false;
     bool loaded = false;

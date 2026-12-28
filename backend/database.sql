@@ -1882,15 +1882,6 @@ CREATE TABLE expressions
 );
 CREATE INDEX idx_expressions_meaning_id ON expressions (meaning_id);
 
-CREATE TABLE expression_replacements
-(
-    id                     INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    source_expression      text NOT NULL,
-    replacement_expression text NOT NULL,
-    is_done                boolean NOT NULL DEFAULT false,
-    created_at             timestamptz NOT NULL DEFAULT now()
-);
-
 -- Wissensbereiche und ihre Systemknoten
 WITH domain_seed (position, name, node_names) AS (VALUES (1, 'Mathematik', ARRAY[
     'Mengenlehre und Grundlagen der Mathematik',

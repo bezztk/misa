@@ -142,7 +142,6 @@ signals:
     void createDecisionRequested();
     void openLanguagesRequested();
     void createExpressionRequested();
-    void createExpressionReplacementRequested();
     void createLanguageContextRequested();
     void openIdeasRequested();
     void openLearningRequested();

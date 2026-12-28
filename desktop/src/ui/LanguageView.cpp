@@ -8,7 +8,6 @@
 #include "resources/Icons.h"
 
 #include <QApplication>
-#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
@@ -278,32 +277,6 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     updateFilter(*usageGoalFilter, "Alle Ziele", {});
     layout->addLayout(toolbar);
 
-    auto *replacementPanel = new QWidget(main);
-    auto *replacementLayout = new QVBoxLayout(replacementPanel);
-    replacementLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceXs"));
-    replacementLayout->setSpacing(Theme::metric("spaceTight"));
-    auto *replacementTitle = languageLabel("Ausdrücke ersetzen", replacementPanel);
-    auto titleFont = replacementTitle->font();
-    titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
-    replacementTitle->setFont(titleFont);
-    replacementLayout->addWidget(replacementTitle);
-    replacementMessage = languageLabel("Ersetzungen werden geladen …", replacementPanel, "fontCaption", "textSecondary");
-    replacementLayout->addWidget(replacementMessage);
-    replacementScroll = new QScrollArea(replacementPanel);
-    replacementScroll->setAccessibleName("Ausdrücke ersetzen");
-    replacementScroll->setWidgetResizable(true);
-    replacementScroll->setFrameShape(QFrame::NoFrame);
-    replacementScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    replacementScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
-    replacementScroll->hide();
-    replacementLayout->addWidget(replacementScroll);
-    layout->addWidget(replacementPanel);
-
-    auto *divider = new QFrame(main);
-    divider->setFixedHeight(Theme::metric("borderWidth"));
-    divider->setStyleSheet(Theme::style("background: ${borderSubtle};"));
-    layout->addWidget(divider);
-
     listMessage = languageLabel("Ausdrücke werden geladen …", main, "fontCaption", "textSecondary");
     layout->addWidget(listMessage);
 
@@ -324,9 +297,7 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     connect(usageGoalFilter, &QComboBox::currentIndexChanged, this, &LanguageView::renderExpressions);
     connect(navigation, &QTreeWidget::currentItemChanged, this, &LanguageView::renderExpressions);
     connect(&apiClient, &ApiClient::expressionsChanged, this, &LanguageView::refresh);
-    connect(&apiClient, &ApiClient::expressionReplacementsChanged, this, &LanguageView::refreshReplacements);
     refresh();
-    refreshReplacements();
 }
 
 bool LanguageView::eventFilter(QObject *watched, QEvent *event) {
@@ -345,43 +316,6 @@ void LanguageView::createExpression() {
     if (!loading) {
         refresh();
     }
-}
-
-void LanguageView::createReplacement() {
-    QDialog dialog(this);
-    dialog.setWindowTitle("Ersetzung erstellen");
-    auto *form = new QFormLayout(&dialog);
-    auto *source = new QLineEdit(&dialog);
-    auto *replacement = new QLineEdit(&dialog);
-    form->addRow("Zu ersetzender Ausdruck", source);
-    form->addRow("Ersatzausdruck", replacement);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
-    auto *save = buttons->button(QDialogButtonBox::Save);
-    save->setText("Erstellen");
-    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
-    const auto updateSave = [source, replacement, save] {
-        save->setEnabled(!source->text().trimmed().isEmpty() && !replacement->text().trimmed().isEmpty());
-    };
-    connect(source, &QLineEdit::textChanged, &dialog, updateSave);
-    connect(replacement, &QLineEdit::textChanged, &dialog, updateSave);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
-        dialog.setEnabled(false);
-        apiClient.createExpressionReplacement(source->text().trimmed(), replacement->text().trimmed(),
-                                              [editor = QPointer(&dialog)](const bool success) {
-            if (editor) {
-                editor->setEnabled(true);
-                if (success) {
-                    editor->accept();
-                }
-            }
-        });
-    });
-    prepareFormDialog(dialog, *buttons);
-    updateSave();
-    source->setFocus();
-    execDialog(dialog);
 }
 
 void LanguageView::createContext() {
@@ -415,96 +349,6 @@ void LanguageView::refresh() {
             createExpression();
         }
     });
-}
-
-void LanguageView::refreshReplacements() {
-    apiClient.getExpressionReplacements(*this, [this, request = ++replacementRequestId](auto replacements) {
-        if (request != replacementRequestId) {
-            return;
-        }
-        if (!replacements) {
-            replacementMessage->setText("Ersetzungen konnten nicht geladen werden.");
-            replacementMessage->show();
-            return;
-        }
-        renderReplacements(*replacements);
-    });
-}
-
-void LanguageView::renderReplacements(const std::vector<ExpressionReplacement> &replacements) {
-    replacementMessage->setText("Noch keine Ersetzungen.");
-    replacementMessage->setVisible(replacements.empty());
-    replacementScroll->setVisible(!replacements.empty());
-    if (replacements.empty()) {
-        delete replacementScroll->takeWidget();
-        return;
-    }
-
-    const int rowHeight = Theme::metric("fontTitle") + 2 * Theme::metric("spaceXs");
-    auto *content = new QWidget;
-    auto *rows = new QVBoxLayout(content);
-    rows->setContentsMargins(0, 0, Theme::metric("spaceXs"), 0);
-    rows->setSpacing(0);
-    for (const auto &replacement : replacements) {
-        auto *row = new QWidget(content);
-        row->setFixedHeight(rowHeight);
-        auto *layout = new QHBoxLayout(row);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(Theme::metric("spaceSm"));
-
-        auto *check = new QCheckBox(row);
-        check->setChecked(pendingReplacements.value(replacement.id, replacement.isDone));
-        check->setEnabled(!pendingReplacements.contains(replacement.id));
-        check->setAccessibleName(QString("%1 ersetzen durch %2").arg(replacement.sourceExpression,
-                                                                      replacement.replacementExpression));
-        check->setToolTip(replacement.isDone ? "Wieder öffnen" : "Als erledigt markieren");
-        layout->addWidget(check);
-
-        auto *source = new ElidedLabel(replacement.sourceExpression, row);
-        auto *target = new ElidedLabel(replacement.replacementExpression, row);
-        source->setToolTip(QString("<qt>%1</qt>").arg(replacement.sourceExpression.toHtmlEscaped()));
-        target->setToolTip(QString("<qt>%1</qt>").arg(replacement.replacementExpression.toHtmlEscaped()));
-        if (replacement.isDone) {
-            const auto muted = Theme::style("color: ${textSecondary};");
-            source->setStyleSheet(muted);
-            target->setStyleSheet(muted);
-        }
-        auto *arrow = new QLabel(row);
-        const int iconSize = Theme::metric("fontCaption");
-        arrow->setPixmap(Icons::get(Icons::ArrowRight, Theme::color("textSecondary"))
-                             .pixmap(QSize(iconSize, iconSize), row->devicePixelRatioF()));
-        layout->addWidget(source, 1);
-        layout->addWidget(arrow);
-        layout->addWidget(target, 1);
-        rows->addWidget(row);
-
-        connect(check, &QCheckBox::toggled, this, [this, check, id = replacement.id](const bool isDone) {
-            pendingReplacements.insert(id, isDone);
-            check->setEnabled(false);
-            apiClient.updateExpressionReplacementStatus(id, isDone,
-                [view = QPointer(this), checkbox = QPointer(check), id, isDone](const bool success) {
-                    if (!view) {
-                        return;
-                    }
-                    view->pendingReplacements.remove(id);
-                    if (checkbox) {
-                        if (!success) {
-                            const QSignalBlocker block(checkbox.data());
-                            checkbox->setChecked(!isDone);
-                        }
-                        checkbox->setEnabled(true);
-                    } else if (!success) {
-                        view->refreshReplacements();
-                    }
-                });
-        });
-    }
-
-    const int scrollPosition = replacementScroll->verticalScrollBar()->value();
-    const int visibleRows = static_cast<int>(std::min<std::size_t>(replacements.size(), 3));
-    replacementScroll->setFixedHeight(visibleRows * rowHeight);
-    replacementScroll->setWidget(content);
-    replacementScroll->verticalScrollBar()->setValue(scrollPosition);
 }
 
 void LanguageView::renderNavigation() {
