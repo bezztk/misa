@@ -200,6 +200,15 @@ pub fn create_router(pool: PgPool) -> std::io::Result<Router> {
             get(language_handler::get_related_expressions),
         )
         .route(
+            "/expression-replacements",
+            get(language_handler::get_expression_replacements)
+                .post(language_handler::create_expression_replacement),
+        )
+        .route(
+            "/expression-replacements/{id}/status",
+            put(language_handler::update_expression_replacement_status),
+        )
+        .route(
             "/journal/relation-targets",
             get(journal_handler::get_relation_targets),
         )

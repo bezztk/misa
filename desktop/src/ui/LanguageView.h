@@ -3,10 +3,13 @@
 
 #include "../models/Language.h"
 
+#include <QHash>
+#include <QList>
 #include <QWidget>
 
 class ApiClient;
 class QComboBox;
+class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QScrollArea;
@@ -16,17 +19,21 @@ class LanguageView final : public QWidget {
 public:
     explicit LanguageView(ApiClient &apiClient, QWidget *parent = nullptr);
     void createExpression();
+    void createReplacement();
     void createContext();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void refresh();
     void renderNavigation();
-    void renderTable();
-    void applyFilters(bool refreshDetails = false);
-    void renderSelection(bool refresh = false);
-    void renderDetails(const Expression &expression);
-    void showNavigationMenu(QTreeWidget &tree, const QPoint &position);
-    void showTableMenu(const QPoint &position);
+    void renderExpressions();
+    void addExpressionGroup(QGridLayout &grid, const QString &title, const QList<const Expression *> &entries);
+    void arrangeExpressionGroups(int width);
+    void refreshReplacements();
+    void renderReplacements(const std::vector<ExpressionReplacement> &replacements);
+    void showNavigationMenu(const QPoint &position);
     void showContextMenu(LanguageContext context, const QPoint &position);
     void showMeaningMenu(Meaning meaning, const QPoint &position);
     void showExpressionMenu(int id, int meaningId, const QPoint &position);
@@ -39,16 +46,18 @@ private:
     ApiClient &apiClient;
     QLineEdit *search;
     QComboBox *usageGoalFilter;
-    QTreeWidget *quickNavigation;
-    QTreeWidget *contextTree;
-    QLabel *listTitle;
+    QTreeWidget *navigation;
     QLabel *listMessage;
-    QTreeWidget *table;
-    QScrollArea *details;
+    QScrollArea *expressionScroll;
+    QLabel *replacementMessage;
+    QScrollArea *replacementScroll;
 
     LanguageData data;
+    std::vector<QGridLayout *> contextGrids;
+    QHash<int, bool> pendingReplacements;
     int requestId = 0;
-    int selectedId = 0;
+    int replacementRequestId = 0;
+    int expressionColumns = 0;
     bool loading = false;
     bool loaded = false;
     bool createAfterLoad = false;

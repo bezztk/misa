@@ -36,4 +36,11 @@ struct LanguageData {
     std::vector<LanguageOption> usageGoals;
 };
 
+struct ExpressionReplacement {
+    int id;
+    QString sourceExpression;
+    QString replacementExpression;
+    bool isDone;
+};
+
 #endif // DESKTOP_LANGUAGE_H

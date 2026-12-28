@@ -385,6 +385,8 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Ausdruck erstellen", this,
                        &NavigationSidebar::createExpressionRequested);
+        menu.addAction(Icons::get(Icons::Add), "Ersetzung erstellen", this,
+                       &NavigationSidebar::createExpressionReplacementRequested);
         menu.addAction(Icons::get(Icons::Add), "Kontext erstellen", this,
                        &NavigationSidebar::createLanguageContextRequested);
         menu.exec(position);

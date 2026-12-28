@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
@@ -79,4 +80,24 @@ pub struct ExpressionDetails {
     #[serde(flatten)]
     pub expression: Expression,
     pub related_count: i64,
+}
+
+#[derive(FromRow, Serialize)]
+pub struct ExpressionReplacement {
+    pub id: i32,
+    pub source_expression: String,
+    pub replacement_expression: String,
+    pub is_done: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+pub struct ExpressionReplacementInput {
+    pub source_expression: String,
+    pub replacement_expression: String,
+}
+
+#[derive(Deserialize)]
+pub struct ExpressionReplacementStatus {
+    pub is_done: bool,
 }

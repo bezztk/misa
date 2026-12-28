@@ -1,7 +1,8 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::language::{
-    Expression, ExpressionAssignment, ExpressionDetails, ExpressionInput, LanguageContextInput,
-    LanguageData, MeaningInput,
+    Expression, ExpressionAssignment, ExpressionDetails, ExpressionInput, ExpressionReplacement,
+    ExpressionReplacementInput, ExpressionReplacementStatus, LanguageContextInput, LanguageData,
+    MeaningInput,
 };
 use crate::repositories::language_repository;
 use axum::Json;
@@ -140,6 +141,38 @@ pub async fn delete_expression(
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
     change_status(language_repository::delete_expression(&pool, id).await?)
+}
+
+pub async fn get_expression_replacements(
+    State(pool): State<PgPool>,
+) -> ApiResult<Json<Vec<ExpressionReplacement>>> {
+    Ok(Json(
+        language_repository::get_expression_replacements(&pool).await?,
+    ))
+}
+
+pub async fn create_expression_replacement(
+    State(pool): State<PgPool>,
+    Json(input): Json<ExpressionReplacementInput>,
+) -> ApiResult<StatusCode> {
+    let source = input.source_expression.trim();
+    let replacement = input.replacement_expression.trim();
+    if source.is_empty() || replacement.is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+    language_repository::create_expression_replacement(&pool, source, replacement).await?;
+    Ok(StatusCode::CREATED)
+}
+
+pub async fn update_expression_replacement_status(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(status): Json<ExpressionReplacementStatus>,
+) -> ApiResult<StatusCode> {
+    change_status(
+        language_repository::update_expression_replacement_status(&pool, id, status.is_done)
+            .await?,
+    )
 }
 
 async fn save_expression(

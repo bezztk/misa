@@ -156,6 +156,7 @@ signals:
     void textEntriesChanged();
     void journalEntriesChanged();
     void expressionsChanged();
+    void expressionReplacementsChanged();
     void journalPromptAppearanceChanged();
     void booksChanged();
     void bookMetadataChanged(int id, const QString &title, const QString &author);
@@ -322,6 +323,10 @@ public:
                         std::function<void(bool)> finished);
     void updateExpressionMeaning(int id, int meaningId);
     void deleteExpression(int id);
+    void getExpressionReplacements(QObject &context,
+                                   std::function<void(std::optional<std::vector<ExpressionReplacement>>)> received);
+    void createExpressionReplacement(const QString &source, const QString &replacement, LoadFinished finished);
+    void updateExpressionReplacementStatus(int id, bool isDone, LoadFinished finished);
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
     void getBook(int id, QObject &context,
                  std::function<void(std::optional<Book>)> received);
@@ -463,6 +468,7 @@ private:
     static constexpr auto PATH_LANGUAGE_CONTEXTS = "/language-contexts";
     static constexpr auto PATH_MEANINGS = "/meanings";
     static constexpr auto PATH_EXPRESSIONS = "/expressions";
+    static constexpr auto PATH_EXPRESSION_REPLACEMENTS = "/expression-replacements";
     static constexpr auto PATH_BOOKS = "/books";
 
     static QUrl buildUrl(const QString& path);

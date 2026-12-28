@@ -226,6 +226,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
     connect(navigation, &NavigationSidebar::createExpressionRequested, this,
             [this] { openLanguages()->createExpression(); });
+    connect(navigation, &NavigationSidebar::createExpressionReplacementRequested, this,
+            [this] { openLanguages()->createReplacement(); });
     connect(navigation, &NavigationSidebar::createLanguageContextRequested, this,
             [this] { openLanguages()->createContext(); });
     connect(navigation, &NavigationSidebar::openIdeasRequested,
