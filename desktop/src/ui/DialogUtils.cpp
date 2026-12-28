@@ -25,6 +25,7 @@
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QScopeGuard>
+#include <QScopedValueRollback>
 #include <QTextEdit>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -54,6 +55,7 @@ void addPersonChoices(QComboBox &choice, const std::vector<Person> &persons,
 
 namespace {
 constexpr auto customBackdropProperty = "customDialogBackdrop";
+QDialog *dialogClosingOnOutsideClick = nullptr;
 
 class DialogBackdrop final : public QWidget {
     Q_OBJECT
@@ -133,7 +135,7 @@ protected:
             if (type == QEvent::Show) {
                 if (auto *dialog = qobject_cast<QDialog *>(widget)) {
                     showBackdrop(*dialog);
-                    playDialogOpened(*dialog);
+                    connectDialogFeedback(*dialog);
                 }
             } else if (type == QEvent::Hide) {
                 removeBackdrop(widget);
@@ -144,16 +146,17 @@ protected:
     }
 
 private:
-    void playDialogOpened(QDialog &dialog) {
+    void connectDialogFeedback(QDialog &dialog) {
         if (dialog.property(customBackdropProperty).toBool() || qobject_cast<QFileDialog *>(&dialog)) {
             return;
         }
         connect(&dialog, &QDialog::finished, this, &DialogBackdropFilter::playDialogFinished,
                 Qt::UniqueConnection);
-        SoundFeedback::instance().play(SoundFeedback::Cue::DialogOpened);
     }
 
     void playDialogFinished(const int result) {
+        if (sender() == dialogClosingOnOutsideClick) return;
+
         using Cue = SoundFeedback::Cue;
         if (const auto *box = qobject_cast<QMessageBox *>(sender())) {
             if (box->buttons().size() <= 1) return;
@@ -237,6 +240,7 @@ protected:
             return true;
         }
 
+        const QScopedValueRollback closingOnOutsideClick(dialogClosingOnOutsideClick, &dialog);
         acceptOnOutsideClick ? dialog.accept() : dialog.reject();
         return true;
     }
@@ -268,10 +272,8 @@ QString showOpenFileDialog(
     QWidget *parent, const QString &title, const QString &directory, const QString &filter
 ) {
     const auto backdrop = showFileDialogBackdrop(parent);
-    auto &sounds = SoundFeedback::instance();
-    sounds.play(SoundFeedback::Cue::DialogOpened);
     const auto selected = QFileDialog::getOpenFileName(parent, title, directory, filter);
-    if (!selected.isEmpty()) sounds.play(SoundFeedback::Cue::DialogSucceeded);
+    if (!selected.isEmpty()) SoundFeedback::instance().play(SoundFeedback::Cue::DialogSucceeded);
     return selected;
 }
 
@@ -285,10 +287,8 @@ QString showMediaFileDialog(QWidget *parent, const QString &title, const MediaFi
 
 QString showSaveFileDialog(QWidget *parent, const QString &title, const QString &path) {
     const auto backdrop = showFileDialogBackdrop(parent);
-    auto &sounds = SoundFeedback::instance();
-    sounds.play(SoundFeedback::Cue::DialogOpened);
     const auto selected = QFileDialog::getSaveFileName(parent, title, path);
-    if (!selected.isEmpty()) sounds.play(SoundFeedback::Cue::DialogSucceeded);
+    if (!selected.isEmpty()) SoundFeedback::instance().play(SoundFeedback::Cue::DialogSucceeded);
     return selected;
 }
 

@@ -15,7 +15,6 @@ class SoundFeedback final : public QObject {
 public:
     enum class Cue {
         Navigation,
-        DialogOpened,
         DialogSucceeded,
         Achievement,
         Count,

@@ -11,7 +11,6 @@
 namespace {
 constexpr std::array filenames{
     "deck_ui_navigation.wav",
-    "deck_ui_side_menu_fly_in.wav",
     "deck_ui_navigation.wav",
     "desktop_toast_default.wav",
 };
