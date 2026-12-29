@@ -74,7 +74,6 @@ PersonView::PersonView(ApiClient &apiClient, QWidget *parent) : QWidget(parent),
     list->setStyleSheet(Theme::style(Theme::flatList));
     list->setMouseTracking(true);
     list->viewport()->setAttribute(Qt::WA_Hover);
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     list->setItemDelegate(new PersonDelegate(list));

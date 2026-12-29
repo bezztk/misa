@@ -1,12 +1,10 @@
 #include "ScrollViewer.h"
-#include "Theme.h"
 
 #include <QApplication>
 #include <QKeyEvent>
 #include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QToolButton>
 #include <QVariant>
 #include <QWheelEvent>
 #include <cmath>
@@ -14,30 +12,6 @@
 namespace {
 
 constexpr auto scrollIntensityProperty = "scrollIntensity";
-
-void addJumpButton(QAbstractScrollArea &area, const Qt::Alignment alignment) {
-    const bool toStart = alignment == Qt::AlignTop;
-    const auto action = toStart ? QScrollBar::SliderToMinimum : QScrollBar::SliderToMaximum;
-    const QString label = toStart ? QStringLiteral("Zum Anfang") : QStringLiteral("Zum Ende");
-    auto *bar = area.verticalScrollBar();
-    auto *button = new QToolButton;
-    button->setArrowType(toStart ? Qt::UpArrow : Qt::DownArrow);
-    button->setIconSize(Theme::iconSize("spaceSm"));
-    button->setFixedHeight(Theme::metric("scrollbarWidth"));
-    button->setFocusPolicy(Qt::NoFocus);
-    button->setAccessibleName(label);
-    button->setToolTip(label);
-    button->setStyleSheet(Theme::style(Theme::scrollViewerButton));
-
-    QObject::connect(button, &QToolButton::clicked, bar, [bar, action] { bar->triggerAction(action); });
-    const auto updateEnabled = [button, bar, toStart] {
-        button->setEnabled(bar->value() != (toStart ? bar->minimum() : bar->maximum()));
-    };
-    QObject::connect(bar, &QScrollBar::valueChanged, button, updateEnabled);
-    QObject::connect(bar, &QScrollBar::rangeChanged, button, updateEnabled);
-    updateEnabled();
-    area.addScrollBarWidget(button, alignment);
-}
 
 class ScrollControls final : public QObject {
     Q_OBJECT
@@ -49,8 +23,6 @@ public:
         if (qobject_cast<QScrollArea *>(&area)) {
             area.installEventFilter(this);
         }
-        addJumpButton(area, Qt::AlignTop);
-        addJumpButton(area, Qt::AlignBottom);
     }
 
 protected:

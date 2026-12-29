@@ -169,7 +169,6 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     navigation->setIconSize(Theme::iconSize("iconStandard"));
     navigation->setMouseTracking(true);
     navigation->viewport()->setAttribute(Qt::WA_Hover);
-    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     navigation->setStyleSheet(Theme::style(R"(
         QListWidget {
@@ -187,7 +186,6 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     scroll->setAccessibleName("Kontextinhalt");
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setWidgetResizable(true);
     scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *content = new QWidget;

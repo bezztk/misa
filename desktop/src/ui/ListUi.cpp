@@ -38,7 +38,6 @@ void prepareNavigationList(QListWidget &list) {
     list.setMouseTracking(true);
     list.viewport()->setAttribute(Qt::WA_Hover);
     list.setItemDelegate(new NavigationListDelegate(&list));
-    list.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list.setStyleSheet(Theme::style(Theme::navigationList));
 }
 

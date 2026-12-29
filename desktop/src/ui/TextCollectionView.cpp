@@ -99,7 +99,6 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     scroll->setAccessibleName("Textsammlung");
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     scroll->viewport()->setAutoFillBackground(false);
     layout->addWidget(scroll);

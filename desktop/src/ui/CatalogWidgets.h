@@ -49,7 +49,6 @@ inline QListWidget *createCatalogSidebarList(QWidget *parent, const QString &nam
     auto *list = new QListWidget(parent);
     list->setAccessibleName(name);
     list->setFrameShape(QFrame::NoFrame);
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setResizeMode(QListView::Adjust);
     list->setMouseTracking(true);
@@ -73,8 +72,6 @@ public:
         setUniformItemSizes(true);
         setMouseTracking(true);
         setEditTriggers(QAbstractItemView::NoEditTriggers);
-        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
         setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
         setFrameShape(QFrame::NoFrame);
         setMinimumWidth(145);

@@ -460,8 +460,6 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     list->viewport()->setAttribute(Qt::WA_Hover);
     list->setResizeMode(QListView::Adjust);
     list->setItemDelegate(new TrackRowDelegate(list));
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(list, 1);

@@ -28,7 +28,6 @@
 #include <QToolButton>
 #include <QVariant>
 #include <QVBoxLayout>
-#include <QWheelEvent>
 
 #include <algorithm>
 #include <functional>
@@ -176,8 +175,6 @@ public:
     MeaningCardStrip(QWidget *cards, QWidget *parent) : QScrollArea(parent) {
         setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         setFrameShape(QFrame::NoFrame);
-        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         setStyleSheet(Theme::style(Theme::transparentScrollArea));
         setWidget(cards);
 
@@ -187,16 +184,6 @@ public:
         };
         connect(bar, &QScrollBar::rangeChanged, this, fitHeight);
         fitHeight(bar->minimum(), bar->maximum());
-    }
-
-protected:
-    void wheelEvent(QWheelEvent *event) override {
-        const auto delta = event->pixelDelta().isNull() ? event->angleDelta() : event->pixelDelta();
-        if (qAbs(delta.x()) > qAbs(delta.y())) {
-            QScrollArea::wheelEvent(event);
-        } else {
-            event->ignore();
-        }
     }
 };
 
@@ -277,7 +264,6 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     expressionScroll->setAccessibleName("Kontexte, Bedeutungen und Ausdrücke");
     expressionScroll->setWidgetResizable(true);
     expressionScroll->setFrameShape(QFrame::NoFrame);
-    expressionScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     expressionScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     layout->addWidget(expressionScroll, 1);
 

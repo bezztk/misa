@@ -190,21 +190,8 @@ QLabel *journalLabel(const QString &text, const int fontSize, const QFont::Weigh
 
 void prepareScroll(QScrollArea &scroll) {
     scroll.setFrameShape(QFrame::NoFrame);
-    scroll.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll.setWidgetResizable(true);
-    scroll.setStyleSheet(Theme::style(R"(
-        QScrollArea { background: transparent; }
-        QScrollBar:vertical { width: 8px; background: transparent; }
-        QScrollBar::handle:vertical {
-            margin: 0 2px;
-            min-height: ${scrollbarHandleMinHeight}px;
-            border-radius: 2px;
-            background: ${borderControl};
-        }
-        QScrollBar::handle:vertical:hover { background: ${textDisabled}; }
-        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-    )"));
+    scroll.setStyleSheet(Theme::style(Theme::transparentScrollArea));
     scroll.viewport()->setAutoFillBackground(false);
 }
 

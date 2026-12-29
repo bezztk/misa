@@ -440,7 +440,6 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     taskList->setStyleSheet(Theme::style(Theme::flatList));
     taskList->setMouseTracking(true);
     taskList->viewport()->setAttribute(Qt::WA_Hover);
-    taskList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     taskList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     taskList->setResizeMode(QListView::Adjust);
     taskList->setContextMenuPolicy(Qt::CustomContextMenu);

@@ -47,7 +47,6 @@ IconPicker::IconPicker(ApiClient &apiClient, QWidget *parent, const int currentI
     grid->setMovement(QListView::Static);
     grid->setResizeMode(QListView::Adjust);
     grid->setUniformItemSizes(true);
-    grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     grid->setVerticalScrollMode(QListView::ScrollPerPixel);
     grid->setGridSize(iconLibraryCell);
     grid->setIconSize(iconLibraryPreview);

@@ -128,8 +128,6 @@ public:
         front = new ContentEditor(apiClient, flashcard ? flashcard->front : QString{}, this);
         back = new ContentEditor(apiClient, flashcard ? flashcard->back : QString{}, this);
         for (auto *editor : {front, back}) {
-            editor->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-            editor->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         }
         back->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         form->addRow("Front", front);
@@ -351,7 +349,6 @@ QWidget *LearningView::createQueuePanel() {
     queueList->setWordWrap(false);
     queueList->setUniformItemSizes(true);
     queueList->setResizeMode(QListView::Adjust);
-    queueList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     queueList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     layout->addWidget(queueList, 1);
 
@@ -378,7 +375,6 @@ QWidget *LearningView::createQueuePanel() {
     upcomingList->setFrameShape(QFrame::NoFrame);
     upcomingList->setSelectionMode(QAbstractItemView::NoSelection);
     upcomingList->setUniformRowHeights(true);
-    upcomingList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     upcomingList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     upcomingList->hide();
     layout->addWidget(upcomingList, 1);

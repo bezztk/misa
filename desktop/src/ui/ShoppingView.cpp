@@ -83,11 +83,10 @@ private:
     QHBoxLayout *content;
 };
 
-QVBoxLayout *addRows(QVBoxLayout &page, const QString &name, const Qt::ScrollBarPolicy horizontalPolicy) {
+QVBoxLayout *addRows(QVBoxLayout &page, const QString &name) {
     auto *scroll = new QScrollArea(page.parentWidget());
     scroll->setAccessibleName(name);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(horizontalPolicy);
     scroll->setWidgetResizable(true);
 
     auto *content = new QWidget(scroll);
@@ -292,7 +291,7 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     auto &shopping = *static_cast<QVBoxLayout *>(pages->widget(0)->layout());
     shoppingStatus = messageLabel(shopping);
     shoppingEmpty = messageLabel(shopping, "Die Einkaufsliste ist leer.");
-    shoppingRows = addRows(shopping, names[0], Qt::ScrollBarAsNeeded);
+    shoppingRows = addRows(shopping, names[0]);
     shoppingFooter = new QWidget(shopping.parentWidget());
     shoppingFooter->setObjectName("shoppingFooter");
     shoppingFooter->setAttribute(Qt::WA_StyledBackground);
@@ -339,7 +338,7 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     search = addSearchField(*searchRow, "Produkte suchen");
     productStatus = messageLabel(*productLayout);
     productEmpty = messageLabel(*productLayout);
-    productRows = addRows(*productLayout, names[1], Qt::ScrollBarAsNeeded);
+    productRows = addRows(*productLayout, names[1]);
     connect(search, &QLineEdit::textChanged, this, &ShoppingView::filterProducts);
     catalogSplitter->setStretchFactor(1, 1);
     catalogSplitter->setSizes({200, 600});
@@ -378,7 +377,7 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     detailLayout->setContentsMargins(0, 0, 0, 0);
     detailLayout->setSpacing(0);
     decisionEmpty = messageLabel(*detailLayout, "Keine Kaufentscheidungen vorhanden.");
-    decisionRows = addRows(*detailLayout, names[2], Qt::ScrollBarAlwaysOff);
+    decisionRows = addRows(*detailLayout, names[2]);
     decisionRows->setAlignment(Qt::Alignment{});
     decisionSplitter->setStretchFactor(1, 1);
     decisionSplitter->setSizes({220, 580});

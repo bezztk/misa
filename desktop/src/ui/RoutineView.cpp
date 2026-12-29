@@ -122,7 +122,6 @@ void showRoutineManagementDialog(QWidget *parent, ApiClient &apiClient) {
     list->setStyleSheet(Theme::style(Theme::flatList));
     list->setMouseTracking(true);
     list->viewport()->setAttribute(Qt::WA_Hover);
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     list->setItemDelegate(new RoutineListDelegate(list));

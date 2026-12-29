@@ -110,7 +110,6 @@ WorkoutPlanView::WorkoutPlanView(ApiClient &apiClient, QWidget *parent)
     exerciseList->setAccessibleName("Übungen im Trainingsplan");
     exerciseList->setFrameShape(QFrame::NoFrame);
     exerciseList->setStyleSheet(Theme::style(Theme::flatList));
-    exerciseList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     exerciseList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     exerciseList->setMouseTracking(true);
     exerciseList->setContextMenuPolicy(Qt::CustomContextMenu);

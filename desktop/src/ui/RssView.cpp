@@ -437,7 +437,6 @@ RssView::RssView(ApiClient &client, QWidget *parent)
 
     articleList->setAccessibleName("Beiträge");
     articleList->setFrameShape(QFrame::NoFrame);
-    articleList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     articleList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     articleList->setResizeMode(QListView::Adjust);
     articleList->setSpacing(0);

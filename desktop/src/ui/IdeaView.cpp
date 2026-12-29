@@ -58,7 +58,6 @@ IdeaView::IdeaView(ApiClient &client, QWidget *parent)
 
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     outerLayout->addWidget(scroll);
 

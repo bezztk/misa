@@ -110,7 +110,6 @@ int footerHeight() {
 class DanceGrid final : public CatalogGrid {
 public:
     DanceGrid(QWidget *parent, const QString &name) : CatalogGrid(parent, name) {
-        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setStyleSheet(Theme::style(Theme::transparentListBackground));
     }
@@ -323,8 +322,6 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     cardScroll->setAccessibleName("Tanzbewegungen");
     cardScroll->setWidgetResizable(true);
     cardScroll->setFrameShape(QFrame::NoFrame);
-    cardScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    cardScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     cardScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *cardContent = new QWidget(cardScroll);
     auto *cardLayout = new QVBoxLayout(cardContent);
@@ -371,8 +368,6 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     detail->setMinimumWidth(280);
     detail->setWidgetResizable(true);
     detail->setFrameShape(QFrame::NoFrame);
-    detail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    detail->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     detail->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *content = new QWidget(detail);
     auto *detailLayout = new QVBoxLayout(content);

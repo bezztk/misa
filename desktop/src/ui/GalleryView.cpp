@@ -126,15 +126,6 @@ void paintBadge(QPainter &painter, const QRect &bounds, const QIcon &icon, const
     icon.paint(&painter, bounds.adjusted(inset, inset, -inset, -inset));
 }
 
-class GalleryMediaGrid final : public QListWidget {
-public:
-    explicit GalleryMediaGrid(QWidget *parent) : QListWidget(parent) {
-        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
-        // Qt wraps on the full cell and compares against the inclusive right edge.
-        // Let only the trailing gap extend into the reserved scrollbar gutter.
-        setViewportMargins(0, 0, -Theme::metric("spaceSm") - 1, 0);
-    }
-};
 }
 
 class GalleryTileDelegate final : public QStyledItemDelegate {
@@ -287,8 +278,6 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     navigation->setAccessibleName("Galerie-Navigation");
     navigation->setFrameShape(QFrame::NoFrame);
     navigation->setWidgetResizable(true);
-    navigation->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     navigation->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     navigation->setFixedHeight(navigationTabHeight);
     auto *scrollBar = navigation->horizontalScrollBar();
@@ -371,7 +360,7 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     notice->setWordWrap(true);
     mediaLayout->addWidget(notice, 1);
 
-    grid = new GalleryMediaGrid(content);
+    grid = new QListWidget(content);
     const int slot = mediaPreviewSize + gap;
     grid->setGridSize(QSize(slot, slot + cardInfoHeight()));
     grid->setAccessibleName("Galerie-Medien");
@@ -385,10 +374,9 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     grid->setSelectionMode(QAbstractItemView::SingleSelection);
     grid->setContextMenuPolicy(Qt::CustomContextMenu);
     grid->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     grid->setFrameShape(QFrame::NoFrame);
-    setMinimumWidth(mediaPreviewSize + 2 * gap + grid->verticalScrollBar()->sizeHint().width());
+    setMinimumWidth(slot + gap + grid->verticalScrollBar()->sizeHint().width() + 1);
     grid->viewport()->setMouseTracking(true);
     grid->viewport()->installEventFilter(this);
     grid->installEventFilter(this);

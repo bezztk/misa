@@ -371,8 +371,6 @@ NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent) : QWidget(pa
     detail->setAccessibleName("Lebensmitteldetails");
     detail->setWidgetResizable(true);
     detail->setFrameShape(QFrame::NoFrame);
-    detail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    detail->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     splitter->addWidget(detail);
     detail->hide();
 
@@ -421,7 +419,6 @@ NutritionView::Catalog NutritionView::createCatalog(QWidget &page, const QString
     list->setMouseTracking(true);
     list->viewport()->setAttribute(Qt::WA_Hover);
     list->setSelectionMode(QAbstractItemView::SingleSelection);
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setItemDelegate(new NutritionListDelegate(list));
     layout->addWidget(list, 1);

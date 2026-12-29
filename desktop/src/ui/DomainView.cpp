@@ -634,7 +634,6 @@ static KnowledgeLevelSlider *addKnowledgeLevelColumn(
     scrollArea->setWidgetResizable(true);
     scrollArea->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
     scrollArea->setFrameShape(QFrame::NoFrame);
-    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *selection = new QWidget(scrollArea);
     // Let the scroll area measure the wrapped rows at the viewport width.
     selection->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
@@ -1042,7 +1041,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sidebarScrollArea->setObjectName("sidebarScrollArea");
     sidebarScrollArea->setWidgetResizable(true);
     sidebarScrollArea->setFrameShape(QFrame::NoFrame);
-    sidebarScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     sidebarScrollArea->viewport()->setStyleSheet(
         Theme::style(Theme::domainSidebarViewport)
     );
@@ -1075,8 +1073,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     taskListView->setObjectName("taskList");
     taskListView->setFrameShape(QFrame::NoFrame);
     taskListView->setTextElideMode(Qt::ElideRight);
-    taskListView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    taskListView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     taskListView->setEditTriggers(QAbstractItemView::NoEditTriggers);
     taskModel = new QStandardItemModel(taskListView);
     taskListView->setModel(taskModel);
@@ -1093,8 +1089,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sourceListView->setObjectName("nodeSourceList");
     sourceListView->setFrameShape(QFrame::NoFrame);
     sourceListView->setTextElideMode(Qt::ElideRight);
-    sourceListView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    sourceListView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     sourceListView->setEditTriggers(QAbstractItemView::NoEditTriggers);
     sourceListView->setContextMenuPolicy(Qt::CustomContextMenu);
     sourceModel = new QStandardItemModel(sourceListView);
@@ -1489,7 +1483,6 @@ void DomainView::setNodeOpenHandler(NodeOpenHandler handler) {
     treeView->setIndentation(18);
     treeView->setIconSize(Theme::iconSize("iconSmall"));
     treeView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    treeView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     editorWidget->hide();
     const int inset = Theme::metric("spaceLg");
     layout()->setContentsMargins(inset, 0, inset, 0);

@@ -607,13 +607,11 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     auto *timeScroll = new QScrollArea(pages);
     for (auto *scroll : {timeScroll, monthScroll}) {
         scroll->setFrameShape(QFrame::NoFrame);
-        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         scroll->setWidgetResizable(true);
         pages->addWidget(scroll);
     }
     grid = new TimeGrid(*this, *timeScroll);
     timeScroll->setWidget(grid);
-    timeScroll->verticalScrollBar()->setSingleStep(hourHeight / 2);
     auto *body = new QHBoxLayout;
     body->setSpacing(Theme::metric("spaceSm"));
     body->addWidget(pages, 1);
@@ -622,7 +620,6 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     routineDetails->setStyleSheet(Theme::style(R"(
         QScrollArea#calendarRoutineDetails { border-left: ${borderWidth}px solid ${borderSubtle}; }
     )"));
-    routineDetails->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     routineDetails->setWidgetResizable(true);
     routineDetails->setFixedWidth(280);
     body->addWidget(routineDetails);

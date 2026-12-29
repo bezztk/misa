@@ -80,7 +80,6 @@ FlashcardListView::FlashcardListView(ApiClient &apiClient, QWidget *parent)
     list = new QListWidget(this);
     list->setAccessibleName("Langzeitlernkarten");
     list->setFrameShape(QFrame::NoFrame);
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setResizeMode(QListView::Adjust);
     list->setUniformItemSizes(true);

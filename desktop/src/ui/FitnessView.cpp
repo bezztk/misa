@@ -243,13 +243,11 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     sidebar->setFixedWidth(fitnessSidebarWidth);
     sidebar->setWidgetResizable(true);
     sidebar->setFrameShape(QFrame::NoFrame);
-    sidebar->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     sidebar->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *sidebarContent = new QWidget(sidebar);
     auto *sidebarLayout = new QVBoxLayout(sidebarContent);
     sidebarLayout->setContentsMargins(0, gap, 0, gap);
     bodyParts = createCatalogSidebarList(sidebarContent, "Körperbereiche");
-    bodyParts->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *all = new QListWidgetItem("Alle Körperbereiche", bodyParts);
     all->setData(Qt::UserRole, 0);
     bodyParts->setCurrentItem(all);
@@ -291,7 +289,6 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent) : QWidget(parent), 
     detail->setMinimumWidth(280);
     detail->setWidgetResizable(true);
     detail->setFrameShape(QFrame::NoFrame);
-    detail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     detail->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *detailContent = new QWidget(detail);
     auto *detailLayout = new QVBoxLayout(detailContent);

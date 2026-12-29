@@ -205,7 +205,6 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     grid->setSelectionMode(QAbstractItemView::NoSelection);
     grid->setContextMenuPolicy(Qt::CustomContextMenu);
     grid->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    grid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     grid->setItemDelegate(new MediaCardDelegate(grid));
     grid->setGridSize(mediaCardLayout.gridSize());

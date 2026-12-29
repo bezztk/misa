@@ -258,7 +258,6 @@ public:
         relationArea->setStyleSheet(Theme::style(Theme::transparentScrollArea));
         relationArea->setWidgetResizable(true);
         relationArea->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        relationArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         relationArea->viewport()->setAutoFillBackground(false);
         auto *rows = new QWidget(relationArea);
         relationRows = new QVBoxLayout(rows);

@@ -37,8 +37,6 @@ const QHash<QString, QString> &tokens() {
         {"bookHighlight", "#F0DDA0"},
         {"bookQuoteHighlight", "#C8DEEF"},
         {"bookPoemHighlight", "#CDE5C8"},
-        {"bookScrollHandle", "#BBB2A4"},
-        {"bookScrollHover", "#9F9587"},
 
         {"fontFamily", "Segoe UI"},
         {"fontCaption", "12"},
@@ -145,8 +143,6 @@ const QHash<QString, QString> &tokens() {
         {"documentReadingWidth", "1000"},
         {"documentReadingLineHeight", "23"},
         {"documentStatusHeight", "26"},
-        {"scrollbarWidth", "10"},
-        {"scrollbarHandleMinHeight", "28"},
         {"mediaProgressHeight", "15"},
         {"mediaTitleSize", "44"},
         {"learningCardWidth", "912"},
@@ -316,51 +312,6 @@ const char bookReader[] = R"(
     }
     QToolButton#bookReaderButton:focus {
         border-color: ${borderFocus};
-    }
-    QScrollBar:vertical {
-        width: 8px;
-        margin: 0;
-        background: transparent;
-    }
-    QScrollBar::handle:vertical {
-        margin: 0 2px;
-        min-height: ${scrollbarHandleMinHeight}px;
-        background: ${borderControl};
-    }
-    QScrollBar::handle:vertical:hover {
-        background: ${textDisabled};
-    }
-    QTextBrowser#bookText QScrollBar {
-        background: ${bookPaper};
-    }
-    QTextBrowser#bookText QScrollBar:horizontal {
-        height: 8px;
-        margin: 0;
-    }
-    QTextBrowser#bookText QScrollBar::handle {
-        background: ${bookScrollHandle};
-    }
-    QTextBrowser#bookText QScrollBar::handle:horizontal {
-        margin: 2px 0;
-        min-width: ${scrollbarHandleMinHeight}px;
-    }
-    QTextBrowser#bookText QScrollBar::handle:hover {
-        background: ${bookScrollHover};
-    }
-    QTextBrowser#bookText QScrollBar::handle:disabled {
-        background: transparent;
-    }
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-        height: 0;
-        background: transparent;
-    }
-    QTextBrowser#bookText QScrollBar::add-line:horizontal,
-    QTextBrowser#bookText QScrollBar::sub-line:horizontal {
-        width: 0;
-        background: transparent;
-    }
-    QScrollBar::add-page, QScrollBar::sub-page {
-        background: transparent;
     }
 )";
 
@@ -615,25 +566,6 @@ const char domainSidebar[] = R"(
     QListView#taskList::item:selected, QListView#nodeSourceList::item:selected {
         background: ${stateSelected};
         color: ${textPrimary};
-    }
-    QScrollBar:vertical {
-        width: ${scrollbarWidth}px;
-        background: ${surfaceBase};
-        margin: 0;
-    }
-    QScrollBar::handle:vertical {
-        min-height: ${scrollbarHandleMinHeight}px;
-        margin: ${spaceTight}px;
-        background: ${borderControl};
-        border-radius: ${radiusSm}px;
-    }
-    QScrollBar::handle:vertical:hover {
-        background: ${borderControl};
-    }
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-        height: 0;
-        background: transparent;
     }
 )";
 
@@ -1054,21 +986,6 @@ const char galleryNavigation[] = R"(
         color: ${textPrimary};
         border-bottom-color: ${borderFocus};
     }
-    QScrollArea#galleryNavigation QScrollBar:horizontal {
-        background: transparent;
-        height: 3px;
-        margin: 0 ${spaceSm}px;
-    }
-    QScrollArea#galleryNavigation QScrollBar::handle:horizontal {
-        background: ${borderSubtle};
-        border-radius: 1px;
-        min-width: ${scrollbarHandleMinHeight}px;
-    }
-    QScrollArea#galleryNavigation QScrollBar::handle:horizontal:hover { background: ${borderControl}; }
-    QScrollArea#galleryNavigation QScrollBar::add-line:horizontal,
-    QScrollArea#galleryNavigation QScrollBar::sub-line:horizontal,
-    QScrollArea#galleryNavigation QScrollBar::add-page:horizontal,
-    QScrollArea#galleryNavigation QScrollBar::sub-page:horizontal { background: transparent; width: 0; }
 )";
 
 const char navigationSegments[] = R"(
@@ -1088,13 +1005,6 @@ const char navigationSegments[] = R"(
 )";
 
 const char rssSeparator[] = "background: ${borderControl}; border: none;";
-
-const char scrollViewerButton[] = R"(
-    QToolButton { background: transparent; color: ${textSecondary}; border: none; padding: 0; margin: 0; }
-    QToolButton:hover:enabled { background: ${stateHover}; color: ${textPrimary}; }
-    QToolButton:pressed { background: ${statePressed}; }
-    QToolButton:disabled { color: ${textDisabled}; }
-)";
 
 const char searchField[] = R"(
     QLineEdit {

@@ -177,7 +177,6 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     sourceTree->setItemsExpandable(false);
     sourceTree->setExpandsOnDoubleClick(false);
     sourceTree->setFrameShape(QFrame::NoFrame);
-    sourceTree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     sourceTree->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     sourceTree->setContextMenuPolicy(Qt::CustomContextMenu);
     sourceTree->setMouseTracking(true);

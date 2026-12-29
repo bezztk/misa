@@ -227,7 +227,6 @@ QWidget *ShortTermLearningView::createOverview() {
     setsGrid->setUniformItemSizes(true);
     setsGrid->setSelectionMode(QAbstractItemView::NoSelection);
     setsGrid->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    setsGrid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setsGrid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     setsGrid->setStyleSheet(Theme::style(Theme::learningSets));
     auto *gridRow = new QHBoxLayout;

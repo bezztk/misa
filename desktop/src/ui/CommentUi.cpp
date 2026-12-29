@@ -39,7 +39,6 @@ public:
         setObjectName("commentInput");
         setAccessibleName("Kommentar");
         setTabChangesFocus(true);
-        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         document()->setDocumentMargin(padding);
         ensurePolished();
 
@@ -272,7 +271,6 @@ public:
         history = new QScrollArea(this);
         history->setFrameShape(QFrame::NoFrame);
         history->setWidgetResizable(true);
-        history->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         feed = new QWidget(history);
         feed->setObjectName("commentFeed");
         feedLayout = new QVBoxLayout(feed);

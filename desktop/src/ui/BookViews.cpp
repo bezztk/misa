@@ -298,7 +298,6 @@ public:
         setFrameShape(QFrame::NoFrame);
         setOpenLinks(false);
         setAccessibleName("Buchinhalt");
-        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
         setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
         QFont readingFont(Theme::value("fontFamily"));
         readingFont.setPixelSize(readingFontSize);
@@ -506,8 +505,6 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     list->setGridSize(bookCardLayout.gridSize());
     list->setFrameShape(QFrame::NoFrame);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setItemDelegate(new BookCardDelegate(list));
     list->setStyleSheet(Theme::style(Theme::mediaLibrary));
@@ -544,9 +541,10 @@ void BooksView::updateGridWidth() {
     const int available = contentsRect().width() - margins.left() - margins.right();
     const int cellWidth = bookCardLayout.gridSize().width();
     const int maxColumns = std::clamp(list->count(), 1, maxBookColumns);
+    const int scrollBarWidth = list->verticalScrollBar()->sizeHint().width();
     // Icon mode compares the cell endpoint with the inclusive right edge of the viewport.
     const int columns = std::clamp((available - 1) / cellWidth, 1, maxColumns);
-    list->setMaximumWidth(columns * cellWidth + 1);
+    list->setMaximumWidth(columns * cellWidth + scrollBarWidth + 1);
 }
 
 void BooksView::refresh() {
@@ -897,7 +895,6 @@ BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
     navigation->setTextElideMode(Qt::ElideRight);
     navigation->setMouseTracking(true);
     navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     chapters = new ChapterTreeModel(navigation);
     navigation->setModel(chapters);
     body->addWidget(navigation);
