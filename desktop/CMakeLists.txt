@@ -63,8 +63,11 @@ add_executable(desktop
         src/ui/SoundFeedback.h
         src/ui/AchievementNotifications.cpp
         src/ui/AchievementNotifications.h
+        src/ui/AnimationOverlay.cpp
+        src/ui/AnimationOverlay.h
         src/ui/ScrollViewer.cpp
         src/ui/ScrollViewer.h
+        src/ui/resources/Animations.h
         src/ui/resources/Icons.h
         src/ui/UiLocale.h
         src/ui/ListUi.cpp
@@ -333,6 +336,13 @@ endif()
 qt_add_resources(desktop "startup_audio"
         PREFIX "/"
         FILES assets/love-death-robots-intro-abschnitt.wav
+)
+
+qt_add_resources(desktop "animations"
+        PREFIX "/"
+        FILES
+        assets/Shikinami-Cheerleader-transparent.webp
+        assets/Shikinami-Cheerleader-transparent.gif
 )
 
 qt_add_resources(desktop "icons"

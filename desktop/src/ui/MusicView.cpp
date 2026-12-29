@@ -1,6 +1,7 @@
 #include "MusicView.h"
 
 #include "../api/ApiClient.h"
+#include "AnimationOverlay.h"
 #include "ChipStyle.h"
 #include "DialogUtils.h"
 #include "EntityContextMenu.h"
@@ -10,6 +11,7 @@
 #include "TrackInformationDialog.h"
 #include "TrackResearchUi.h"
 #include "VolumePopup.h"
+#include "resources/Animations.h"
 #include "resources/Icons.h"
 
 #include <QCheckBox>
@@ -411,7 +413,19 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(list, 1);
-    layout->addWidget(createPlayerBar());
+    auto *playerBar = createPlayerBar();
+    layout->addWidget(playerBar);
+
+    auto *playerAnimation = new AnimationOverlay(*this, *playerBar, {
+        .files = Animations::cheerleader,
+        .maximumSize = QSize(180, 160),
+        .placement = [](const QRect &bar, const QRect &) {
+            return QRect(0, 0, bar.left() + qRound(bar.width() * 0.8), bar.top());
+        },
+        .alignment = Qt::AlignRight | Qt::AlignBottom,
+        .playCount = -1,
+    });
+    playerAnimation->play();
 
     playbackClockEpoch = QDateTime::currentDateTimeUtc();
     playbackClock.start();

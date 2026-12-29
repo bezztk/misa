@@ -1,6 +1,8 @@
 #include "AchievementNotifications.h"
+#include "AnimationOverlay.h"
 #include "SoundFeedback.h"
 #include "Theme.h"
+#include "resources/Animations.h"
 
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
@@ -16,14 +18,33 @@
 
 namespace {
 constexpr int notificationWidth = 340;
+constexpr QSize celebrationSize(280, 210);
 constexpr int slideMs = 280;
 constexpr int displayMs = 4'000;
 constexpr int fadeMs = 320;
+
+int notificationPanelWidth(const int windowWidth, const int margin) {
+    return qBound(1, windowWidth - 2 * margin, notificationWidth);
+}
+
+QRect celebrationPlacement(const QRect &, const QRect &window) {
+    const int margin = Theme::metric("spaceXl");
+    const int notificationLeft = window.width() - margin - notificationPanelWidth(window.width(), margin);
+    const int availableWidth = qMax(0, notificationLeft - Theme::metric("spaceSm"));
+    const int width = qMin(celebrationSize.width(), availableWidth);
+    const int preferredLeft = qRound(window.width() * 0.57) - width / 2;
+    return QRect(qBound(0, preferredLeft, availableWidth - width), 0, width, window.height());
+}
 }
 
 AchievementNotifications::AchievementNotifications(QWidget &window)
     : QFrame(&window), iconLabel(new QLabel(this)), titleLabel(new QLabel(this)), detailLabel(new QLabel(this)),
-      opacity(new QGraphicsOpacityEffect(this)), animation(new QSequentialAnimationGroup(this)) {
+      opacity(new QGraphicsOpacityEffect(this)), animation(new QSequentialAnimationGroup(this)),
+      celebration(new AnimationOverlay(window, window, {
+          .files = Animations::cheerleader,
+          .maximumSize = celebrationSize,
+          .placement = celebrationPlacement,
+      })) {
     setObjectName("achievementNotification");
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setFocusPolicy(Qt::NoFocus);
@@ -72,9 +93,9 @@ AchievementNotifications::AchievementNotifications(QWidget &window)
     animation->addAnimation(fade);
     connect(animation, &QSequentialAnimationGroup::finished, this, [this] {
         hide();
-        presenting = false;
-        showNext();
+        finishPresentation();
     });
+    connect(celebration, &AnimationOverlay::finished, this, &AchievementNotifications::finishPresentation);
 }
 
 void AchievementNotifications::enqueue(QIcon icon, QString title, QString detail) {
@@ -102,20 +123,28 @@ void AchievementNotifications::showNotification() {
     slideRemaining = 1.0;
     opacity->setOpacity(1.0);
     positionNotification();
-    raise();
     show();
     animation->start();
+    celebration->play();
+    raise();
 }
 
 void AchievementNotifications::positionNotification() {
     const auto &window = *parentWidget();
     const int margin = Theme::metric("spaceXl");
-    const int panelWidth = qBound(1, window.width() - 2 * margin, notificationWidth);
+    const int panelWidth = notificationPanelWidth(window.width(), margin);
     const int panelHeight = layout()->hasHeightForWidth() ? layout()->totalHeightForWidth(panelWidth)
                                                         : layout()->sizeHint().height();
     const int offset = qRound((panelWidth + margin) * slideRemaining);
     setGeometry(window.width() - margin - panelWidth + offset,
                 qMax(0, window.height() - margin - panelHeight), panelWidth, panelHeight);
+}
+
+void AchievementNotifications::finishPresentation() {
+    if (animation->state() != QAbstractAnimation::Stopped || celebration->isPlaying()) return;
+
+    presenting = false;
+    showNext();
 }
 
 bool AchievementNotifications::eventFilter(QObject *watched, QEvent *event) {

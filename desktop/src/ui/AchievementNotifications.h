@@ -5,6 +5,7 @@
 #include <QIcon>
 #include <QQueue>
 
+class AnimationOverlay;
 class QGraphicsOpacityEffect;
 class QLabel;
 class QSequentialAnimationGroup;
@@ -27,12 +28,14 @@ private:
     void showNext();
     void showNotification();
     void positionNotification();
+    void finishPresentation();
 
     QLabel *iconLabel;
     QLabel *titleLabel;
     QLabel *detailLabel;
     QGraphicsOpacityEffect *opacity;
     QSequentialAnimationGroup *animation;
+    AnimationOverlay *celebration;
     QQueue<Notification> pending;
     qreal slideRemaining = 1.0;
     bool presenting = false;
