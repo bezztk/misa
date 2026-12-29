@@ -6,6 +6,7 @@ pub struct Tag {
     pub name: String,
     pub color: Option<String>,
     pub sort_order: i32,
+    pub system_key: Option<String>,
     pub tag_group_id: Option<i32>,
     pub parent_id: Option<i32>,
 }
@@ -42,6 +43,7 @@ pub struct TagListItem {
     pub name: String,
     pub parent_id: Option<i32>,
     pub tag_group_id: Option<i32>,
+    pub is_system: bool,
     pub entity_type_ids: Vec<i32>,
 }
 

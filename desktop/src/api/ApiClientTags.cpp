@@ -58,6 +58,7 @@ void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional
                 .name = item.value("name").toString(),
                 .parentId = item.value("parent_id").toInt(),
                 .tagGroupId = item.value("tag_group_id").toInt(),
+                .isSystem = item.value("is_system").toBool(),
                 .entityTypeIds = parseTypeIds(item)
             });
         }

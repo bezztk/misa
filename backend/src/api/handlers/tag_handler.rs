@@ -73,6 +73,7 @@ fn save_error(error: SaveTagError) -> ApiError {
     match error {
         SaveTagError::NotFound => ApiError::NotFound,
         SaveTagError::InvalidParent => ApiError::BadRequest,
+        SaveTagError::SystemTag => ApiError::Forbidden,
         SaveTagError::Database(sqlx::Error::Database(error))
             if error.is_foreign_key_violation() =>
         {

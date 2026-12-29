@@ -103,11 +103,15 @@ CREATE TABLE tags
     name         text NOT NULL,
     color        varchar(7),
     sort_order   INT  NOT NULL DEFAULT 0,
+    system_key   text UNIQUE,
     tag_group_id INT REFERENCES tag_groups (id) ON DELETE RESTRICT,
     parent_id    INT REFERENCES tags (id) ON DELETE SET NULL
 );
 CREATE INDEX idx_tags_tag_group_id ON tags (tag_group_id);
 CREATE INDEX idx_tags_parent_id ON tags (parent_id);
+
+INSERT INTO tags (name, system_key)
+VALUES ('Favorit', 'favorite');
 
 CREATE TABLE tag_entity_types
 (

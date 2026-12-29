@@ -58,18 +58,18 @@ QPushButton *createCatalogButton(const QString &label, const bool global, QWidge
     auto *button = new QPushButton(QString(label).replace('&', "&&"), parent);
     static const QString style = Theme::style(R"(
         QPushButton {
-            background: transparent;
-            border: ${borderWidth}px solid ${borderSubtle};
+            background: %1;
+            border: %2px solid %3;
             border-radius: ${radiusMd}px;
             padding: ${spaceXs}px ${spaceSm}px;
         }
         QPushButton:hover { background: ${stateHover}; }
-        QPushButton:focus { border-color: ${borderFocus}; }
-        QPushButton[global="true"] { border-color: ${accent}; }
-        QPushButton[global="true"]:focus { border-color: ${accent}; background: ${stateHover}; }
+        QPushButton:focus { border-color: %4; background: ${stateHover}; }
     )");
-    button->setProperty("global", global);
-    button->setStyleSheet(style);
+    button->setStyleSheet(style.arg(global ? Theme::value("surfaceInput") : QStringLiteral("transparent"))
+                              .arg(Theme::metric(global ? "accentBorderWidth" : "borderWidth"))
+                              .arg(Theme::value(global ? "accent" : "borderSubtle"))
+                              .arg(Theme::value(global ? "accent" : "borderFocus")));
     button->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     button->setIconSize(Theme::iconSize("iconSmall"));
     button->setToolTip(QStringLiteral("<qt>%1</qt>").arg(label.toHtmlEscaped()));
@@ -367,13 +367,20 @@ void SettingsView::addTagChildren(const std::vector<const TagListItem *> &childr
 
 QPushButton *SettingsView::createTagButton(const TagListItem &tag, QWidget *parent) {
     QString label = QStringLiteral("#") + tag.name;
-    if (tag.entityTypeIds.empty()) {
+    if (tag.entityTypeIds.empty() && !tag.isSystem) {
         label += " (ohne Typzuordnung)";
     }
-    auto *button = createCatalogButton(label, coversAllTypes(tag.entityTypeIds, catalog.entityTypes), parent);
+    const bool global = tag.isSystem || coversAllTypes(tag.entityTypeIds, catalog.entityTypes);
+    auto *button = createCatalogButton(label, global, parent);
     if (tagsByParent.contains(tag.id)) {
         button->setCursor(Qt::PointingHandCursor);
         button->setIcon(button->style()->standardIcon(QStyle::SP_ArrowRight));
+    }
+    if (tag.isSystem) {
+        const auto description = QStringLiteral("Schreibgeschütztes System-Tag");
+        button->setToolTip(description);
+        button->setAccessibleDescription(description);
+        return button;
     }
 
     auto *edit = new QAction(Icons::get(Icons::Edit), "Bearbeiten", button);
@@ -438,7 +445,9 @@ void SettingsView::editTag(TagListItem tag) {
     QHash<QString, int> groupNameCounts;
     for (const auto &candidate : catalog.tags) {
         parentById.insert(candidate.id, candidate.parentId);
-        ++nameCounts[candidate.name];
+        if (!candidate.isSystem) {
+            ++nameCounts[candidate.name];
+        }
     }
     for (const auto &group : catalog.groups) {
         ++groupNameCounts[group.name];
@@ -479,7 +488,7 @@ void SettingsView::editTag(TagListItem tag) {
             }
         }
         for (const auto &candidate : catalog.tags) {
-            if (!coversTypes(candidate.entityTypeIds) || isInOwnBranch(candidate.id)) {
+            if (candidate.isSystem || !coversTypes(candidate.entityTypeIds) || isInOwnBranch(candidate.id)) {
                 continue;
             }
             if (candidate.id == selected.tagId || candidate.name.contains(query, Qt::CaseInsensitive)) {

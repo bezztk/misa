@@ -4,6 +4,7 @@ use sqlx::{PgConnection, PgPool};
 pub enum SaveTagError {
     NotFound,
     InvalidParent,
+    SystemTag,
     Database(sqlx::Error),
 }
 
@@ -43,7 +44,7 @@ pub async fn list(pool: &PgPool) -> Result<TagCatalog, sqlx::Error> {
 async fn load_tags(connection: &mut PgConnection) -> Result<Vec<TagListItem>, sqlx::Error> {
     sqlx::query_as(
         "WITH RECURSIVE tag_tree AS (
-             SELECT tag.id, tag.name, tag.parent_id, tag.tag_group_id,
+             SELECT tag.id, tag.name, tag.parent_id, tag.tag_group_id, tag.system_key IS NOT NULL AS is_system,
                     CASE WHEN tag.tag_group_id IS NULL THEN ARRAY(
                         SELECT entity_type_id FROM tag_entity_types
                         WHERE tag_id = tag.id ORDER BY entity_type_id
@@ -54,10 +55,11 @@ async fn load_tags(connection: &mut PgConnection) -> Result<Vec<TagListItem>, sq
                     ) END AS entity_type_ids
              FROM tags tag WHERE tag.parent_id IS NULL
              UNION ALL
-             SELECT child.id, child.name, child.parent_id, child.tag_group_id, parent.entity_type_ids
+             SELECT child.id, child.name, child.parent_id, child.tag_group_id,
+                    child.system_key IS NOT NULL, parent.entity_type_ids
              FROM tags child JOIN tag_tree parent ON child.parent_id = parent.id
          )
-         SELECT id, name, parent_id, tag_group_id, entity_type_ids FROM tag_tree ORDER BY id",
+         SELECT id, name, parent_id, tag_group_id, is_system, entity_type_ids FROM tag_tree ORDER BY id",
     )
     .fetch_all(connection)
     .await
@@ -74,6 +76,18 @@ pub async fn save(
 
     let mut transaction = pool.begin().await?;
     lock_tag_writes(&mut transaction).await?;
+
+    if let Some(id) = id {
+        let is_system =
+            sqlx::query_scalar::<_, bool>("SELECT system_key IS NOT NULL FROM tags WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&mut *transaction)
+                .await?
+                .ok_or(SaveTagError::NotFound)?;
+        if is_system {
+            return Err(SaveTagError::SystemTag);
+        }
+    }
 
     if request.parent_id.is_some() || request.tag_group_id.is_some() {
         validate_parent(&mut transaction, id, request).await?;
@@ -131,6 +145,9 @@ async fn validate_parent(
 
     let parent_types = if let Some(parent_id) = request.parent_id {
         let parent = find_tag(parent_id).ok_or(SaveTagError::InvalidParent)?;
+        if parent.is_system {
+            return Err(SaveTagError::SystemTag);
+        }
         let mut ancestor = Some(parent);
         while let Some(tag) = ancestor {
             if Some(tag.id) == id {

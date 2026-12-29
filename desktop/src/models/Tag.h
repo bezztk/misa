@@ -14,6 +14,7 @@ struct TagListItem {
     QString name;
     int parentId = 0;
     int tagGroupId = 0;
+    bool isSystem = false;
     std::vector<int> entityTypeIds;
 };
 
