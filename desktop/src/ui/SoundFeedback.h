@@ -17,6 +17,9 @@ public:
         Navigation,
         DialogSucceeded,
         Achievement,
+        SpeechActivation,
+        SpeechCanceled,
+        TabClosed,
         Count,
     };
 

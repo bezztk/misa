@@ -278,8 +278,11 @@ target_link_libraries(desktop
 )
 
 file(GLOB MISA_LOCAL_SOUND_FILES CONFIGURE_DEPENDS
+        assets/sounds/deck_ui_default_activation.wav
+        assets/sounds/deck_ui_hide_modal.wav
         assets/sounds/deck_ui_navigation.wav
         assets/sounds/desktop_toast_default.wav
+        assets/sounds/recording_stop.wav
 )
 if (MISA_LOCAL_SOUND_FILES)
     set(MISA_LOCAL_SOUND_DIRECTORY "$<TARGET_FILE_DIR:desktop>/assets/sounds")
@@ -363,7 +366,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/flag.png
         assets/icons/features/folder.png
         assets/icons/features/goal.png
-        assets/icons/features/inbox.png
+        assets/icons/features/inbox-download.png
         assets/icons/features/journal.png
         assets/icons/features/language.png
         assets/icons/features/layers.png

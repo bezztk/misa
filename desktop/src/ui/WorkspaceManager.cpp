@@ -2,6 +2,7 @@
 #include "resources/Icons.h"
 
 #include "ChromeBar.h"
+#include "SoundFeedback.h"
 #include "TabGroup.h"
 #include "WorkspaceSplitter.h"
 
@@ -321,6 +322,7 @@ void WorkspaceManager::finishClose(const QString &key) {
     record.group->removeView(record.view);
     record.view->deleteLater();
     removeEmptyGroup(record.group);
+    SoundFeedback::instance().play(SoundFeedback::Cue::TabClosed);
 }
 
 void WorkspaceManager::removeEmptyGroup(TabGroup *group) {

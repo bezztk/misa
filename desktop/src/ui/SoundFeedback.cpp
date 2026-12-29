@@ -13,6 +13,9 @@ constexpr std::array filenames{
     "deck_ui_navigation.wav",
     "deck_ui_navigation.wav",
     "desktop_toast_default.wav",
+    "deck_ui_default_activation.wav",
+    "recording_stop.wav",
+    "deck_ui_hide_modal.wav",
 };
 constexpr int achievementGapMs = 160;
 }

@@ -1,5 +1,6 @@
 #include "SpeechController.h"
 #include "DialogUtils.h"
+#include "SoundFeedback.h"
 #include "../api/ApiClient.h"
 
 #include <QApplication>
@@ -253,6 +254,7 @@ void SpeechController::startRecording() {
     elapsed.start();
     timer.start();
     setState(State::Recording);
+    SoundFeedback::instance().play(SoundFeedback::Cue::SpeechActivation);
 }
 
 void SpeechController::cancelRecording() {
@@ -261,6 +263,7 @@ void SpeechController::cancelRecording() {
         pcm.clear();
         target.clear();
         setState(State::Ready);
+        SoundFeedback::instance().play(SoundFeedback::Cue::SpeechCanceled);
     }
 }
 
@@ -306,6 +309,7 @@ void SpeechController::transcribe() {
     pcm.prepend(header);
 
     setState(State::Transcribing);
+    SoundFeedback::instance().play(SoundFeedback::Cue::SpeechActivation);
     reply = apiClient.transcribeSpeech(pcm, *this, [this](const QString &text, const QString &error) {
         reply.clear();
         if (!error.isEmpty()) {

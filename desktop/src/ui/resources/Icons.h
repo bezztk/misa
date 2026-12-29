@@ -60,7 +60,7 @@ namespace Icons {
     inline constexpr Resource Favorite{.path = ":/assets/icons/features/love-favorite-heart.png"};
     inline constexpr Resource Like{.path = ":/assets/icons/features/like.png", .appearance = Appearance::Original};
     inline constexpr Resource Goal{.path = ":/assets/icons/features/goal.png"};
-    inline constexpr Resource Inbox{.path = ":/assets/icons/features/inbox.png"};
+    inline constexpr Resource Inbox{.path = ":/assets/icons/features/inbox-download.png"};
     inline constexpr Resource Journal{.path = ":/assets/icons/features/journal.png"};
     inline constexpr Resource Language{.path = ":/assets/icons/features/language.png"};
     inline constexpr Resource Layers{.path = ":/assets/icons/features/layers.png"};
