@@ -23,10 +23,12 @@
 
 namespace {
 
-void addAction(QMenu &menu, QWidget &owner, EntityContextMenu::Action entry) {
-    auto *action = menu.addAction(entry.icon, entry.label);
+QAction *insertAction(QMenu &menu, QWidget &owner, EntityContextMenu::Action entry, QAction *before = nullptr) {
+    auto *action = new QAction(entry.icon, entry.label, &menu);
     action->setEnabled(entry.enabled);
     QObject::connect(action, &QAction::triggered, &owner, std::move(entry.run), Qt::QueuedConnection);
+    menu.insertAction(before, action);
+    return action;
 }
 
 void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
@@ -127,18 +129,19 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
 }
 
 void addTagActions(QMenu &menu, QWidget &owner, ApiClient &apiClient, const int entityId,
-                   EntityTagOptions options) {
+                   QAction *edit, EntityTagOptions options) {
     const auto favorite = std::ranges::find(options.tags, QStringLiteral("favorite"), &TagListItem::systemKey);
     const bool canManageTags = std::ranges::any_of(options.tags, [](const auto &tag) { return !tag.isSystem; });
     if (favorite == options.tags.end() && !canManageTags) {
         return;
     }
-    if (!menu.isEmpty()) {
-        menu.addSeparator();
+    auto *standardGroupEnd = menu.actions().value(edit ? 1 : 0);
+    if (!edit && standardGroupEnd) {
+        standardGroupEnd = menu.insertSeparator(standardGroupEnd);
     }
     if (favorite != options.tags.end()) {
         const bool assigned = std::ranges::contains(options.assignedTagIds, favorite->id);
-        addAction(menu, owner, {
+        insertAction(menu, owner, {
             Icons::get(Icons::Like), assigned ? "Favorit entfernen" : "Als Favorit markieren",
             [&owner, &apiClient, entityId, tagId = favorite->id, assigned] {
                 std::vector<int> added;
@@ -151,15 +154,15 @@ void addTagActions(QMenu &menu, QWidget &owner, ApiClient &apiClient, const int 
                     }
                 });
             }
-        });
+        }, edit ? edit : standardGroupEnd);
     }
     if (canManageTags) {
-        addAction(menu, owner, {
+        insertAction(menu, owner, {
             Icons::get(Icons::Category), "Tags verwalten",
             [&owner, &apiClient, entityId, options = std::move(options)] {
                 showTagDialog(owner, apiClient, entityId, options);
             }
-        });
+        }, standardGroupEnd);
     }
 }
 
@@ -169,17 +172,21 @@ void EntityContextMenu::popup(QWidget &owner, ApiClient &apiClient, const int en
                               const QPoint &position, Actions actions) {
     auto *menu = new QMenu(&owner);
     QObject::connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
-    for (auto &entry : actions.extra) {
-        addAction(*menu, owner, std::move(entry));
-    }
-    if (!menu->isEmpty() && (actions.edit || actions.remove)) {
-        menu->addSeparator();
-    }
+    QAction *edit = nullptr;
     if (actions.edit) {
-        addAction(*menu, owner, {Icons::get(Icons::Edit), "Bearbeiten", std::move(actions.edit)});
+        edit = insertAction(*menu, owner, {Icons::get(Icons::Edit), "Bearbeiten", std::move(actions.edit)});
+        if (!actions.extra.empty() || actions.remove) {
+            menu->addSeparator();
+        }
+    }
+    for (auto &entry : actions.extra) {
+        insertAction(*menu, owner, std::move(entry));
     }
     if (actions.remove) {
-        addAction(*menu, owner, {Icons::get(Icons::Delete), "Löschen", std::move(actions.remove)});
+        if (!actions.extra.empty()) {
+            menu->addSeparator();
+        }
+        insertAction(*menu, owner, {Icons::get(Icons::Delete), "Löschen", std::move(actions.remove)});
     }
 
     const bool hasInitialActions = !menu->isEmpty();
@@ -187,10 +194,10 @@ void EntityContextMenu::popup(QWidget &owner, ApiClient &apiClient, const int en
         menu->popup(position);
     }
     apiClient.getEntityTagOptions(entityId, *menu,
-        [menu, &owner, &apiClient, entityId, entityTypeId, position, hasInitialActions](
+        [menu, &owner, &apiClient, entityId, entityTypeId, position, hasInitialActions, edit](
             std::optional<EntityTagOptions> options) {
         if (options && options->entityTypeId == entityTypeId) {
-            addTagActions(*menu, owner, apiClient, entityId, std::move(*options));
+            addTagActions(*menu, owner, apiClient, entityId, edit, std::move(*options));
         }
         if (!hasInitialActions) {
             if (menu->isEmpty()) {

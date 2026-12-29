@@ -1,6 +1,8 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::tag::{SaveTagGroupRequest, SaveTagRequest, TagCatalog};
+use crate::models::tag::{
+    ChangeEntityTagsRequest, EntityTagOptions, SaveTagGroupRequest, SaveTagRequest, TagCatalog,
+};
 use crate::repositories::tag_repository::{self as repository, SaveTagError};
 use axum::Json;
 use axum::extract::{Path, State};
@@ -9,6 +11,28 @@ use sqlx::PgPool;
 
 pub async fn list(State(pool): State<PgPool>) -> ApiResult<Json<TagCatalog>> {
     Ok(Json(repository::list(&pool).await?))
+}
+
+pub async fn entity_tags(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<Json<EntityTagOptions>> {
+    Ok(Json(
+        repository::entity_tag_options(&pool, id)
+            .await
+            .map_err(save_error)?,
+    ))
+}
+
+pub async fn change_entity_tags(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(payload): Json<ChangeEntityTagsRequest>,
+) -> ApiResult<StatusCode> {
+    repository::change_entity_tags(&pool, id, &payload)
+        .await
+        .map_err(save_error)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn create(
@@ -87,7 +111,7 @@ pub async fn delete_group(
 fn save_error(error: SaveTagError) -> ApiError {
     match error {
         SaveTagError::NotFound => ApiError::NotFound,
-        SaveTagError::InvalidParent => ApiError::BadRequest,
+        SaveTagError::InvalidParent | SaveTagError::InvalidAssignment => ApiError::BadRequest,
         SaveTagError::SystemTag => ApiError::Forbidden,
         SaveTagError::HasChildren => ApiError::Conflict,
         SaveTagError::Database(sqlx::Error::Database(error))

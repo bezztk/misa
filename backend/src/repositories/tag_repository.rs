@@ -1,9 +1,14 @@
-use crate::models::tag::{SaveTagGroupRequest, SaveTagRequest, TagCatalog, TagListItem};
+use crate::models::tag::{
+    ChangeEntityTagsRequest, EntityTagOptions, SaveTagGroupRequest, SaveTagRequest, TagCatalog,
+    TagGroupListItem, TagListItem,
+};
 use sqlx::{PgConnection, PgPool};
+use std::collections::HashSet;
 
 pub enum SaveTagError {
     NotFound,
     InvalidParent,
+    InvalidAssignment,
     SystemTag,
     HasChildren,
     Database(sqlx::Error),
@@ -23,16 +28,8 @@ pub async fn list(pool: &PgPool) -> Result<TagCatalog, sqlx::Error> {
     let entity_types = sqlx::query_as("SELECT id, name FROM entity_types ORDER BY id")
         .fetch_all(&mut *transaction)
         .await?;
-    let groups = sqlx::query_as(
-        "SELECT tag_group.id, tag_group.name, tag_group.allow_multiple, ARRAY(
-             SELECT entity_type_id FROM tag_group_entity_types
-             WHERE tag_group_id = tag_group.id ORDER BY entity_type_id
-         ) AS entity_type_ids
-         FROM tag_groups tag_group ORDER BY tag_group.id",
-    )
-    .fetch_all(&mut *transaction)
-    .await?;
-    let tags = load_tags(&mut *transaction).await?;
+    let groups = load_groups(&mut transaction).await?;
+    let tags = load_tags(&mut transaction, None).await?;
     transaction.commit().await?;
 
     Ok(TagCatalog {
@@ -42,10 +39,26 @@ pub async fn list(pool: &PgPool) -> Result<TagCatalog, sqlx::Error> {
     })
 }
 
-async fn load_tags(connection: &mut PgConnection) -> Result<Vec<TagListItem>, sqlx::Error> {
+async fn load_groups(connection: &mut PgConnection) -> Result<Vec<TagGroupListItem>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT tag_group.id, tag_group.name, tag_group.allow_multiple, ARRAY(
+             SELECT entity_type_id FROM tag_group_entity_types
+             WHERE tag_group_id = tag_group.id ORDER BY entity_type_id
+         ) AS entity_type_ids
+         FROM tag_groups tag_group ORDER BY tag_group.id",
+    )
+    .fetch_all(connection)
+    .await
+}
+
+async fn load_tags(
+    connection: &mut PgConnection,
+    entity_type_id: Option<i32>,
+) -> Result<Vec<TagListItem>, sqlx::Error> {
     sqlx::query_as(
         "WITH RECURSIVE tag_tree AS (
-             SELECT tag.id, tag.name, tag.parent_id, tag.tag_group_id, tag.system_key IS NOT NULL AS is_system,
+             SELECT tag.id, tag.name, tag.parent_id, tag.tag_group_id, tag.system_key,
+                    tag.tag_group_id AS effective_group_id,
                     CASE WHEN tag.tag_group_id IS NULL THEN ARRAY(
                         SELECT entity_type_id FROM tag_entity_types
                         WHERE tag_id = tag.id ORDER BY entity_type_id
@@ -57,13 +70,126 @@ async fn load_tags(connection: &mut PgConnection) -> Result<Vec<TagListItem>, sq
              FROM tags tag WHERE tag.parent_id IS NULL
              UNION ALL
              SELECT child.id, child.name, child.parent_id, child.tag_group_id,
-                    child.system_key IS NOT NULL, parent.entity_type_ids
+                    child.system_key, parent.effective_group_id, parent.entity_type_ids
              FROM tags child JOIN tag_tree parent ON child.parent_id = parent.id
          )
-         SELECT id, name, parent_id, tag_group_id, is_system, entity_type_ids FROM tag_tree ORDER BY id",
+         SELECT id, name, parent_id, tag_group_id, system_key IS NOT NULL AS is_system,
+                system_key, effective_group_id, entity_type_ids FROM tag_tree
+         WHERE $1::integer IS NULL OR $1 = ANY(entity_type_ids) ORDER BY id",
     )
+    .bind(entity_type_id)
     .fetch_all(connection)
     .await
+}
+
+async fn assigned_tag_ids(
+    connection: &mut PgConnection,
+    entity_id: i32,
+) -> Result<Vec<i32>, sqlx::Error> {
+    sqlx::query_scalar("SELECT tag_id FROM entity_tags WHERE entity_id = $1 ORDER BY tag_id")
+        .bind(entity_id)
+        .fetch_all(connection)
+        .await
+}
+
+pub async fn entity_tag_options(
+    pool: &PgPool,
+    entity_id: i32,
+) -> Result<EntityTagOptions, SaveTagError> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *transaction)
+        .await?;
+    let entity_type_id = sqlx::query_scalar("SELECT type_id FROM entities WHERE id = $1")
+        .bind(entity_id)
+        .fetch_optional(&mut *transaction)
+        .await?
+        .ok_or(SaveTagError::NotFound)?;
+    let tags = load_tags(&mut transaction, Some(entity_type_id)).await?;
+    let mut groups = load_groups(&mut transaction).await?;
+    groups.retain(|group| {
+        tags.iter()
+            .any(|tag| tag.effective_group_id == Some(group.id))
+    });
+    let assigned_tag_ids = assigned_tag_ids(&mut transaction, entity_id).await?;
+    transaction.commit().await?;
+    Ok(EntityTagOptions {
+        entity_type_id,
+        tags,
+        groups,
+        assigned_tag_ids,
+    })
+}
+
+pub async fn change_entity_tags(
+    pool: &PgPool,
+    entity_id: i32,
+    request: &ChangeEntityTagsRequest,
+) -> Result<(), SaveTagError> {
+    let added = &request.add_tag_ids;
+    let removed = &request.remove_tag_ids;
+    if added.iter().any(|id| removed.contains(id)) {
+        return Err(SaveTagError::InvalidAssignment);
+    }
+
+    let mut transaction = pool.begin().await?;
+    // Keep the catalog stable while validating changes to this entity.
+    sqlx::query("LOCK TABLE tags IN SHARE MODE")
+        .execute(&mut *transaction)
+        .await?;
+    let entity_type_id =
+        sqlx::query_scalar("SELECT type_id FROM entities WHERE id = $1 FOR NO KEY UPDATE")
+            .bind(entity_id)
+            .fetch_optional(&mut *transaction)
+            .await?
+            .ok_or(SaveTagError::NotFound)?;
+    let tags = load_tags(&mut transaction, Some(entity_type_id)).await?;
+    if !added
+        .iter()
+        .chain(removed)
+        .all(|id| tags.iter().any(|tag| tag.id == *id))
+    {
+        return Err(SaveTagError::InvalidAssignment);
+    }
+
+    let mut selected: HashSet<_> = assigned_tag_ids(&mut transaction, entity_id)
+        .await?
+        .into_iter()
+        .collect();
+    selected.retain(|id| !removed.contains(id));
+    selected.extend(added.iter().copied());
+    let groups = load_groups(&mut transaction).await?;
+    for group in groups.iter().filter(|group| !group.allow_multiple) {
+        let group_tags = || {
+            tags.iter()
+                .filter(|tag| tag.effective_group_id == Some(group.id))
+        };
+        if group_tags().any(|tag| added.contains(&tag.id))
+            && group_tags()
+                .filter(|tag| selected.contains(&tag.id))
+                .count()
+                > 1
+        {
+            return Err(SaveTagError::InvalidAssignment);
+        }
+    }
+
+    sqlx::query("DELETE FROM entity_tags WHERE entity_id = $1 AND tag_id = ANY($2::integer[])")
+        .bind(entity_id)
+        .bind(removed.as_slice())
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query(
+        "INSERT INTO entity_tags (entity_id, tag_id)
+         SELECT $1, tag_id FROM unnest($2::integer[]) AS selected(tag_id)
+         ON CONFLICT (entity_id, tag_id) DO NOTHING",
+    )
+    .bind(entity_id)
+    .bind(added.as_slice())
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 pub async fn save(
@@ -135,7 +261,7 @@ async fn validate_parent(
     id: Option<i32>,
     request: &SaveTagRequest,
 ) -> Result<(), SaveTagError> {
-    let tags = load_tags(&mut *connection).await?;
+    let tags = load_tags(&mut *connection, None).await?;
     let find_tag = |id| tags.iter().find(|tag| tag.id == id);
     let types = id
         .and_then(find_tag)
