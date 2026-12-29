@@ -70,6 +70,7 @@ add_executable(desktop
         src/ui/ListUi.cpp
         src/ui/ListUi.h
         src/ui/FlowLayout.h
+        src/ui/ChipStyle.h
         src/ui/MainWindow.cpp
         src/ui/MainWindow.h
         src/ui/StartupView.cpp

@@ -39,6 +39,7 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     auto *dialog = new QDialog(&owner);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle("Tags verwalten");
+    dialog->resize(800, 800);
     auto *layout = new QVBoxLayout(dialog);
     auto *scroll = new QScrollArea(dialog);
     scroll->setAccessibleName("Tags");

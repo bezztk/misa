@@ -26,6 +26,7 @@ pub struct TrackListItem {
     pub explore_youtube_channel: bool,
     pub channel_name: Option<String>,
     pub genres: Json<Vec<TrackListGenre>>,
+    pub tags: Vec<String>,
     pub thumbnail: Option<Vec<u8>>,
 }
 

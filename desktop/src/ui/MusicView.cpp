@@ -1,6 +1,7 @@
 #include "MusicView.h"
 
 #include "../api/ApiClient.h"
+#include "ChipStyle.h"
 #include "DialogUtils.h"
 #include "EntityContextMenu.h"
 #include "GenreChipStyle.h"
@@ -64,15 +65,6 @@ enum TrackRole {
     TrackTagsRole,
 };
 
-struct TrackChip {
-    QString label;
-    QColor foreground;
-    QColor background;
-    QIcon icon;
-};
-
-using TrackChips = QList<TrackChip>;
-
 QString formatPlaybackTime(const qint64 milliseconds) {
     const qint64 seconds = milliseconds / 1000;
     return QString("%1:%2").arg(seconds / 60, 2, 10, QChar('0')).arg(seconds % 60, 2, 10, QChar('0'));
@@ -96,44 +88,6 @@ QRect trackRowBounds(const QRect &row) {
     return row.adjusted(Theme::metric("spaceXl"), padding, -Theme::metric("spaceMd"), -padding);
 }
 
-int trackChipInset() {
-    return Theme::metric("spaceXs") + Theme::metric("spaceTight");
-}
-
-void paintTrackChips(QPainter &painter, const TrackChips &chips, const QFontMetrics &metrics,
-                    const QRect &area) {
-    const int gap = Theme::metric("spaceXs");
-    const int inset = trackChipInset();
-    const QSize iconSize = Theme::iconSize("iconSmall");
-    const int radius = Theme::metric("radiusMd");
-    int left = area.left();
-    for (const auto &[label, foreground, background, icon] : chips) {
-        const int iconSpace = icon.isNull() ? 0 : iconSize.width() + gap;
-        const int labelSpace = area.right() + 1 - left - 2 * inset - iconSpace;
-        if (labelSpace <= 0) {
-            break;
-        }
-        const QString text = metrics.elidedText(label, Qt::ElideRight, labelSpace);
-        if (text.isEmpty()) {
-            break;
-        }
-
-        const int width = qMin(labelSpace, metrics.horizontalAdvance(text)) + 2 * inset + iconSpace;
-        const QRect chip(left, area.top(), width, area.height());
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(background);
-        painter.drawRoundedRect(chip, radius, radius);
-        if (iconSpace > 0) {
-            icon.paint(&painter, QRect(chip.left() + inset, chip.top() + (chip.height() - iconSize.height()) / 2,
-                                       iconSize.width(), iconSize.height()));
-        }
-        const QRect labelRect = chip.adjusted(inset + iconSpace, 0, -inset, 0);
-        painter.setPen(foreground);
-        painter.drawText(labelRect, Qt::AlignVCenter | Qt::TextSingleLine, text);
-        left += width + gap;
-    }
-}
-
 QRect trackTextRect(const QRect &bounds, const int durationWidth) {
     const int left = bounds.left() + trackThumbnailSize + Theme::metric("spaceMd");
     const int right = bounds.right() + 1 - durationWidth - Theme::metric("spaceSm");
@@ -142,7 +96,7 @@ QRect trackTextRect(const QRect &bounds, const int durationWidth) {
 
 void paintTrackMetadata(QPainter &painter, const QModelIndex &index, const QRect &metadata,
                        const QFontMetrics &metrics) {
-    const auto genres = index.data(TrackGenresRole).value<TrackChips>();
+    const auto genres = index.data(TrackGenresRole).value<ChipStyle::Chips>();
     const QString channel = index.data(TrackChannelRole).toString();
     const int channelWidth = qMin(metrics.horizontalAdvance(channel),
                                  genres.isEmpty() ? metadata.width() : metadata.width() / 2);
@@ -154,7 +108,7 @@ void paintTrackMetadata(QPainter &painter, const QModelIndex &index, const QRect
     }
 
     const int genreOffset = channelWidth > 0 ? channelWidth + Theme::metric("spaceSm") : 0;
-    paintTrackChips(painter, genres, metrics, metadata.adjusted(genreOffset, 0, 0, 0));
+    ChipStyle::paint(painter, genres, metrics, metadata.adjusted(genreOffset, 0, 0, 0));
 }
 
 class TrackRowDelegate final : public QStyledItemDelegate {
@@ -196,16 +150,10 @@ public:
         painter->drawText(durationRect, Qt::AlignRight | Qt::AlignVCenter | Qt::TextSingleLine, duration);
 
         const QRect titleRow = trackTextRect(bounds, durationWidth);
-        const auto tags = index.data(TrackTagsRole).value<TrackChips>();
-        const int chipGap = Theme::metric("spaceXs");
+        const auto tags = index.data(TrackTagsRole).value<ChipStyle::Chips>();
         const int titleGap = Theme::metric("spaceSm");
-        const int chipPadding = 2 * trackChipInset();
-        int tagsWidth = 0;
-        for (const auto &tag : tags) {
-            tagsWidth += detailMetrics.horizontalAdvance(tag.label) + chipPadding + chipGap;
-        }
         const int reservedForTags = tags.isEmpty() ? 0
-            : qMin(titleRow.width() / 2, tagsWidth - chipGap + titleGap);
+            : qMin(titleRow.width() / 2, ChipStyle::preferredWidth(tags, detailMetrics) + titleGap);
         auto titleFont = option.font;
         titleFont.setPixelSize(Theme::metric("fontTitle"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
@@ -217,9 +165,8 @@ public:
         painter->drawText(titleRow, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, title);
 
         painter->setFont(detailFont);
-        painter->setRenderHint(QPainter::Antialiasing);
         const int tagsOffset = title.isEmpty() ? 0 : titleMetrics.horizontalAdvance(title) + titleGap;
-        paintTrackChips(*painter, tags, detailMetrics, titleRow.adjusted(tagsOffset, 0, 0, 0));
+        ChipStyle::paint(*painter, tags, detailMetrics, titleRow.adjusted(tagsOffset, 0, 0, 0));
         paintTrackMetadata(*painter, index, titleRow.translated(0, lineOffset), detailMetrics);
 
         if (index.row() + 1 < index.model()->rowCount()) {
@@ -516,6 +463,11 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     connect(classificationFilter, &QPushButton::toggled, this, [this] { renderTracks(); });
 
     connect(&apiClient, &ApiClient::musicChanged, this, &MusicView::refresh);
+    connect(&apiClient, &ApiClient::entityTagsChanged, this, [this](const int entityId) {
+        if (tracks.contains(entityId)) {
+            refresh();
+        }
+    });
     apiClient.getMusicRatings(*this, [this](const std::vector<TrackOption> &ratings) {
         for (const auto &rating : ratings) {
             ratingFilter->addItem(rating.title, rating.id);
@@ -947,14 +899,19 @@ void MusicView::renderPlaybackOrder() {
         item->setData(TrackDurationRole, formatPlaybackTime(qint64(track.durationSeconds) * 1000));
         item->setData(TrackRatingIdRole, track.ratingId.value_or(0));
 
-        TrackChips tags;
+        ChipStyle::Chips tags;
         QStringList labels;
+        for (const auto &name : track.tags) {
+            auto chip = ChipStyle::tag(name);
+            labels.append(chip.label);
+            tags.append(std::move(chip));
+        }
         if (!track.variantName.isEmpty()) {
             tags.append({track.variantName, variantForeground, variantBackground, {}});
             labels.append(track.variantName);
         }
 
-        TrackChips genres;
+        ChipStyle::Chips genres;
         if (const int ratingIndex = ratingFilter->findData(track.ratingId.value_or(0)); track.ratingId && ratingIndex >= 0) {
             labels.append(ratingFilter->itemText(ratingIndex));
         }
@@ -994,7 +951,9 @@ void MusicView::renderPlaybackOrder() {
         }
         if (!labels.isEmpty()) {
             item->setData(Qt::AccessibleDescriptionRole, labels.join(" · "));
-            item->setToolTip(track.title + '\n' + labels.join('\n'));
+            auto tooltip = (track.title + u'\n' + labels.join(u'\n')).toHtmlEscaped();
+            tooltip.replace(u'\n', QStringLiteral("<br>"));
+            item->setToolTip(QStringLiteral("<qt>%1</qt>").arg(tooltip));
         }
         item->setData(Qt::DecorationRole, track.thumbnail);
         visibleTracks.insert(track.id, item);

@@ -3,6 +3,7 @@
 
 #include <QPixmap>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 #include <vector>
@@ -29,6 +30,7 @@ struct TrackListItem {
     TrackResearchTasks researchTasks;
     QString channelName;
     std::vector<TrackListGenre> genres;
+    QStringList tags;
     QPixmap thumbnail;
 };
 

@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
+#include <QPointer>
 
 #include <utility>
 
@@ -114,7 +115,15 @@ void ApiClient::changeEntityTags(const int entityId, const std::vector<int> &add
         {"remove_tag_ids", idsJson(removed)}
     };
     changeTagCatalogEntry(QStringLiteral("/entities/%1/tags").arg(entityId), 0,
-                          "PATCH", body, context, std::move(finished));
+                          "PATCH", body, *this,
+                          [this, entityId, receiver = QPointer(&context), finished = std::move(finished)](bool saved) {
+        if (saved) {
+            emit entityTagsChanged(entityId);
+        }
+        if (receiver) {
+            finished(saved);
+        }
+    });
 }
 
 void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished finished) {

@@ -39,7 +39,13 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
                     JOIN music_genres AS genre ON genre.id = track_genre_assignments.genre_id
                     LEFT JOIN music_genres AS parent ON parent.id = genre.parent_id
                     WHERE track_genre_assignments.track_id = tracks.entity_id
-                ), '[]'::jsonb) AS genres
+                ), '[]'::jsonb) AS genres,
+                ARRAY(
+                    SELECT tag.name FROM entity_tags AS assignment
+                    JOIN tags AS tag ON tag.id = assignment.tag_id
+                    WHERE assignment.entity_id = tracks.entity_id
+                    ORDER BY lower(tag.name), tag.name, tag.id
+                ) AS tags
          FROM tracks LEFT JOIN music_channels ON music_channels.id = tracks.channel_id
          LEFT JOIN track_variants ON track_variants.id = tracks.variant_id
          ORDER BY tracks.title, tracks.entity_id",

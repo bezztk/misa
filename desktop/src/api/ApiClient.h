@@ -91,6 +91,7 @@ signals:
     void mediaDeleted();
     void mediaImportFailed(int requestId, const QString &message);
     void musicChanged();
+    void entityTagsChanged(int entityId);
     void mediaSeasonsReceived(int requestId, const std::vector<MediaSeason> &seasons);
     void mediaEpisodesReceived(int requestId, const std::vector<MediaEpisode> &episodes);
     void mediaSeriesProgressReceived(int requestId, const MediaSeriesProgress &progress);
