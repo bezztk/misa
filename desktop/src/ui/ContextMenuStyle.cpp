@@ -12,6 +12,7 @@
 #include <QStyledItemDelegate>
 #include <QStyleOptionComboBox>
 #include <QStyleOptionMenuItem>
+#include <QStyleOptionSlider>
 
 #ifdef Q_OS_WIN
 #include <dwmapi.h>
@@ -21,6 +22,15 @@ namespace {
 
 bool isActionMenu(const QWidget *widget) {
     return qobject_cast<const QMenu *>(widget) != nullptr;
+}
+
+const QStyleOptionSlider *verticalScrollBarOption(const QStyle::ComplexControl control,
+                                                  const QStyleOptionComplex *option) {
+    if (control != QStyle::CC_ScrollBar) {
+        return nullptr;
+    }
+    const auto *scrollBar = qstyleoption_cast<const QStyleOptionSlider *>(option);
+    return scrollBar && scrollBar->orientation == Qt::Vertical ? scrollBar : nullptr;
 }
 
 class ComboBoxItemDelegate final : public QStyledItemDelegate {
@@ -180,6 +190,19 @@ public:
 
     QRect subControlRect(ComplexControl control, const QStyleOptionComplex *option,
                          SubControl subControl, const QWidget *widget) const override {
+        if (const auto *scrollBar = verticalScrollBarOption(control, option)) {
+            if (subControl == SC_ScrollBarAddLine || subControl == SC_ScrollBarSubLine) {
+                return {};
+            }
+            const QRect groove = QProxyStyle::subControlRect(control, option, SC_ScrollBarGroove, widget);
+            const int topInset = groove.top() - scrollBar->rect.top();
+            const int bottomInset = scrollBar->rect.bottom() - groove.bottom();
+
+            // Offset the space Qt reserves for the line buttons in its track geometry.
+            QStyleOptionSlider fullTrack(*scrollBar);
+            fullTrack.rect.adjust(0, 0, 0, topInset + bottomInset);
+            return QProxyStyle::subControlRect(control, &fullTrack, subControl, widget).translated(0, -topInset);
+        }
         if (control == CC_ComboBox) {
             if (subControl == SC_ComboBoxListBoxPopup) {
                 QRect popup = option->rect;
@@ -212,6 +235,15 @@ public:
 
     void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option,
                             QPainter *painter, const QWidget *widget) const override {
+        if (const auto *scrollBar = verticalScrollBarOption(control, option)) {
+            QStyleOptionSlider expanded(*scrollBar);
+            expanded.state |= State_MouseOver;
+            // Paint at the final hover width without starting the style's transition.
+            expanded.styleObject = nullptr;
+            expanded.subControls &= ~(SC_ScrollBarAddLine | SC_ScrollBarSubLine);
+            QProxyStyle::drawComplexControl(control, &expanded, painter, widget);
+            return;
+        }
         if (control != CC_ComboBox) {
             QProxyStyle::drawComplexControl(control, option, painter, widget);
             return;
