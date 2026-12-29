@@ -122,7 +122,9 @@ CREATE TABLE tag_entity_types
 );
 
 INSERT INTO tag_entity_types (tag_id, entity_type_id)
-SELECT id, 29 FROM tags WHERE system_key = 'favorite';
+SELECT tags.id, entity_types.id
+FROM tags CROSS JOIN entity_types
+WHERE tags.system_key = 'favorite' AND entity_types.name IN ('track', 'media_asset');
 
 CREATE TABLE tag_group_entity_types
 (

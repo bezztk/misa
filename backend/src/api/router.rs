@@ -511,6 +511,10 @@ pub fn create_router(pool: PgPool) -> Router {
             put(source_handler::link_node_source).delete(source_handler::unlink_node_source),
         )
         .route("/metadata", get(metadata_handler::get_metadata))
+        .route(
+            "/entities/{id}/tags",
+            get(tag_handler::entity_tags).patch(tag_handler::change_entity_tags),
+        )
         .route("/tags", get(tag_handler::list).post(tag_handler::create))
         .route(
             "/tags/{id}",

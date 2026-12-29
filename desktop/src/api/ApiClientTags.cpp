@@ -7,21 +7,52 @@
 #include <utility>
 
 namespace {
-std::vector<int> parseTypeIds(const QJsonObject &item) {
+std::vector<int> parseIds(const QJsonArray &values) {
     std::vector<int> ids;
-    const auto values = item.value("entity_type_ids").toArray();
     for (const auto &id : values) {
         ids.push_back(id.toInt());
     }
     return ids;
 }
 
-QJsonArray typeIdsJson(const std::vector<int> &ids) {
+QJsonArray idsJson(const std::vector<int> &ids) {
     QJsonArray values;
     for (const int id : ids) {
         values.append(id);
     }
     return values;
+}
+
+std::vector<TagListItem> parseTags(const QJsonArray &items) {
+    std::vector<TagListItem> tags;
+    for (const auto &value : items) {
+        const auto item = value.toObject();
+        tags.push_back({
+            .id = item.value("id").toInt(),
+            .name = item.value("name").toString(),
+            .parentId = item.value("parent_id").toInt(),
+            .tagGroupId = item.value("tag_group_id").toInt(),
+            .isSystem = item.value("is_system").toBool(),
+            .systemKey = item.value("system_key").toString(),
+            .effectiveGroupId = item.value("effective_group_id").toInt(),
+            .entityTypeIds = parseIds(item.value("entity_type_ids").toArray())
+        });
+    }
+    return tags;
+}
+
+std::vector<TagGroupListItem> parseGroups(const QJsonArray &items) {
+    std::vector<TagGroupListItem> groups;
+    for (const auto &value : items) {
+        const auto item = value.toObject();
+        groups.push_back({
+            .id = item.value("id").toInt(),
+            .name = item.value("name").toString(),
+            .allowMultiple = item.value("allow_multiple").toBool(),
+            .entityTypeIds = parseIds(item.value("entity_type_ids").toArray())
+        });
+    }
+    return groups;
 }
 }
 
@@ -50,30 +81,40 @@ void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional
             const auto type = value.toObject();
             catalog.entityTypes.push_back({type.value("id").toInt(), type.value("name").toString()});
         }
-        const auto tagItems = tags.toArray();
-        for (const auto &value : tagItems) {
-            const auto item = value.toObject();
-            catalog.tags.push_back({
-                .id = item.value("id").toInt(),
-                .name = item.value("name").toString(),
-                .parentId = item.value("parent_id").toInt(),
-                .tagGroupId = item.value("tag_group_id").toInt(),
-                .isSystem = item.value("is_system").toBool(),
-                .entityTypeIds = parseTypeIds(item)
-            });
-        }
-        const auto groupItems = groups.toArray();
-        for (const auto &value : groupItems) {
-            const auto item = value.toObject();
-            catalog.groups.push_back({
-                .id = item.value("id").toInt(),
-                .name = item.value("name").toString(),
-                .allowMultiple = item.value("allow_multiple").toBool(),
-                .entityTypeIds = parseTypeIds(item)
-            });
-        }
+        catalog.tags = parseTags(tags.toArray());
+        catalog.groups = parseGroups(groups.toArray());
         finished(std::move(catalog));
     });
+}
+
+void ApiClient::getEntityTagOptions(const int entityId, QObject &context,
+                                   std::function<void(std::optional<EntityTagOptions>)> finished) {
+    auto *reply = getData(QStringLiteral("/entities/%1/tags").arg(entityId), true);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, finished = std::move(finished)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Tags laden", response) || !response.isObject()) {
+            finished(std::nullopt);
+            return;
+        }
+        const auto object = response.object();
+        finished(EntityTagOptions{
+            .entityTypeId = object.value("entity_type_id").toInt(),
+            .tags = parseTags(object.value("tags").toArray()),
+            .groups = parseGroups(object.value("groups").toArray()),
+            .assignedTagIds = parseIds(object.value("assigned_tag_ids").toArray())
+        });
+    });
+}
+
+void ApiClient::changeEntityTags(const int entityId, const std::vector<int> &added,
+                                 const std::vector<int> &removed, QObject &context, LoadFinished finished) {
+    const QJsonObject body{
+        {"add_tag_ids", idsJson(added)},
+        {"remove_tag_ids", idsJson(removed)}
+    };
+    changeTagCatalogEntry(QStringLiteral("/entities/%1/tags").arg(entityId), 0,
+                          "PATCH", body, context, std::move(finished));
 }
 
 void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished finished) {
@@ -81,7 +122,7 @@ void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished f
         {"name", tag.name},
         {"parent_id", tag.parentId ? QJsonValue(tag.parentId) : QJsonValue(QJsonValue::Null)},
         {"tag_group_id", tag.tagGroupId ? QJsonValue(tag.tagGroupId) : QJsonValue(QJsonValue::Null)},
-        {"entity_type_ids", typeIdsJson(tag.entityTypeIds)}
+        {"entity_type_ids", idsJson(tag.entityTypeIds)}
     };
     changeTagCatalogEntry("/tags", tag.id, tag.id ? "PUT" : "POST", body, context, std::move(finished));
 }
@@ -90,7 +131,7 @@ void ApiClient::saveTagGroup(const TagGroupListItem &group, QObject &context, Lo
     const QJsonObject body{
         {"name", group.name},
         {"allow_multiple", group.allowMultiple},
-        {"entity_type_ids", typeIdsJson(group.entityTypeIds)}
+        {"entity_type_ids", idsJson(group.entityTypeIds)}
     };
     changeTagCatalogEntry("/tag-groups", group.id, group.id ? "PUT" : "POST", body, context, std::move(finished));
 }

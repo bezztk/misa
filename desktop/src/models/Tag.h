@@ -15,6 +15,8 @@ struct TagListItem {
     int parentId = 0;
     int tagGroupId = 0;
     bool isSystem = false;
+    QString systemKey;
+    int effectiveGroupId = 0;
     std::vector<int> entityTypeIds;
 };
 
@@ -29,4 +31,11 @@ struct TagCatalog {
     std::vector<TagTypeOption> entityTypes;
     std::vector<TagListItem> tags;
     std::vector<TagGroupListItem> groups;
+};
+
+struct EntityTagOptions {
+    int entityTypeId = 0;
+    std::vector<TagListItem> tags;
+    std::vector<TagGroupListItem> groups;
+    std::vector<int> assignedTagIds;
 };

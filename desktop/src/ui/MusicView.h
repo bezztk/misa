@@ -34,6 +34,8 @@ public:
     void prepareToClose();
 
 private:
+    enum class QueueAction { PlayNext, MoveUp, MoveDown, Remove };
+
     QWidget *createPlayerBar();
     void renderTracks(bool resetPlaybackOrder = false);
     void renderPlaybackOrder();
@@ -46,6 +48,8 @@ private:
     void finishPlaybackSession(bool isCompleted);
     QString playbackTimestamp() const;
     void showTrackMenu(const QPoint &position);
+    void changePlaybackOrder(int id, QueueAction action);
+    void confirmTrackDeletion(int id, const QString &title);
     void openTrackInformation(int id);
     void togglePlayback();
     void playAdjacentTrack(int offset);

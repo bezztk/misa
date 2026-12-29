@@ -2,6 +2,7 @@
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
+#include "EntityContextMenu.h"
 #include "GenreChipStyle.h"
 #include "ListUi.h"
 #include "Theme.h"
@@ -24,7 +25,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QMenu>
 #include <QMessageBox>
 #include <QNetworkReply>
 #include <QPainter>
@@ -49,6 +49,7 @@
 
 namespace {
 constexpr int trackIdRole = Qt::UserRole;
+constexpr int trackEntityTypeId = 14;
 constexpr int trackThumbnailSize = 40;
 constexpr int trackLineHeight = 20;
 constexpr int uncertainGenreRatingId = 1;
@@ -776,53 +777,62 @@ void MusicView::showTrackMenu(const QPoint &position) {
         return;
     }
     const int id = item->data(trackIdRole).toInt();
-    const QString title = item->text();
-    QMenu menu(this);
-    auto *playNext = menu.addAction("Als Nächstes abspielen");
-    auto *moveUp = menu.addAction("Nach oben");
-    auto *moveDown = menu.addAction("Nach unten");
-    auto *removeFromQueue = menu.addAction("Aus Warteschlange entfernen");
     const auto index = playbackOrder.indexOf(id);
-    const bool canEditOrder = id != activeTrackId();
-    playNext->setEnabled(canEditOrder);
-    moveUp->setEnabled(canEditOrder && index > 0);
-    moveDown->setEnabled(canEditOrder && index + 1 < playbackOrder.size());
-    removeFromQueue->setEnabled(canEditOrder);
-    menu.addSeparator();
-    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
-    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
-    const auto *action = menu.exec(list->viewport()->mapToGlobal(position));
-    if (action == edit) {
-        openTrackInformation(id);
-    } else if (action == remove) {
-        QMessageBox confirm(QMessageBox::Question, "Track löschen",
-            QString("„%1“ und die zugehörige Audiodatei löschen?").arg(title),
-            QMessageBox::Yes | QMessageBox::No, window());
-        confirm.setTextFormat(Qt::PlainText);
-        confirm.setDefaultButton(QMessageBox::No);
-        if (confirm.exec() == QMessageBox::Yes) {
-            apiClient.deleteTrack(id, [view = QPointer(this), id](const bool deleted) {
-                if (view && deleted && view->currentTrackId == id) {
-                    view->clearPlayback();
-                }
-            });
+    const bool canEditOrder = index >= 0 && id != activeTrackId();
+    EntityContextMenu::popup(*this, apiClient, trackEntityTypeId, id, list->viewport()->mapToGlobal(position), {
+        .edit = [this, id] { openTrackInformation(id); },
+        .remove = [this, id, title = item->text()] { confirmTrackDeletion(id, title); },
+        .extra = {
+            {{}, "Als Nächstes abspielen", [this, id] { changePlaybackOrder(id, QueueAction::PlayNext); }, canEditOrder},
+            {{}, "Nach oben", [this, id] { changePlaybackOrder(id, QueueAction::MoveUp); }, canEditOrder && index > 0},
+            {{}, "Nach unten", [this, id] { changePlaybackOrder(id, QueueAction::MoveDown); },
+             canEditOrder && index + 1 < playbackOrder.size()},
+            {{}, "Aus Warteschlange entfernen", [this, id] { changePlaybackOrder(id, QueueAction::Remove); }, canEditOrder}
         }
-    } else if (action && visibleTracks.contains(id) && id != activeTrackId()) {
-        const auto queueIndex = playbackOrder.indexOf(id);
-        if (action == playNext) {
-            playbackOrder.removeAt(queueIndex);
-            playbackOrder.insert(playbackOrder.indexOf(activeTrackId()) + 1, id);
-        } else if (action == moveUp && queueIndex > 0) {
-            playbackOrder.move(queueIndex, queueIndex - 1);
-        } else if (action == moveDown && queueIndex + 1 < playbackOrder.size()) {
-            playbackOrder.move(queueIndex, queueIndex + 1);
-        } else if (action == removeFromQueue) {
-            playbackOrder.removeAt(queueIndex);
-        }
-        renderPlaybackOrder();
-        if (auto *moved = visibleTracks.value(id)) {
-            list->scrollToItem(moved);
-        }
+    });
+}
+
+void MusicView::changePlaybackOrder(const int id, const QueueAction action) {
+    const int activeId = activeTrackId();
+    const auto index = playbackOrder.indexOf(id);
+    if (index < 0 || id == activeId) {
+        return;
+    }
+    switch (action) {
+        case QueueAction::PlayNext:
+            playbackOrder.removeAt(index);
+            playbackOrder.insert(playbackOrder.indexOf(activeId) + 1, id);
+            break;
+        case QueueAction::MoveUp:
+            if (index == 0) return;
+            playbackOrder.move(index, index - 1);
+            break;
+        case QueueAction::MoveDown:
+            if (index + 1 >= playbackOrder.size()) return;
+            playbackOrder.move(index, index + 1);
+            break;
+        case QueueAction::Remove:
+            playbackOrder.removeAt(index);
+            break;
+    }
+    renderPlaybackOrder();
+    if (auto *moved = visibleTracks.value(id)) {
+        list->scrollToItem(moved);
+    }
+}
+
+void MusicView::confirmTrackDeletion(const int id, const QString &title) {
+    QMessageBox confirm(QMessageBox::Question, "Track löschen",
+        QString("„%1“ und die zugehörige Audiodatei löschen?").arg(title),
+        QMessageBox::Yes | QMessageBox::No, window());
+    confirm.setTextFormat(Qt::PlainText);
+    confirm.setDefaultButton(QMessageBox::No);
+    if (confirm.exec() == QMessageBox::Yes) {
+        apiClient.deleteTrack(id, [view = QPointer(this), id](const bool deleted) {
+            if (view && deleted && view->currentTrackId == id) {
+                view->clearPlayback();
+            }
+        });
     }
 }
 

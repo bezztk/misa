@@ -80,6 +80,8 @@ add_executable(desktop
         src/ui/SpeechController.h
         src/ui/ContextMenuStyle.cpp
         src/ui/ContextMenuStyle.h
+        src/ui/EntityContextMenu.cpp
+        src/ui/EntityContextMenu.h
         src/ui/NavigationSidebar.cpp
         src/ui/NavigationSidebar.h
         src/ui/NavigationListDelegate.h

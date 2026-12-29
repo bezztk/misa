@@ -44,6 +44,8 @@ pub struct TagListItem {
     pub parent_id: Option<i32>,
     pub tag_group_id: Option<i32>,
     pub is_system: bool,
+    pub system_key: Option<String>,
+    pub effective_group_id: Option<i32>,
     pub entity_type_ids: Vec<i32>,
 }
 
@@ -66,6 +68,20 @@ pub struct TagCatalog {
     pub entity_types: Vec<TagTypeOption>,
     pub tags: Vec<TagListItem>,
     pub groups: Vec<TagGroupListItem>,
+}
+
+#[derive(Serialize)]
+pub struct EntityTagOptions {
+    pub entity_type_id: i32,
+    pub tags: Vec<TagListItem>,
+    pub groups: Vec<TagGroupListItem>,
+    pub assigned_tag_ids: Vec<i32>,
+}
+
+#[derive(Deserialize)]
+pub struct ChangeEntityTagsRequest {
+    pub add_tag_ids: Vec<i32>,
+    pub remove_tag_ids: Vec<i32>,
 }
 
 #[derive(Deserialize)]
