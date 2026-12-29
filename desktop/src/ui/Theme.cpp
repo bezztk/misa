@@ -1089,6 +1089,13 @@ const char navigationSegments[] = R"(
 
 const char rssSeparator[] = "background: ${borderControl}; border: none;";
 
+const char scrollViewerButton[] = R"(
+    QToolButton { background: transparent; color: ${textSecondary}; border: none; padding: 0; margin: 0; }
+    QToolButton:hover:enabled { background: ${stateHover}; color: ${textPrimary}; }
+    QToolButton:pressed { background: ${statePressed}; }
+    QToolButton:disabled { color: ${textDisabled}; }
+)";
+
 const char searchField[] = R"(
     QLineEdit {
         background: ${surfaceInput};

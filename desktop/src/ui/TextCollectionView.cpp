@@ -22,7 +22,6 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
@@ -101,7 +100,6 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->verticalScrollBar()->setProperty("nativeScrolling", true);
     scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     scroll->viewport()->setAutoFillBackground(false);
     layout->addWidget(scroll);

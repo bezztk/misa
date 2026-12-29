@@ -373,8 +373,6 @@ NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent) : QWidget(pa
     detail->setFrameShape(QFrame::NoFrame);
     detail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     detail->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    detail->horizontalScrollBar()->setProperty("nativeScrolling", true);
-    detail->verticalScrollBar()->setProperty("nativeScrolling", true);
     splitter->addWidget(detail);
     detail->hide();
 

@@ -22,7 +22,6 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QFutureWatcher>
@@ -58,15 +57,12 @@
 #include <QTextDocument>
 #include <QTextFrame>
 #include <QTextLayout>
-#include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
-#include <QWheelEvent>
 #include <QtConcurrentRun>
 
 #include <algorithm>
-#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -101,10 +97,6 @@ constexpr int readingWidth = 800;
 constexpr int readingInset = 24;
 constexpr int readingFontSize = 18;
 constexpr int readingLineHeight = 160;
-constexpr int scrollTickInterval = 8;
-constexpr double scrollDamping = 22.0; // Per second.
-constexpr double maximumScrollSpeed = 3000.0; // Pixels per second.
-constexpr double minimumScrollSpeed = 20.0;
 
 struct ReaderChapter {
     std::unique_ptr<QTextDocument> document;
@@ -311,28 +303,18 @@ public:
         QFont readingFont(Theme::value("fontFamily"));
         readingFont.setPixelSize(readingFontSize);
         setFont(readingFont);
-
-        scrollTimer.setTimerType(Qt::PreciseTimer);
-        scrollTimer.setInterval(scrollTickInterval);
-        connect(&scrollTimer, &QTimer::timeout, this, &BookTextBrowser::advanceScroll);
-        connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this](const int value) {
-            if (!applyingScroll) {
-                stopScrolling();
-                scrollPosition = value;
-            }
-        });
-        connect(verticalScrollBar(), &QScrollBar::sliderPressed, this, &BookTextBrowser::stopScrolling);
     }
 
     void resetScroll() {
-        stopScrolling();
-        setScrollPosition(0.0);
+        auto *bar = verticalScrollBar();
+        bar->setValue(bar->minimum());
     }
 
     void scrollToTextPosition(const int position) {
         QTextCursor cursor(document());
         cursor.setPosition(position);
-        setScrollPosition(verticalScrollBar()->value() + cursorRect(cursor).top());
+        auto *bar = verticalScrollBar();
+        bar->setValue(bar->value() + cursorRect(cursor).top());
     }
 
 signals:
@@ -359,108 +341,6 @@ protected:
         }
         QTextBrowser::resizeEvent(event);
     }
-
-    void wheelEvent(QWheelEvent *event) override {
-        const QPoint pixels = event->pixelDelta();
-        const QPoint angle = event->angleDelta();
-        const bool pixelInput = !pixels.isNull();
-        const int verticalDelta = pixelInput ? pixels.y() : angle.y();
-        if (verticalDelta == 0 && (pixels.x() != 0 || angle.x() != 0)) {
-            QTextBrowser::wheelEvent(event);
-            return;
-        }
-        const auto *bar = verticalScrollBar();
-        if (verticalDelta == 0 || bar->minimum() == bar->maximum()) {
-            event->ignore();
-            return;
-        }
-
-        if (pixelInput) {
-            stopScrolling();
-            setScrollPosition(scrollPosition - verticalDelta);
-        } else {
-            const double lineDistance = fontMetrics().lineSpacing() * (readingLineHeight / 100.0);
-            const int scrollLines = QApplication::wheelScrollLines() == 0 ? 0 : 1;
-            const double distance = -verticalDelta / 120.0 * scrollLines * lineDistance;
-            if (distance == 0.0) {
-                event->ignore();
-                return;
-            }
-            addWheelImpulse(distance);
-        }
-        event->accept();
-    }
-
-private:
-    void addWheelImpulse(const double distance) {
-        if (scrollVelocity * distance < 0.0) {
-            stopScrolling();
-        }
-        if (scrollTimer.isActive()) {
-            integrateScroll();
-        } else {
-            scrollClock.start();
-            lastScrollUpdate = 0;
-        }
-        scrollVelocity = std::clamp(scrollVelocity + distance * scrollDamping,
-                                    -maximumScrollSpeed, maximumScrollSpeed);
-        if (atScrollLimit()) {
-            stopScrolling();
-        } else if (!scrollTimer.isActive()) {
-            scrollTimer.start();
-        }
-    }
-
-    void integrateScroll() {
-        const qint64 now = scrollClock.nsecsElapsed();
-        const double seconds = (now - lastScrollUpdate) / 1e9;
-        lastScrollUpdate = now;
-        const double decay = std::exp(-scrollDamping * seconds);
-        // Integrate the damped velocity over the actual time between updates.
-        pendingDistance += scrollVelocity * (1.0 - decay) / scrollDamping;
-        scrollVelocity *= decay;
-    }
-
-    void advanceScroll() {
-        integrateScroll();
-        const bool settled = std::abs(scrollVelocity) < minimumScrollSpeed;
-        if (settled) {
-            pendingDistance += scrollVelocity / scrollDamping;
-        }
-        setScrollPosition(scrollPosition + std::exchange(pendingDistance, 0.0));
-        if (settled || atScrollLimit()) {
-            stopScrolling();
-        }
-    }
-
-    bool atScrollLimit() const {
-        const auto *bar = verticalScrollBar();
-        return scrollVelocity < 0.0 ? scrollPosition <= bar->minimum() : scrollPosition >= bar->maximum();
-    }
-
-    void setScrollPosition(const double position) {
-        auto *bar = verticalScrollBar();
-        scrollPosition = std::clamp(position, double(bar->minimum()), double(bar->maximum()));
-        const int value = qRound(scrollPosition);
-        if (value != bar->value()) {
-            const QScopedValueRollback guard(applyingScroll, true);
-            bar->setValue(value);
-        }
-    }
-
-    void stopScrolling() {
-        scrollTimer.stop();
-        scrollVelocity = 0.0;
-        pendingDistance = 0.0;
-    }
-
-    QTimer scrollTimer;
-    QElapsedTimer scrollClock;
-    qint64 lastScrollUpdate = 0;
-    double scrollPosition = 0.0;
-    double scrollVelocity = 0.0;
-    double pendingDistance = 0.0;
-    bool applyingScroll = false;
 };
 
 class ChapterTreeModel final : public QStandardItemModel {

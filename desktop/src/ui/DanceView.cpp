@@ -325,8 +325,6 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     cardScroll->setFrameShape(QFrame::NoFrame);
     cardScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     cardScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    cardScroll->horizontalScrollBar()->setProperty("nativeScrolling", true);
-    cardScroll->verticalScrollBar()->setProperty("nativeScrolling", true);
     cardScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *cardContent = new QWidget(cardScroll);
     auto *cardLayout = new QVBoxLayout(cardContent);
@@ -375,8 +373,6 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     detail->setFrameShape(QFrame::NoFrame);
     detail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     detail->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    detail->horizontalScrollBar()->setProperty("nativeScrolling", true);
-    detail->verticalScrollBar()->setProperty("nativeScrolling", true);
     detail->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     auto *content = new QWidget(detail);
     auto *detailLayout = new QVBoxLayout(content);

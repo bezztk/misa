@@ -62,8 +62,8 @@ add_executable(desktop
         src/ui/SoundFeedback.h
         src/ui/AchievementNotifications.cpp
         src/ui/AchievementNotifications.h
-        src/ui/SmoothScrolling.cpp
-        src/ui/SmoothScrolling.h
+        src/ui/ScrollViewer.cpp
+        src/ui/ScrollViewer.h
         src/ui/resources/Icons.h
         src/ui/UiLocale.h
         src/ui/ListUi.cpp

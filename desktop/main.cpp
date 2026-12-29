@@ -4,7 +4,7 @@
 #include "src/ui/ContextMenuStyle.h"
 #include "src/ui/DialogUtils.h"
 #include "src/ui/MainWindow.h"
-#include "src/ui/SmoothScrolling.h"
+#include "src/ui/ScrollViewer.h"
 #include "src/ui/SoundFeedback.h"
 #include "src/ui/Theme.h"
 #include "src/ui/resources/Icons.h"
@@ -22,7 +22,7 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationName("misa");
     QLoggingCategory::setFilterRules("qt.multimedia.ffmpeg.mediadataholder.info=false");
     installWidgetStyle();
-    installSmoothScrolling(app);
+    ScrollViewer::install(app);
     SoundFeedback::instance();
     installDialogBackdrop(app);
     app.setWindowIcon(Icons::get(Icons::Misa));
