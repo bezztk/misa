@@ -1,0 +1,62 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct Tag {
+    pub id: i32,
+    pub name: String,
+    pub color: Option<String>,
+    pub sort_order: i32,
+    pub tag_group_id: Option<i32>,
+    pub parent_id: Option<i32>,
+}
+
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct TagGroup {
+    pub id: i32,
+    pub name: String,
+    pub sort_order: i32,
+    pub allow_multiple: bool,
+}
+
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct TagEntityType {
+    pub tag_id: i32,
+    pub entity_type_id: i32,
+}
+
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct TagGroupEntityType {
+    pub tag_group_id: i32,
+    pub entity_type_id: i32,
+}
+
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct EntityTag {
+    pub entity_id: i32,
+    pub tag_id: i32,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct TagListItem {
+    pub id: i32,
+    pub name: String,
+    pub entity_type_ids: Vec<i32>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct TagTypeOption {
+    pub id: i32,
+    pub name: String,
+}
+
+#[derive(Serialize)]
+pub struct TagCatalog {
+    pub entity_types: Vec<TagTypeOption>,
+    pub tags: Vec<TagListItem>,
+}
+
+#[derive(Deserialize)]
+pub struct SaveTagRequest {
+    pub name: String,
+    pub entity_type_ids: Vec<i32>,
+}

@@ -29,5 +29,6 @@ pub mod session;
 pub mod short_term_learning;
 pub mod source;
 pub mod system_task;
+pub mod tag;
 pub mod text_entry;
 pub mod workout_plan;

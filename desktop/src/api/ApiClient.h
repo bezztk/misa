@@ -26,6 +26,7 @@
 #include "../models/Rss.h"
 #include "../models/Routine.h"
 #include "../models/Source.h"
+#include "../models/Tag.h"
 #include "../models/ShortTermLearning.h"
 #include "../models/Product.h"
 #include <QJsonObject>
@@ -35,6 +36,7 @@
 #include <QQueue>
 
 #include <functional>
+#include <optional>
 
 class QJsonArray;
 class QJsonDocument;
@@ -189,6 +191,8 @@ public:
     void createContext(const QString &title, const IconAppearance &icon);
     void updateContext(int id, const QString &title, const IconAppearance &icon);
     void deleteContext(int id);
+    void getTagCatalog(QObject &context, std::function<void(std::optional<TagCatalog>)> finished);
+    void saveTag(const TagListItem &tag, QObject &context, LoadFinished finished);
     void createGoal(int contextId, const QString &name, const QString &description, const QDate &deadline);
     void updateGoal(int id, const QString &name, const QString &description, const QDate &deadline);
     void setGoalCompleted(int id, bool completed);

@@ -320,6 +320,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *danceSection = new NavigationCard("Tanz", Icons::get(Icons::Dance), cardContainer);
     auto *fitnessSection = new NavigationCard("Fitness", Icons::get(Icons::Fitness), cardContainer);
     auto *nutritionSection = new NavigationCard("Ernährung", Icons::get(Icons::Sprout), cardContainer);
+    auto *settingsSection = new NavigationCard("Einstellungen", Icons::get(Icons::Options), cardContainer);
     const struct {
         QString key;
         NavigationCard *section;
@@ -347,7 +348,9 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"gallery", gallerySection},
         {"dance", danceSection},
         {"fitness", fitnessSection},
-        {"nutrition", nutritionSection}
+        {"nutrition", nutritionSection},
+
+        {"settings", settingsSection, true}
     };
 
     const auto showLanguagesMenu = [this](const QPoint &position) {
@@ -516,6 +519,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::refreshLearningRequested);
     connect(domainNotesSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openDomainNotesRequested);
+    connect(settingsSection, &NavigationCard::clicked, this, &NavigationSidebar::openSettingsRequested);
 }
 
 void NavigationSidebar::setExpanded(const bool expanded) {

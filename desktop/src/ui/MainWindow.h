@@ -72,6 +72,7 @@ private:
     NutritionView *openNutrition();
     void openVideo(int assetId, const QString &title);
     MusicView *openMusic();
+    void openSettings();
     void openDomainNotes();
     void openDomainNode(int nodeId, const QString &title, const DomainView *navigation);
 

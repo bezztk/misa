@@ -50,6 +50,7 @@ add_executable(desktop
         src/api/ApiClientShopping.cpp
         src/api/ApiClientShortTermLearning.cpp
         src/api/ApiClientSources.cpp
+        src/api/ApiClientTags.cpp
         src/api/ApiClientWork.cpp
         src/api/ApiClient.h
         src/api/ApiJson.h
@@ -147,6 +148,8 @@ add_executable(desktop
         src/ui/TaskRatingBadges.h
         src/ui/ContextView.cpp
         src/ui/ContextView.h
+        src/ui/SettingsView.cpp
+        src/ui/SettingsView.h
         src/ui/IdeaView.cpp
         src/ui/IdeaView.h
         src/ui/JournalView.cpp
@@ -240,6 +243,7 @@ add_executable(desktop
         src/models/Track.h
         src/models/Rss.h
         src/models/Source.h
+        src/models/Tag.h
         src/models/DomainNode.h
         src/models/Document.h
         src/ui/LearningUi.h

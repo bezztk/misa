@@ -16,6 +16,7 @@
 #include "MusicView.h"
 #include "NavigationSidebar.h"
 #include "RssView.h"
+#include "SettingsView.h"
 #include "ShoppingView.h"
 #include "ShortTermLearningView.h"
 #include "SoundFeedback.h"
@@ -292,6 +293,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::importGalleryIconRequested, this, [this] { openGallery()->importIcon(); });
     connect(navigation, &NavigationSidebar::createGalleryAlbumRequested, this, [this] { openGallery()->createAlbum(); });
     connect(navigation, &NavigationSidebar::openMusicRequested, this, &MainWindow::openMusic);
+    connect(navigation, &NavigationSidebar::openSettingsRequested, this, &MainWindow::openSettings);
     connect(navigation, &NavigationSidebar::importMusicRequested,
             this, [this] { openMusic()->openImportDialog(); });
     connect(navigation, &NavigationSidebar::createMusicGenreRequested,
@@ -763,6 +765,11 @@ MusicView *MainWindow::openMusic() {
     ));
     view->refresh();
     return view;
+}
+
+void MainWindow::openSettings() {
+    workspaceManager->openView("settings", "Einstellungen", Icons::get(Icons::Options),
+        [this] { return new SettingsView(apiClient); });
 }
 
 void MainWindow::openDomainNotes() {
