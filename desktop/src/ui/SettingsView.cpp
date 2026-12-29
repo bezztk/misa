@@ -18,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -39,7 +40,7 @@ QString entityTypeLabel(const TagTypeOption &type) {
         {"calendar_entry", "Kalendereinträge"}, {"ideas", "Ideen"}, {"media", "Medien"},
         {"routine", "Routinen"}, {"goal", "Ziele"}, {"person", "Personen"}, {"track", "Musik"},
         {"journal_entry", "Tagebucheinträge"}, {"product", "Produkte"}, {"dance", "Tanz"},
-        {"fitness_exercise", "Fitnessübungen"}, {"workout_plan", "Trainingspläne"}
+        {"fitness_exercise", "Fitnessübungen"}, {"workout_plan", "Trainingspläne"}, {"media_asset", "Galerie-Medien"}
     };
     return labels.value(type.name, type.name);
 }
@@ -387,6 +388,7 @@ QPushButton *SettingsView::createTagButton(const TagListItem &tag, QWidget *pare
     button->addAction(edit);
     connect(edit, &QAction::triggered, this, [this, tag] { editTag(tag); });
     addChildTagAction(*button, {.tagId = tag.id});
+    addDeleteAction(*button, {.tagId = tag.id}, tag.name);
     return button;
 }
 
@@ -401,6 +403,7 @@ QPushButton *SettingsView::createGroupButton(const TagGroupListItem &group, QWid
     button->addAction(edit);
     connect(edit, &QAction::triggered, this, [this, group] { editTagGroup(group); });
     addChildTagAction(*button, {.groupId = group.id});
+    addDeleteAction(*button, {.groupId = group.id}, group.name);
     return button;
 }
 
@@ -412,6 +415,32 @@ void SettingsView::addChildTagAction(QPushButton &button, const TagParent parent
         child.parentId = parent.tagId;
         child.tagGroupId = parent.groupId;
         editTag(std::move(child));
+    });
+}
+
+void SettingsView::addDeleteAction(QPushButton &button, const TagParent entry, const QString &name) {
+    auto *remove = new QAction(Icons::get(Icons::Delete), "Löschen", &button);
+    remove->setEnabled(entry.groupId ? !tagsByGroup.contains(entry.groupId) : !tagsByParent.contains(entry.tagId));
+    button.addAction(remove);
+    connect(remove, &QAction::triggered, this, [this, entry, name] {
+        const auto title = entry.groupId ? QStringLiteral("Gruppe löschen") : QStringLiteral("Tag löschen");
+        if (QMessageBox::question(this, title, QStringLiteral("„%1“ löschen?").arg(name),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+
+        setCatalogEnabled(false);
+        status->setText(entry.groupId ? "Gruppe wird gelöscht …" : "Tag wird gelöscht …");
+        status->show();
+        const auto finished = [this, entry](const bool deleted) {
+            finishSave(deleted, entry.groupId ? "Gruppe konnte nicht gelöscht werden."
+                                             : "Tag konnte nicht gelöscht werden.");
+        };
+        if (entry.groupId) {
+            apiClient.deleteTagGroup(entry.groupId, *this, finished);
+        } else {
+            apiClient.deleteTag(entry.tagId, *this, finished);
+        }
     });
 }
 

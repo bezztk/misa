@@ -69,11 +69,27 @@ pub async fn update_group(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn delete(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<StatusCode> {
+    repository::delete(&pool, id).await.map_err(save_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_group(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<StatusCode> {
+    repository::delete_group(&pool, id)
+        .await
+        .map_err(save_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn save_error(error: SaveTagError) -> ApiError {
     match error {
         SaveTagError::NotFound => ApiError::NotFound,
         SaveTagError::InvalidParent => ApiError::BadRequest,
         SaveTagError::SystemTag => ApiError::Forbidden,
+        SaveTagError::HasChildren => ApiError::Conflict,
         SaveTagError::Database(sqlx::Error::Database(error))
             if error.is_foreign_key_violation() =>
         {

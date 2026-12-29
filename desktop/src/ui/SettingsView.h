@@ -36,6 +36,7 @@ private:
     QPushButton *createTagButton(const TagListItem &tag, QWidget *parent);
     QPushButton *createGroupButton(const TagGroupListItem &group, QWidget *parent);
     void addChildTagAction(QPushButton &button, TagParent parent);
+    void addDeleteAction(QPushButton &button, TagParent entry, const QString &name);
     void editTag(TagListItem tag);
     void editTagGroup(TagGroupListItem group);
 

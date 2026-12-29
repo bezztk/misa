@@ -77,9 +77,10 @@ pub fn create_router(pool: PgPool) -> Router {
                 .put(artwork_handler::update)
                 .layer(DefaultBodyLimit::disable()),
         )
+        .route("/media-assets/{id}", get(media_asset_handler::get))
         .route(
-            "/media-assets/{id}",
-            get(media_asset_handler::get).patch(media_asset_handler::set_favorite),
+            "/media-assets/{id}/favorite",
+            put(media_asset_handler::set_favorite),
         )
         .route(
             "/media-assets/{id}/original",
@@ -511,9 +512,15 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         .route("/metadata", get(metadata_handler::get_metadata))
         .route("/tags", get(tag_handler::list).post(tag_handler::create))
-        .route("/tags/{id}", put(tag_handler::update))
+        .route(
+            "/tags/{id}",
+            put(tag_handler::update).delete(tag_handler::delete),
+        )
         .route("/tag-groups", post(tag_handler::create_group))
-        .route("/tag-groups/{id}", put(tag_handler::update_group))
+        .route(
+            "/tag-groups/{id}",
+            put(tag_handler::update_group).delete(tag_handler::delete_group),
+        )
         .route(
             "/persons",
             get(person_handler::list).post(person_handler::create),

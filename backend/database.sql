@@ -19,7 +19,8 @@ VALUES (1, 'domain_node'),
        (17, 'product'),
        (18, 'dance'),
        (19, 'fitness_exercise'),
-       (20, 'workout_plan');
+       (20, 'workout_plan'),
+       (29, 'media_asset');
 
 CREATE TABLE importance_levels
 (
@@ -119,6 +120,9 @@ CREATE TABLE tag_entity_types
     entity_type_id INT NOT NULL REFERENCES entity_types (id) ON DELETE RESTRICT,
     PRIMARY KEY (tag_id, entity_type_id)
 );
+
+INSERT INTO tag_entity_types (tag_id, entity_type_id)
+SELECT id, 29 FROM tags WHERE system_key = 'favorite';
 
 CREATE TABLE tag_group_entity_types
 (
@@ -834,6 +838,7 @@ VALUES ('Icons', TRUE, 'icons'), ('Produktbilder', TRUE, 'products'),
 CREATE TABLE media_assets
 (
     id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    entity_id   INT NOT NULL UNIQUE REFERENCES entities (id) ON DELETE CASCADE,
     media_type  text NOT NULL CONSTRAINT media_assets_media_type_check
         CHECK (media_type IN ('image', 'video')),
     album_id    INT REFERENCES media_albums (id) ON DELETE SET NULL,
@@ -847,11 +852,9 @@ CREATE TABLE media_assets
     duration_ms bigint CHECK (duration_ms > 0),
     captured_at timestamp,
     added_at    timestamptz NOT NULL DEFAULT NOW(),
-    is_favorite boolean NOT NULL DEFAULT FALSE,
     thumbnail   bytea
 );
 CREATE INDEX idx_media_assets_album_id ON media_assets (album_id, id DESC);
-CREATE INDEX idx_media_assets_favorites ON media_assets (id DESC) WHERE is_favorite;
 
 CREATE TABLE artworks
 (

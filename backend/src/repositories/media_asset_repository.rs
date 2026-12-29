@@ -1,19 +1,24 @@
 use chrono::NaiveDateTime;
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
+use crate::models::entity::EntityType;
 use crate::models::media_asset::{
     AssetFilter, FITNESS_EXERCISES_ALBUM, ICONS_ALBUM, MediaAlbum, MediaAsset, NewMediaAsset,
 };
+use crate::repositories::entity_repository;
 
 const PAGE_SIZE: usize = 96;
 const ICON_PAGE_SIZE: usize = 16;
 
 const SELECT_ASSET: &str =
     "SELECT id, media_type, album_id, filename, mime_type, size_bytes, width,
-    height, duration_ms, captured_at, added_at, is_favorite, media_assets.title, media_assets.source_url,
+    height, duration_ms, captured_at, added_at, favorite.tag_id IS NOT NULL AS is_favorite,
+    media_assets.title, media_assets.source_url,
     COALESCE(captured_at, added_at AT TIME ZONE 'Europe/Berlin') AS progress_at,
     artworks.title AS artwork_title
-    FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id WHERE ";
+    FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id
+    LEFT JOIN entity_tags favorite ON favorite.entity_id = media_assets.entity_id
+        AND favorite.tag_id = (SELECT id FROM tags WHERE system_key = 'favorite') WHERE ";
 
 const IS_DANCE_VIDEO: &str =
     "EXISTS (SELECT 1 FROM dance_videos WHERE dance_videos.media_asset_id = media_assets.id)";
@@ -44,7 +49,7 @@ pub async fn list(
         }
         AssetFilter::Favorites => {
             query
-                .push("is_favorite AND NOT EXISTS (SELECT 1 FROM media_albums WHERE id = media_assets.album_id AND system_key = ")
+                .push("favorite.tag_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media_albums WHERE id = media_assets.album_id AND system_key = ")
                 .push_bind(FITNESS_EXERCISES_ALBUM)
                 .push(")");
         }
@@ -130,21 +135,36 @@ pub async fn thumbnail(pool: &PgPool, id: i32) -> Result<Option<Vec<u8>>, sqlx::
         .await
 }
 
-pub async fn insert<'e>(
-    executor: impl PgExecutor<'e>,
+pub async fn insert(
+    conn: &mut PgConnection,
     asset: &NewMediaAsset,
     album_id: Option<i32>,
 ) -> Result<i32, sqlx::Error> {
-    sqlx::query_scalar(
-        "INSERT INTO media_assets (media_type, filename, mime_type, size_bytes, width, height, duration_ms,
-                                   captured_at, album_id, thumbnail, title, source_url, is_favorite)
+    let entity_id = entity_repository::create_entity(conn, EntityType::MediaAsset).await?;
+    let id = sqlx::query_scalar(
+        "INSERT INTO media_assets (entity_id, media_type, filename, mime_type, size_bytes, width, height,
+                                   duration_ms, captured_at, album_id, thumbnail, title, source_url)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
     )
-    .bind(asset.media_type).bind(&asset.filename).bind(asset.mime_type).bind(asset.size_bytes)
-    .bind(asset.width).bind(asset.height).bind(asset.duration_ms).bind(asset.captured_at)
-    .bind(album_id).bind(asset.thumbnail.as_deref())
-    .bind(&asset.metadata.title).bind(&asset.metadata.source_url).bind(asset.metadata.is_favorite)
-    .fetch_one(executor).await
+    .bind(entity_id)
+    .bind(asset.media_type)
+    .bind(&asset.filename)
+    .bind(asset.mime_type)
+    .bind(asset.size_bytes)
+    .bind(asset.width)
+    .bind(asset.height)
+    .bind(asset.duration_ms)
+    .bind(asset.captured_at)
+    .bind(album_id)
+    .bind(asset.thumbnail.as_deref())
+    .bind(&asset.metadata.title)
+    .bind(&asset.metadata.source_url)
+    .fetch_one(&mut *conn)
+    .await?;
+    if asset.metadata.is_favorite {
+        write_favorite_tag(conn, entity_id, true).await?;
+    }
+    Ok(id)
 }
 
 pub async fn add_body_progress(conn: &mut PgConnection, id: i32) -> Result<(), sqlx::Error> {
@@ -235,18 +255,45 @@ pub async fn set_title(pool: &PgPool, id: i32, title: Option<&str>) -> Result<bo
 }
 
 pub async fn set_favorite(pool: &PgPool, id: i32, favorite: bool) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query(
-        "UPDATE media_assets SET is_favorite = $2
-         WHERE id = $1 AND NOT EXISTS (
-             SELECT 1 FROM media_albums WHERE id = media_assets.album_id AND system_key = $3
-         )",
+    let mut transaction = pool.begin().await?;
+    let entity_id = sqlx::query_scalar(
+        "SELECT asset.entity_id FROM media_assets asset JOIN entities entity ON entity.id = asset.entity_id
+         WHERE asset.id = $1 AND NOT EXISTS (
+             SELECT 1 FROM media_albums WHERE id = asset.album_id AND system_key = $2
+         ) FOR UPDATE OF entity",
     )
     .bind(id)
-    .bind(favorite)
     .bind(ICONS_ALBUM)
-    .execute(pool)
+    .fetch_optional(&mut *transaction)
     .await?;
-    Ok(result.rows_affected() != 0)
+    let Some(entity_id) = entity_id else {
+        return Ok(false);
+    };
+    write_favorite_tag(&mut transaction, entity_id, favorite).await?;
+    transaction.commit().await?;
+    Ok(true)
+}
+
+async fn write_favorite_tag(
+    conn: &mut PgConnection,
+    entity_id: i32,
+    favorite: bool,
+) -> Result<(), sqlx::Error> {
+    let tag_id: i32 = sqlx::query_scalar("SELECT id FROM tags WHERE system_key = 'favorite'")
+        .fetch_one(&mut *conn)
+        .await?;
+    let statement = if favorite {
+        "INSERT INTO entity_tags (entity_id, tag_id) VALUES ($1, $2)
+         ON CONFLICT (entity_id, tag_id) DO NOTHING"
+    } else {
+        "DELETE FROM entity_tags WHERE entity_id = $1 AND tag_id = $2"
+    };
+    sqlx::query(statement)
+        .bind(entity_id)
+        .bind(tag_id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 pub async fn assign(pool: &PgPool, ids: &[i32], album_id: Option<i32>) -> Result<u64, sqlx::Error> {
@@ -272,10 +319,14 @@ pub async fn delete(
     conn: &mut PgConnection,
     ids: &[i32],
 ) -> Result<Vec<(i32, String, String)>, sqlx::Error> {
-    sqlx::query_as("DELETE FROM media_assets WHERE id = ANY($1) RETURNING id, media_type, filename")
-        .bind(ids)
-        .fetch_all(conn)
-        .await
+    sqlx::query_as(
+        "DELETE FROM entities USING media_assets asset
+         WHERE entities.id = asset.entity_id AND asset.id = ANY($1)
+         RETURNING asset.id, asset.media_type, asset.filename",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await
 }
 
 pub async fn albums(pool: &PgPool) -> Result<Vec<MediaAlbum>, sqlx::Error> {

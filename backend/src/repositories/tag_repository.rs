@@ -5,6 +5,7 @@ pub enum SaveTagError {
     NotFound,
     InvalidParent,
     SystemTag,
+    HasChildren,
     Database(sqlx::Error),
 }
 
@@ -221,6 +222,55 @@ pub async fn save_group(
     .await?;
     transaction.commit().await?;
     Ok(group_id)
+}
+
+pub async fn delete(pool: &PgPool, id: i32) -> Result<(), SaveTagError> {
+    let mut transaction = pool.begin().await?;
+    lock_tag_writes(&mut transaction).await?;
+    let (is_system, has_children): (bool, bool) = sqlx::query_as(
+        "SELECT system_key IS NOT NULL, EXISTS (SELECT 1 FROM tags child WHERE child.parent_id = tag.id)
+         FROM tags tag WHERE tag.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *transaction)
+    .await?
+    .ok_or(SaveTagError::NotFound)?;
+    if is_system {
+        return Err(SaveTagError::SystemTag);
+    }
+    if has_children {
+        return Err(SaveTagError::HasChildren);
+    }
+
+    sqlx::query("DELETE FROM tags WHERE id = $1")
+        .bind(id)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+pub async fn delete_group(pool: &PgPool, id: i32) -> Result<(), SaveTagError> {
+    let mut transaction = pool.begin().await?;
+    lock_tag_writes(&mut transaction).await?;
+    let has_children: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM tags WHERE tag_group_id = $1)
+         FROM tag_groups WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *transaction)
+    .await?
+    .ok_or(SaveTagError::NotFound)?;
+    if has_children {
+        return Err(SaveTagError::HasChildren);
+    }
+
+    sqlx::query("DELETE FROM tag_groups WHERE id = $1")
+        .bind(id)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 async fn lock_tag_writes(connection: &mut PgConnection) -> Result<(), sqlx::Error> {

@@ -83,7 +83,7 @@ void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished f
         {"tag_group_id", tag.tagGroupId ? QJsonValue(tag.tagGroupId) : QJsonValue(QJsonValue::Null)},
         {"entity_type_ids", typeIdsJson(tag.entityTypeIds)}
     };
-    saveTagCatalogEntry("/tags", tag.id, body, context, std::move(finished));
+    changeTagCatalogEntry("/tags", tag.id, tag.id ? "PUT" : "POST", body, context, std::move(finished));
 }
 
 void ApiClient::saveTagGroup(const TagGroupListItem &group, QObject &context, LoadFinished finished) {
@@ -92,15 +92,27 @@ void ApiClient::saveTagGroup(const TagGroupListItem &group, QObject &context, Lo
         {"allow_multiple", group.allowMultiple},
         {"entity_type_ids", typeIdsJson(group.entityTypeIds)}
     };
-    saveTagCatalogEntry("/tag-groups", group.id, body, context, std::move(finished));
+    changeTagCatalogEntry("/tag-groups", group.id, group.id ? "PUT" : "POST", body, context, std::move(finished));
 }
 
-void ApiClient::saveTagCatalogEntry(const QString &resource, const int id, const QJsonObject &body,
-                                    QObject &context, LoadFinished finished) {
+void ApiClient::deleteTag(const int id, QObject &context, LoadFinished finished) {
+    changeTagCatalogEntry("/tags", id, "DELETE", {}, context, std::move(finished));
+}
+
+void ApiClient::deleteTagGroup(const int id, QObject &context, LoadFinished finished) {
+    changeTagCatalogEntry("/tag-groups", id, "DELETE", {}, context, std::move(finished));
+}
+
+void ApiClient::changeTagCatalogEntry(const QString &resource, const int id, const QByteArray &method,
+                                      const QJsonObject &body, QObject &context, LoadFinished finished) {
     const auto path = id ? QStringLiteral("%1/%2").arg(resource).arg(id) : resource;
     QNetworkRequest request(buildUrl(path));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
-    finishFileChange(manager.sendCustomRequest(request, id ? "PUT" : "POST", QJsonDocument(body).toJson()),
-                     context, std::move(finished));
+    if (body.isEmpty()) {
+        finishFileChange(manager.sendCustomRequest(request, method), context, std::move(finished));
+    } else {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        finishFileChange(manager.sendCustomRequest(request, method, QJsonDocument(body).toJson()),
+                         context, std::move(finished));
+    }
 }

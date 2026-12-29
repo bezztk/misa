@@ -803,6 +803,25 @@ void GalleryView::showMediaMenu(const QPoint &position) {
     const MediaAsset asset = assets[index.row()];
 
     QMenu menu(this);
+    if (!isFitnessAlbum() && activeFilter != MediaAssetFilter::Icons) {
+        menu.addAction(Icons::get(Icons::Like), asset.favorite ? "Favorit entfernen" : "Favorit", this, [this, asset] {
+            const bool favorite = !asset.favorite;
+            apiClient.setMediaAssetFavorite(asset.id, favorite, *this, [this, id = asset.id, favorite](const bool saved) {
+                if (!saved) return;
+                if (activeFilter == MediaAssetFilter::Favorites) {
+                    resetMedia();
+                    return;
+                }
+                for (auto &item : assets) {
+                    if (item.id == id) {
+                        item.favorite = favorite;
+                        grid->viewport()->update();
+                        break;
+                    }
+                }
+            });
+        });
+    }
     menu.addAction(Icons::get(Icons::Download), "Herunterladen", this, [this, asset] {
         const QString path = showSaveFileDialog(this, "Datei herunterladen", asset.filename);
         if (!path.isEmpty()) apiClient.downloadMediaAsset(asset.id, path);
@@ -872,10 +891,6 @@ void GalleryView::editMedia(const MediaAsset &asset) {
     albumField->setCurrentIndex(albumField->findData(asset.albumId));
     layout->addRow("&Album", albumField);
 
-    auto *favoriteField = new QCheckBox("Favorit", &dialog);
-    favoriteField->setChecked(asset.favorite);
-    layout->addRow(favoriteField);
-
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     buttons->button(QDialogButtonBox::Save)->setText("Speichern");
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
@@ -886,33 +901,10 @@ void GalleryView::editMedia(const MediaAsset &asset) {
 
     const int albumId = albumField->currentData().toInt();
     const bool albumChanged = albumField->currentIndex() >= 0 && albumId != asset.albumId;
-    const bool favorite = favoriteField->isChecked();
-    const bool favoriteChanged = asset.favorite != favorite;
-
-    const auto saveFavorite = [this, id = asset.id, albumChanged, favoriteChanged, favorite](const bool assigned) {
-        if (!assigned) return;
-        if (!favoriteChanged) {
-            if (albumChanged) resetMedia();
-            return;
-        }
-        apiClient.setMediaAssetFavorite(id, favorite, *this, [this, id, favorite, albumChanged](const bool success) {
-            if (albumChanged || (success && activeFilter == MediaAssetFilter::Favorites)) {
-                resetMedia();
-            } else if (success) {
-                for (auto &item : assets) {
-                    if (item.id == id) {
-                        item.favorite = favorite;
-                        grid->viewport()->update();
-                        break;
-                    }
-                }
-            }
-        });
-    };
     if (albumChanged) {
-        apiClient.assignMediaAssets({asset.id}, albumId, *this, saveFavorite);
-    } else {
-        saveFavorite(true);
+        apiClient.assignMediaAssets({asset.id}, albumId, *this, [this](const bool saved) {
+            if (saved) resetMedia();
+        });
     }
 }
 
