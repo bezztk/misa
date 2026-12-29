@@ -8,6 +8,7 @@
 
 class ApiClient;
 class QComboBox;
+class QLabel;
 class QLineEdit;
 class QScrollArea;
 
@@ -38,6 +39,7 @@ private:
     QLineEdit *search;
     QComboBox *kindFilter;
     QComboBox *categoryFilter;
+    QLabel *entryCount;
     QScrollArea *scroll;
     std::vector<TextEntry> entries;
     std::vector<TextCategory> categories;

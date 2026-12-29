@@ -5,6 +5,7 @@
 #include "DialogUtils.h"
 #include "ListUi.h"
 #include "Theme.h"
+#include "UiLocale.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -21,6 +22,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
@@ -80,7 +82,7 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     layout->addLayout(toolbar);
     const int horizontal = Theme::metric("spaceXl");
     const int vertical = Theme::metric("spaceSm");
-    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
+    toolbar->setContentsMargins(horizontal, vertical, horizontal, 0);
     toolbar->setSpacing(vertical);
     search = addSearchField(*toolbar, "Texteinträge suchen");
     kindFilter = addFilterComboBox(*toolbar, "Typ");
@@ -89,11 +91,17 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     categoryFilter = addFilterComboBox(*toolbar, "Kategorie");
     categoryFilter->addItem("Alle Kategorien", 0);
 
+    entryCount = new QLabel(this);
+    entryCount->setContentsMargins(horizontal, 0, horizontal, 0);
+    entryCount->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
+    layout->addWidget(entryCount);
+
     scroll = new QScrollArea(this);
     scroll->setAccessibleName("Textsammlung");
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->verticalScrollBar()->setProperty("nativeScrolling", true);
     scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     scroll->viewport()->setAutoFillBackground(false);
     layout->addWidget(scroll);
@@ -128,6 +136,7 @@ void TextCollectionView::renderCards() {
     list->setAlignment(Qt::AlignTop);
     const int detailFontSize = Theme::metric("fontCaption");
     const auto detailStyle = Theme::style("color: ${textSecondary};");
+    int visibleEntries = 0;
     for (const auto &entry : entries) {
         if ((categoryId != 0 && entry.categoryId != categoryId)
             || (kind != -1 && static_cast<int>(entry.kind) != kind)) {
@@ -139,7 +148,7 @@ void TextCollectionView::renderCards() {
             && !entry.bookTitle.contains(query, Qt::CaseInsensitive)) {
             continue;
         }
-        if (list->count() > 0) {
+        if (visibleEntries > 0) {
             auto *separator = new QFrame(cards);
             separator->setFixedHeight(Theme::metric("borderWidth"));
             separator->setStyleSheet(Theme::style("background: ${textCollectionDivider};"));
@@ -199,7 +208,22 @@ void TextCollectionView::renderCards() {
         }
         details->setText(detailText);
         details->setStyleSheet(detailStyle);
-        cardLayout->addWidget(details, contentRow + 1, 0, 1, columns);
+        if (entry.kind == TextEntryKind::Quote) {
+            auto *detailRow = new QHBoxLayout;
+            detailRow->setSpacing(cardLayout->horizontalSpacing());
+            details->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+            detailRow->addWidget(details, 1);
+
+            auto *date = new QLabel(entry.createdAt.date().toString("dd.MM.yyyy"), card);
+            date->setFont(details->font());
+            date->setStyleSheet(detailStyle);
+            date->setAlignment(Qt::AlignRight | Qt::AlignTop);
+            date->setAttribute(Qt::WA_TransparentForMouseEvents);
+            detailRow->addWidget(date);
+            cardLayout->addLayout(detailRow, contentRow + 1, 0, 1, columns);
+        } else {
+            cardLayout->addWidget(details, contentRow + 1, 0, 1, columns);
+        }
 
         if (entry.bookId) {
             auto *book = entryLabel(card, detailFontSize);
@@ -224,7 +248,10 @@ void TextCollectionView::renderCards() {
             showEntryMenu(entry, card->mapToGlobal(position));
         });
         list->addWidget(card);
+        ++visibleEntries;
     }
+    entryCount->setText(visibleEntries == 1 ? QStringLiteral("1 Eintrag")
+        : QStringLiteral("%1 Einträge").arg(germanUiLocale().toString(visibleEntries)));
     scroll->setWidget(cards);
     cards->setAutoFillBackground(false);
 }
