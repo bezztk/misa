@@ -40,6 +40,8 @@ pub struct EntityTag {
 pub struct TagListItem {
     pub id: i32,
     pub name: String,
+    pub parent_id: Option<i32>,
+    pub tag_group_id: Option<i32>,
     pub entity_type_ids: Vec<i32>,
 }
 
@@ -58,5 +60,6 @@ pub struct TagCatalog {
 #[derive(Deserialize)]
 pub struct SaveTagRequest {
     pub name: String,
+    pub parent_id: Option<i32>,
     pub entity_type_ids: Vec<i32>,
 }

@@ -12,6 +12,8 @@ struct TagTypeOption {
 struct TagListItem {
     int id = 0;
     QString name;
+    int parentId = 0;
+    int tagGroupId = 0;
     std::vector<int> entityTypeIds;
 };
 

@@ -109,7 +109,6 @@ CREATE TABLE tags
 CREATE INDEX idx_tags_tag_group_id ON tags (tag_group_id);
 CREATE INDEX idx_tags_parent_id ON tags (parent_id);
 
--- Tags only apply to the explicitly assigned entity types.
 CREATE TABLE tag_entity_types
 (
     tag_id         INT NOT NULL REFERENCES tags (id) ON DELETE CASCADE,

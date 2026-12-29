@@ -1,7 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::tag::{SaveTagRequest, TagCatalog};
-use crate::repositories::tag_repository as repository;
+use crate::repositories::tag_repository::{self as repository, SaveTagError};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -15,12 +15,11 @@ pub async fn create(
     State(pool): State<PgPool>,
     Json(payload): Json<SaveTagRequest>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    let name = payload.name.trim();
-    if name.is_empty() {
+    if payload.name.trim().is_empty() {
         return Err(ApiError::BadRequest);
     }
 
-    let id = repository::create(&pool, name, &payload.entity_type_ids)
+    let id = repository::save(&pool, None, &payload)
         .await
         .map_err(save_error)?;
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
@@ -31,23 +30,25 @@ pub async fn update(
     Path(id): Path<i32>,
     Json(payload): Json<SaveTagRequest>,
 ) -> ApiResult<StatusCode> {
-    let name = payload.name.trim();
-    if name.is_empty() {
+    if payload.name.trim().is_empty() {
         return Err(ApiError::BadRequest);
     }
 
-    if !repository::update(&pool, id, name, &payload.entity_type_ids)
+    repository::save(&pool, Some(id), &payload)
         .await
-        .map_err(save_error)?
-    {
-        return Err(ApiError::NotFound);
-    }
+        .map_err(save_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn save_error(error: sqlx::Error) -> ApiError {
+fn save_error(error: SaveTagError) -> ApiError {
     match error {
-        sqlx::Error::Database(error) if error.is_foreign_key_violation() => ApiError::BadRequest,
-        error => error.into(),
+        SaveTagError::NotFound => ApiError::NotFound,
+        SaveTagError::InvalidParent => ApiError::BadRequest,
+        SaveTagError::Database(sqlx::Error::Database(error))
+            if error.is_foreign_key_violation() =>
+        {
+            ApiError::BadRequest
+        }
+        SaveTagError::Database(error) => error.into(),
     }
 }

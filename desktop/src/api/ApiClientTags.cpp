@@ -36,6 +36,8 @@ void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional
             TagListItem tag{
                 .id = item.value("id").toInt(),
                 .name = item.value("name").toString(),
+                .parentId = item.value("parent_id").toInt(),
+                .tagGroupId = item.value("tag_group_id").toInt(),
                 .entityTypeIds = {}
             };
             const auto entityTypeIds = item.value("entity_type_ids").toArray();
@@ -54,7 +56,11 @@ void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished f
     for (const int id : tag.entityTypeIds) {
         entityTypeIds.append(id);
     }
-    const QJsonObject body{{"name", tag.name}, {"entity_type_ids", entityTypeIds}};
+    const QJsonObject body{
+        {"name", tag.name},
+        {"parent_id", tag.parentId ? QJsonValue(tag.parentId) : QJsonValue(QJsonValue::Null)},
+        {"entity_type_ids", entityTypeIds}
+    };
     QNetworkRequest request(buildUrl(path));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
