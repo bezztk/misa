@@ -17,7 +17,9 @@ class QProgressBar;
 class QPushButton;
 class QScrollArea;
 class QShortcut;
+class QShowEvent;
 class QStackedWidget;
+class QTreeWidget;
 
 class LearningView : public QWidget {
 public:
@@ -28,6 +30,7 @@ public:
     void setQueueExpanded(bool expanded);
 
 protected:
+    void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent* event) override;
 
 private:
@@ -58,6 +61,8 @@ private:
     std::array<QLabel *, 5> metadataValues;
     QWidget* queuePanel;
     QListWidget* queueList;
+    QLabel* upcomingStatus;
+    QTreeWidget* upcomingList;
     QWidget* ratingWidget;
     std::array<RatingControl, 4> ratingControls;
     QPushButton* startButton;
@@ -77,6 +82,9 @@ private:
     void rateFlashcard(FlashcardRating);
     void updateSessionActions();
     void updateQueuePanel(bool hasCurrentCard);
+    void updateUpcomingRefresh();
+    void reloadUpcomingFlashcards();
+    void renderUpcomingFlashcards(const std::vector<UpcomingFlashcard> &cards);
     void updateMetadata();
     void showCurrentComments();
     void updateCommentButton();
@@ -86,6 +94,8 @@ private:
     bool ratingPending = false;
 
     QTimer sessionTimer;
+    QTimer upcomingRefreshTimer;
+    quint64 upcomingLoadSequence = 0;
     QElapsedTimer flashcardElapsed;
     QDateTime flashcardShownAt;
     QDateTime answerOpenedAt;

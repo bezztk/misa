@@ -344,6 +344,8 @@ public:
     void deleteMediaAlbum(int id, QObject &context, LoadFinished finished);
     void getDueFlashcards();
     void getDueFlashcardCount(LoadFinished finished = {});
+    void getUpcomingFlashcards(QObject &context,
+        std::function<void(std::optional<std::vector<UpcomingFlashcard>>)> received);
     void getFlashcardSessions();
     void startFlashcardSession(QObject &context, std::function<void(std::optional<int>)> finished);
     void endFlashcardSession(int sessionId, bool inactive);

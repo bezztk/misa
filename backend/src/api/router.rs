@@ -451,6 +451,10 @@ pub fn create_router(pool: PgPool) -> Router {
             get(flashcard_handler::get_due_flashcards),
         )
         .route(
+            "/flashcards/upcoming",
+            get(flashcard_handler::get_upcoming_flashcards),
+        )
+        .route(
             "/flashcards/{id}",
             delete(flashcard_handler::delete_flashcard),
         )

@@ -1,7 +1,7 @@
 use crate::models::entity::EntityType;
 use crate::models::flashcard::{
     EditableFlashcard, FlashcardField, FlashcardFieldUpdate, FlashcardListItem,
-    FlashcardQueueContext, FlashcardReviewContext,
+    FlashcardQueueContext, FlashcardReviewContext, UpcomingFlashcard,
 };
 use crate::repositories::entity_repository;
 use chrono::{DateTime, Utc};
@@ -50,6 +50,31 @@ pub async fn get_all_flashcards(pool: &PgPool) -> Result<Vec<FlashcardListItem>,
         "SELECT entity_id AS id, front, back, retention_class_id
          FROM flashcards
          ORDER BY entity_id",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn get_upcoming_flashcards(pool: &PgPool) -> Result<Vec<UpcomingFlashcard>, sqlx::Error> {
+    sqlx::query_as::<_, UpcomingFlashcard>(
+        "WITH within_day AS (
+             SELECT entity_id, front, due_at
+             FROM flashcards
+             WHERE due_at > NOW() AND due_at <= NOW() + INTERVAL '24 hours'
+         ), later AS (
+             SELECT entity_id, front, due_at
+             FROM flashcards
+             WHERE due_at > NOW() + INTERVAL '24 hours'
+             ORDER BY due_at, entity_id
+             LIMIT (SELECT GREATEST(0, 10 - COUNT(*)) FROM within_day)
+         )
+         SELECT front, due_at
+         FROM (
+             SELECT * FROM within_day
+             UNION ALL
+             SELECT * FROM later
+         ) AS upcoming
+         ORDER BY due_at, entity_id",
     )
     .fetch_all(pool)
     .await

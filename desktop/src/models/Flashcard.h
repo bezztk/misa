@@ -23,6 +23,11 @@ struct Flashcard {
     int retentionClassId;
 };
 
+struct UpcomingFlashcard {
+    QString front;
+    QDateTime dueAt;
+};
+
 enum class FlashcardRating : std::int16_t {
     Again = 1,
     Hard = 2,

@@ -121,6 +121,12 @@ pub struct FlashcardListItem {
     pub retention_class_id: i32,
 }
 
+#[derive(Debug, sqlx::FromRow, Serialize)]
+pub struct UpcomingFlashcard {
+    pub front: String,
+    pub due_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ReviewFlashcardRequest {
     pub session_id: i32,

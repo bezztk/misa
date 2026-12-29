@@ -798,6 +798,32 @@ void ApiClient::getDueFlashcardCount(LoadFinished finished) {
     requestDueFlashcards(false, std::move(finished));
 }
 
+void ApiClient::getUpcomingFlashcards(
+    QObject &context, std::function<void(std::optional<std::vector<UpcomingFlashcard>>)> received
+) {
+    auto *reply = getData("/flashcards/upcoming", true);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Bevorstehende Lernkarten laden", response) || !response.isArray()) {
+            received(std::nullopt);
+            return;
+        }
+
+        const QJsonArray rows = response.array();
+        std::vector<UpcomingFlashcard> cards;
+        cards.reserve(rows.size());
+        for (const QJsonValue &row : rows) {
+            const auto card = row.toObject();
+            cards.push_back({
+                .front = card["front"].toString(),
+                .dueAt = QDateTime::fromString(card["due_at"].toString(), Qt::ISODateWithMs),
+            });
+        }
+        received(std::move(cards));
+    });
+}
+
 void ApiClient::requestDueFlashcards(const bool includeFlashcards, LoadFinished finished) {
     auto *reply = getData(PATH_FLASHCARDS, finished);
 

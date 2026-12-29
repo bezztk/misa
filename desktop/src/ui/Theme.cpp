@@ -823,8 +823,8 @@ const char learningSession[] = R"(
     QLabel#learningMutedText { color: ${textSecondary}; }
     QFrame#learningQueuePanel { background: ${surfaceRaised}; border-left: ${borderWidth}px solid ${borderSubtle}; }
     QLabel[learningPanelHeading="true"] { font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis}; }
-    QListWidget#learningQueue { background: transparent; outline: 0; }
-    QListWidget#learningQueue::item { padding: ${spaceXs}px ${spaceSm}px; }
+    QListWidget#learningQueue, QTreeWidget#learningUpcoming { background: transparent; outline: 0; }
+    QListWidget#learningQueue::item, QTreeWidget#learningUpcoming::item { padding: ${spaceXs}px ${spaceSm}px; }
     QAbstractButton[learningAction="true"] {
         background: ${surfaceRaised};
         color: ${textPrimary};

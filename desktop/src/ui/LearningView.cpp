@@ -19,6 +19,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
+#include <QHeaderView>
 #include <QHBoxLayout>
 #include <QHideEvent>
 #include <QKeySequence>
@@ -31,8 +32,10 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QShortcut>
+#include <QShowEvent>
 #include <QStackedWidget>
 #include <QTextDocument>
+#include <QTreeWidget>
 #include <QVariant>
 #include <QVBoxLayout>
 #include <QtMath>
@@ -252,6 +255,9 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
 
     sessionTimer.setInterval(1000);
     connect(&sessionTimer, &QTimer::timeout, this, &LearningView::updateSessionCountdown);
+    upcomingRefreshTimer.setInterval(30'000);
+    connect(&upcomingRefreshTimer, &QTimer::timeout, this, &LearningView::reloadUpcomingFlashcards);
+    connect(&apiClient, &ApiClient::flashcardsChanged, this, &LearningView::reloadUpcomingFlashcards);
     connect(&apiClient, &ApiClient::flashcardsReceived, this,
             [this](const std::vector<FlashcardReviewQueueItem> &receivedFlashcards) {
                 if (sessionId) {
@@ -276,6 +282,7 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
             showCurrentFlashcard();
         }
     });
+    connect(&apiClient, &ApiClient::flashcardRated, this, &LearningView::reloadUpcomingFlashcards);
     connect(&apiClient, &ApiClient::flashcardRatingFailed, this, [this] {
         ratingPending = false;
         if (screens->currentWidget() == startScreen) {
@@ -291,6 +298,7 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
 
 void LearningView::setQueueExpanded(const bool expanded) {
     queuePanel->setVisible(expanded);
+    updateUpcomingRefresh();
 }
 
 QWidget *LearningView::createQueuePanel() {
@@ -346,6 +354,34 @@ QWidget *LearningView::createQueuePanel() {
     queueList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     queueList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     layout->addWidget(queueList, 1);
+
+    layout->addSpacing(Theme::metric("spaceSm"));
+    auto *upcomingHeading = new QLabel("Als Nächstes verfügbar", panel);
+    upcomingHeading->setProperty("learningPanelHeading", true);
+    layout->addWidget(upcomingHeading);
+
+    upcomingStatus = new QLabel("Bevorstehende Karten werden geladen …", panel);
+    upcomingStatus->setObjectName("learningMutedText");
+    upcomingStatus->setWordWrap(true);
+    layout->addWidget(upcomingStatus);
+
+    upcomingList = new QTreeWidget(panel);
+    upcomingList->setObjectName("learningUpcoming");
+    upcomingList->setAccessibleName("Als Nächstes verfügbare Lernkarten");
+    upcomingList->setColumnCount(2);
+    upcomingList->setHeaderLabels({"Lernkarte", "Fälligkeit"});
+    upcomingList->setHeaderHidden(true);
+    upcomingList->header()->setStretchLastSection(false);
+    upcomingList->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    upcomingList->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    upcomingList->setRootIsDecorated(false);
+    upcomingList->setFrameShape(QFrame::NoFrame);
+    upcomingList->setSelectionMode(QAbstractItemView::NoSelection);
+    upcomingList->setUniformRowHeights(true);
+    upcomingList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    upcomingList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    upcomingList->hide();
+    layout->addWidget(upcomingList, 1);
     return panel;
 }
 
@@ -532,6 +568,7 @@ void LearningView::openCreateFlashcardDialog() {
 }
 
 void LearningView::reloadFlashcards() {
+    reloadUpcomingFlashcards();
     if (sessionId) {
         return;
     }
@@ -682,7 +719,13 @@ void LearningView::updateSessionActions() {
     }
 }
 
+void LearningView::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    updateUpcomingRefresh();
+}
+
 void LearningView::hideEvent(QHideEvent* event) {
+    upcomingRefreshTimer.stop();
     if (!WorkspaceManager::isTransferringView(this)) {
         endSession();
     }
@@ -709,6 +752,53 @@ void LearningView::updateQueuePanel(const bool hasCurrentCard) {
         firstCard->setData(Qt::AccessibleDescriptionRole, hasCurrentCard ? QStringLiteral("Aktuelle Karte") : QString{});
     }
     queueList->scrollToTop();
+}
+
+void LearningView::updateUpcomingRefresh() {
+    if (isVisible() && !queuePanel->isHidden()) {
+        upcomingRefreshTimer.start();
+        reloadUpcomingFlashcards();
+    } else {
+        upcomingRefreshTimer.stop();
+    }
+}
+
+void LearningView::reloadUpcomingFlashcards() {
+    if (!upcomingRefreshTimer.isActive()) return;
+
+    const quint64 sequence = ++upcomingLoadSequence;
+    apiClient.getUpcomingFlashcards(*this, [this, sequence](std::optional<std::vector<UpcomingFlashcard>> cards) {
+        if (sequence != upcomingLoadSequence) return;
+
+        if (cards) {
+            renderUpcomingFlashcards(*cards);
+        } else {
+            upcomingStatus->setText("Vorschau konnte nicht geladen werden");
+            upcomingStatus->show();
+        }
+    });
+}
+
+void LearningView::renderUpcomingFlashcards(const std::vector<UpcomingFlashcard> &cards) {
+    const int count = static_cast<int>(cards.size());
+    while (upcomingList->topLevelItemCount() > count) {
+        delete upcomingList->takeTopLevelItem(upcomingList->topLevelItemCount() - 1);
+    }
+
+    for (int row = 0; row < count; ++row) {
+        auto *item = upcomingList->topLevelItem(row);
+        if (!item) {
+            item = new QTreeWidgetItem(upcomingList);
+            item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+        }
+        const auto &card = cards[row];
+        item->setText(0, card.front.simplified());
+        item->setText(1, germanUiLocale().toString(card.dueAt.toLocalTime(), "dd.MM.yyyy, HH:mm"));
+    }
+
+    upcomingStatus->setText("Keine bevorstehenden Karten");
+    upcomingStatus->setVisible(cards.empty());
+    upcomingList->setVisible(!cards.empty());
 }
 
 void LearningView::updateMetadata() {
