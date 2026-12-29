@@ -385,7 +385,6 @@ CREATE TABLE knowledge_nodes
 
     pursuit_knowledge_level_id     integer REFERENCES knowledge_levels (id),
     pursuit_completeness_level_id  integer REFERENCES document_completeness_levels (id),
-    pursuit_flashcard_status_id    integer REFERENCES document_flashcard_statuses (id),
     pursuit_verification_status_id integer REFERENCES document_verification_statuses (id),
     pursuit_verification_level_id  integer REFERENCES document_verification_levels (id),
 
@@ -400,7 +399,6 @@ CREATE TABLE documents
 
     content                text NOT NULL DEFAULT '',
     completeness_level_id  integer REFERENCES document_completeness_levels (id),
-    flashcard_status_id    integer REFERENCES document_flashcard_statuses (id),
     verification_status_id integer REFERENCES document_verification_statuses (id),
     verification_level_id  integer REFERENCES document_verification_levels (id)
 );
@@ -448,7 +446,6 @@ VALUES (1, 'new'),
 CREATE TABLE flashcards
 (
     entity_id          integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    domain_node_id     integer REFERENCES knowledge_nodes (entity_id),
 
     front              text    NOT NULL,
     back               text    NOT NULL,

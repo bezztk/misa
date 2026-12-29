@@ -89,6 +89,20 @@ public:
         tabs->addTab("Kurzzeitlernen");
         tabs->addTab("Langzeitlernkarten");
         navigation->addWidget(tabs, 0, Qt::AlignLeft);
+        navigation->addStretch(1);
+
+        auto *queueToggle = new QToolButton(this);
+        queueToggle->setIcon(Icons::get(Icons::Sidebar));
+        queueToggle->setIconSize(Theme::iconSize("iconStandard"));
+        queueToggle->setAccessibleName("Lernkarten-Warteschlange umschalten");
+        queueToggle->setToolTip("Warteschlange einklappen");
+        const int toggleSize = Theme::metric("chromeBarHeight");
+        queueToggle->setFixedSize(toggleSize, toggleSize);
+        queueToggle->setAutoRaise(true);
+        queueToggle->setFocusPolicy(Qt::TabFocus);
+        queueToggle->setCheckable(true);
+        queueToggle->setChecked(true);
+        navigation->addWidget(queueToggle, 0, Qt::AlignVCenter);
         layout->addLayout(navigation);
 
         auto *divider = new QWidget(this);
@@ -105,6 +119,13 @@ public:
         layout->addWidget(pages, 1);
 
         connect(tabs, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
+        connect(tabs, &QTabBar::currentChanged, queueToggle, [queueToggle](const int index) {
+            queueToggle->setVisible(index == LongTerm);
+        });
+        connect(queueToggle, &QToolButton::toggled, longTerm, &LearningView::setQueueExpanded);
+        connect(queueToggle, &QToolButton::toggled, queueToggle, [queueToggle](const bool expanded) {
+            queueToggle->setToolTip(expanded ? "Warteschlange einklappen" : "Warteschlange ausklappen");
+        });
 
         connect(&apiClient, &ApiClient::metadataReceived, longTerm, &LearningView::refreshMetadata);
         longTerm->refreshMetadata();

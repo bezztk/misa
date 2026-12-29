@@ -25,6 +25,7 @@ public:
     void refreshMetadata();
     void openCreateFlashcardDialog();
     void reloadFlashcards();
+    void setQueueExpanded(bool expanded);
 
 protected:
     void hideEvent(QHideEvent* event) override;
@@ -55,6 +56,7 @@ private:
     QShortcut* answerShortcut;
     QWidget* metadataPanel;
     std::array<QLabel *, 5> metadataValues;
+    QWidget* queuePanel;
     QListWidget* queueList;
     QWidget* ratingWidget;
     std::array<RatingControl, 4> ratingControls;

@@ -579,8 +579,7 @@ const char documentPanel[] = R"(
 
 const char domainSidebar[] = R"(
     QWidget#sidebarPanel, QWidget#sidebarContent,
-    QWidget#taskPanel, QWidget#flashcardsPanel,
-    QWidget#sourcesPanel,
+    QWidget#taskPanel, QWidget#sourcesPanel,
     QScrollArea#sidebarScrollArea {
         background: ${surfaceBase};
         border: none;
@@ -596,27 +595,24 @@ const char domainSidebar[] = R"(
         font-size: ${fontBody}px;
         font-weight: ${fontWeightEmphasis};
     }
-    QLabel#flashcardSectionStatus, QLabel#sidebarSectionCount {
+    QLabel#sidebarSectionCount {
         background: transparent;
         font-size: ${fontCaption}px;
+        color: ${textSecondary};
     }
-    QLabel#sidebarSectionCount { color: ${textSecondary}; }
-    QListView#taskList, QListView#flashcardList, QListView#nodeSourceList {
+    QListView#taskList, QListView#nodeSourceList {
         background: ${surfaceBase};
         border: none;
         outline: none;
     }
-    QListView#taskList::item, QListView#flashcardList::item,
-    QListView#nodeSourceList::item {
+    QListView#taskList::item, QListView#nodeSourceList::item {
         border: none;
         padding: ${spaceTight}px ${spaceXs}px;
     }
-    QListView#taskList::item:hover, QListView#flashcardList::item:hover,
-    QListView#nodeSourceList::item:hover {
+    QListView#taskList::item:hover, QListView#nodeSourceList::item:hover {
         background: ${stateHover};
     }
-    QListView#taskList::item:selected, QListView#flashcardList::item:selected,
-    QListView#nodeSourceList::item:selected {
+    QListView#taskList::item:selected, QListView#nodeSourceList::item:selected {
         background: ${stateSelected};
         color: ${textPrimary};
     }
@@ -825,7 +821,7 @@ const char learningSession[] = R"(
     QLabel#learningDueCount { font-size: ${fontStudyCount}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#learningDueCaption { font-size: ${fontTitle}px; color: ${textSecondary}; }
     QLabel#learningMutedText { color: ${textSecondary}; }
-    QFrame#learningQueuePanel { background: ${surfaceRaised}; border-right: ${borderWidth}px solid ${borderSubtle}; }
+    QFrame#learningQueuePanel { background: ${surfaceRaised}; border-left: ${borderWidth}px solid ${borderSubtle}; }
     QLabel[learningPanelHeading="true"] { font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis}; }
     QListWidget#learningQueue { background: transparent; outline: 0; }
     QListWidget#learningQueue::item { padding: ${spaceXs}px ${spaceSm}px; }

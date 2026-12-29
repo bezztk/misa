@@ -9,7 +9,6 @@ struct Document {
     int domainNodeId;
     QString content;
     std::optional<int> completenessLevelId{};
-    std::optional<int> flashcardStatusId{};
     std::optional<int> verificationStatusId{};
     std::optional<int> verificationLevelId{};
 };

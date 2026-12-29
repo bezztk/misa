@@ -28,7 +28,6 @@
 #include "../models/Source.h"
 #include "../models/ShortTermLearning.h"
 #include "../models/Product.h"
-#include <QHash>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QNetworkAccessManager>
@@ -103,8 +102,6 @@ signals:
     void flashcardSessionsReceived(const std::vector<FlashcardSession> &sessions);
     void flashcardRated();
     void flashcardRatingFailed();
-    void nodeFlashcardsReceived(int nodeId, const std::vector<Flashcard>& flashcards);
-    void nodeFlashcardsChanged(int nodeId);
     void flashcardsChanged();
     void flashcardCreated();
     void flashcardUpdated();
@@ -351,12 +348,10 @@ public:
     void startFlashcardSession(QObject &context, std::function<void(std::optional<int>)> finished);
     void endFlashcardSession(int sessionId, bool inactive);
     void rateFlashcard(int id, int sessionId, ReviewFlashcard reviewFlashcard);
-    void getNodeFlashcards(int nodeId);
     void getAllFlashcards(QObject &context, std::function<void(std::vector<Flashcard>)> received);
-    void createFlashcard(std::optional<int> nodeId, const QString& front, const QString& back);
-    void updateFlashcardField(std::optional<int> nodeId, int id, FlashcardField field,
-                              const QJsonValue& value, std::optional<int> otherNodeId = std::nullopt);
-    void deleteFlashcard(std::optional<int> nodeId, int id);
+    void createFlashcard(const QString &front, const QString &back);
+    void updateFlashcardField(int id, FlashcardField field, const QJsonValue &value);
+    void deleteFlashcard(int id);
     void getShortTermLearningSets(QObject &context,
         std::function<void(std::optional<std::vector<ShortTermLearningSet>>)> received);
     void createShortTermLearningSet(const QString &title, bool bidirectional,
@@ -463,9 +458,6 @@ private:
     void sendRelationChange(RelationSource source, const QString &path, const QByteArray &method,
                             const QJsonObject &body, QObject &context, std::function<void(int)> finished);
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
-    void requestFlashcards(const QString &path, QObject &context,
-                           std::function<void(std::vector<Flashcard>)> received);
-    void notifyFlashcardsChanged(std::optional<int> nodeId, std::optional<int> otherNodeId = std::nullopt);
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);
     void getShoppingData(const QString &path, QObject &context,
@@ -492,8 +484,6 @@ private:
                        std::function<void(int, bool)> finished);
 
     QNetworkAccessManager manager;
-    QHash<int, quint64> nodeFlashcardLoads;
-    quint64 nodeFlashcardLoadSequence = 0;
     struct PendingPlaybackEvent {
         QJsonObject payload;
         int reservedId = 0;

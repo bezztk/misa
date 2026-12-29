@@ -212,7 +212,6 @@ static PursuitGoals parsePursuitGoals(const QJsonObject &object) {
     return {
         .knowledgeLevelId = id("knowledge_level_id"),
         .completenessLevelId = id("completeness_level_id"),
-        .flashcardStatusId = id("flashcard_status_id"),
         .verificationStatusId = id("verification_status_id"),
         .verificationLevelId = id("verification_level_id")
     };
@@ -223,7 +222,6 @@ static DomainNode parseDomainNode(const QJsonObject &object) {
         .id = object["id"].toInt(),
         .name = object["name"].toString(),
         .hasDocument = object["has_document"].toBool(),
-        .flashcardCount = object["flashcard_count"].toInt(),
         .taskCount = object["task_count"].toInt(),
         .pursuit = parsePursuitGoals(object["pursuit"].toObject())
     };
@@ -244,9 +242,6 @@ static DomainNode parseDomainNode(const QJsonObject &object) {
     if (!object["completeness_level_id"].isNull()) {
         node.completenessLevelId = object["completeness_level_id"].toInt();
     }
-    if (!object["flashcard_status_id"].isNull()) {
-        node.flashcardStatusId = object["flashcard_status_id"].toInt();
-    }
     if (!object["verification_status_id"].isNull()) {
         node.verificationStatusId = object["verification_status_id"].toInt();
     }
@@ -257,25 +252,8 @@ static DomainNode parseDomainNode(const QJsonObject &object) {
     return node;
 }
 
-void ApiClient::getNodeFlashcards(const int nodeId) {
-    const quint64 sequence = ++nodeFlashcardLoadSequence;
-    nodeFlashcardLoads.insert(nodeId, sequence);
-    requestFlashcards(QString("/domain-nodes/%1/flashcards").arg(nodeId), *this,
-                      [this, nodeId, sequence](const std::vector<Flashcard> &flashcards) {
-                          if (nodeFlashcardLoads.value(nodeId) != sequence) return;
-                          nodeFlashcardLoads.remove(nodeId);
-                          emit nodeFlashcardsReceived(nodeId, flashcards);
-                      });
-}
-
 void ApiClient::getAllFlashcards(QObject &context, std::function<void(std::vector<Flashcard>)> received) {
-    requestFlashcards("/flashcards", context, std::move(received));
-}
-
-void ApiClient::requestFlashcards(
-    const QString &path, QObject &context, std::function<void(std::vector<Flashcard>)> received
-) {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(path)));
+    auto *reply = manager.get(QNetworkRequest(buildUrl("/flashcards")));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
         QJsonDocument response;
@@ -290,58 +268,38 @@ void ApiClient::requestFlashcards(
         const QJsonArray flashcardItems = response.array();
         for (const QJsonValue &value : flashcardItems) {
             const QJsonObject object = value.toObject();
-            const QJsonValue nodeId = object["domain_node_id"];
             flashcards.push_back({
                 .id = object["id"].toInt(),
                 .front = object["front"].toString(),
                 .back = object["back"].toString(),
-                .retentionClassId = object["retention_class_id"].toInt(),
-                .comments = parseComments(object["comments"].toArray()),
-                .domainNodeId = nodeId.isDouble() ? std::optional(nodeId.toInt()) : std::nullopt,
-                .documentName = object["document_name"].toString()
+                .retentionClassId = object["retention_class_id"].toInt()
             });
         }
         received(std::move(flashcards));
     });
 }
 
-void ApiClient::notifyFlashcardsChanged(const std::optional<int> nodeId, const std::optional<int> otherNodeId) {
-    if (nodeId) emit nodeFlashcardsChanged(*nodeId);
-    if (otherNodeId && otherNodeId != nodeId) emit nodeFlashcardsChanged(*otherNodeId);
-    emit flashcardsChanged();
-}
-
-void ApiClient::createFlashcard(
-    const std::optional<int> nodeId,
-    const QString &front,
-    const QString &back
-) {
-    const QString path = nodeId ? QString("/domain-nodes/%1/flashcards").arg(*nodeId)
-                                : "/flashcards";
-    sendChange(path, "POST", {{"front", front}, {"back", back}}, &ApiClient::flashcardCreated,
-               [this, nodeId](const bool success) {
-                   if (success) notifyFlashcardsChanged(nodeId);
+void ApiClient::createFlashcard(const QString &front, const QString &back) {
+    sendChange("/flashcards", "POST", {{"front", front}, {"back", back}}, &ApiClient::flashcardCreated,
+               [this](const bool success) {
+                   if (success) emit flashcardsChanged();
                });
 }
 
 void ApiClient::updateFlashcardField(
-    const std::optional<int> nodeId,
-    const int id,
-    const FlashcardField field,
-    const QJsonValue &value,
-    const std::optional<int> otherNodeId
+    const int id, const FlashcardField field, const QJsonValue &value
 ) {
     const QString path = QString("/flashcards/%1/fields/%2").arg(id).arg(static_cast<int>(field));
     sendChange(path, "PATCH", {{"value", value}}, &ApiClient::flashcardUpdated,
-               [this, nodeId, otherNodeId](const bool success) {
-                   if (success) notifyFlashcardsChanged(nodeId, otherNodeId);
+               [this](const bool success) {
+                   if (success) emit flashcardsChanged();
                });
 }
 
-void ApiClient::deleteFlashcard(const std::optional<int> nodeId, const int id) {
+void ApiClient::deleteFlashcard(const int id) {
     sendChange(QString("/flashcards/%1").arg(id), "DELETE", {}, nullptr,
-               [this, nodeId](const bool success) {
-                   if (success) notifyFlashcardsChanged(nodeId);
+               [this](const bool success) {
+                   if (success) emit flashcardsChanged();
                });
 }
 
@@ -353,9 +311,6 @@ static Document parseDocument(const QJsonObject &object) {
 
     if (!object["completeness_level_id"].isNull()) {
         document.completenessLevelId = object["completeness_level_id"].toInt();
-    }
-    if (!object["flashcard_status_id"].isNull()) {
-        document.flashcardStatusId = object["flashcard_status_id"].toInt();
     }
     if (!object["verification_status_id"].isNull()) {
         document.verificationStatusId = object["verification_status_id"].toInt();
@@ -691,7 +646,6 @@ void ApiClient::updatePursuit(const int nodeId, const PursuitGoals &goals) {
     const QJsonObject json{
         {"knowledge_level_id", jsonId(goals.knowledgeLevelId)},
         {"completeness_level_id", jsonId(goals.completenessLevelId)},
-        {"flashcard_status_id", jsonId(goals.flashcardStatusId)},
         {"verification_status_id", jsonId(goals.verificationStatusId)},
         {"verification_level_id", jsonId(goals.verificationLevelId)}
     };

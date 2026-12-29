@@ -45,12 +45,7 @@ pub async fn update_domain(
 
 pub async fn get_domain_nodes(pool: &PgPool) -> Result<Vec<DomainNode>, sqlx::Error> {
     let mut nodes = sqlx::query_as::<_, DomainNode>(
-        "WITH flashcard_counts AS (
-             SELECT domain_node_id, COUNT(*) AS count
-             FROM flashcards
-             GROUP BY domain_node_id
-         ),
-         task_counts AS (
+        "WITH task_counts AS (
              SELECT domain_node_id, COUNT(*) AS count
              FROM systemtasks
              WHERE domain_node_id IS NOT NULL
@@ -59,17 +54,15 @@ pub async fn get_domain_nodes(pool: &PgPool) -> Result<Vec<DomainNode>, sqlx::Er
          SELECT dn.entity_id AS id, dn.domain_id, dn.parent_id, dn.knowledge_level_id, dn.name,
                 dn.is_system_value, dn.last_reviewed_at, link.context_id,
                 d.domain_node_id IS NOT NULL AS has_document,
-                COALESCE(fc.count, 0) AS flashcard_count,
                 COALESCE(tc.count, 0) AS task_count,
-                d.completeness_level_id, d.flashcard_status_id,
+                d.completeness_level_id,
                 d.verification_status_id, d.verification_level_id,
                 dn.pursuit_knowledge_level_id, dn.pursuit_completeness_level_id,
-                dn.pursuit_flashcard_status_id, dn.pursuit_verification_status_id,
+                dn.pursuit_verification_status_id,
                 dn.pursuit_verification_level_id
          FROM knowledge_nodes dn
          LEFT JOIN context_entities link ON link.entity_id = dn.entity_id
          LEFT JOIN documents d ON d.domain_node_id = dn.entity_id
-         LEFT JOIN flashcard_counts fc ON fc.domain_node_id = dn.entity_id
          LEFT JOIN task_counts tc ON tc.domain_node_id = dn.entity_id
          ORDER BY dn.domain_id, dn.entity_id",
     )
@@ -108,15 +101,14 @@ pub async fn create_domain_node(
         "INSERT INTO knowledge_nodes (entity_id, domain_id, parent_id, name, is_system_value)
          VALUES ($1, $2, $3, $4, FALSE)
          RETURNING entity_id AS id, domain_id, parent_id, knowledge_level_id, name, is_system_value,
-                   last_reviewed_at, FALSE AS has_document, 0::BIGINT AS flashcard_count,
+                   last_reviewed_at, FALSE AS has_document,
                    0::BIGINT AS task_count,
                    NULL::INTEGER AS context_id,
                    NULL::INTEGER AS completeness_level_id,
-                   NULL::INTEGER AS flashcard_status_id,
                    NULL::INTEGER AS verification_status_id,
                    NULL::INTEGER AS verification_level_id,
                    pursuit_knowledge_level_id, pursuit_completeness_level_id,
-                   pursuit_flashcard_status_id, pursuit_verification_status_id,
+                   pursuit_verification_status_id,
                    pursuit_verification_level_id",
     )
     .bind(entity_id)
@@ -152,15 +144,14 @@ pub async fn create_root_domain_node(
         "INSERT INTO knowledge_nodes (entity_id, domain_id, parent_id, name, is_system_value)
          VALUES ($1, $2, NULL, $3, FALSE)
          RETURNING entity_id AS id, domain_id, parent_id, knowledge_level_id, name, is_system_value,
-                   last_reviewed_at, FALSE AS has_document, 0::BIGINT AS flashcard_count,
+                   last_reviewed_at, FALSE AS has_document,
                    0::BIGINT AS task_count,
                    NULL::INTEGER AS context_id,
                    NULL::INTEGER AS completeness_level_id,
-                   NULL::INTEGER AS flashcard_status_id,
                    NULL::INTEGER AS verification_status_id,
                    NULL::INTEGER AS verification_level_id,
                    pursuit_knowledge_level_id, pursuit_completeness_level_id,
-                   pursuit_flashcard_status_id, pursuit_verification_status_id,
+                   pursuit_verification_status_id,
                    pursuit_verification_level_id",
     )
     .bind(entity_id)
@@ -230,13 +221,6 @@ pub async fn delete_domain_node(pool: &PgPool, id: i32) -> Result<bool, sqlx::Er
     .await?;
     crate::repositories::task_repository::delete_task_entities(&mut transaction, &task_ids).await?;
 
-    sqlx::query(
-        "DELETE FROM entities USING flashcards
-         WHERE entities.id = flashcards.entity_id AND flashcards.domain_node_id = ANY($1)",
-    )
-    .bind(&node_ids)
-    .execute(&mut *transaction)
-    .await?;
     // Entity cascades can remove a parent before its children within this transaction.
     sqlx::query("SET CONSTRAINTS knowledge_nodes_parent_id_fkey DEFERRED")
         .execute(&mut *transaction)
@@ -328,30 +312,6 @@ pub async fn update_domain_node_field(
                 json!(value),
             )
         }
-        DomainNodeFieldUpdate::FlashcardStatusId(value) => {
-            let Some(old_value) = sqlx::query_scalar::<_, Option<i32>>(
-                "SELECT flashcard_status_id FROM documents WHERE domain_node_id = $1 FOR UPDATE",
-            )
-            .bind(id)
-            .fetch_optional(&mut *transaction)
-            .await?
-            else {
-                return Ok(false);
-            };
-            if old_value == value {
-                return Ok(true);
-            }
-            sqlx::query("UPDATE documents SET flashcard_status_id = $2 WHERE domain_node_id = $1")
-                .bind(id)
-                .bind(value)
-                .execute(&mut *transaction)
-                .await?;
-            (
-                DomainNodeField::FlashcardStatusId,
-                json!(old_value),
-                json!(value),
-            )
-        }
         DomainNodeFieldUpdate::VerificationStatusId(value) => {
             let Some(old_value) = sqlx::query_scalar::<_, Option<i32>>(
                 "SELECT verification_status_id FROM documents WHERE domain_node_id = $1 FOR UPDATE",
@@ -428,7 +388,7 @@ pub async fn update_pursuit(
     let mut transaction = pool.begin().await?;
     let Some(previous) = sqlx::query_as::<_, PursuitGoals>(
         "SELECT pursuit_knowledge_level_id, pursuit_completeness_level_id,
-                pursuit_flashcard_status_id, pursuit_verification_status_id,
+                pursuit_verification_status_id,
                 pursuit_verification_level_id
          FROM knowledge_nodes WHERE entity_id = $1 FOR UPDATE",
     )
@@ -445,14 +405,12 @@ pub async fn update_pursuit(
     sqlx::query(
         "UPDATE knowledge_nodes
          SET pursuit_knowledge_level_id = $2, pursuit_completeness_level_id = $3,
-             pursuit_flashcard_status_id = $4, pursuit_verification_status_id = $5,
-             pursuit_verification_level_id = $6
+             pursuit_verification_status_id = $4, pursuit_verification_level_id = $5
          WHERE entity_id = $1",
     )
     .bind(id)
     .bind(goals.knowledge_level_id)
     .bind(goals.completeness_level_id)
-    .bind(goals.flashcard_status_id)
     .bind(goals.verification_status_id)
     .bind(goals.verification_level_id)
     .execute(&mut *transaction)
@@ -468,11 +426,6 @@ pub async fn update_pursuit(
             PursuitField::CompletenessLevel,
             previous.completeness_level_id,
             goals.completeness_level_id,
-        ),
-        (
-            PursuitField::FlashcardStatus,
-            previous.flashcard_status_id,
-            goals.flashcard_status_id,
         ),
         (
             PursuitField::VerificationStatus,

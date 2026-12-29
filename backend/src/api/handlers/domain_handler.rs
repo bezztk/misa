@@ -108,9 +108,6 @@ pub async fn update_domain_node_field(
         DomainNodeField::CompletenessLevelId => DomainNodeFieldUpdate::CompletenessLevelId(
             serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
         ),
-        DomainNodeField::FlashcardStatusId => DomainNodeFieldUpdate::FlashcardStatusId(
-            serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
-        ),
         DomainNodeField::VerificationStatusId => DomainNodeFieldUpdate::VerificationStatusId(
             serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
         ),

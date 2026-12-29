@@ -471,10 +471,6 @@ pub fn create_router(pool: PgPool) -> Router {
             post(flashcard_handler::end_session),
         )
         .route(
-            "/domain-nodes/{node_id}/flashcards",
-            get(flashcard_handler::get_flashcards).post(flashcard_handler::create_node_flashcard),
-        )
-        .route(
             "/short-term-learning/sets",
             get(short_term_learning_handler::get_sets)
                 .post(short_term_learning_handler::create_set),

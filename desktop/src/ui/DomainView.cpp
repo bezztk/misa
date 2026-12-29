@@ -8,7 +8,6 @@
 #include "DocumentEditor.h"
 #include "EmptyState.h"
 #include "IconAppearanceEditor.h"
-#include "LearningUi.h"
 #include "TaskEditDialog.h"
 #include "TaskLink.h"
 #include "TaskRatingBadges.h"
@@ -70,10 +69,8 @@ Q_DECLARE_METATYPE(IconAppearance)
 
 static constexpr int DOMAIN_ID_ROLE = Qt::UserRole + 1;
 static constexpr int HAS_DOCUMENT_ROLE = Qt::UserRole + 2;
-static constexpr int FLASHCARD_COUNT_ROLE = Qt::UserRole + 3;
 static constexpr int KNOWLEDGE_LEVEL_ROLE = Qt::UserRole + 4;
 static constexpr int COMPLETENESS_LEVEL_ROLE = Qt::UserRole + 5;
-static constexpr int FLASHCARD_STATUS_ROLE = Qt::UserRole + 6;
 static constexpr int VERIFICATION_STATUS_ROLE = Qt::UserRole + 7;
 static constexpr int VERIFICATION_LEVEL_ROLE = Qt::UserRole + 8;
 static constexpr int NODE_NAME_ROLE = Qt::UserRole + 9;
@@ -180,7 +177,6 @@ public:
             addIconIndicator(DOMAIN_PURSUIT_COUNT_ROLE, Icons::Pursuit, secondaryText);
             addIconIndicator(DOMAIN_DOCUMENT_COUNT_ROLE, Icons::QuillPen, secondaryText);
         } else {
-            addIconIndicator(FLASHCARD_COUNT_ROLE, Icons::Layers, Theme::color("info"));
             addIconIndicator(COMMENT_COUNT_ROLE, Icons::Comments, secondaryText);
         }
         if (indicators.empty() && titleIconCount == 0) {
@@ -706,14 +702,12 @@ static std::optional<int> optionalRole(const QModelIndex &index, const int role)
 
 static void setDomainNodeRoles(QStandardItem *item, const DomainNode &node) {
     item->setData(node.name, NODE_NAME_ROLE);
-    item->setData(node.flashcardCount, FLASHCARD_COUNT_ROLE);
     item->setData(node.taskCount, TASK_COUNT_ROLE);
     item->setData(QVariant::fromValue(node.pursuit), PURSUIT_ROLE);
     item->setData(static_cast<int>(node.comments.size()), COMMENT_COUNT_ROLE);
     setOptionalRole(item, CONTEXT_ID_ROLE, node.contextId);
     setOptionalRole(item, KNOWLEDGE_LEVEL_ROLE, node.knowledgeLevelId);
     setOptionalRole(item, COMPLETENESS_LEVEL_ROLE, node.completenessLevelId);
-    setOptionalRole(item, FLASHCARD_STATUS_ROLE, node.flashcardStatusId);
     setOptionalRole(item, VERIFICATION_STATUS_ROLE, node.verificationStatusId);
     setOptionalRole(item, VERIFICATION_LEVEL_ROLE, node.verificationLevelId);
 }
@@ -726,15 +720,11 @@ static void setNodeDocument(QStandardItem *item, const bool hasDocument) {
 static void refreshDomainNodeText(QStandardItem *item) {
     const QString name = item->data(NODE_NAME_ROLE).toString();
     item->setText(name);
-    const int flashcardCount = item->data(FLASHCARD_COUNT_ROLE).toInt();
     const int taskCount = item->data(TASK_COUNT_ROLE).toInt();
 
     QStringList details;
     if (taskCount > 0) {
         details.append("Aufgaben: " + QString::number(taskCount));
-    }
-    if (flashcardCount > 0) {
-        details.append("Flashcards: " + QString::number(flashcardCount));
     }
     item->setToolTip(
         details.isEmpty() ? name : name + "\n" + details.join("\n")
@@ -751,7 +741,6 @@ static void showDomainNodeDialog(
     const bool hasDocument,
     const std::optional<int> knowledgeLevelId,
     const std::optional<int> completenessLevelId,
-    const std::optional<int> flashcardStatusId,
     const std::optional<int> verificationStatusId,
     const std::optional<int> verificationLevelId
 ) {
@@ -775,21 +764,15 @@ static void showDomainNodeDialog(
     form->addRow("Kontext", contextEdit);
     auto *goalSelection = new GoalSelection(apiClient, *form, *contextEdit, nodeId);
     QComboBox *completenessCombo = nullptr;
-    QComboBox *flashcardStatusCombo = nullptr;
     QComboBox *verificationStatusCombo = nullptr;
     QComboBox *verificationLevelCombo = nullptr;
     if (hasDocument) {
         completenessCombo = new QComboBox(&dialog);
-        flashcardStatusCombo = new QComboBox(&dialog);
         verificationStatusCombo = new QComboBox(&dialog);
         verificationLevelCombo = new QComboBox(&dialog);
         fillMetadataCombo(
             completenessCombo,
             metadata.documentCompletenessLevels
-        );
-        fillMetadataCombo(
-            flashcardStatusCombo,
-            metadata.documentFlashcardStatuses
         );
         fillMetadataCombo(
             verificationStatusCombo,
@@ -800,11 +783,9 @@ static void showDomainNodeDialog(
             metadata.documentVerificationLevels
         );
         selectMetadata(completenessCombo, completenessLevelId);
-        selectMetadata(flashcardStatusCombo, flashcardStatusId);
         selectMetadata(verificationStatusCombo, verificationStatusId);
         selectMetadata(verificationLevelCombo, verificationLevelId);
         form->addRow("Vollständigkeit", completenessCombo);
-        form->addRow("Lernkartenstatus", flashcardStatusCombo);
         form->addRow("Verifizierungsstatus", verificationStatusCombo);
         form->addRow("Verifizierungsniveau", verificationLevelCombo);
     }
@@ -845,16 +826,6 @@ static void showDomainNodeDialog(
             );
         }
 
-        const std::optional<int> updatedFlashcardStatusId =
-            selectedMetadata(flashcardStatusCombo);
-        if (updatedFlashcardStatusId != flashcardStatusId) {
-            apiClient.updateDomainNodeField(
-                nodeId,
-                DomainNodeField::FlashcardStatusId,
-                jsonValue(updatedFlashcardStatusId)
-            );
-        }
-
         const std::optional<int> updatedVerificationStatusId =
             selectedMetadata(verificationStatusCombo);
         if (updatedVerificationStatusId != verificationStatusId) {
@@ -880,7 +851,7 @@ static void showDomainNodeDialog(
 void showDomainNodeEditDialog(QWidget *parent, ApiClient &apiClient, const DomainNode &node) {
     showDomainNodeDialog(parent, apiClient, node.id, apiClient.metadata(), node.name, node.contextId,
                          node.hasDocument, node.knowledgeLevelId, node.completenessLevelId,
-                         node.flashcardStatusId, node.verificationStatusId, node.verificationLevelId);
+                         node.verificationStatusId, node.verificationLevelId);
 }
 
 void showPursuitDialog(
@@ -900,19 +871,15 @@ void showPursuitDialog(
 
     auto *statusForm = new QFormLayout;
     auto *completeness = new QComboBox(&dialog);
-    auto *flashcards = new QComboBox(&dialog);
     auto *verificationStatus = new QComboBox(&dialog);
     auto *verificationLevel = new QComboBox(&dialog);
     fillMetadataCombo(completeness, metadata.documentCompletenessLevels);
-    fillMetadataCombo(flashcards, metadata.documentFlashcardStatuses);
     fillMetadataCombo(verificationStatus, metadata.documentVerificationStatuses);
     fillMetadataCombo(verificationLevel, metadata.documentVerificationLevels);
     selectMetadata(completeness, goals.completenessLevelId);
-    selectMetadata(flashcards, goals.flashcardStatusId);
     selectMetadata(verificationStatus, goals.verificationStatusId);
     selectMetadata(verificationLevel, goals.verificationLevelId);
     statusForm->addRow("Vollständigkeit", completeness);
-    statusForm->addRow("Lernkartenstatus", flashcards);
     statusForm->addRow("Verifizierungsstatus", verificationStatus);
     statusForm->addRow("Verifizierungsniveau", verificationLevel);
     columns->addLayout(statusForm, 2);
@@ -925,7 +892,6 @@ void showPursuitDialog(
     const PursuitGoals updated{
         .knowledgeLevelId = slider->selectedId(),
         .completenessLevelId = selectedMetadata(completeness),
-        .flashcardStatusId = selectedMetadata(flashcards),
         .verificationStatusId = selectedMetadata(verificationStatus),
         .verificationLevelId = selectedMetadata(verificationLevel)
     };
@@ -1116,32 +1082,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     taskListView->setModel(taskModel);
     taskPanelLayout->addWidget(taskListView);
 
-    auto *flashcardPanel = new QWidget(sidebarList);
-    flashcardPanel->setObjectName("flashcardsPanel");
-    flashcardPanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    auto *flashcardPanelLayout = new QVBoxLayout(flashcardPanel);
-    flashcardPanelLayout->setContentsMargins(sectionMargins);
-    flashcardPanelLayout->setSpacing(sectionSpacing);
-
-    flashcardListView = new QListView(flashcardPanel);
-    flashcardListView->setObjectName("flashcardList");
-    flashcardListView->setFrameShape(QFrame::NoFrame);
-    flashcardListView->setWordWrap(false);
-    flashcardListView->setTextElideMode(Qt::ElideRight);
-    flashcardListView->setSpacing(0);
-    flashcardListView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    flashcardListView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    flashcardListView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    flashcardListView->setContextMenuPolicy(Qt::CustomContextMenu);
-    flashcardModel = new QStandardItemModel(flashcardListView);
-    flashcardListView->setModel(flashcardModel);
-    flashcardListView->setItemDelegate(new CommentIndicatorDelegate(
-        [this](const int flashcardId) { showFlashcardComments(flashcardId); },
-        [this] { commentIndicatorPressed = true; },
-        flashcardListView
-    ));
-    flashcardPanelLayout->addWidget(flashcardListView);
-
     auto *sourcePanel = new QWidget(sidebarList);
     sourcePanel->setObjectName("sourcesPanel");
     sourcePanel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
@@ -1162,8 +1102,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sourcePanelLayout->addWidget(sourceListView);
 
     const auto addSection = [sidebarList, sidebarListLayout, sectionInset](
-        const QString &title, QWidget *panel, const QStandardItemModel *model,
-        QLabel *status = nullptr
+        const QString &title, QWidget *panel, const QStandardItemModel *model
     ) {
         auto *header = new QWidget(sidebarList);
         header->setObjectName("sidebarSectionHeader");
@@ -1177,24 +1116,16 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
         auto *titleLabel = new QLabel(title, header);
         titleLabel->setObjectName("sidebarSectionTitle");
         headerLayout->addWidget(titleLabel, 1);
-        if (status) {
-            status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            status->setWordWrap(true);
-            headerLayout->addWidget(status);
-        }
         auto *countLabel = new QLabel(header);
         countLabel->setObjectName("sidebarSectionCount");
         countLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         headerLayout->addWidget(countLabel);
 
-        const auto updateSection = [model, countLabel, panel, status] {
+        const auto updateSection = [model, countLabel, panel] {
             const int count = model->rowCount();
             countLabel->setNum(count);
             countLabel->setVisible(count > 0);
             panel->setVisible(count > 0);
-            if (status) {
-                status->setVisible(count > 0 && !status->text().isEmpty());
-            }
         };
         sidebarListLayout->addWidget(header);
         sidebarListLayout->addWidget(panel);
@@ -1204,11 +1135,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
         updateSection();
     };
 
-    flashcardSectionStatusLabel = new QLabel(sidebarList);
-    flashcardSectionStatusLabel->setObjectName("flashcardSectionStatus");
-    flashcardSectionStatusLabel->hide();
     addSection("Aufgaben", taskPanel, taskModel);
-    addSection("Flashcards", flashcardPanel, flashcardModel, flashcardSectionStatusLabel);
     addSection("Quellen", sourcePanel, sourceModel);
     sidebarContentLayout->addWidget(sidebarList);
     sidebarContentLayout->addStretch();
@@ -1298,10 +1225,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                         item->setData(value.isNull() ? QVariant() : value.toInt(),
                                       COMPLETENESS_LEVEL_ROLE);
                         break;
-                    case DomainNodeField::FlashcardStatusId:
-                        item->setData(value.isNull() ? QVariant() : value.toInt(),
-                                      FLASHCARD_STATUS_ROLE);
-                        break;
                     case DomainNodeField::VerificationStatusId:
                         item->setData(value.isNull() ? QVariant() : value.toInt(),
                                       VERIFICATION_STATUS_ROLE);
@@ -1310,9 +1233,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
                         item->setData(value.isNull() ? QVariant() : value.toInt(),
                                       VERIFICATION_LEVEL_ROLE);
                         break;
-                }
-                if (currentNodeId == nodeId) {
-                    updateFlashcardStatus(optionalRole(item->index(), FLASHCARD_STATUS_ROLE));
                 }
                 if (currentDocumentNodeId == nodeId) {
                     updateDocumentStatus(
@@ -1478,76 +1398,6 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
             nodeIndex.data(HAS_DOCUMENT_ROLE).toBool()
         );
     });
-    connect(flashcardListView, &QListView::clicked, this,
-            [this](const QModelIndex &index) {
-                if (commentIndicatorPressed) {
-                    commentIndicatorPressed = false;
-                    return;
-                }
-                editFlashcard(index.row());
-            });
-    connect(flashcardListView, &QListView::customContextMenuRequested, this,
-            [this](const QPoint &position) {
-                const QModelIndex index = flashcardListView->indexAt(position);
-                if (!index.isValid()) {
-                    return;
-                }
-
-                QMenu menu(flashcardListView);
-                QAction *commentsAction = menu.addAction(
-                    Icons::get(Icons::Comments),
-                    "Kommentare anzeigen"
-                );
-                QAction *historyAction = menu.addAction(
-                    Icons::get(Icons::VersionHistory),
-                    "Versionshistorie"
-                );
-                menu.addSeparator();
-                QAction *deleteAction = menu.addAction(Icons::get(Icons::Delete), "Löschen");
-                QAction *selectedAction = menu.exec(
-                    flashcardListView->viewport()->mapToGlobal(position)
-                );
-                if (selectedAction == commentsAction) {
-                    showFlashcardComments(index.data(Qt::UserRole).toInt());
-                } else if (selectedAction == deleteAction) {
-                    apiClient.deleteFlashcard(
-                        currentNodeId,
-                        index.data(Qt::UserRole).toInt()
-                    );
-                } else if (selectedAction == historyAction) {
-                    showVersionHistoryDialog(
-                        flashcardListView,
-                        apiClient,
-                        index.data(Qt::UserRole).toInt(),
-                        "Versionshistorie – Lernkarte"
-                    );
-                }
-            });
-    connect(&apiClient, &ApiClient::nodeFlashcardsChanged, this,
-            [this](const int nodeId) { apiClient.getNodeFlashcards(nodeId); });
-    connect(&apiClient, &ApiClient::nodeFlashcardsReceived, this,
-            [this](const int nodeId, const std::vector<Flashcard> &flashcards) {
-                updateFlashcardCount(nodeId, static_cast<int>(flashcards.size()));
-                if (nodeId != currentNodeId) {
-                    return;
-                }
-
-                currentFlashcards = flashcards;
-                flashcardModel->removeRows(0, flashcardModel->rowCount());
-                for (const Flashcard &flashcard : flashcards) {
-                    auto *item = new QStandardItem(flashcard.front);
-                    item->setData(flashcard.id, Qt::UserRole);
-                    item->setData(flashcard.id, COMMENT_ENTITY_ID_ROLE);
-                    item->setData(
-                        static_cast<int>(flashcard.comments.size()),
-                        COMMENT_COUNT_ROLE
-                    );
-                    item->setIcon(Icons::get(Icons::Layers));
-                    item->setSizeHint(QSize(0, Theme::metric("documentDetailRowHeight")));
-                    flashcardModel->appendRow(item);
-                }
-                updateFlashcardView();
-            });
     connect(sourceListView, &QListView::doubleClicked, this,
             [](const QModelIndex &index) {
                 QDesktopServices::openUrl(index.data(SOURCE_URL_ROLE).toUrl());
@@ -1707,9 +1557,7 @@ void DomainView::continueDocumentChange() {
     currentDocumentNodeId = -1;
     savedContent.clear();
     documentLoadPending = nodeId != -1 && hasDocument;
-    flashcardModel->removeRows(0, flashcardModel->rowCount());
     taskModel->removeRows(0, taskModel->rowCount());
-    currentFlashcards.clear();
     renderTasks();
     editModeButton->setChecked(false);
     editModeButton->hide();
@@ -1720,19 +1568,13 @@ void DomainView::continueDocumentChange() {
         nodeId != -1 && !hasDocument ? static_cast<QWidget *>(emptyDocumentState) : documentEditor
     );
     editorWidget->setVisible(nodeId != -1);
-    updateFlashcardView();
     renderSources({});
 
     if (nodeId != -1) {
         if (hasDocument) {
             apiClient.getDocument(nodeId);
         }
-        const QModelIndex index = findDomainNodeItem(nodeId)->index();
-        updateFlashcardStatus(optionalRole(index, FLASHCARD_STATUS_ROLE));
-        apiClient.getNodeFlashcards(nodeId);
         apiClient.getNodeSources(nodeId);
-    } else {
-        updateFlashcardStatus(std::nullopt);
     }
 }
 
@@ -1742,7 +1584,6 @@ void DomainView::showDocument(const Document &document, QStandardItem *item) {
     currentDocumentNodeId = document.domainNodeId;
     savedContent = document.content;
     documentEditor->setMarkdown(document.content);
-    updateFlashcardStatus(document.flashcardStatusId);
     updateDocumentStatus(
         document.completenessLevelId,
         document.verificationStatusId,
@@ -2010,10 +1851,6 @@ void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoin
         Icons::get(Icons::Checklist),
         "Aufgabe"
     );
-    QAction *createFlashcardAction = addMenu->addAction(
-        Icons::get(Icons::Layers),
-        "Lernkarte"
-    );
     QAction *addSourceAction = addMenu->addAction(
         Icons::get(Icons::Bookmark),
         "Quelle"
@@ -2089,7 +1926,6 @@ void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoin
             currentIndex.data(HAS_DOCUMENT_ROLE).toBool(),
             optionalRole(currentIndex, KNOWLEDGE_LEVEL_ROLE),
             optionalRole(currentIndex, COMPLETENESS_LEVEL_ROLE),
-            optionalRole(currentIndex, FLASHCARD_STATUS_ROLE),
             optionalRole(currentIndex, VERIFICATION_STATUS_ROLE),
             optionalRole(currentIndex, VERIFICATION_LEVEL_ROLE)
         );
@@ -2119,8 +1955,6 @@ void DomainView::showDomainNodeContextMenu(const QModelIndex &index, const QPoin
         });
     } else if (selectedAction == createTaskAction) {
         createTask(nodeId);
-    } else if (selectedAction == createFlashcardAction) {
-        showFlashcardCreateDialog(this, apiClient, nodeId);
     } else if (selectedAction == addSourceAction) {
         addSource(nodeId);
     } else if (selectedAction == historyAction) {
@@ -2160,33 +1994,6 @@ void DomainView::showDomainNodeComments(const int nodeId) {
     );
     if (QStandardItem *item = findDomainNodeItem(nodeId)) {
         item->setData(static_cast<int>(node->comments.size()), COMMENT_COUNT_ROLE);
-    }
-}
-
-void DomainView::showFlashcardComments(const int flashcardId) {
-    const auto flashcard = std::find_if(
-        currentFlashcards.begin(), currentFlashcards.end(),
-        [flashcardId](const Flashcard &item) { return item.id == flashcardId; }
-    );
-    if (flashcard == currentFlashcards.end()) {
-        return;
-    }
-    showCommentsDialog(
-        flashcardListView,
-        apiClient,
-        flashcard->id,
-        "Kommentare – Lernkarte",
-        flashcard->comments
-    );
-    for (int row = 0; row < flashcardModel->rowCount(); ++row) {
-        QStandardItem *item = flashcardModel->item(row);
-        if (item->data(Qt::UserRole).toInt() == flashcardId) {
-            item->setData(
-                static_cast<int>(flashcard->comments.size()),
-                COMMENT_COUNT_ROLE
-            );
-            break;
-        }
     }
 }
 
@@ -2259,12 +2066,6 @@ void DomainView::renderSources(const std::vector<Source> &sources) {
     sourceListView->setFixedHeight(sourceModel->rowCount() * Theme::metric("documentDetailRowHeight"));
 }
 
-void DomainView::editFlashcard(const int row) {
-    Flashcard flashcard = currentFlashcards[row];
-    flashcard.domainNodeId = currentNodeId;
-    showFlashcardEditDialog(this, apiClient, flashcard);
-}
-
 void DomainView::renderTasks() {
     taskModel->clear();
     int totalHeight = 0;
@@ -2332,35 +2133,6 @@ void DomainView::updateCurrentTaskCount() {
     refreshDomainNodeText(item);
 }
 
-void DomainView::updateFlashcardCount(const int nodeId, const int count) {
-    QStandardItem *item = findDomainNodeItem(nodeId);
-    if (!item) return;
-    item->setData(count, FLASHCARD_COUNT_ROLE);
-    refreshDomainNodeText(item);
-}
-
-void DomainView::updateFlashcardStatus(const std::optional<int> statusId) {
-    const MetadataItem *status = findMetadataItem(
-        apiClient.metadata().documentFlashcardStatuses, statusId
-    );
-    if (!status) {
-        flashcardSectionStatusLabel->clear();
-        flashcardSectionStatusLabel->hide();
-        return;
-    }
-
-    QString color = Theme::value("statusIdle");
-    if (status->name == "partially_completed") {
-        color = Theme::value("warning");
-    } else if (status->name == "completed") {
-        color = Theme::value("success");
-    }
-
-    flashcardSectionStatusLabel->setText(metadataName(*status));
-    flashcardSectionStatusLabel->setStyleSheet("color: " + color + ";");
-    flashcardSectionStatusLabel->setVisible(flashcardModel->rowCount() > 0);
-}
-
 void DomainView::updateDocumentStatus(
     const std::optional<int> completenessId,
     const std::optional<int> verificationStatusId,
@@ -2416,11 +2188,6 @@ void DomainView::updateDocumentStatus(
 
     documentStatus->setItems(items);
     documentMetadataWidget->show();
-}
-
-void DomainView::updateFlashcardView() {
-    const int count = flashcardModel->rowCount();
-    flashcardListView->setFixedHeight(count * Theme::metric("documentDetailRowHeight"));
 }
 
 QStandardItem *DomainView::findDomainItem(const int domainId) {

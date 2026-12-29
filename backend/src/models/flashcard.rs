@@ -34,7 +34,6 @@ pub enum FlashcardReviewStateId {
 )]
 pub struct Flashcard {
     pub id: i32,
-    pub domain_node_id: Option<i32>,
     pub front: String,
     pub back: String,
     pub hint: Option<String>,
@@ -83,7 +82,6 @@ pub enum FlashcardField {
     Front = 1,
     Back = 2,
     RetentionClass = 3,
-    DomainNode = 4,
 }
 
 impl TryFrom<i32> for FlashcardField {
@@ -94,7 +92,6 @@ impl TryFrom<i32> for FlashcardField {
             1 => Ok(Self::Front),
             2 => Ok(Self::Back),
             3 => Ok(Self::RetentionClass),
-            4 => Ok(Self::DomainNode),
             _ => Err(()),
         }
     }
@@ -104,7 +101,6 @@ pub enum FlashcardFieldUpdate {
     Front(String),
     Back(String),
     RetentionClass(i32),
-    DomainNode(Option<i32>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize)]
@@ -120,8 +116,6 @@ pub struct EditableFlashcard {
 #[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct FlashcardListItem {
     pub id: i32,
-    pub domain_node_id: Option<i32>,
-    pub document_name: Option<String>,
     pub front: String,
     pub back: String,
     pub retention_class_id: i32,

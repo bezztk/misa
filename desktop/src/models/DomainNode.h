@@ -12,7 +12,6 @@ enum class DomainNodeField {
     Name = 1,
     KnowledgeLevelId = 2,
     CompletenessLevelId = 3,
-    FlashcardStatusId = 4,
     VerificationStatusId = 5,
     VerificationLevelId = 6
 };
@@ -20,7 +19,6 @@ enum class DomainNodeField {
 struct PursuitGoals {
     std::optional<int> knowledgeLevelId;
     std::optional<int> completenessLevelId;
-    std::optional<int> flashcardStatusId;
     std::optional<int> verificationStatusId;
     std::optional<int> verificationLevelId;
 
@@ -35,10 +33,8 @@ struct DomainNode {
     std::optional<int> knowledgeLevelId{};
     QString name;
     bool hasDocument;
-    int flashcardCount;
     int taskCount;
     std::optional<int> completenessLevelId{};
-    std::optional<int> flashcardStatusId{};
     std::optional<int> verificationStatusId{};
     std::optional<int> verificationLevelId{};
     PursuitGoals pursuit{};

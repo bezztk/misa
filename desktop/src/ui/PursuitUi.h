@@ -40,8 +40,6 @@ inline std::vector<PursuitGoalDisplay> pursuitGoalValues(const DomainNode &node,
         node.knowledgeLevelId);
     addGoal("Vollständigkeit", metadata.documentCompletenessLevels, metadataName,
         node.pursuit.completenessLevelId, node.completenessLevelId);
-    addGoal("Lernkarten", metadata.documentFlashcardStatuses, metadataName,
-        node.pursuit.flashcardStatusId, node.flashcardStatusId);
     addGoal("Verifizierung", metadata.documentVerificationStatuses, metadataName,
         node.pursuit.verificationStatusId, node.verificationStatusId);
     addGoal("Prüfniveau", metadata.documentVerificationLevels, metadataName,

@@ -6,24 +6,20 @@
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
 
-#include <QAbstractItemModel>
 #include <QAbstractTextDocumentLayout>
-#include <QApplication>
 #include <QDialog>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QStyle>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
-#include <QMouseEvent>
 #include <QNetworkReply>
-#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QStyle>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTimer>
@@ -31,89 +27,8 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
 #include <map>
-
-static int indicatorWidth(const QStyleOptionViewItem &option, const int count) {
-    return 14 + 4 + QFontMetrics(option.font).horizontalAdvance(QString::number(count));
-}
-
-CommentIndicatorDelegate::CommentIndicatorDelegate(
-    std::function<void(int)> openComments,
-    std::function<void()> indicatorPressed,
-    QObject *parent
-) : QStyledItemDelegate(parent),
-    openComments(std::move(openComments)),
-    indicatorPressed(std::move(indicatorPressed)) {}
-
-void CommentIndicatorDelegate::paint(
-    QPainter *painter,
-    const QStyleOptionViewItem &option,
-    const QModelIndex &index
-) const {
-    const int count = index.data(COMMENT_COUNT_ROLE).toInt();
-    if (count <= 0) {
-        QStyledItemDelegate::paint(painter, option, index);
-        return;
-    }
-
-    const int width = indicatorWidth(option, count);
-    QStyleOptionViewItem backgroundOption(option);
-    initStyleOption(&backgroundOption, index);
-    backgroundOption.text.clear();
-    backgroundOption.icon = {};
-    QStyle *style = option.widget ? option.widget->style() : QApplication::style();
-    style->drawControl(
-        QStyle::CE_ItemViewItem,
-        &backgroundOption,
-        painter,
-        option.widget
-    );
-
-    QStyleOptionViewItem textOption(option);
-    textOption.rect.setRight(option.rect.right() - width - 12);
-    QStyledItemDelegate::paint(painter, textOption, index);
-
-    const int left = option.rect.right() - width - 5;
-    Icons::get(Icons::Comments).paint(
-        painter,
-        QRect(left, option.rect.center().y() - 7, 14, 14)
-    );
-    painter->save();
-    painter->setPen(option.palette.color(QPalette::Text));
-    painter->drawText(
-        QRect(left + 18, option.rect.top(), width - 18, option.rect.height()),
-        Qt::AlignLeft | Qt::AlignVCenter,
-        QString::number(count)
-    );
-    painter->restore();
-}
-
-bool CommentIndicatorDelegate::editorEvent(
-    QEvent *event,
-    QAbstractItemModel *,
-    const QStyleOptionViewItem &option,
-    const QModelIndex &index
-) {
-    const int count = index.data(COMMENT_COUNT_ROLE).toInt();
-    if (count <= 0
-        || (event->type() != QEvent::MouseButtonPress
-            && event->type() != QEvent::MouseButtonRelease)) {
-        return false;
-    }
-    const auto *mouseEvent = static_cast<QMouseEvent *>(event);
-    const int left = option.rect.right() - indicatorWidth(option, count) - 5;
-    if (mouseEvent->button() != Qt::LeftButton || mouseEvent->position().x() < left) {
-        return false;
-    }
-    if (event->type() == QEvent::MouseButtonPress) {
-        if (indicatorPressed) {
-            indicatorPressed();
-        }
-        return true;
-    }
-    openComments(index.data(COMMENT_ENTITY_ID_ROLE).toInt());
-    return true;
-}
 
 namespace {
 

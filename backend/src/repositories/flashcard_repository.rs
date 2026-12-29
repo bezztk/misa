@@ -3,7 +3,7 @@ use crate::models::flashcard::{
     EditableFlashcard, FlashcardField, FlashcardFieldUpdate, FlashcardListItem,
     FlashcardQueueContext, FlashcardReviewContext,
 };
-use crate::repositories::{comment_repository, entity_repository};
+use crate::repositories::entity_repository;
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use sqlx::{PgConnection, PgPool};
@@ -23,7 +23,6 @@ pub struct NewFlashcardReview {
 
 pub async fn create_flashcard(
     pool: &PgPool,
-    domain_node_id: Option<i32>,
     front: &str,
     back: &str,
 ) -> Result<EditableFlashcard, sqlx::Error> {
@@ -32,13 +31,12 @@ pub async fn create_flashcard(
         entity_repository::create_entity(&mut transaction, EntityType::Flashcard).await?;
     let flashcard = sqlx::query_as::<_, EditableFlashcard>(
         "INSERT INTO flashcards
-            (entity_id, domain_node_id, front, back, retention_class_id)
-         VALUES ($1, $2, $3, $4,
+            (entity_id, front, back, retention_class_id)
+         VALUES ($1, $2, $3,
                  (SELECT id FROM flashcard_retention_classes WHERE name = 'general'))
          RETURNING entity_id AS id, front, back, retention_class_id",
     )
     .bind(entity_id)
-    .bind(domain_node_id)
     .bind(front)
     .bind(back)
     .fetch_one(&mut *transaction)
@@ -49,43 +47,12 @@ pub async fn create_flashcard(
 
 pub async fn get_all_flashcards(pool: &PgPool) -> Result<Vec<FlashcardListItem>, sqlx::Error> {
     sqlx::query_as::<_, FlashcardListItem>(
-        "SELECT f.entity_id AS id, f.domain_node_id, n.name AS document_name,
-                f.front, f.back, f.retention_class_id
-         FROM flashcards f
-         LEFT JOIN documents d ON d.domain_node_id = f.domain_node_id
-         LEFT JOIN knowledge_nodes n ON n.entity_id = d.domain_node_id
-         ORDER BY f.entity_id",
+        "SELECT entity_id AS id, front, back, retention_class_id
+         FROM flashcards
+         ORDER BY entity_id",
     )
     .fetch_all(pool)
     .await
-}
-
-pub async fn get_flashcards(
-    pool: &PgPool,
-    domain_node_id: i32,
-) -> Result<Vec<EditableFlashcard>, sqlx::Error> {
-    let mut flashcards = sqlx::query_as::<_, EditableFlashcard>(
-        "SELECT entity_id AS id, front, back, retention_class_id
-         FROM flashcards
-         WHERE domain_node_id = $1
-         ORDER BY entity_id",
-    )
-    .bind(domain_node_id)
-    .fetch_all(pool)
-    .await?;
-    let entity_ids = flashcards
-        .iter()
-        .map(|flashcard| flashcard.id)
-        .collect::<Vec<_>>();
-    let comments = comment_repository::get_comments_for_entities(pool, &entity_ids).await?;
-    for flashcard in &mut flashcards {
-        flashcard.comments = comments
-            .iter()
-            .filter(|comment| comment.entity_id == flashcard.id)
-            .cloned()
-            .collect();
-    }
-    Ok(flashcards)
 }
 
 pub async fn update_flashcard_field(
@@ -143,20 +110,6 @@ pub async fn update_flashcard_field(
                     .bind(class_id)
                     .execute(&mut *transaction)
                     .await?;
-            transaction.commit().await?;
-            return Ok(result.rows_affected() > 0);
-        }
-        FlashcardFieldUpdate::DomainNode(node_id) => {
-            let result = sqlx::query(
-                "UPDATE flashcards SET domain_node_id = $2
-                 WHERE entity_id = $1 AND ($2 IS NULL OR EXISTS (
-                     SELECT 1 FROM documents WHERE domain_node_id = $2
-                 ))",
-            )
-            .bind(id)
-            .bind(node_id)
-            .execute(&mut *transaction)
-            .await?;
             transaction.commit().await?;
             return Ok(result.rows_affected() > 0);
         }

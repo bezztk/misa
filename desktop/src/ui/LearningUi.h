@@ -5,15 +5,13 @@
 
 #include <QProgressBar>
 
-#include <optional>
-
 class ApiClient;
 class QComboBox;
 struct Flashcard;
 struct FlashcardRetentionClass;
 struct Metadata;
 
-void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient, std::optional<int> nodeId);
+void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient);
 void showFlashcardEditDialog(QWidget *parent, ApiClient &apiClient, const Flashcard &flashcard);
 QString formatFlashcardRetention(const FlashcardRetentionClass &level);
 void addFlashcardRetentionOptions(QComboBox &combo, const Metadata &metadata);

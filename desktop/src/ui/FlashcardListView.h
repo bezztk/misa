@@ -27,7 +27,6 @@ private:
 
     ApiClient &apiClient;
     QLineEdit *search;
-    QComboBox *assignment;
     QComboBox *retentionFilter;
     QListWidget *list;
     std::vector<Flashcard> cards;

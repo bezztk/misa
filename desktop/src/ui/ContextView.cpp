@@ -282,7 +282,6 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
                         case DomainNodeField::Name: node.name = value.toString(); break;
                         case DomainNodeField::KnowledgeLevelId: node.knowledgeLevelId = lookupId; break;
                         case DomainNodeField::CompletenessLevelId: node.completenessLevelId = lookupId; break;
-                        case DomainNodeField::FlashcardStatusId: node.flashcardStatusId = lookupId; break;
                         case DomainNodeField::VerificationStatusId: node.verificationStatusId = lookupId; break;
                         case DomainNodeField::VerificationLevelId: node.verificationLevelId = lookupId; break;
                     }
@@ -295,7 +294,6 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
         updateNode(id, [](DomainNode &node) {
             node.hasDocument = false;
             node.completenessLevelId.reset();
-            node.flashcardStatusId.reset();
             node.verificationStatusId.reset();
             node.verificationLevelId.reset();
         });

@@ -9,7 +9,6 @@
 
 class QPoint;
 class QModelIndex;
-class QLabel;
 class QComboBox;
 class QPushButton;
 class QTimer;
@@ -55,13 +54,8 @@ private:
     void showDocument(const Document &document, QStandardItem *item);
     void startSave();
     void finishPendingActions();
-    void editFlashcard(int row);
-    void showFlashcardComments(int flashcardId);
-    void updateFlashcardCount(int nodeId, int count);
-    void updateFlashcardView();
     void addSource(int nodeId);
     void renderSources(const std::vector<Source> &sources);
-    void updateFlashcardStatus(std::optional<int> statusId);
     void updateDocumentStatus(
         std::optional<int> completenessId,
         std::optional<int> verificationStatusId,
@@ -85,16 +79,12 @@ private:
     DocumentEditor *documentEditor;
     QPushButton *editModeButton;
     QToolButton *detailsButton;
-    QLabel *flashcardSectionStatusLabel;
-    QListView *flashcardListView;
-    QStandardItemModel *flashcardModel;
     QListView *sourceListView;
     QStandardItemModel *sourceModel;
     QListView *taskListView;
     QStandardItemModel *taskModel;
     std::vector<Task> currentTasks;
     bool tasksLoaded = false;
-    std::vector<Flashcard> currentFlashcards;
     QTimer *autosaveTimer;
     QTimer *maximumAutosaveTimer;
     int currentNodeId = -1;

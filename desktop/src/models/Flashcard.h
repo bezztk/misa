@@ -13,8 +13,7 @@
 enum class FlashcardField {
     Front = 1,
     Back = 2,
-    RetentionClass = 3,
-    DomainNode = 4
+    RetentionClass = 3
 };
 
 struct Flashcard {
@@ -22,9 +21,6 @@ struct Flashcard {
     QString front;
     QString back;
     int retentionClassId;
-    std::vector<Comment> comments;
-    std::optional<int> domainNodeId;
-    QString documentName;
 };
 
 enum class FlashcardRating : std::int16_t {

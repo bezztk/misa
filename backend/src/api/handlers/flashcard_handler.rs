@@ -30,40 +30,14 @@ pub async fn create_flashcard(
     State(pool): State<PgPool>,
     Json(payload): Json<CreateFlashcardRequest>,
 ) -> ApiResult<(StatusCode, Json<EditableFlashcard>)> {
-    save_flashcard(&pool, None, payload).await
-}
-
-pub async fn create_node_flashcard(
-    State(pool): State<PgPool>,
-    Path(node_id): Path<i32>,
-    Json(payload): Json<CreateFlashcardRequest>,
-) -> ApiResult<(StatusCode, Json<EditableFlashcard>)> {
-    save_flashcard(&pool, Some(node_id), payload).await
-}
-
-async fn save_flashcard(
-    pool: &PgPool,
-    node_id: Option<i32>,
-    payload: CreateFlashcardRequest,
-) -> ApiResult<(StatusCode, Json<EditableFlashcard>)> {
     if payload.front.trim().is_empty() || payload.back.trim().is_empty() {
         return Err(ApiError::BadRequest);
     }
 
-    let flashcard =
-        flashcard_repository::create_flashcard(pool, node_id, &payload.front, &payload.back)
-            .await?;
+    let flashcard = flashcard_repository::create_flashcard(&pool, &payload.front, &payload.back)
+        .await?;
 
     Ok((StatusCode::CREATED, Json(flashcard)))
-}
-
-pub async fn get_flashcards(
-    State(pool): State<PgPool>,
-    Path(node_id): Path<i32>,
-) -> ApiResult<Json<Vec<EditableFlashcard>>> {
-    Ok(Json(
-        flashcard_repository::get_flashcards(&pool, node_id).await?,
-    ))
 }
 
 pub async fn update_flashcard_field(
@@ -84,9 +58,6 @@ pub async fn update_flashcard_field(
         FlashcardField::Front => FlashcardFieldUpdate::Front(text_value(payload.value)?),
         FlashcardField::Back => FlashcardFieldUpdate::Back(text_value(payload.value)?),
         FlashcardField::RetentionClass => FlashcardFieldUpdate::RetentionClass(
-            serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
-        ),
-        FlashcardField::DomainNode => FlashcardFieldUpdate::DomainNode(
             serde_json::from_value(payload.value).map_err(|_| ApiError::BadRequest)?,
         ),
     };

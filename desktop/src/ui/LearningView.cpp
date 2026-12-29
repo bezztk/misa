@@ -5,7 +5,6 @@
 #include "CommentUi.h"
 #include "ContentEditor.h"
 #include "DialogUtils.h"
-#include "ListUi.h"
 #include "UiLocale.h"
 #include "WorkspaceManager.h"
 
@@ -20,12 +19,10 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
-#include <QHash>
 #include <QHBoxLayout>
 #include <QHideEvent>
 #include <QKeySequence>
 #include <QLabel>
-#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QProgressBar>
@@ -35,7 +32,6 @@
 #include <QSettings>
 #include <QShortcut>
 #include <QStackedWidget>
-#include <QStringList>
 #include <QTextDocument>
 #include <QVariant>
 #include <QVBoxLayout>
@@ -124,7 +120,6 @@ public:
             loadRetentionClasses();
             connect(&apiClient, &ApiClient::metadataReceived, this, loadRetentionClasses);
             form->addRow("Erinnerungswahrscheinlichkeit", retention);
-            addDocumentSelector(*form, apiClient, flashcard->domainNodeId);
         }
 
         front = new ContentEditor(apiClient, flashcard ? flashcard->front : QString{}, this);
@@ -183,93 +178,9 @@ public:
         if (!retention || retention->currentIndex() < 0) return std::nullopt;
         return retention->currentData().toInt();
     }
-    std::optional<int> selectedDocumentNodeId() const { return documentNodeId; }
 
 private:
-    struct DocumentChoice {
-        int nodeId;
-        QString name;
-        QString label;
-    };
-
-    void addDocumentSelector(QFormLayout &form, ApiClient &apiClient, const std::optional<int> initialNodeId) {
-        documentNodeId = initialNodeId;
-        auto *fields = new QHBoxLayout;
-        fields->setSpacing(Theme::metric("spaceSm"));
-        auto *search = addSearchField(*fields, "Aufschriebe durchsuchen");
-        auto *choices = new QComboBox(this);
-        choices->setMinimumHeight(Theme::metric("formFieldHeight"));
-        choices->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        choices->setMinimumContentsLength(16);
-        choices->setAccessibleName("Aufschrieb auswählen");
-        choices->setPlaceholderText("Aufschrieb auswählen");
-        search->setEnabled(false);
-        choices->setEnabled(false);
-        fields->addWidget(choices, 1);
-        form.addRow("Aufschrieb", fields);
-
-        const auto filterDocuments = [this, search, choices] {
-            const QString query = search->text().trimmed();
-            choices->clear();
-            QString selectedName = "Kein Aufschrieb";
-            int selectedIndex = -1;
-            if (query.isEmpty()) {
-                choices->addItem(selectedName);
-                if (!documentNodeId) selectedIndex = 0;
-            }
-            for (const auto &document : documents) {
-                const bool selected = document.nodeId == documentNodeId;
-                if (selected) selectedName = document.label;
-                if (!document.name.contains(query, Qt::CaseInsensitive)) continue;
-                if (selected) selectedIndex = choices->count();
-                choices->addItem(document.label, document.nodeId);
-            }
-            choices->setPlaceholderText(selectedName);
-            choices->setCurrentIndex(selectedIndex);
-        };
-        connect(search, &QLineEdit::textChanged, this, filterDocuments);
-        connect(choices, &QComboBox::activated, this, [this, choices](const int index) {
-            const QVariant id = choices->itemData(index);
-            documentNodeId = id.isValid() ? std::optional(id.toInt()) : std::nullopt;
-        });
-        apiClient.getDomainTree(*this, [this, search, choices, filterDocuments](
-            const std::vector<MetadataItem> &domains, const std::vector<DomainNode> &nodes
-        ) {
-            QHash<int, const DomainNode *> nodesById;
-            QHash<QString, int> nameCounts;
-            for (const DomainNode &node : nodes) {
-                nodesById.insert(node.id, &node);
-                if (node.hasDocument) ++nameCounts[node.name];
-            }
-            for (const DomainNode &node : nodes) {
-                if (!node.hasDocument) continue;
-                QString label = node.name;
-                if (nameCounts.value(node.name) > 1) {
-                    QStringList path;
-                    for (auto parentId = node.parentId; parentId;) {
-                        const auto *parent = nodesById.value(*parentId);
-                        if (!parent) break;
-                        path.prepend(parent->name);
-                        parentId = parent->parentId;
-                    }
-                    const auto domain = std::ranges::find(domains, node.domainId.value_or(-1), &MetadataItem::id);
-                    path.prepend(domain != domains.end() ? domain->name : QStringLiteral("Ohne Bereich"));
-                    label = QStringLiteral("%1 (%2)").arg(node.name, path.join(QStringLiteral(" / ")));
-                }
-                documents.push_back({node.id, node.name, label});
-            }
-            std::ranges::sort(documents, [](const QString &left, const QString &right) {
-                return QString::localeAwareCompare(left, right) < 0;
-            }, &DocumentChoice::label);
-            filterDocuments();
-            search->setEnabled(true);
-            choices->setEnabled(true);
-        });
-    }
-
     QComboBox *retention = nullptr;
-    std::optional<int> documentNodeId;
-    std::vector<DocumentChoice> documents;
     ContentEditor *front;
     ContentEditor *back;
 };
@@ -290,42 +201,35 @@ void addFlashcardRetentionOptions(QComboBox &combo, const Metadata &metadata) {
     }
 }
 
-void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient, const std::optional<int> nodeId) {
+void showFlashcardCreateDialog(QWidget *parent, ApiClient &apiClient) {
     FlashcardDialog dialog(parent, apiClient);
     if (dialog.run() != QDialog::Accepted) return;
 
     const QString front = dialog.frontText();
     const QString back = dialog.backText();
     if (!front.isEmpty() && !back.isEmpty()) {
-        apiClient.createFlashcard(nodeId, front, back);
+        apiClient.createFlashcard(front, back);
     }
 }
 
 void showFlashcardEditDialog(QWidget *parent, ApiClient &apiClient, const Flashcard &flashcard) {
     FlashcardDialog dialog(parent, apiClient, &flashcard);
-    const int result = dialog.run();
-    const auto nodeId = flashcard.domainNodeId;
-    const auto selectedNodeId = result == QDialog::Accepted ? dialog.selectedDocumentNodeId() : nodeId;
+    dialog.run();
 
     const auto retentionClassId = dialog.selectedRetentionClass();
     if (retentionClassId && *retentionClassId != flashcard.retentionClassId) {
         apiClient.updateFlashcardField(
-            nodeId, flashcard.id, FlashcardField::RetentionClass, *retentionClassId, selectedNodeId);
+            flashcard.id, FlashcardField::RetentionClass, *retentionClassId);
     }
 
     const QString front = dialog.frontText();
     if (!front.isEmpty() && front != flashcard.front) {
-        apiClient.updateFlashcardField(nodeId, flashcard.id, FlashcardField::Front, front, selectedNodeId);
+        apiClient.updateFlashcardField(flashcard.id, FlashcardField::Front, front);
     }
 
     const QString back = dialog.backText();
     if (!back.isEmpty() && back != flashcard.back) {
-        apiClient.updateFlashcardField(nodeId, flashcard.id, FlashcardField::Back, back, selectedNodeId);
-    }
-
-    if (selectedNodeId != nodeId) {
-        const auto value = selectedNodeId ? QJsonValue(*selectedNodeId) : QJsonValue(QJsonValue::Null);
-        apiClient.updateFlashcardField(nodeId, flashcard.id, FlashcardField::DomainNode, value, selectedNodeId);
+        apiClient.updateFlashcardField(flashcard.id, FlashcardField::Back, back);
     }
 }
 
@@ -336,9 +240,10 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
     auto *outerLayout = new QHBoxLayout(this);
     outerLayout->setContentsMargins(0, 0, 0, 0);
     outerLayout->setSpacing(0);
-    outerLayout->addWidget(createQueuePanel());
     screens = new QStackedWidget(this);
     outerLayout->addWidget(screens, 1);
+    queuePanel = createQueuePanel();
+    outerLayout->addWidget(queuePanel);
 
     startScreen = createStartScreen();
     sessionScreen = createSessionScreen();
@@ -382,6 +287,10 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
     });
 
     reloadFlashcards();
+}
+
+void LearningView::setQueueExpanded(const bool expanded) {
+    queuePanel->setVisible(expanded);
 }
 
 QWidget *LearningView::createQueuePanel() {
@@ -619,7 +528,7 @@ QWidget *LearningView::createSessionScreen() {
 }
 
 void LearningView::openCreateFlashcardDialog() {
-    showFlashcardCreateDialog(this, apiClient, std::nullopt);
+    showFlashcardCreateDialog(this, apiClient);
 }
 
 void LearningView::reloadFlashcards() {
