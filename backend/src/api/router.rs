@@ -512,6 +512,8 @@ pub fn create_router(pool: PgPool) -> Router {
         .route("/metadata", get(metadata_handler::get_metadata))
         .route("/tags", get(tag_handler::list).post(tag_handler::create))
         .route("/tags/{id}", put(tag_handler::update))
+        .route("/tag-groups", post(tag_handler::create_group))
+        .route("/tag-groups/{id}", put(tag_handler::update_group))
         .route(
             "/persons",
             get(person_handler::list).post(person_handler::create),

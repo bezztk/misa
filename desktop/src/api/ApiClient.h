@@ -193,6 +193,7 @@ public:
     void deleteContext(int id);
     void getTagCatalog(QObject &context, std::function<void(std::optional<TagCatalog>)> finished);
     void saveTag(const TagListItem &tag, QObject &context, LoadFinished finished);
+    void saveTagGroup(const TagGroupListItem &group, QObject &context, LoadFinished finished);
     void createGoal(int contextId, const QString &name, const QString &description, const QDate &deadline);
     void updateGoal(int id, const QString &name, const QString &description, const QDate &deadline);
     void setGoalCompleted(int id, bool completed);
@@ -477,6 +478,8 @@ private:
     void sendFileChange(const QUrl &url, const QByteArray &method, const QJsonObject &body,
                         QObject &context, LoadFinished finished);
     void finishFileChange(QNetworkReply *reply, QObject &context, LoadFinished finished);
+    void saveTagCatalogEntry(const QString &resource, int id, const QJsonObject &body,
+                             QObject &context, LoadFinished finished);
     void uploadLocalFile(QNetworkRequest request, const QByteArray &method, const QString &localFile,
                          QObject &context, LoadFinished finished);
     void downloadLocalFile(const QUrl &url, const QString &localFile, LoadFinished finished = {});

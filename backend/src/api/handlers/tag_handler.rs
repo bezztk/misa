@@ -1,6 +1,6 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
-use crate::models::tag::{SaveTagRequest, TagCatalog};
+use crate::models::tag::{SaveTagGroupRequest, SaveTagRequest, TagCatalog};
 use crate::repositories::tag_repository::{self as repository, SaveTagError};
 use axum::Json;
 use axum::extract::{Path, State};
@@ -35,6 +35,35 @@ pub async fn update(
     }
 
     repository::save(&pool, Some(id), &payload)
+        .await
+        .map_err(save_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn create_group(
+    State(pool): State<PgPool>,
+    Json(payload): Json<SaveTagGroupRequest>,
+) -> ApiResult<(StatusCode, Json<IdResponse>)> {
+    if payload.name.trim().is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+
+    let id = repository::save_group(&pool, None, &payload)
+        .await
+        .map_err(save_error)?;
+    Ok((StatusCode::CREATED, Json(IdResponse { id })))
+}
+
+pub async fn update_group(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(payload): Json<SaveTagGroupRequest>,
+) -> ApiResult<StatusCode> {
+    if payload.name.trim().is_empty() {
+        return Err(ApiError::BadRequest);
+    }
+
+    repository::save_group(&pool, Some(id), &payload)
         .await
         .map_err(save_error)?;
     Ok(StatusCode::NO_CONTENT)

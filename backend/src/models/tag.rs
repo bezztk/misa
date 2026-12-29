@@ -46,6 +46,14 @@ pub struct TagListItem {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
+pub struct TagGroupListItem {
+    pub id: i32,
+    pub name: String,
+    pub allow_multiple: bool,
+    pub entity_type_ids: Vec<i32>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
 pub struct TagTypeOption {
     pub id: i32,
     pub name: String,
@@ -55,11 +63,20 @@ pub struct TagTypeOption {
 pub struct TagCatalog {
     pub entity_types: Vec<TagTypeOption>,
     pub tags: Vec<TagListItem>,
+    pub groups: Vec<TagGroupListItem>,
 }
 
 #[derive(Deserialize)]
 pub struct SaveTagRequest {
     pub name: String,
     pub parent_id: Option<i32>,
+    pub tag_group_id: Option<i32>,
+    pub entity_type_ids: Vec<i32>,
+}
+
+#[derive(Deserialize)]
+pub struct SaveTagGroupRequest {
+    pub name: String,
+    pub allow_multiple: bool,
     pub entity_type_ids: Vec<i32>,
 }

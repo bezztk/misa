@@ -1,4 +1,4 @@
-use crate::models::tag::{SaveTagRequest, TagCatalog, TagListItem};
+use crate::models::tag::{SaveTagGroupRequest, SaveTagRequest, TagCatalog, TagListItem};
 use sqlx::{PgConnection, PgPool};
 
 pub enum SaveTagError {
@@ -14,17 +14,33 @@ impl From<sqlx::Error> for SaveTagError {
 }
 
 pub async fn list(pool: &PgPool) -> Result<TagCatalog, sqlx::Error> {
-    let entity_types = sqlx::query_as("SELECT id, name FROM entity_types ORDER BY id")
-        .fetch_all(pool)
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *transaction)
         .await?;
-    let tags = load_tags(pool).await?;
+    let entity_types = sqlx::query_as("SELECT id, name FROM entity_types ORDER BY id")
+        .fetch_all(&mut *transaction)
+        .await?;
+    let groups = sqlx::query_as(
+        "SELECT tag_group.id, tag_group.name, tag_group.allow_multiple, ARRAY(
+             SELECT entity_type_id FROM tag_group_entity_types
+             WHERE tag_group_id = tag_group.id ORDER BY entity_type_id
+         ) AS entity_type_ids
+         FROM tag_groups tag_group ORDER BY tag_group.id",
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    let tags = load_tags(&mut *transaction).await?;
+    transaction.commit().await?;
 
-    Ok(TagCatalog { entity_types, tags })
+    Ok(TagCatalog {
+        entity_types,
+        tags,
+        groups,
+    })
 }
 
-async fn load_tags<'e>(
-    executor: impl sqlx::Executor<'e, Database = sqlx::Postgres>,
-) -> Result<Vec<TagListItem>, sqlx::Error> {
+async fn load_tags(connection: &mut PgConnection) -> Result<Vec<TagListItem>, sqlx::Error> {
     sqlx::query_as(
         "WITH RECURSIVE tag_tree AS (
              SELECT tag.id, tag.name, tag.parent_id, tag.tag_group_id,
@@ -43,7 +59,7 @@ async fn load_tags<'e>(
          )
          SELECT id, name, parent_id, tag_group_id, entity_type_ids FROM tag_tree ORDER BY id",
     )
-    .fetch_all(executor)
+    .fetch_all(connection)
     .await
 }
 
@@ -52,34 +68,36 @@ pub async fn save(
     id: Option<i32>,
     request: &SaveTagRequest,
 ) -> Result<i32, SaveTagError> {
-    let mut transaction = pool.begin().await?;
-    // Keep parent checks and scope changes consistent across concurrent tag saves.
-    sqlx::query("LOCK TABLE tags IN SHARE ROW EXCLUSIVE MODE")
-        .execute(&mut *transaction)
-        .await?;
+    if request.parent_id.is_some() && request.tag_group_id.is_some() {
+        return Err(SaveTagError::InvalidParent);
+    }
 
-    if let Some(parent_id) = request.parent_id {
-        let tags = load_tags(&mut *transaction).await?;
-        validate_parent(&tags, id, parent_id, &request.entity_type_ids)?;
+    let mut transaction = pool.begin().await?;
+    lock_tag_writes(&mut transaction).await?;
+
+    if request.parent_id.is_some() || request.tag_group_id.is_some() {
+        validate_parent(&mut transaction, id, request).await?;
     }
 
     let name = request.name.trim();
-    let (tag_id, group_id): (i32, Option<i32>) = if let Some(id) = id {
-        sqlx::query_as(
-            "UPDATE tags SET name = $2, parent_id = $3 WHERE id = $1 RETURNING id, tag_group_id",
+    let tag_id: i32 = if let Some(id) = id {
+        sqlx::query_scalar(
+            "UPDATE tags SET name = $2, parent_id = $3, tag_group_id = $4 WHERE id = $1 RETURNING id",
         )
         .bind(id)
         .bind(name)
         .bind(request.parent_id)
+        .bind(request.tag_group_id)
         .fetch_optional(&mut *transaction)
         .await?
         .ok_or(SaveTagError::NotFound)?
     } else {
-        sqlx::query_as(
-            "INSERT INTO tags (name, parent_id) VALUES ($1, $2) RETURNING id, tag_group_id",
+        sqlx::query_scalar(
+            "INSERT INTO tags (name, parent_id, tag_group_id) VALUES ($1, $2, $3) RETURNING id",
         )
         .bind(name)
         .bind(request.parent_id)
+        .bind(request.tag_group_id)
         .fetch_one(&mut *transaction)
         .await?
     };
@@ -90,37 +108,109 @@ pub async fn save(
             .execute(&mut *transaction)
             .await?;
     }
-    if request.parent_id.is_none() && group_id.is_none() {
+    if request.parent_id.is_none() && request.tag_group_id.is_none() {
         insert_entity_types(&mut transaction, tag_id, &request.entity_type_ids).await?;
     }
     transaction.commit().await?;
     Ok(tag_id)
 }
 
-fn validate_parent(
-    tags: &[TagListItem],
+async fn validate_parent(
+    connection: &mut PgConnection,
     id: Option<i32>,
-    parent_id: i32,
-    requested_types: &[i32],
+    request: &SaveTagRequest,
 ) -> Result<(), SaveTagError> {
+    let tags = load_tags(&mut *connection).await?;
     let find_tag = |id| tags.iter().find(|tag| tag.id == id);
-    let parent = find_tag(parent_id).ok_or(SaveTagError::InvalidParent)?;
     let types = id
         .and_then(find_tag)
         .filter(|tag| tag.parent_id.is_some() || tag.tag_group_id.is_some())
-        .map_or(requested_types, |tag| tag.entity_type_ids.as_slice());
+        .map_or(request.entity_type_ids.as_slice(), |tag| {
+            tag.entity_type_ids.as_slice()
+        });
 
-    if !types.iter().all(|id| parent.entity_type_ids.contains(id)) {
+    let parent_types = if let Some(parent_id) = request.parent_id {
+        let parent = find_tag(parent_id).ok_or(SaveTagError::InvalidParent)?;
+        let mut ancestor = Some(parent);
+        while let Some(tag) = ancestor {
+            if Some(tag.id) == id {
+                return Err(SaveTagError::InvalidParent);
+            }
+            ancestor = tag.parent_id.and_then(find_tag);
+        }
+        parent.entity_type_ids.clone()
+    } else {
+        sqlx::query_scalar(
+            "SELECT COALESCE(
+                 (SELECT array_agg(entity_type_id) FROM tag_group_entity_types WHERE tag_group_id = tag_group.id),
+                 ARRAY(SELECT id FROM entity_types)
+             ) FROM tag_groups tag_group WHERE tag_group.id = $1",
+        )
+        .bind(request.tag_group_id)
+        .fetch_optional(connection)
+        .await?
+        .ok_or(SaveTagError::InvalidParent)?
+    };
+
+    if !types.iter().all(|id| parent_types.contains(id)) {
         return Err(SaveTagError::InvalidParent);
     }
+    Ok(())
+}
 
-    let mut ancestor = Some(parent);
-    while let Some(tag) = ancestor {
-        if Some(tag.id) == id {
-            return Err(SaveTagError::InvalidParent);
-        }
-        ancestor = tag.parent_id.and_then(find_tag);
+pub async fn save_group(
+    pool: &PgPool,
+    id: Option<i32>,
+    request: &SaveTagGroupRequest,
+) -> Result<i32, SaveTagError> {
+    let mut transaction = pool.begin().await?;
+    lock_tag_writes(&mut transaction).await?;
+
+    let name = request.name.trim();
+    let group_id: i32 = if let Some(id) = id {
+        sqlx::query_scalar(
+            "UPDATE tag_groups SET name = $2, allow_multiple = $3 WHERE id = $1 RETURNING id",
+        )
+        .bind(id)
+        .bind(name)
+        .bind(request.allow_multiple)
+        .fetch_optional(&mut *transaction)
+        .await?
+        .ok_or(SaveTagError::NotFound)?
+    } else {
+        sqlx::query_scalar(
+            "INSERT INTO tag_groups (name, allow_multiple) VALUES ($1, $2) RETURNING id",
+        )
+        .bind(name)
+        .bind(request.allow_multiple)
+        .fetch_one(&mut *transaction)
+        .await?
+    };
+
+    if id.is_some() {
+        sqlx::query("DELETE FROM tag_group_entity_types WHERE tag_group_id = $1")
+            .bind(group_id)
+            .execute(&mut *transaction)
+            .await?;
     }
+    sqlx::query(
+        "INSERT INTO tag_group_entity_types (tag_group_id, entity_type_id)
+         SELECT $1, entity_type_id FROM unnest($2::integer[]) AS selected(entity_type_id)
+         ON CONFLICT (tag_group_id, entity_type_id) DO NOTHING",
+    )
+    .bind(group_id)
+    .bind(&request.entity_type_ids[..])
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(group_id)
+}
+
+async fn lock_tag_writes(connection: &mut PgConnection) -> Result<(), sqlx::Error> {
+    // Keep parent checks and scope changes consistent across tag and group saves.
+    sqlx::query("LOCK TABLE tags IN SHARE ROW EXCLUSIVE MODE")
+        .execute(connection)
+        .await?;
     Ok(())
 }
 

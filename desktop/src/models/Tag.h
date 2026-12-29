@@ -17,7 +17,15 @@ struct TagListItem {
     std::vector<int> entityTypeIds;
 };
 
+struct TagGroupListItem {
+    int id = 0;
+    QString name;
+    bool allowMultiple = true;
+    std::vector<int> entityTypeIds;
+};
+
 struct TagCatalog {
     std::vector<TagTypeOption> entityTypes;
     std::vector<TagListItem> tags;
+    std::vector<TagGroupListItem> groups;
 };

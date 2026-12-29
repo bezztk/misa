@@ -6,6 +6,25 @@
 
 #include <utility>
 
+namespace {
+std::vector<int> parseTypeIds(const QJsonObject &item) {
+    std::vector<int> ids;
+    const auto values = item.value("entity_type_ids").toArray();
+    for (const auto &id : values) {
+        ids.push_back(id.toInt());
+    }
+    return ids;
+}
+
+QJsonArray typeIdsJson(const std::vector<int> &ids) {
+    QJsonArray values;
+    for (const int id : ids) {
+        values.append(id);
+    }
+    return values;
+}
+}
+
 void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional<TagCatalog>)> finished) {
     auto *reply = getData("/tags", true);
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
@@ -19,7 +38,8 @@ void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional
         const auto catalogJson = response.object();
         const auto types = catalogJson.value("entity_types");
         const auto tags = catalogJson.value("tags");
-        if (!types.isArray() || !tags.isArray()) {
+        const auto groups = catalogJson.value("groups");
+        if (!types.isArray() || !tags.isArray() || !groups.isArray()) {
             finished(std::nullopt);
             return;
         }
@@ -33,37 +53,53 @@ void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional
         const auto tagItems = tags.toArray();
         for (const auto &value : tagItems) {
             const auto item = value.toObject();
-            TagListItem tag{
+            catalog.tags.push_back({
                 .id = item.value("id").toInt(),
                 .name = item.value("name").toString(),
                 .parentId = item.value("parent_id").toInt(),
                 .tagGroupId = item.value("tag_group_id").toInt(),
-                .entityTypeIds = {}
-            };
-            const auto entityTypeIds = item.value("entity_type_ids").toArray();
-            for (const auto &id : entityTypeIds) {
-                tag.entityTypeIds.push_back(id.toInt());
-            }
-            catalog.tags.push_back(std::move(tag));
+                .entityTypeIds = parseTypeIds(item)
+            });
+        }
+        const auto groupItems = groups.toArray();
+        for (const auto &value : groupItems) {
+            const auto item = value.toObject();
+            catalog.groups.push_back({
+                .id = item.value("id").toInt(),
+                .name = item.value("name").toString(),
+                .allowMultiple = item.value("allow_multiple").toBool(),
+                .entityTypeIds = parseTypeIds(item)
+            });
         }
         finished(std::move(catalog));
     });
 }
 
 void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished finished) {
-    const auto path = tag.id ? QStringLiteral("/tags/%1").arg(tag.id) : QStringLiteral("/tags");
-    QJsonArray entityTypeIds;
-    for (const int id : tag.entityTypeIds) {
-        entityTypeIds.append(id);
-    }
     const QJsonObject body{
         {"name", tag.name},
         {"parent_id", tag.parentId ? QJsonValue(tag.parentId) : QJsonValue(QJsonValue::Null)},
-        {"entity_type_ids", entityTypeIds}
+        {"tag_group_id", tag.tagGroupId ? QJsonValue(tag.tagGroupId) : QJsonValue(QJsonValue::Null)},
+        {"entity_type_ids", typeIdsJson(tag.entityTypeIds)}
     };
+    saveTagCatalogEntry("/tags", tag.id, body, context, std::move(finished));
+}
+
+void ApiClient::saveTagGroup(const TagGroupListItem &group, QObject &context, LoadFinished finished) {
+    const QJsonObject body{
+        {"name", group.name},
+        {"allow_multiple", group.allowMultiple},
+        {"entity_type_ids", typeIdsJson(group.entityTypeIds)}
+    };
+    saveTagCatalogEntry("/tag-groups", group.id, body, context, std::move(finished));
+}
+
+void ApiClient::saveTagCatalogEntry(const QString &resource, const int id, const QJsonObject &body,
+                                    QObject &context, LoadFinished finished) {
+    const auto path = id ? QStringLiteral("%1/%2").arg(resource).arg(id) : resource;
     QNetworkRequest request(buildUrl(path));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);
-    finishFileChange(manager.sendCustomRequest(request, tag.id ? "PUT" : "POST", QJsonDocument(body).toJson()),
+    finishFileChange(manager.sendCustomRequest(request, id ? "PUT" : "POST", QJsonDocument(body).toJson()),
                      context, std::move(finished));
 }
