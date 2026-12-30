@@ -126,16 +126,21 @@ void ViewTemplate::addToolbarAction(const ToolbarAction &action) {
     addToolbarAction(*item);
 }
 
-void ViewTemplate::addViewSelector(QStackedWidget &pages, std::initializer_list<ViewOption> options) {
+QComboBox &ViewTemplate::addViewSelector(std::initializer_list<ViewOption> options) {
     auto &layout = ensureToolbar();
     viewSelector = new ViewSelector(layout.parentWidget());
     for (const auto &option : options) {
         viewSelector->addItem(option.icon, option.label);
     }
-    viewSelector->setCurrentIndex(pages.currentIndex());
-    connect(viewSelector, &QComboBox::currentIndexChanged, &pages, &QStackedWidget::setCurrentIndex);
-    connect(&pages, &QStackedWidget::currentChanged, viewSelector, &QComboBox::setCurrentIndex);
     layout.insertWidget(sidebar.button ? 1 : 0, viewSelector);
+    return *viewSelector;
+}
+
+void ViewTemplate::addViewSelector(QStackedWidget &pages, std::initializer_list<ViewOption> options) {
+    auto &selector = addViewSelector(options);
+    selector.setCurrentIndex(pages.currentIndex());
+    connect(&selector, &QComboBox::currentIndexChanged, &pages, &QStackedWidget::setCurrentIndex);
+    connect(&pages, &QStackedWidget::currentChanged, &selector, &QComboBox::setCurrentIndex);
 }
 
 WorkspaceSplitter &ViewTemplate::ensureContentSplitter() {

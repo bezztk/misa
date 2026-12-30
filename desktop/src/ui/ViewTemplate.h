@@ -48,6 +48,7 @@ signals:
     void detailPanelToggled(bool expanded);
 
 protected:
+    QComboBox &addViewSelector(std::initializer_list<ViewOption> options);
     void addToolbarAction(QAction &action);
     void addToolbarAction(const ToolbarAction &action);
     void clearSearch();

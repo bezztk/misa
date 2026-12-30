@@ -6,7 +6,6 @@
 
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
-#include "CollapsiblePanel.h"
 #include "DomainNodeLink.h"
 #include "LearningUi.h"
 #include "RoutineView.h"
@@ -14,7 +13,7 @@
 #include "TaskRatingBadges.h"
 
 #include <QAbstractButton>
-#include <QButtonGroup>
+#include <QComboBox>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -535,33 +534,40 @@ private:
 };
 
 CalendarView::CalendarView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client), dateLabel(new QLabel(this)),
-      viewButtons(new QButtonGroup(this)), pages(new QStackedWidget(this)),
+    : ViewTemplate({}, {}, parent), apiClient(client), dateLabel(new QLabel(this)),
+      pages(new QStackedWidget(this)),
       monthScroll(new QScrollArea(pages)), routineDetails(new QScrollArea(this)) {
+    modeSelector = &addViewSelector({{"Tag", {}}, {"Woche", {}}, {"Monat", {}}});
+    addToolbarAction({"Routinen verwalten", [this] {
+        showRoutineManagementDialog(this, apiClient);
+    }, Icons::get(Icons::Routine)});
+
     constexpr int headerButtonHeight = 32;
     const int horizontalInset = Theme::metric("spaceMd");
     const int verticalInset = Theme::metric("spaceSm");
 
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, horizontalInset, 0);
-    layout->setSpacing(0);
+    auto *content = new QWidget(this);
+    auto *contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+    contentLayout->setSpacing(0);
 
     auto *header = new QHBoxLayout;
-    header->setContentsMargins(horizontalInset, verticalInset, 0, verticalInset);
+    header->setContentsMargins(horizontalInset, verticalInset, horizontalInset, verticalInset);
     header->setSpacing(Theme::metric("spaceXs"));
     dateLabel->setStyleSheet(Theme::style(Theme::calendarDateLabel));
     dateLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    dateLabel->setWordWrap(true);
     header->addWidget(dateLabel, 1);
 
-    auto *previous = new QToolButton(this);
+    auto *previous = new QToolButton(content);
     previous->setArrowType(Qt::LeftArrow);
-    previous->setAccessibleName("Zurück");
+    previous->setAccessibleName("Vorheriger Zeitraum");
     previous->setToolTip(previous->accessibleName());
-    auto *next = new QToolButton(this);
+    auto *next = new QToolButton(content);
     next->setArrowType(Qt::RightArrow);
-    next->setAccessibleName("Weiter");
+    next->setAccessibleName("Nächster Zeitraum");
     next->setToolTip(next->accessibleName());
-    auto *todayButton = new QToolButton(this);
+    auto *todayButton = new QToolButton(content);
     todayButton->setText("Heute");
 
     for (auto *button : {previous, todayButton, next}) {
@@ -569,36 +575,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         button->setStyleSheet(Theme::style(Theme::calendarToolButton));
         header->addWidget(button);
     }
-    header->addSpacing(Theme::metric("spaceSm"));
-    auto *viewModeLayout = new QHBoxLayout;
-    viewModeLayout->setSpacing(0);
-    const std::array modeNames{"Tag", "Woche", "Monat"};
-    for (int index = 0; index < static_cast<int>(modeNames.size()); ++index) {
-        auto *button = new QToolButton(this);
-        button->setText(modeNames[index]);
-        button->setCheckable(true);
-        button->setMinimumHeight(headerButtonHeight);
-        button->setProperty("joinedToNext", index + 1 < static_cast<int>(modeNames.size()));
-        button->setStyleSheet(Theme::style(Theme::calendarToolButton));
-        viewButtons->addButton(button, index);
-        viewModeLayout->addWidget(button);
-    }
-    header->addLayout(viewModeLayout);
-    auto *manageRoutines = new QToolButton(this);
-    manageRoutines->setText("Routinen verwalten");
-    manageRoutines->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    manageRoutines->setIcon(Icons::get(Icons::Routine));
-    manageRoutines->setIconSize(Theme::iconSize("iconStandard"));
-    manageRoutines->setMinimumHeight(headerButtonHeight);
-    manageRoutines->setStyleSheet(Theme::style(Theme::calendarToolButton));
-    header->addWidget(manageRoutines);
-    auto *detailsButton = new QToolButton(this);
-    detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    detailsButton->setIconSize(Theme::iconSize("iconStandard"));
-    detailsButton->setMinimumHeight(headerButtonHeight);
-    detailsButton->setStyleSheet(Theme::style(Theme::calendarToolButton));
-    header->addWidget(detailsButton);
-    layout->addLayout(header);
+    contentLayout->addLayout(header);
 
     auto *timeScroll = new QScrollArea(pages);
     for (auto *scroll : {timeScroll, monthScroll}) {
@@ -608,42 +585,24 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     }
     grid = new TimeGrid(*this, *timeScroll);
     timeScroll->setWidget(grid);
-    auto *body = new QHBoxLayout;
-    body->setSpacing(0);
-    body->addWidget(pages, 1);
-    routineDetails->setObjectName("calendarRoutineDetails");
-    routineDetails->setFrameShape(QFrame::NoFrame);
-    routineDetails->setStyleSheet(Theme::style(R"(
-        QScrollArea#calendarRoutineDetails { border-left: ${borderWidth}px solid ${borderSubtle}; }
-    )"));
-    routineDetails->setWidgetResizable(true);
-    routineDetails->setFixedWidth(280);
-    auto *detailsContent = new QWidget(this);
-    auto *detailsLayout = new QHBoxLayout(detailsContent);
-    detailsLayout->setContentsMargins(Theme::metric("spaceSm"), 0, 0, 0);
-    detailsLayout->addWidget(routineDetails);
-    auto *detailsPanel = new CollapsiblePanel(*detailsContent, *detailsButton, {
-        .side = CollapsiblePanel::Side::Right,
-        .openLabel = "Details einblenden",
-        .closeLabel = "Details ausblenden",
-    }, this);
-    body->addWidget(detailsPanel);
-    layout->addLayout(body, 1);
+    contentLayout->addWidget(pages, 1);
+    addContentWidget(content);
 
-    connect(manageRoutines, &QToolButton::clicked, this, [this] {
-        showRoutineManagementDialog(this, apiClient);
-    });
-    connect(detailsPanel, &CollapsiblePanel::expandedChanged, this, [this](const bool shown) {
-        if (shown) renderRoutineDetails();
-    });
+    routineDetails->setAccessibleName("Ungeplante Routinen");
+    routineDetails->setFrameShape(QFrame::NoFrame);
+    routineDetails->setWidgetResizable(true);
+    routineDetails->setMinimumWidth(280);
+    addDetailPanel(routineDetails);
+
+    connect(this, &ViewTemplate::detailPanelToggled, this, &CalendarView::renderRoutineDetails);
 
     connect(previous, &QToolButton::clicked, this, [this] { navigate(-1); });
     connect(next, &QToolButton::clicked, this, [this] { navigate(1); });
     connect(todayButton, &QToolButton::clicked, this, [this] {
         showDate(QDate::currentDate(), viewMode);
     });
-    connect(viewButtons, &QButtonGroup::idClicked, this, [this](const int id) {
-        showDate(selectedDate, static_cast<ViewMode>(id));
+    connect(modeSelector, &QComboBox::activated, this, [this](const int index) {
+        showDate(selectedDate, static_cast<ViewMode>(index));
     });
 
     showDate(today, ViewMode::Day);
@@ -735,7 +694,7 @@ void CalendarView::showDate(const QDate date, const ViewMode mode, const std::op
     highlightedEntryId = entryId;
     selectedDate = date;
     viewMode = mode;
-    viewButtons->button(static_cast<int>(mode))->setChecked(true);
+    modeSelector->setCurrentIndex(static_cast<int>(mode));
     renderCalendar();
     renderRoutineDetails();
     if (mode == ViewMode::Month) {
@@ -778,7 +737,7 @@ void CalendarView::renderCalendar() {
 }
 
 void CalendarView::renderRoutineDetails() {
-    if (!routineDetails->isVisibleTo(this)) {
+    if (!isDetailPanelExpanded()) {
         return;
     }
 
@@ -997,7 +956,7 @@ void CalendarView::refresh() {
 }
 
 void CalendarView::showEvent(QShowEvent *event) {
-    QWidget::showEvent(event);
+    ViewTemplate::showEvent(event);
     if (!WorkspaceManager::isTransferringView(this)) {
         apiClient.getFlashcardSessions();
     }

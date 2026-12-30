@@ -1,25 +1,24 @@
 #ifndef DESKTOP_CALENDARVIEW_H
 #define DESKTOP_CALENDARVIEW_H
 
+#include "ViewTemplate.h"
 #include "../models/CalendarEntry.h"
 #include "../models/Context.h"
 #include "../models/Task.h"
 
 #include <QDate>
 #include <QHash>
-#include <QWidget>
 
 #include <vector>
 
 class ApiClient;
-class QButtonGroup;
 class QLabel;
 class QPoint;
 class QScrollArea;
 class QShowEvent;
 class QStackedWidget;
 
-class CalendarView final : public QWidget {
+class CalendarView final : public ViewTemplate {
     Q_OBJECT
 
 public:
@@ -62,7 +61,7 @@ private:
     QHash<int, QString> flexiblePeriods;
     std::vector<Context> contexts;
     QLabel *dateLabel;
-    QButtonGroup *viewButtons;
+    QComboBox *modeSelector;
     QStackedWidget *pages;
     TimeGrid *grid;
     QScrollArea *monthScroll;
