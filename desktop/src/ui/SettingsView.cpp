@@ -4,8 +4,8 @@
 #include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 #include "FlowLayout.h"
+#include "ListUi.h"
 #include "Theme.h"
-#include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
 
 #include <QAction>
@@ -18,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
@@ -133,35 +134,42 @@ bool acceptEditor(QDialog &dialog, QLineEdit &name, const bool editing) {
 }
 
 SettingsView::SettingsView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), tagPanes(new WorkspaceSplitter(Qt::Horizontal, this)),
-      overview(new QScrollArea(tagPanes)), detail(new QScrollArea(tagPanes)),
-      createButton(new QPushButton("Tag erstellen", this)),
-      newGroupButton(new QPushButton("Gruppe erstellen", this)),
+    : ViewTemplate({}, {}, parent), apiClient(apiClient),
+      overview(new QScrollArea(this)), detail(new QScrollArea(this)),
+      createTagAction(new QAction(Icons::get(Icons::Add), "Tag erstellen", this)),
+      createGroupAction(new QAction(Icons::get(Icons::Add), "Gruppe erstellen", this)),
       retryButton(new QPushButton("Erneut laden", this)),
       status(new QLabel(this)) {
-    auto *layout = new QVBoxLayout(this);
-    const int margin = Theme::metric("spaceLg");
-    layout->setContentsMargins(margin, margin, margin, margin);
-    auto *actions = new QHBoxLayout;
-    actions->addWidget(createButton);
-    actions->addWidget(newGroupButton);
-    actions->addStretch();
-    layout->addLayout(actions);
-    layout->addWidget(status);
-    layout->addWidget(retryButton, 0, Qt::AlignLeft);
+    auto *navigation = new QListWidget(this);
+    prepareNavigationList(*navigation);
+    navigation->setAccessibleName("Einstellungsbereiche");
+    navigation->addItem("Tag-Verwaltung");
+    navigation->setCurrentRow(0);
+    addSidebar(navigation);
+
+    addToolbarAction(*createTagAction);
+    addToolbarAction(*createGroupAction);
+    connect(createTagAction, &QAction::triggered, this, [this] { editTag({}); });
+    connect(createGroupAction, &QAction::triggered, this, [this] { editTagGroup({}); });
+
     for (auto *pane : {overview, detail}) {
         pane->setFrameShape(QFrame::NoFrame);
         pane->setWidgetResizable(true);
         pane->setStyleSheet(Theme::style(Theme::transparentScrollArea));
-        tagPanes->addWidget(pane);
     }
     overview->setAccessibleName("Tag-Übersicht");
     detail->setAccessibleName("Tag-Hierarchie");
-    detail->hide();
-    layout->addWidget(tagPanes, 1);
 
-    connect(createButton, &QPushButton::clicked, this, [this] { editTag({}); });
-    connect(newGroupButton, &QPushButton::clicked, this, [this] { editTagGroup({}); });
+    auto *catalogPage = new QWidget(this);
+    auto *layout = new QVBoxLayout(catalogPage);
+    const int margin = Theme::metric("spaceLg");
+    layout->setContentsMargins(margin, margin, margin, margin);
+    layout->addWidget(status);
+    layout->addWidget(retryButton, 0, Qt::AlignLeft);
+    layout->addWidget(overview, 1);
+    addContentWidget(catalogPage);
+    addDetailPanel(detail, 33);
+
     connect(retryButton, &QPushButton::clicked, this, &SettingsView::loadTags);
     loadTags();
 }
@@ -195,9 +203,11 @@ void SettingsView::loadTags() {
 }
 
 void SettingsView::setCatalogEnabled(const bool enabled) {
-    createButton->setEnabled(enabled);
-    newGroupButton->setEnabled(enabled);
-    tagPanes->setEnabled(enabled);
+    createTagAction->setEnabled(enabled);
+    createGroupAction->setEnabled(enabled);
+    overview->setEnabled(enabled);
+    detail->setEnabled(enabled);
+    setDetailPanelEnabled(enabled && detailRoot != TagParent{});
 }
 
 void SettingsView::finishSave(const bool saved, const QString &failureMessage) {
@@ -248,7 +258,7 @@ void SettingsView::showTagSections() {
             row->addWidget(button);
             if (tagsByParent.contains(tag->id)) {
                 connect(button, &QPushButton::clicked, this, [this, parent = TagParent{.tagId = tag->id}] {
-                    setTagDetails(detailRoot == parent ? TagParent{} : parent);
+                    setTagDetails(detailRoot == parent && !detail->isHidden() ? TagParent{} : parent);
                 });
             }
         }
@@ -268,12 +278,14 @@ void SettingsView::showTagSections() {
 }
 
 void SettingsView::setTagDetails(const TagParent root) {
-    if (detailRoot == root) {
-        return;
+    if (detailRoot != root) {
+        detailRoot = root;
+        expandedTags.clear();
+        showTagDetails();
     }
-    detailRoot = root;
-    expandedTags.clear();
-    showTagDetails();
+    const bool hasDetails = detailRoot != TagParent{};
+    setDetailPanelEnabled(hasDetails);
+    setDetailPanelExpanded(hasDetails);
 }
 
 void SettingsView::showTagDetails() {
@@ -284,13 +296,14 @@ void SettingsView::showTagDetails() {
     if (group == catalog.groups.end() && (tag == catalog.tags.end() || !tagsByParent.contains(detailRoot.tagId))) {
         detailRoot = {};
         expandedTags.clear();
-        detail->hide();
+        setDetailPanelExpanded(false);
         return;
     }
 
     auto *content = new QWidget;
     auto *rows = new QVBoxLayout(content);
-    rows->setContentsMargins(Theme::metric("spaceMd"), 0, 0, 0);
+    const int margin = Theme::metric("spaceLg");
+    rows->setContentsMargins(Theme::metric("spaceMd"), margin, margin, margin);
     rows->setSpacing(Theme::metric("spaceXs"));
 
     auto *children = new QVBoxLayout;
@@ -328,11 +341,6 @@ void SettingsView::showTagDetails() {
     rows->addStretch();
 
     detail->setWidget(content);
-    if (detail->isHidden()) {
-        detail->show();
-        const int detailWidth = tagPanes->width() / 3;
-        tagPanes->setSizes({tagPanes->width() - detailWidth, detailWidth});
-    }
 }
 
 void SettingsView::addTagChildren(const std::vector<const TagListItem *> &children, QVBoxLayout &rows) {

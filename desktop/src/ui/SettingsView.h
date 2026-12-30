@@ -1,10 +1,10 @@
 #pragma once
 
 #include "../models/Tag.h"
+#include "ViewTemplate.h"
 
 #include <QHash>
 #include <QSet>
-#include <QWidget>
 
 #include <vector>
 
@@ -13,9 +13,8 @@ class QLabel;
 class QPushButton;
 class QScrollArea;
 class QVBoxLayout;
-class WorkspaceSplitter;
 
-class SettingsView final : public QWidget {
+class SettingsView final : public ViewTemplate {
 public:
     explicit SettingsView(ApiClient &apiClient, QWidget *parent = nullptr);
 
@@ -42,11 +41,10 @@ private:
     void editTagGroup(TagGroupListItem group);
 
     ApiClient &apiClient;
-    WorkspaceSplitter *tagPanes;
     QScrollArea *overview;
     QScrollArea *detail;
-    QPushButton *createButton;
-    QPushButton *newGroupButton;
+    QAction *createTagAction;
+    QAction *createGroupAction;
     QPushButton *retryButton;
     QLabel *status;
     TagCatalog catalog;
