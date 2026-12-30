@@ -6,6 +6,10 @@
 class QSplitter;
 class QToolButton;
 
+namespace Icons {
+struct Resource;
+}
+
 class CollapsiblePanel final : public QFrame {
     Q_OBJECT
 
@@ -16,6 +20,8 @@ public:
         Side side;
         QString openLabel;
         QString closeLabel;
+        const Icons::Resource *openIcon = nullptr;
+        const Icons::Resource *closeIcon = nullptr;
         int expandedWidth = 0;
         int collapsedWidth = 0; // Zero hides the panel.
         int initialWidthPercent = 0;

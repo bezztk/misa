@@ -62,10 +62,11 @@ void CollapsiblePanel::setAvailable(const bool available) {
 
 void CollapsiblePanel::updateToggle() {
     const bool expanded = toggle.isChecked();
-    const auto &icon = options.side == Side::Left
+    const auto &defaultIcon = options.side == Side::Left
         ? (expanded ? Icons::PanelLeftClose : Icons::PanelLeftOpen)
         : (expanded ? Icons::PanelRightClose : Icons::PanelRightOpen);
-    toggle.setIcon(Icons::get(icon, Theme::color("textSecondary")));
+    const auto *customIcon = expanded ? options.closeIcon : options.openIcon;
+    toggle.setIcon(Icons::get(customIcon ? *customIcon : defaultIcon, Theme::color("textSecondary")));
     const QString &label = expanded ? options.closeLabel : options.openLabel;
     toggle.setToolTip(label);
     toggle.setAccessibleName(label);
