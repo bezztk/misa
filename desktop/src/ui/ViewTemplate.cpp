@@ -10,56 +10,24 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QSizePolicy>
-#include <QStyleOptionToolButton>
-#include <QStylePainter>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
 
-class ToolbarActionsButton final : public QToolButton {
-public:
-    explicit ToolbarActionsButton(QWidget *parent) : QToolButton(parent) {
-        setObjectName("viewTemplateActions");
-        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-        setFocusPolicy(Qt::StrongFocus);
-        setCursor(Qt::PointingHandCursor);
-        setPopupMode(QToolButton::InstantPopup);
-    }
-
-    QSize sizeHint() const override {
-        ensurePolished();
-        const int padding = Theme::metric("spaceMd");
-        const int gap = Theme::metric("spaceSm");
-        return {2 * padding + fontMetrics().horizontalAdvance(text()) + gap + chevronSize,
-                Theme::metric("formFieldHeight")};
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override {
-        QStyleOptionToolButton option;
-        initStyleOption(&option);
-        option.features.setFlag(QStyleOptionToolButton::HasMenu, false);
-        option.text.clear();
-
-        QStylePainter painter(this);
-        painter.drawComplexControl(QStyle::CC_ToolButton, option);
-
-        const int padding = Theme::metric("spaceMd");
-        const int gap = Theme::metric("spaceSm");
-        const QRect label = rect().adjusted(padding, 0, -padding - gap - chevronSize, 0);
-        painter.drawItemText(label, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
-                             option.palette, isEnabled(), text(), QPalette::ButtonText);
-
-        const QRect chevronRect(width() - padding - chevronSize, (height() - chevronSize) / 2,
-                                chevronSize, chevronSize);
-        chevron.paint(&painter, chevronRect, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
-    }
-
-private:
-    const int chevronSize = Theme::metric("iconSmall");
-    const QIcon chevron = Icons::get(Icons::ChevronDown, Theme::color("textSecondary"));
-};
+QToolButton *addToolbarButton(QHBoxLayout &layout, const QIcon &icon, const QString &label) {
+    auto *button = new QToolButton(layout.parentWidget());
+    const int size = Theme::metric("compactFieldHeight");
+    button->setFixedSize(size, size);
+    button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    button->setIcon(icon);
+    button->setIconSize(Theme::iconSize("iconStandard"));
+    button->setToolTip(label);
+    button->setAccessibleName(label);
+    button->setFocusPolicy(Qt::StrongFocus);
+    layout.addWidget(button);
+    return button;
+}
 
 }
 
@@ -68,46 +36,49 @@ ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<Too
     viewLayout->setContentsMargins(0, 0, 0, 0);
     viewLayout->setSpacing(0);
 
-    const auto actionCount = actions.size();
-    if (searchLabel.isEmpty() && actionCount == 0) {
+    if (searchLabel.isEmpty() && actions.size() == 0) {
         return;
     }
-
-    const int margin = Theme::metric("spaceMd");
-    auto *toolbarRow = new QHBoxLayout;
-    toolbarRow->setContentsMargins(margin, margin, margin, margin);
-    viewLayout->addLayout(toolbarRow);
 
     auto *toolbar = new QFrame(this);
     toolbar->setObjectName("viewTemplateToolbar");
     toolbar->setStyleSheet(Theme::style(Theme::viewToolbar));
     toolbar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    toolbarRow->addWidget(toolbar);
+    viewLayout->addWidget(toolbar);
 
     auto *toolbarLayout = new QHBoxLayout(toolbar);
-    const int horizontal = Theme::metric("spaceMd");
-    const int vertical = Theme::metric("spaceSm");
-    toolbarLayout->setContentsMargins(horizontal, vertical, horizontal, vertical);
-    toolbarLayout->setSpacing(vertical);
+    const int horizontal = Theme::metric("spaceSm");
+    const int spacing = Theme::metric("spaceXs");
+    toolbarLayout->setContentsMargins(horizontal, spacing, horizontal, spacing);
+    toolbarLayout->setSpacing(spacing);
 
-    if (actionCount != 0) {
-        auto *button = new ToolbarActionsButton(toolbar);
-        button->setText(actionCount == 1 ? QStringLiteral("1 Aktion")
-                                         : QStringLiteral("%1 Aktionen").arg(actionCount));
-
-        auto *menu = new QMenu(button);
-        for (const auto &action : actions) {
-            auto *item = menu->addAction(action.icon, action.label);
-            connect(item, &QAction::triggered, this, action.run, Qt::QueuedConnection);
+    QMenu *menu = nullptr;
+    for (const auto &action : actions) {
+        if (action.placement == ToolbarAction::Placement::Direct) {
+            auto *button = addToolbarButton(*toolbarLayout, action.icon, action.label);
+            connect(button, &QToolButton::clicked, this, action.run);
+            continue;
         }
+        if (!menu) {
+            menu = new QMenu(toolbar);
+        }
+        auto *item = menu->addAction(action.icon, action.label);
+        connect(item, &QAction::triggered, this, action.run, Qt::QueuedConnection);
+    }
+    if (menu) {
+        auto *button = addToolbarButton(*toolbarLayout, Icons::get(Icons::Options), "Weitere Aktionen");
+        button->setPopupMode(QToolButton::InstantPopup);
         button->setMenu(menu);
-        toolbarLayout->addWidget(button);
     }
 
-    if (searchLabel.isEmpty()) {
-        toolbarLayout->addStretch(1);
-    } else {
+    toolbarLayout->addStretch(1);
+    if (!searchLabel.isEmpty()) {
         searchField = addSearchField(*toolbarLayout, searchLabel);
+        searchField->setStyleSheet({});
+        searchField->setFixedHeight(Theme::metric("compactFieldHeight"));
+        searchField->setMaximumWidth(280);
+        searchField->addAction(Icons::get(Icons::Search, Theme::color("textSecondary")), QLineEdit::LeadingPosition);
+        toolbarLayout->setStretchFactor(searchField, 2);
         connect(searchField, &QLineEdit::textChanged, this, &ViewTemplate::searchTextChanged);
     }
 }

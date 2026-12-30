@@ -16,9 +16,12 @@ class ViewTemplate : public QWidget {
 
 public:
     struct ToolbarAction {
+        enum class Placement { Direct, Menu };
+
         QString label;
         std::function<void()> run;
         QIcon icon = {};
+        Placement placement = Placement::Menu;
     };
 
     explicit ViewTemplate(const QString &searchLabel = {},

@@ -65,7 +65,6 @@ const QHash<QString, QString> &tokens() {
         {"radiusSm", "2"},
         {"radiusMd", "4"},
         {"radiusLg", "8"},
-        {"viewToolbarRadius", "16"},
 
         {"documentDirty", "#91ADC2"},
         {"success", "#66BB6A"},
@@ -983,20 +982,28 @@ const char searchField[] = R"(
 const char viewToolbar[] = R"(
     QFrame#viewTemplateToolbar {
         background: ${surfaceRaised};
-        border: ${borderWidth}px solid ${borderSubtle};
-        border-radius: ${viewToolbarRadius}px;
+        border: none;
+        border-bottom: ${borderWidth}px solid ${borderSubtle};
+        border-radius: 0;
     }
-    QToolButton#viewTemplateActions {
+    QFrame#viewTemplateToolbar > QToolButton {
+        background: transparent;
+        border: ${borderWidth}px solid transparent;
+        border-radius: 0;
+    }
+    QFrame#viewTemplateToolbar > QToolButton:hover { background: ${stateHover}; }
+    QFrame#viewTemplateToolbar > QToolButton:pressed { background: ${statePressed}; }
+    QFrame#viewTemplateToolbar > QToolButton:focus { border-color: ${borderFocus}; }
+    QFrame#viewTemplateToolbar > QToolButton::menu-indicator { image: none; width: 0; }
+    QFrame#viewTemplateToolbar > QLineEdit {
         background: ${surfaceInput};
         color: ${textPrimary};
-        border: ${borderWidth}px solid ${borderControl};
-        border-radius: ${radiusLg}px;
-        font-size: ${fontTitle}px;
-        font-weight: ${fontWeightEmphasis};
+        border: ${borderWidth}px solid transparent;
+        border-radius: 0;
+        padding: 0 ${spaceXs}px;
+        font-size: ${fontBody}px;
     }
-    QToolButton#viewTemplateActions:hover { background: ${stateHover}; }
-    QToolButton#viewTemplateActions:pressed { background: ${statePressed}; }
-    QToolButton#viewTemplateActions:focus { border-color: ${borderFocus}; }
+    QFrame#viewTemplateToolbar > QLineEdit:focus { border-color: ${borderFocus}; }
 )";
 
 const char selfImage[] = R"(
