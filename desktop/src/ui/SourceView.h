@@ -13,10 +13,10 @@ class QPoint;
 class SourceView final : public ViewTemplate {
 public:
     explicit SourceView(ApiClient &apiClient, QWidget *parent = nullptr);
-    void openCreateUrlDialog();
-    void openCreateDocumentDialog();
 
 private:
+    void openCreateUrlDialog();
+    void openCreateDocumentDialog();
     void showSourceDialog(const Source &source, const QString &importFile = {});
     void rebuildList();
     void applySearch(const QString &text);

@@ -343,13 +343,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             emit createMusicGenreRequested();
         }
     };
-    const auto showSourceMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        menu.addAction("URL-Quelle", this, &NavigationSidebar::createUrlSourceRequested);
-        menu.addAction("Dokumentquelle", this, &NavigationSidebar::createDocumentSourceRequested);
-        menu.addSeparator();
-        menu.exec(position);
-    };
     const auto showFitnessMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Trainingsplan erstellen", this,
@@ -421,7 +414,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openRssRequested);
     connect(sourcesSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openSourcesRequested);
-    connect(sourcesSection, &NavigationCard::contextMenuRequested, this, showSourceMenu);
     connect(textCollectionSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openTextEntriesRequested);
     connect(booksSection, &NavigationCard::clicked,

@@ -139,7 +139,11 @@ private:
 }
 
 SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
-    : ViewTemplate("Quellen suchen", parent), apiClient(apiClient) {
+    : ViewTemplate("Quellen suchen", {
+          {"URL-Quelle", [this] { openCreateUrlDialog(); }, Icons::get(Icons::Link)},
+          {"Dokumentquelle", [this] { openCreateDocumentDialog(); }, Icons::get(Icons::File)},
+      }, parent),
+      apiClient(apiClient) {
     sourceList = new QListWidget(this);
     sourceList->setAccessibleName("Quellen");
     sourceList->setFrameShape(QFrame::NoFrame);

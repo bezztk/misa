@@ -65,6 +65,7 @@ const QHash<QString, QString> &tokens() {
         {"radiusSm", "2"},
         {"radiusMd", "4"},
         {"radiusLg", "8"},
+        {"viewToolbarRadius", "16"},
 
         {"documentDirty", "#91ADC2"},
         {"success", "#66BB6A"},
@@ -980,7 +981,22 @@ const char searchField[] = R"(
 )";
 
 const char viewToolbar[] = R"(
-    QFrame#viewTemplateToolbar { border-bottom: ${borderWidth}px solid ${borderSubtle}; }
+    QFrame#viewTemplateToolbar {
+        background: ${surfaceRaised};
+        border: ${borderWidth}px solid ${borderSubtle};
+        border-radius: ${viewToolbarRadius}px;
+    }
+    QToolButton#viewTemplateActions {
+        background: ${surfaceInput};
+        color: ${textPrimary};
+        border: ${borderWidth}px solid ${borderControl};
+        border-radius: ${radiusLg}px;
+        font-size: ${fontTitle}px;
+        font-weight: ${fontWeightEmphasis};
+    }
+    QToolButton#viewTemplateActions:hover { background: ${stateHover}; }
+    QToolButton#viewTemplateActions:pressed { background: ${statePressed}; }
+    QToolButton#viewTemplateActions:focus { border-color: ${borderFocus}; }
 )";
 
 const char selfImage[] = R"(

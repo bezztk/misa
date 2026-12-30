@@ -125,8 +125,6 @@ signals:
     void createLearningSetRequested();
     void openRssRequested();
     void openSourcesRequested();
-    void createUrlSourceRequested();
-    void createDocumentSourceRequested();
     void openTextEntriesRequested();
     void openBooksRequested();
     void importBookRequested(QAction &action);
