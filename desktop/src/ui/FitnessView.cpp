@@ -247,6 +247,7 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent)
     cards->setLayoutMode(QListView::Batched);
     cards->setItemDelegate(new FitnessTile(*cards, [this](const int id) { return thumbnail(id); }));
     overviewLayout->addWidget(cards, 1);
+    setStatusScrollArea(*cards);
 
     detail = new QScrollArea(this);
     detail->setAccessibleName("Übungsdetails");

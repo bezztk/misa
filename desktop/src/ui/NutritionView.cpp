@@ -340,7 +340,7 @@ NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent)
     recipes = createCatalog(*recipePage, "Rezepte");
     pages->addWidget(foodPage);
     pages->addWidget(recipePage);
-    addContentWidget(pages);
+    addContentWidget(pages, foods.list);
     addViewSelector(*pages, {
         {"Lebensmittel", Icons::get(Icons::Sprout)},
         {"Rezepte", Icons::get(Icons::Book)},
@@ -415,11 +415,13 @@ void NutritionView::setFoodStatus(const QString &text) {
 void NutritionView::switchCatalog() {
     clearDetail();
     if (pages->currentWidget() == recipePage) {
+        setStatusScrollArea(*recipes.list);
         detail->setAccessibleName("Rezeptdetails");
         restoreSearch("Rezepte suchen", recipes.query);
         loadRecipes();
         if (selectedRecipeId) selectRecipe(selectedRecipeId);
     } else {
+        setStatusScrollArea(*foods.list);
         detail->setAccessibleName("Lebensmitteldetails");
         restoreSearch("Lebensmittel suchen", foods.query);
         setStatusText(foodStatus);

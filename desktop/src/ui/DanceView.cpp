@@ -353,7 +353,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     cardLayout->addStretch();
     cardScroll->setWidget(cardContent);
     overviewLayout->addWidget(cardScroll, 1);
-    addContentWidget(overview);
+    addContentWidget(overview, cardScroll);
 
     detail = new QScrollArea(this);
     detail->setAccessibleName("Tanzdetails");

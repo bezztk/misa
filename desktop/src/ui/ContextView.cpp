@@ -480,7 +480,7 @@ ContextView::ContextView(ApiClient &client, QWidget *parent)
     taskList->setContextMenuPolicy(Qt::CustomContextMenu);
     taskList->setItemDelegate(new TaskCardDelegate(taskList));
     layout->addWidget(taskList, 1);
-    addContentWidget(content);
+    addContentWidget(content, taskList);
 
     connect(navigation, &SidebarNavigation::entryChanged, this, [this] {
         taskList->setCurrentRow(-1);

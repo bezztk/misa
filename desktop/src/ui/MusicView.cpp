@@ -468,7 +468,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     layout->addWidget(list, 1);
     auto *playerBar = createPlayerBar();
     layout->addWidget(playerBar);
-    addContentWidget(libraryContent);
+    addContentWidget(libraryContent, list);
 
     auto *playerAnimation = new AnimationOverlay(*libraryContent, *playerBar, {
         .files = Animations::cheerleader,

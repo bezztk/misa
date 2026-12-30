@@ -2,12 +2,14 @@
 #define DESKTOP_VIEWTEMPLATE_H
 
 #include <QIcon>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 
 #include <functional>
 #include <initializer_list>
 
+class QAbstractScrollArea;
 class QAction;
 class CollapsiblePanel;
 class QComboBox;
@@ -37,7 +39,7 @@ public:
 
     explicit ViewTemplate(const QString &searchLabel = {},
                           std::initializer_list<ToolbarAction> actions = {}, QWidget *parent = nullptr);
-    void addContentWidget(QWidget *widget);
+    void addContentWidget(QWidget *widget, QAbstractScrollArea *statusArea = nullptr);
     void addViewSelector(QStackedWidget &pages, std::initializer_list<ViewOption> options);
     void addSidebar(QWidget *widget, int initialWidth = 0);
     void addDetailPanel(QWidget *widget, int initialDetailPercent = 0);
@@ -58,6 +60,7 @@ protected:
     void addToolbarAction(QAction &action);
     void addToolbarAction(const ToolbarAction &action);
     void setStatusPosition(StatusPosition position);
+    void setStatusScrollArea(QAbstractScrollArea &area);
     void clearSearch();
     void restoreSearch(const QString &label, const QString &text);
     void setSearchVisible(bool visible);
@@ -85,6 +88,7 @@ private:
     QVBoxLayout *contentLayout;
     QLabel *statusLabel;
     StatusPosition statusPosition = StatusPosition::BottomRight;
+    QPointer<QAbstractScrollArea> statusScrollArea;
     WorkspaceSplitter *contentSplitter = nullptr;
     QHBoxLayout *toolbarLayout = nullptr;
     QComboBox *viewSelector = nullptr;

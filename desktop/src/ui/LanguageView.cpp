@@ -263,7 +263,7 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     expressionScroll->setFrameShape(QFrame::NoFrame);
     expressionScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     layout->addWidget(expressionScroll, 1);
-    addContentWidget(content);
+    addContentWidget(content, expressionScroll);
 
     connect(this, &ViewTemplate::searchTextChanged, this, &LanguageView::renderExpressions);
     connect(usageGoalFilter, &QComboBox::currentIndexChanged, this, &LanguageView::renderExpressions);

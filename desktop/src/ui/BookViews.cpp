@@ -524,7 +524,7 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     connect(list, &QListWidget::viewportEntered, viewport, &QWidget::unsetCursor);
     layout->addWidget(list, 1, Qt::AlignHCenter);
     libraryContent->installEventFilter(this);
-    addContentWidget(libraryContent);
+    addContentWidget(libraryContent, list);
     updateGridWidth();
 
     const auto openBook = [this](const QListWidgetItem *item) {

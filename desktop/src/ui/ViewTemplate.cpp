@@ -9,6 +9,7 @@
 #include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
 
+#include <QAbstractScrollArea>
 #include <QAction>
 #include <QComboBox>
 #include <QEvent>
@@ -78,16 +79,8 @@ ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<Too
     statusLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     statusLabel->setTextFormat(Qt::PlainText);
     statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    statusLabel->setStyleSheet(Theme::style(R"(
-        background: ${surfacePanel};
-        border: none;
-        border-top: ${borderWidth}px solid ${surfaceSeparator};
-        color: ${textSecondary};
-        font-size: ${fontCaption}px;
-        padding: ${spaceXs}px ${spaceSm}px;
-    )"));
+    setStatusPosition(statusPosition);
     statusLabel->hide();
-    contentArea->installEventFilter(this);
     bodyLayout->addWidget(contentArea, 1);
     viewLayout->addLayout(bodyLayout, 1);
 
@@ -256,23 +249,46 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
     toolbar.addWidget(button);
 }
 
-void ViewTemplate::addContentWidget(QWidget *widget) {
+void ViewTemplate::addContentWidget(QWidget *widget, QAbstractScrollArea *statusArea) {
     contentLayout->addWidget(widget, 1);
+    contentArea->installEventFilter(this);
+    if (!statusArea) statusArea = qobject_cast<QAbstractScrollArea *>(widget);
+    if (statusArea) setStatusScrollArea(*statusArea);
     statusLabel->raise();
 }
 
 bool ViewTemplate::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == contentArea && event->type() == QEvent::Resize) {
-        updateStatusGeometry();
+    const auto type = event->type();
+    if (type != QEvent::Resize && type != QEvent::Move && type != QEvent::Show && type != QEvent::Hide) {
+        return QWidget::eventFilter(watched, event);
     }
+    const bool watchesStatusArea = watched == contentArea || (statusScrollArea
+        && (watched == statusScrollArea.data() || watched == statusScrollArea->viewport()));
+    if (watchesStatusArea) updateStatusGeometry();
     return QWidget::eventFilter(watched, event);
+}
+
+void ViewTemplate::setStatusScrollArea(QAbstractScrollArea &area) {
+    if (statusScrollArea.data() == &area) return;
+    if (statusScrollArea) {
+        statusScrollArea->removeEventFilter(this);
+        statusScrollArea->viewport()->removeEventFilter(this);
+    }
+    statusScrollArea = &area;
+    area.installEventFilter(this);
+    area.viewport()->installEventFilter(this);
+    updateStatusGeometry();
 }
 
 void ViewTemplate::updateStatusGeometry() {
     if (statusLabel->text().isEmpty()) return;
 
-    const int inset = Theme::metric("spaceSm");
-    const QRect area = contentArea->rect().adjusted(inset, inset, -inset, -inset);
+    const QWidget *anchor = contentArea;
+    if (statusScrollArea && statusScrollArea->isVisibleTo(contentArea)) {
+        anchor = statusScrollArea->viewport();
+    }
+    const QRect anchorRect(anchor->mapTo(contentArea, QPoint{}), anchor->size());
+    const QRect area = anchorRect.intersected(contentArea->rect()).adjusted(0, 0, -Theme::metric("spaceXs"), 0);
     if (area.isEmpty()) {
         statusLabel->setGeometry(QRect{});
         return;
@@ -284,6 +300,18 @@ void ViewTemplate::updateStatusGeometry() {
 
 void ViewTemplate::setStatusPosition(const StatusPosition position) {
     statusPosition = position;
+    const auto roundedEdge = position == StatusPosition::TopRight ? QStringLiteral("bottom") : QStringLiteral("top");
+    const int borderWidth = Theme::metric("borderWidth") + 1;
+    statusLabel->setStyleSheet(Theme::style(R"(
+        background: ${surfacePanel};
+        border: %1px solid ${borderSubtle};
+        border-bottom: none;
+        border-%2-left-radius: ${radiusLg}px;
+        border-%2-right-radius: ${radiusLg}px;
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+        padding: ${spaceXs}px ${spaceMd}px;
+    )").arg(QString::number(borderWidth), roundedEdge));
     updateStatusGeometry();
 }
 

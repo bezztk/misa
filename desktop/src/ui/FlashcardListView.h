@@ -6,6 +6,7 @@
 #include <QWidget>
 
 class ApiClient;
+class QAbstractScrollArea;
 class QComboBox;
 class QListWidget;
 class QShowEvent;
@@ -16,6 +17,7 @@ class FlashcardListView final : public QWidget {
 public:
     explicit FlashcardListView(ApiClient &apiClient, QWidget *parent = nullptr);
     QWidget &filterWidget() const;
+    QAbstractScrollArea *scrollArea() const;
     void setSearchText(const QString &text);
     int visibleCardCount() const { return shownCards; }
 

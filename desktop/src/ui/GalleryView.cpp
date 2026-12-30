@@ -341,7 +341,7 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     tiles = new GalleryTileDelegate(*this, *grid);
     grid->setItemDelegate(tiles);
     mediaLayout->addWidget(grid, 1);
-    addContentWidget(content);
+    addContentWidget(content, grid);
 
     connect(grid, &QListWidget::customContextMenuRequested, this, &GalleryView::showMediaMenu);
     connect(grid, &QListWidget::doubleClicked, this, [this](const QModelIndex &index) {

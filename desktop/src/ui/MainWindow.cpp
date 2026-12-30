@@ -86,7 +86,7 @@ public:
         pages->addWidget(longTerm);
         pages->addWidget(shortTerm);
         pages->addWidget(cards);
-        addContentWidget(pages);
+        addContentWidget(pages, cards->scrollArea());
         addViewSelector(*pages, {
             {"Langzeitlernen", Icons::get(Icons::Brain)},
             {"Kurzzeitlernen", Icons::get(Icons::Clock)},

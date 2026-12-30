@@ -105,6 +105,10 @@ QWidget &FlashcardListView::filterWidget() const {
     return *filters;
 }
 
+QAbstractScrollArea *FlashcardListView::scrollArea() const {
+    return list;
+}
+
 void FlashcardListView::setSearchText(const QString &text) {
     searchQuery = text.trimmed();
     applyFilters();

@@ -81,7 +81,12 @@ private:
     QHBoxLayout *content;
 };
 
-QVBoxLayout *addRows(QVBoxLayout &page, const QString &name) {
+struct ScrollRows {
+    QScrollArea *scroll;
+    QVBoxLayout *rows;
+};
+
+ScrollRows addRows(QVBoxLayout &page, const QString &name) {
     auto *scroll = new QScrollArea(page.parentWidget());
     scroll->setAccessibleName(name);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -94,7 +99,7 @@ QVBoxLayout *addRows(QVBoxLayout &page, const QString &name) {
     rows->setAlignment(Qt::AlignTop);
     scroll->setWidget(content);
     page.addWidget(scroll, 1);
-    return rows;
+    return {scroll, rows};
 }
 
 void clearRows(QVBoxLayout &list) {
@@ -275,7 +280,7 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     auto &shopping = *static_cast<QVBoxLayout *>(pages->widget(ShoppingListPage)->layout());
     shoppingStatus = messageLabel(shopping);
     shoppingEmpty = messageLabel(shopping, "Die Einkaufsliste ist leer.");
-    shoppingRows = addRows(shopping, names[ShoppingListPage]);
+    shoppingRows = addRows(shopping, names[ShoppingListPage]).rows;
     shoppingFooter = new QWidget(shopping.parentWidget());
     shoppingFooter->setObjectName("shoppingFooter");
     shoppingFooter->setAttribute(Qt::WA_StyledBackground);
@@ -315,7 +320,9 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     auto &catalog = *static_cast<QVBoxLayout *>(pages->widget(ProductsPage)->layout());
     productStatus = messageLabel(catalog);
     productEmpty = messageLabel(catalog);
-    productRows = addRows(catalog, names[ProductsPage]);
+    const auto productCatalog = addRows(catalog, names[ProductsPage]);
+    productRows = productCatalog.rows;
+    setStatusScrollArea(*productCatalog.scroll);
     connect(this, &ViewTemplate::searchTextChanged, this, &ShoppingView::filterProducts);
     renderCategoryTree();
 
@@ -348,7 +355,7 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     decisionPage->setMinimumWidth(decisionImageSize.width() + 2 * inset
                                   + decisionPage->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
     decisionEmpty = messageLabel(purchase, "Keine Kaufentscheidungen vorhanden.");
-    decisionRows = addRows(purchase, names[DecisionsPage]);
+    decisionRows = addRows(purchase, names[DecisionsPage]).rows;
     decisionRows->setAlignment(Qt::Alignment{});
 
     addSidebar(sidebarPages, 220);

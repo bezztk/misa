@@ -216,7 +216,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     grid->viewport()->installEventFilter(this);
     content->addWidget(grid);
     layout->addWidget(content, 1);
-    overview->addContentWidget(library);
+    overview->addContentWidget(library, grid);
 
     detail = new MediaDetailView(apiClient, pages);
     pages->addWidget(detail);
