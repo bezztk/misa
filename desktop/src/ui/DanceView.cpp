@@ -21,6 +21,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -110,6 +111,8 @@ int footerHeight() {
 class DanceGrid final : public CatalogGrid {
 public:
     DanceGrid(QWidget *parent, const QString &name) : CatalogGrid(parent, name) {
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setStyleSheet(Theme::style(Theme::transparentListBackground));
     }
@@ -124,8 +127,10 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *event) override {
-        CatalogGrid::resizeEvent(event);
-        fitRows();
+        QListWidget::resizeEvent(event);
+        if (event->size().width() != event->oldSize().width()) {
+            fitRows();
+        }
     }
 
     QSize gridSizeForWidth(const int available) const override {
