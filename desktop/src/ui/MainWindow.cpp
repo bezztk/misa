@@ -276,17 +276,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openDanceRequested, this, &MainWindow::openDance);
     connect(navigation, &NavigationSidebar::openFitnessRequested, this, [this] { openFitness(); });
     connect(navigation, &NavigationSidebar::openNutritionRequested, this, [this] { openNutrition(); });
-    connect(navigation, &NavigationSidebar::createRecipeRequested, this, [this] { openNutrition()->createRecipe(); });
     connect(&apiClient, &ApiClient::workoutPlanCreated, this, &MainWindow::openFitness);
-    connect(navigation, &NavigationSidebar::importGalleryMediaRequested, this, [this] { openGallery()->importMedia(); });
-    connect(navigation, &NavigationSidebar::addArtworkRequested, this, [this] { openGallery()->addArtwork(); });
-    connect(navigation, &NavigationSidebar::importGalleryIconRequested, this, [this] { openGallery()->importIcon(); });
-    connect(navigation, &NavigationSidebar::createGalleryAlbumRequested, this, [this] { openGallery()->createAlbum(); });
     connect(navigation, &NavigationSidebar::openMusicRequested, this, &MainWindow::openMusic);
-    connect(navigation, &NavigationSidebar::importMusicRequested,
-            this, [this] { openMusic()->openImportDialog(); });
-    connect(navigation, &NavigationSidebar::createMusicGenreRequested,
-            this, [this] { openMusic()->openCreateGenreDialog(); });
     connect(navigation, &NavigationSidebar::createCalendarEntryRequested,
             this, [this] { openCalendar()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::refreshCalendarRequested,

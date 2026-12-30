@@ -114,14 +114,7 @@ signals:
     void openDanceRequested();
     void openFitnessRequested();
     void openNutritionRequested();
-    void createRecipeRequested();
-    void importGalleryMediaRequested();
-    void addArtworkRequested();
-    void importGalleryIconRequested();
-    void createGalleryAlbumRequested();
     void openMusicRequested();
-    void importMusicRequested();
-    void createMusicGenreRequested();
     void createCalendarEntryRequested();
     void refreshCalendarRequested();
     void refreshLearningRequested();

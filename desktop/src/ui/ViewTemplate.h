@@ -37,7 +37,7 @@ public:
     void addContentWidget(QWidget *widget);
     void addViewSelector(QStackedWidget &pages, std::initializer_list<ViewOption> options);
     void addSidebar(QWidget *widget);
-    void addDetailPanel(QWidget *widget);
+    void addDetailPanel(QWidget *widget, int initialDetailPercent = 0);
     void addFilterPanel(QWidget *widget);
     QString searchText() const;
 
@@ -47,7 +47,9 @@ signals:
 
 protected:
     void addToolbarAction(QAction &action);
+    void addToolbarAction(const ToolbarAction &action);
     void clearSearch();
+    void restoreSearch(const QString &label, const QString &text);
     void setSearchVisible(bool visible);
     void setSidebarAvailable(bool available);
     void setDetailPanelAvailable(bool available);

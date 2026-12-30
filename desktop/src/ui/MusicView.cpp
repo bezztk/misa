@@ -355,27 +355,32 @@ private:
 }
 
 MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), list(new QListWidget(this)) {
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
-    auto *toolbar = new QHBoxLayout;
-    layout->addLayout(toolbar);
-    const int horizontal = Theme::metric("spaceXl");
-    const int vertical = Theme::metric("spaceSm");
-    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
-    toolbar->setSpacing(vertical);
-    search = addSearchField(*toolbar, "Titel suchen");
-    ratingFilter = addFilterComboBox(*toolbar, "Bewertung");
+    : ViewTemplate("Titel suchen", {
+          {"Titel importieren …", [this] { openImportDialog(); }, Icons::get(Icons::Add)},
+          {"Genre hinzufügen …", [this] { openCreateGenreDialog(); }, Icons::get(Icons::Add)},
+      }, parent),
+      apiClient(apiClient) {
+    auto *filters = new QWidget(this);
+    auto *controls = new QVBoxLayout(filters);
+    controls->setContentsMargins(0, 0, 0, 0);
+    const int spacing = Theme::metric("spaceXs");
+    controls->setSpacing(spacing);
+    auto *ratingLabel = new QLabel("Bewertung", filters);
+    controls->addWidget(ratingLabel);
+    ratingFilter = addFilterComboBox(*controls, "Bewertung");
+    ratingLabel->setBuddy(ratingFilter);
     ratingFilter->addItem("Alle Bewertungen");
     ratingFilter->addItem("Keine Bewertung", 0);
     ratingFilter->setMinimumWidth(ratingFilter->sizeHint().width() + Theme::metric("spaceSm"));
-    genreFilter = addFilterComboBox(*toolbar, "Genre");
+    controls->addSpacing(spacing);
+    auto *genreLabel = new QLabel("Genre", filters);
+    controls->addWidget(genreLabel);
+    genreFilter = addFilterComboBox(*controls, "Genre");
+    genreLabel->setBuddy(genreFilter);
     genreFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     genreFilter->setMinimumContentsLength(12);
     genreFilter->addItem("Alle Genres");
-    classificationFilter = new QPushButton("Nur ohne Klassifikation", this);
+    classificationFilter = new QPushButton("Nur ohne Klassifikation", filters);
     classificationFilter->setCheckable(true);
     classificationFilter->setFixedHeight(Theme::metric("formFieldHeight"));
     classificationFilter->setCursor(Qt::PointingHandCursor);
@@ -394,14 +399,23 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
         QPushButton:checked { background: ${stateSelected}; }
         QPushButton:focus { border-color: ${borderFocus}; }
     )"));
-    toolbar->addWidget(classificationFilter);
+    controls->addSpacing(spacing);
+    controls->addWidget(classificationFilter);
+    addFilterPanel(filters);
 
-    trackCount = new QLabel("0 Tracks", this);
+    auto *content = new QWidget(this);
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    const int horizontal = Theme::metric("spaceXl");
+    const int vertical = Theme::metric("spaceSm");
+    trackCount = new QLabel("0 Tracks", content);
     trackCount->setContentsMargins(horizontal, 0, horizontal, vertical);
     trackCount->setFont(trackDetailFont(trackCount->font()));
     trackCount->setStyleSheet(Theme::style("color: ${textSecondary};"));
     layout->addWidget(trackCount);
 
+    list = new QListWidget(content);
     list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     list->setFrameShape(QFrame::NoFrame);
     list->setStyleSheet(Theme::style(Theme::flatList));
@@ -415,8 +429,9 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     layout->addWidget(list, 1);
     auto *playerBar = createPlayerBar();
     layout->addWidget(playerBar);
+    addContentWidget(content);
 
-    auto *playerAnimation = new AnimationOverlay(*this, *playerBar, {
+    auto *playerAnimation = new AnimationOverlay(*content, *playerBar, {
         .files = Animations::cheerleader,
         .maximumSize = QSize(180, 160),
         .placement = [](const QRect &bar, const QRect &) {
@@ -471,7 +486,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
         playTrack(*item);
     });
     connect(list, &QListWidget::customContextMenuRequested, this, &MusicView::showTrackMenu);
-    connect(search, &QLineEdit::textChanged, this, [this] { renderTracks(); });
+    connect(this, &ViewTemplate::searchTextChanged, this, [this] { renderTracks(); });
     connect(ratingFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
     connect(genreFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
     connect(classificationFilter, &QPushButton::toggled, this, [this] { renderTracks(); });
@@ -869,7 +884,7 @@ void MusicView::showTime(const qint64 position) {
 }
 
 void MusicView::renderTracks(const bool resetPlaybackOrder) {
-    const QString query = search->text().trimmed();
+    const QString query = searchText().trimmed();
     const QVariant rating = ratingFilter->currentData();
     const QVariant genre = genreFilter->currentData();
     const bool hideCertainClassifications = classificationFilter->isChecked();

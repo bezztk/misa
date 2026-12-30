@@ -5,14 +5,12 @@
 #include "RecipeDialog.h"
 #include "Theme.h"
 #include "UiLocale.h"
-#include "WorkspaceSplitter.h"
 #include "../api/ApiClient.h"
 #include "resources/Icons.h"
 
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QListWidget>
 #include <QMap>
 #include <QMenu>
@@ -24,7 +22,6 @@
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyledItemDelegate>
-#include <QTabBar>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -34,7 +31,6 @@ namespace {
 constexpr int SubtitleRole = Qt::UserRole;
 constexpr int IdRole = Qt::UserRole + 1;
 constexpr int ServingsRole = Qt::UserRole + 2;
-constexpr int RecipesTab = 1;
 
 QString formatAmount(const std::optional<double> value, const QString &unit, const int precision) {
     return value ? germanUiLocale().toString(*value, 'g', precision) + " " + unit : QStringLiteral("–");
@@ -332,62 +328,59 @@ DetailPage createDetailPage(const QString &name) {
 }
 }
 
-NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent) : QWidget(parent), apiClient(apiClient) {
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
-    splitter = new WorkspaceSplitter(Qt::Horizontal, this);
-    layout->addWidget(splitter, 1);
-    auto *catalog = new QWidget(splitter);
-    auto *catalogLayout = new QVBoxLayout(catalog);
-    catalogLayout->setContentsMargins(0, 0, 0, 0);
-    catalogLayout->setSpacing(0);
-
-    tabs = new QTabBar(catalog);
-    tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
-    tabs->setAccessibleName("Ernährung");
-    tabs->setDrawBase(false);
-    tabs->setExpanding(false);
-    tabs->addTab("Lebensmittel");
-    tabs->addTab("Rezepte");
-    catalogLayout->addWidget(tabs);
-    auto *divider = new QWidget(catalog);
-    divider->setFixedHeight(Theme::metric("borderWidth"));
-    divider->setStyleSheet(Theme::style("background: ${borderSubtle};"));
-    catalogLayout->addWidget(divider);
-
-    auto *pages = new QStackedWidget(catalog);
+NutritionView::NutritionView(ApiClient &apiClient, QWidget *parent)
+    : ViewTemplate("Lebensmittel suchen", {
+          {"Neues Rezept", [this] { createRecipe(); }, Icons::get(Icons::Add)},
+      }, parent),
+      apiClient(apiClient) {
+    pages = new QStackedWidget(this);
     auto *foodPage = new QWidget(pages);
-    auto *recipePage = new QWidget(pages);
+    recipePage = new QWidget(pages);
     foods = createCatalog(*foodPage, "Lebensmittel");
     recipes = createCatalog(*recipePage, "Rezepte");
     pages->addWidget(foodPage);
     pages->addWidget(recipePage);
-    catalogLayout->addWidget(pages, 1);
-    splitter->addWidget(catalog);
+    addContentWidget(pages);
+    addViewSelector(*pages, {
+        {"Lebensmittel", Icons::get(Icons::Sprout)},
+        {"Rezepte", Icons::get(Icons::Book)},
+    });
 
-    detail = new QScrollArea(splitter);
+    detail = new QScrollArea(this);
     detail->setAccessibleName("Lebensmitteldetails");
     detail->setWidgetResizable(true);
     detail->setFrameShape(QFrame::NoFrame);
-    splitter->addWidget(detail);
-    detail->hide();
+    addDetailPanel(detail, 60);
+    setDetailPanelEnabled(false);
 
-    connect(tabs, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
-    connect(tabs, &QTabBar::currentChanged, this, &NutritionView::switchCatalog);
-    connect(foods.search, &QLineEdit::textChanged, this, &NutritionView::loadFoods);
-    connect(recipes.search, &QLineEdit::textChanged, this, &NutritionView::loadRecipes);
+    connect(pages, &QStackedWidget::currentChanged, this, &NutritionView::switchCatalog);
+    connect(this, &ViewTemplate::searchTextChanged, this, [this](const QString &text) {
+        if (pages->currentWidget() == recipePage) {
+            recipes.query = text;
+            loadRecipes();
+        } else {
+            foods.query = text;
+            loadFoods();
+        }
+    });
 
     const auto activateFood = [this](const QListWidgetItem *item) {
         const int id = item->data(IdRole).toInt();
-        if (id != selectedFoodId) selectFood(id);
+        if (id == selectedFoodId) {
+            setDetailPanelExpanded(true);
+        } else {
+            selectFood(id);
+        }
     };
     connect(foods.list, &QListWidget::itemClicked, this, activateFood);
     connect(foods.list, &QListWidget::itemActivated, this, activateFood);
     const auto activateRecipe = [this](const QListWidgetItem *item) {
         const int id = item->data(IdRole).toInt();
-        if (id != selectedRecipeId) selectRecipe(id);
+        if (id == selectedRecipeId) {
+            setDetailPanelExpanded(true);
+        } else {
+            selectRecipe(id);
+        }
     };
     connect(recipes.list, &QListWidget::itemClicked, this, activateRecipe);
     connect(recipes.list, &QListWidget::itemActivated, this, activateRecipe);
@@ -400,13 +393,8 @@ NutritionView::Catalog NutritionView::createCatalog(QWidget &page, const QString
     auto *layout = new QVBoxLayout(&page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    auto *toolbar = new QHBoxLayout;
     const int horizontal = Theme::metric("spaceXl");
     const int vertical = Theme::metric("spaceSm");
-    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
-    toolbar->setSpacing(vertical);
-    layout->addLayout(toolbar);
-    auto *search = addSearchField(*toolbar, name + " suchen");
 
     auto *count = new QLabel(&page);
     count->setContentsMargins(horizontal, 0, horizontal, vertical);
@@ -422,17 +410,19 @@ NutritionView::Catalog NutritionView::createCatalog(QWidget &page, const QString
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setItemDelegate(new NutritionListDelegate(list));
     layout->addWidget(list, 1);
-    return {search, list, count};
+    return {list, count, {}};
 }
 
 void NutritionView::switchCatalog() {
     clearDetail();
-    if (tabs->currentIndex() == RecipesTab) {
+    if (pages->currentWidget() == recipePage) {
         detail->setAccessibleName("Rezeptdetails");
+        restoreSearch("Rezepte suchen", recipes.query);
         loadRecipes();
         if (selectedRecipeId) selectRecipe(selectedRecipeId);
     } else {
         detail->setAccessibleName("Lebensmitteldetails");
+        restoreSearch("Lebensmittel suchen", foods.query);
         if (selectedFoodId) selectFood(selectedFoodId);
     }
 }
@@ -440,7 +430,7 @@ void NutritionView::switchCatalog() {
 void NutritionView::loadFoods() {
     foods.list->clear();
     foods.count->setText("0 Lebensmittel");
-    apiClient.getFoods(foods.search->text().trimmed(), *this, [this, request = ++foodListRequestId](auto entries) {
+    apiClient.getFoods(foods.query.trimmed(), *this, [this, request = ++foodListRequestId](auto entries) {
         if (request != foodListRequestId) return;
         if (!entries) {
             foods.count->setText("0 Lebensmittel · Laden fehlgeschlagen");
@@ -456,7 +446,7 @@ void NutritionView::loadFoods() {
 void NutritionView::loadRecipes() {
     recipes.list->clear();
     recipes.count->setText("Rezepte werden geladen …");
-    apiClient.getRecipes(recipes.search->text().trimmed(), *this, [this, request = ++recipeListRequestId](auto entries) {
+    apiClient.getRecipes(recipes.query.trimmed(), *this, [this, request = ++recipeListRequestId](auto entries) {
         if (request != recipeListRequestId) return;
         if (!entries) {
             recipes.count->setText("Rezepte konnten nicht geladen werden.");
@@ -473,17 +463,16 @@ void NutritionView::loadRecipes() {
 
 void NutritionView::clearDetail() {
     ++detailRequestId;
+    setDetailPanelExpanded(false);
+    setDetailPanelEnabled(false);
     if (auto *previous = detail->takeWidget()) previous->deleteLater();
 }
 
 void NutritionView::openDetail(QWidget *content) {
-    clearDetail();
-    if (detail->isHidden()) {
-        detail->show();
-        const int width = splitter->width();
-        splitter->setSizes({width * 2 / 5, width * 3 / 5});
-    }
+    ++detailRequestId;
     detail->setWidget(content);
+    setDetailPanelEnabled(true);
+    setDetailPanelExpanded(true);
 }
 
 void NutritionView::selectFood(const int foodId) {
@@ -493,7 +482,7 @@ void NutritionView::selectFood(const int foodId) {
         if (request != detailRequestId) return;
         if (!food) {
             selectedFoodId = 0;
-            openDetail(new QLabel("Lebensmitteldetails konnten nicht geladen werden."));
+            detail->setWidget(new QLabel("Lebensmitteldetails konnten nicht geladen werden."));
             return;
         }
         showFoodDetails(*food);
@@ -507,7 +496,7 @@ void NutritionView::selectRecipe(const int recipeId) {
         if (request != detailRequestId) return;
         if (!recipe) {
             selectedRecipeId = 0;
-            openDetail(new QLabel("Rezeptdetails konnten nicht geladen werden."));
+            detail->setWidget(new QLabel("Rezeptdetails konnten nicht geladen werden."));
             return;
         }
         showRecipeDetails(*recipe);
@@ -515,7 +504,7 @@ void NutritionView::selectRecipe(const int recipeId) {
 }
 
 void NutritionView::createRecipe() {
-    tabs->setCurrentIndex(RecipesTab);
+    pages->setCurrentWidget(recipePage);
     showRecipeEditor({});
 }
 
@@ -539,7 +528,7 @@ void NutritionView::editRecipe(const int id) {
     recipeActionPending = true;
     apiClient.getRecipeDetails(id, *this, [this](auto recipe) {
         recipeActionPending = false;
-        if (!isVisible() || tabs->currentIndex() != RecipesTab) return;
+        if (!isVisible() || pages->currentWidget() != recipePage) return;
         if (recipe) {
             showRecipeEditor(std::move(*recipe));
         } else {
@@ -568,7 +557,7 @@ void NutritionView::deleteRecipe(const int id, const QString &name) {
         }
         if (selectedRecipeId == id) {
             selectedRecipeId = 0;
-            if (tabs->currentIndex() == RecipesTab) clearDetail();
+            if (pages->currentWidget() == recipePage) clearDetail();
         }
         loadRecipes();
     });
@@ -582,7 +571,7 @@ void NutritionView::showFoodDetails(const FoodDetails &food) {
     addOverview(*page.body, food.components, false);
     addNutrientGroups(*page.body, food.components, false);
     page.body->addStretch(1);
-    openDetail(page.content);
+    detail->setWidget(page.content);
 }
 
 void NutritionView::showRecipeDetails(const RecipeDetails &recipe) {
@@ -632,5 +621,5 @@ void NutritionView::showRecipeDetails(const RecipeDetails &recipe) {
 
     addNutrientGroups(*page.body, recipe.components, showTotal);
     page.body->addStretch(1);
-    openDetail(page.content);
+    detail->setWidget(page.content);
 }

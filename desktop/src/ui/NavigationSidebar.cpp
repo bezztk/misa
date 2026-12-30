@@ -291,22 +291,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
                        &NavigationSidebar::createLanguageContextRequested);
         menu.exec(position);
     };
-    const auto showMusicMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        const auto *import = menu.addAction(Icons::get(Icons::Add), "Titel importieren …");
-        const auto *createGenre = menu.addAction(Icons::get(Icons::Add), "Genre hinzufügen …");
-        const auto *selected = menu.exec(position);
-        if (selected == import) {
-            emit importMusicRequested();
-        } else if (selected == createGenre) {
-            emit createMusicGenreRequested();
-        }
-    };
-    const auto showNutritionMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        menu.addAction(Icons::get(Icons::Add), "Neues Rezept", this, &NavigationSidebar::createRecipeRequested);
-        menu.exec(position);
-    };
     const auto showShoppingMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Sprout), "Lebensmittel hinzufügen …", this,
@@ -365,17 +349,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(danceSection, &NavigationCard::clicked, this, &NavigationSidebar::openDanceRequested);
     connect(fitnessSection, &NavigationCard::clicked, this, &NavigationSidebar::openFitnessRequested);
     connect(nutritionSection, &NavigationCard::clicked, this, &NavigationSidebar::openNutritionRequested);
-    connect(nutritionSection, &NavigationCard::contextMenuRequested, this, showNutritionMenu);
-    connect(gallerySection, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
-        QMenu menu(this);
-        menu.addAction(Icons::get(Icons::Add), "Medium hinzufügen", this, &NavigationSidebar::importGalleryMediaRequested);
-        menu.addAction(Icons::get(Icons::Add), "Kunstwerk hinzufügen", this, &NavigationSidebar::addArtworkRequested);
-        menu.addAction(Icons::get(Icons::Images), "Icon hinzufügen", this, &NavigationSidebar::importGalleryIconRequested);
-        menu.addAction(Icons::get(Icons::Folder), "Album erstellen", this, &NavigationSidebar::createGalleryAlbumRequested);
-        menu.exec(position);
-    });
     connect(musicSection, &NavigationCard::clicked, this, &NavigationSidebar::openMusicRequested);
-    connect(musicSection, &NavigationCard::contextMenuRequested, this, showMusicMenu);
     connect(calendarSection, &CalendarNavigationSection::createRequested,
             this, &NavigationSidebar::createCalendarEntryRequested);
     connect(calendarSection, &CalendarNavigationSection::refreshRequested,

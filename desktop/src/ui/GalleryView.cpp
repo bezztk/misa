@@ -43,7 +43,7 @@
 #include <optional>
 
 namespace {
-constexpr int navigationTabHeight = 44;
+constexpr int navigationRowHeight = 44;
 constexpr int mediaAssetEntityTypeId = 29;
 constexpr int mediaPreviewSize = 240;
 constexpr QSize galleryIconPreview{128, 128};
@@ -109,15 +109,11 @@ QRect openArea(const QRect &thumbnail, const bool video) {
     return area.intersected(thumbnail);
 }
 
-QWidget *navigationDivider(QWidget *parent, const Qt::Orientation orientation) {
+QWidget *navigationDivider(QWidget *parent) {
     auto *divider = new QWidget(parent);
     divider->setObjectName("galleryNavigationDivider");
     divider->setAttribute(Qt::WA_StyledBackground);
-    if (orientation == Qt::Vertical) {
-        divider->setFixedSize(Theme::metric("borderWidth"), Theme::metric("iconAction"));
-    } else {
-        divider->setFixedHeight(Theme::metric("borderWidth"));
-    }
+    divider->setFixedHeight(Theme::metric("borderWidth"));
     return divider;
 }
 
@@ -263,35 +259,22 @@ private:
 };
 
 GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyProgressOnly)
-    : QWidget(parent), apiClient(apiClient) {
+    : ViewTemplate(bodyProgressOnly ? QString{} : QStringLiteral("Medien nach Namen suchen"), {}, parent),
+      apiClient(apiClient) {
     const int gap = Theme::metric("spaceSm");
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
-    auto *navigationBar = new QWidget(this);
-    navigationBar->setStyleSheet(Theme::style(Theme::galleryNavigation));
-    auto *navigationBarLayout = new QVBoxLayout(navigationBar);
-    navigationBarLayout->setContentsMargins(0, 0, 0, 0);
-    navigationBarLayout->setSpacing(0);
-
-    navigation = new QScrollArea(navigationBar);
+    navigation = new QScrollArea(this);
     navigation->setObjectName("galleryNavigation");
     navigation->setAccessibleName("Galerie-Navigation");
+    navigation->setStyleSheet(Theme::style(Theme::galleryNavigation));
     navigation->setFrameShape(QFrame::NoFrame);
     navigation->setWidgetResizable(true);
-    navigation->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    navigation->setFixedHeight(navigationTabHeight);
-    auto *scrollBar = navigation->horizontalScrollBar();
-    connect(scrollBar, &QScrollBar::rangeChanged, navigation,
-            [area = navigation, scrollBar](const int min, const int max) {
-        area->setFixedHeight(navigationTabHeight + (min < max ? scrollBar->sizeHint().height() : 0));
-    });
+    navigation->setFixedWidth(Theme::metric("navigationListWidth"));
+    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     filterButtons = new QButtonGroup(navigation);
 
     auto *navigationContent = new QWidget;
-    auto *navigationLayout = new QHBoxLayout(navigationContent);
-    navigationLayout->setContentsMargins(gap, 0, gap, 0);
+    auto *navigationLayout = new QVBoxLayout(navigationContent);
+    navigationLayout->setContentsMargins(0, gap, 0, gap);
     navigationLayout->setSpacing(0);
     navigationLayout->setSizeConstraint(QLayout::SetMinimumSize);
     allMedia = addFilterButton(*navigationLayout, "Alle Medien", MediaAssetFilter::All);
@@ -304,11 +287,11 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
 
     const auto addAlbumGroup = [navigationContent, navigationLayout, gap] {
         auto *group = new QWidget(navigationContent);
-        auto *groupLayout = new QHBoxLayout(group);
-        groupLayout->setContentsMargins(gap, 0, 0, 0);
+        auto *groupLayout = new QVBoxLayout(group);
+        groupLayout->setContentsMargins(0, gap, 0, 0);
         groupLayout->setSpacing(gap);
-        groupLayout->addWidget(navigationDivider(group, Qt::Vertical), 0, Qt::AlignVCenter);
-        auto *buttons = new QHBoxLayout;
+        groupLayout->addWidget(navigationDivider(group));
+        auto *buttons = new QVBoxLayout;
         buttons->setSpacing(0);
         groupLayout->addLayout(buttons);
         navigationLayout->addWidget(group);
@@ -320,35 +303,37 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     navigationLayout->addStretch();
     allMedia->setChecked(true);
     navigation->setWidget(navigationContent);
-    navigationBarLayout->addWidget(navigation);
-    navigationBarLayout->addWidget(navigationDivider(navigationBar, Qt::Horizontal));
-    layout->addWidget(navigationBar);
 
     auto *filters = new QWidget(this);
-    auto *filterLayout = new QHBoxLayout(filters);
-    filterLayout->setContentsMargins(gap, gap, gap, 0);
-    search = addSearchField(*filterLayout, "Medien nach Namen suchen");
+    auto *filterLayout = new QVBoxLayout(filters);
+    filterLayout->setContentsMargins(0, 0, 0, 0);
+    filterLayout->setSpacing(Theme::metric("spaceXs"));
+    auto *artistLabel = new QLabel("Künstler", filters);
+    filterLayout->addWidget(artistLabel);
     artworkArtist = addFilterComboBox(*filterLayout, "Kunstwerke nach Künstler filtern");
+    artworkArtist->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    artworkArtist->setMinimumContentsLength(12);
+    artistLabel->setBuddy(artworkArtist);
     artworkArtist->addItem("Alle Künstler", 0);
-    artworkArtist->hide();
-    layout->addWidget(filters);
+
     if (bodyProgressOnly) {
         activeFilter = MediaAssetFilter::BodyProgress;
         bodyProgress->setChecked(true);
-        navigationBar->hide();
+        navigation->hide();
         filters->hide();
-        auto *importRow = new QHBoxLayout;
-        importRow->setContentsMargins(gap, gap, gap, 0);
-        bodyProgressImport = new QPushButton(Icons::get(Icons::Add), "Bild oder Video hinzufügen", this);
-        importRow->addWidget(bodyProgressImport);
-        importRow->addStretch();
-        layout->addLayout(importRow);
-        connect(bodyProgressImport, &QPushButton::clicked, this, &GalleryView::importMedia);
+    } else {
+        addSidebar(navigation);
+        addFilterPanel(filters);
+        setFilterPanelAvailable(false);
+        addToolbarAction({"Medium hinzufügen", [this] { importMedia(); }, Icons::get(Icons::Add)});
+        addToolbarAction({"Kunstwerk hinzufügen", [this] { addArtwork(); }, Icons::get(Icons::Add)});
+        addToolbarAction({"Icon hinzufügen", [this] { importIcon(); }, Icons::get(Icons::Images)});
+        addToolbarAction({"Album erstellen", [this] { createAlbum(); }, Icons::get(Icons::Folder)});
     }
     searchDelay = new QTimer(this);
     searchDelay->setSingleShot(true);
     searchDelay->setInterval(250);
-    connect(search, &QLineEdit::textChanged, searchDelay, qOverload<>(&QTimer::start));
+    connect(this, &ViewTemplate::searchTextChanged, searchDelay, qOverload<>(&QTimer::start));
     connect(searchDelay, &QTimer::timeout, this, &GalleryView::resetMedia);
     connect(artworkArtist, &QComboBox::currentIndexChanged, this, &GalleryView::resetMedia);
     connect(&apiClient, &ApiClient::personsChanged, this, [this] {
@@ -358,6 +343,11 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     auto *content = new QWidget(this);
     auto *mediaLayout = new QVBoxLayout(content);
     mediaLayout->setContentsMargins(gap, gap, 0, 0);
+    if (bodyProgressOnly) {
+        bodyProgressImport = new QPushButton(Icons::get(Icons::Add), "Bild oder Video hinzufügen", content);
+        mediaLayout->addWidget(bodyProgressImport, 0, Qt::AlignLeft);
+        connect(bodyProgressImport, &QPushButton::clicked, this, &GalleryView::importMedia);
+    }
     notice = new QLabel(content);
     notice->setAlignment(Qt::AlignCenter);
     notice->setWordWrap(true);
@@ -379,14 +369,14 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     grid->setEditTriggers(QAbstractItemView::NoEditTriggers);
     grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     grid->setFrameShape(QFrame::NoFrame);
-    setMinimumWidth(slot + gap + grid->verticalScrollBar()->sizeHint().width() + 1);
+    content->setMinimumWidth(slot + gap + grid->verticalScrollBar()->sizeHint().width() + 1);
     grid->viewport()->setMouseTracking(true);
     grid->viewport()->installEventFilter(this);
     grid->installEventFilter(this);
     tiles = new GalleryTileDelegate(*this, *grid);
     grid->setItemDelegate(tiles);
     mediaLayout->addWidget(grid, 1);
-    layout->addWidget(content, 1);
+    addContentWidget(content);
 
     connect(grid, &QListWidget::customContextMenuRequested, this, &GalleryView::showMediaMenu);
     connect(grid, &QListWidget::doubleClicked, this, [this](const QModelIndex &index) {
@@ -417,15 +407,16 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     resetMedia();
 }
 
-QPushButton *GalleryView::addFilterButton(QHBoxLayout &layout, const QString &name,
+QPushButton *GalleryView::addFilterButton(QVBoxLayout &layout, const QString &name,
         const MediaAssetFilter filter, const int albumId, const bool editableAlbum) {
     auto *button = new QPushButton(QString(name).replace("&", "&&"), layout.parentWidget());
     button->setAccessibleName(name);
+    button->setToolTip(name);
     button->setCheckable(true);
-    button->setFixedHeight(navigationTabHeight);
-    button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    button->setFixedHeight(navigationRowHeight);
+    button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     filterButtons->addButton(button);
-    layout.addWidget(button, 0, Qt::AlignVCenter);
+    layout.addWidget(button);
     connect(button, &QPushButton::clicked, this, [this, button, filter, albumId] {
         if (activeFilter != filter || activeAlbumId != albumId) selectFilter(*button, filter, albumId);
     });
@@ -443,7 +434,7 @@ void GalleryView::selectFilter(QPushButton &button, const MediaAssetFilter filte
     activeAlbumId = albumId;
     button.setChecked(true);
     navigation->ensureWidgetVisible(&button, 0, 0);
-    artworkArtist->setVisible(filter == MediaAssetFilter::Artworks);
+    setFilterPanelAvailable(filter == MediaAssetFilter::Artworks);
     if (filter == MediaAssetFilter::Artworks) loadArtworkArtists();
     resetMedia();
 }
@@ -508,9 +499,9 @@ void GalleryView::refreshAlbums(const bool showIcons) {
         } else if (activeAlbumId) {
             selectFilter(*allMedia, MediaAssetFilter::All);
         }
-        if (auto *tab = filterButtons->checkedButton()) {
-            QTimer::singleShot(0, tab, [this, tab] {
-                if (tab->isChecked()) navigation->ensureWidgetVisible(tab, 0, 0);
+        if (auto *button = filterButtons->checkedButton()) {
+            QTimer::singleShot(0, button, [this, button] {
+                if (button->isChecked()) navigation->ensureWidgetVisible(button, 0, 0);
             });
         }
     });
@@ -535,7 +526,7 @@ void GalleryView::loadPage() {
     if (loading || searchDelay->isActive()) return;
     loading = true;
     const int revision = mediaRevision;
-    const QString title = search->text().trimmed();
+    const QString title = searchText().trimmed();
     apiClient.getMediaAssets(activeFilter, activeAlbumId, nextPage, *this,
         [this, revision, searching = !title.isEmpty()](std::optional<MediaAssetPage> page) {
             if (revision != mediaRevision) return;

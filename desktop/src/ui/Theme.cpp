@@ -930,23 +930,22 @@ const char galleryNavigation[] = R"(
         background: transparent;
         color: ${textSecondary};
         border: none;
-        border-bottom: ${accentBorderWidth}px solid transparent;
+        border-left: ${accentBorderWidth}px solid transparent;
         border-radius: 0;
-        padding: 0 ${spaceLg}px;
+        padding: 0 ${spaceMd}px;
         font-size: ${fontBody}px;
+        text-align: left;
     }
     QScrollArea#galleryNavigation QPushButton:hover {
-        background: ${surfaceRaised};
+        background: ${stateHover};
         color: ${textPrimary};
-    }
-    QScrollArea#galleryNavigation QPushButton:focus {
-        color: ${textPrimary};
-        border-bottom-color: ${borderControl};
     }
     QScrollArea#galleryNavigation QPushButton:checked {
+        background: ${stateSelected};
         color: ${textPrimary};
-        border-bottom-color: ${borderFocus};
+        border-left-color: ${accent};
     }
+    QScrollArea#galleryNavigation QPushButton:focus { border-left-color: ${borderFocus}; }
 )";
 
 const char navigationSegments[] = R"(

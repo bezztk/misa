@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QMenu>
+#include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStackedWidget>
 #include <QToolButton>
@@ -47,9 +48,7 @@ ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<Too
     viewLayout->addLayout(bodyLayout, 1);
 
     for (const auto &action : actions) {
-        auto *item = new QAction(action.icon, action.label, this);
-        connect(item, &QAction::triggered, this, action.run, Qt::QueuedConnection);
-        addToolbarAction(*item);
+        addToolbarAction(action);
     }
     if (!searchLabel.isEmpty()) {
         auto &layout = ensureToolbar();
@@ -92,6 +91,12 @@ void ViewTemplate::addToolbarAction(QAction &action) {
         layout.insertWidget(position, button);
     }
     actionsMenu->addAction(&action);
+}
+
+void ViewTemplate::addToolbarAction(const ToolbarAction &action) {
+    auto *item = new QAction(action.icon, action.label, this);
+    connect(item, &QAction::triggered, this, action.run, Qt::QueuedConnection);
+    addToolbarAction(*item);
 }
 
 void ViewTemplate::addViewSelector(QStackedWidget &pages, std::initializer_list<ViewOption> options) {
@@ -141,7 +146,7 @@ void ViewTemplate::addSidebar(QWidget *widget) {
     toolbarLayout->insertWidget(0, sidebar.button);
 }
 
-void ViewTemplate::addDetailPanel(QWidget *widget) {
+void ViewTemplate::addDetailPanel(QWidget *widget, const int initialDetailPercent) {
     auto *splitter = new WorkspaceSplitter(Qt::Horizontal, this);
     splitter->setOpaqueResize(true);
     const int position = bodyLayout->indexOf(contentArea);
@@ -155,6 +160,13 @@ void ViewTemplate::addDetailPanel(QWidget *widget) {
     detailPanel = addPanelToggle(widget, Icons::get(Icons::Sidebar), "Details ausklappen", "Details einklappen", false);
     const int buttonPosition = filterPanel.button ? toolbarLayout->indexOf(filterPanel.button) : toolbarLayout->count();
     toolbarLayout->insertWidget(buttonPosition, detailPanel.button);
+    if (initialDetailPercent > 0) {
+        connect(detailPanel.button, &QToolButton::toggled, splitter, [splitter, initialDetailPercent] {
+            const int width = splitter->width();
+            const int detailWidth = width * initialDetailPercent / 100;
+            splitter->setSizes({width - detailWidth, detailWidth});
+        }, Qt::SingleShotConnection);
+    }
     connect(detailPanel.button, &QToolButton::toggled, this, &ViewTemplate::detailPanelToggled);
 }
 
@@ -183,6 +195,15 @@ void ViewTemplate::addContentWidget(QWidget *widget) {
 void ViewTemplate::clearSearch() {
     if (searchField) {
         searchField->clear();
+    }
+}
+
+void ViewTemplate::restoreSearch(const QString &label, const QString &text) {
+    if (searchField) {
+        const QSignalBlocker blocker(this);
+        searchField->setPlaceholderText(label);
+        searchField->setAccessibleName(label);
+        searchField->setText(text);
     }
 }
 

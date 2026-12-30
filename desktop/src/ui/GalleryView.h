@@ -1,35 +1,30 @@
 #pragma once
 
+#include "ViewTemplate.h"
 #include "../models/MediaAsset.h"
 
 #include <QCache>
 #include <QPixmap>
 #include <QSet>
-#include <QWidget>
 
 class ApiClient;
 class GalleryTileDelegate;
 class QButtonGroup;
 class QComboBox;
-class QHBoxLayout;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 class QModelIndex;
 class QPushButton;
 class QScrollArea;
 class QTimer;
 class QUrl;
+class QVBoxLayout;
 
-class GalleryView final : public QWidget {
+class GalleryView final : public ViewTemplate {
     Q_OBJECT
 
 public:
     explicit GalleryView(ApiClient &apiClient, QWidget *parent = nullptr, bool bodyProgressOnly = false);
-    void importMedia();
-    void addArtwork();
-    void importIcon();
-    void createAlbum();
 
 signals:
     void videoRequested(int assetId, const QString &title);
@@ -41,7 +36,11 @@ protected:
 private:
     friend class GalleryTileDelegate;
 
-    QPushButton *addFilterButton(QHBoxLayout &layout, const QString &name, MediaAssetFilter filter,
+    void importMedia();
+    void addArtwork();
+    void importIcon();
+    void createAlbum();
+    QPushButton *addFilterButton(QVBoxLayout &layout, const QString &name, MediaAssetFilter filter,
                                  int albumId = 0, bool editableAlbum = false);
     void selectFilter(QPushButton &button, MediaAssetFilter filter, int albumId = 0);
     void refreshAlbums(bool showIcons = false);
@@ -72,11 +71,10 @@ private:
     QPushButton *artworks;
     QPushButton *favoritesFilter;
     QPushButton *bodyProgressImport = nullptr;
-    QLineEdit *search;
     QComboBox *artworkArtist;
     QTimer *searchDelay;
-    QHBoxLayout *systemAlbums;
-    QHBoxLayout *userAlbums;
+    QVBoxLayout *systemAlbums;
+    QVBoxLayout *userAlbums;
     QListWidget *grid;
     QLabel *notice;
     GalleryTileDelegate *tiles;

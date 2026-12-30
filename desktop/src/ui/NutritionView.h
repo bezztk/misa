@@ -1,30 +1,28 @@
 #ifndef DESKTOP_NUTRITIONVIEW_H
 #define DESKTOP_NUTRITIONVIEW_H
 
-#include <QWidget>
+#include "ViewTemplate.h"
 
 class ApiClient;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 class QScrollArea;
-class QTabBar;
-class WorkspaceSplitter;
+class QStackedWidget;
 struct FoodDetails;
 struct RecipeDetails;
 
-class NutritionView final : public QWidget {
+class NutritionView final : public ViewTemplate {
 public:
     explicit NutritionView(ApiClient &apiClient, QWidget *parent = nullptr);
-    void createRecipe();
 
 private:
     struct Catalog {
-        QLineEdit *search;
         QListWidget *list;
         QLabel *count;
+        QString query;
     };
 
+    void createRecipe();
     Catalog createCatalog(QWidget &page, const QString &name);
     void switchCatalog();
     void loadFoods();
@@ -43,8 +41,8 @@ private:
     ApiClient &apiClient;
     Catalog foods;
     Catalog recipes;
-    QTabBar *tabs;
-    WorkspaceSplitter *splitter;
+    QStackedWidget *pages;
+    QWidget *recipePage;
     QScrollArea *detail;
     int selectedFoodId = 0;
     int selectedRecipeId = 0;

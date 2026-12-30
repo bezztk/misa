@@ -1,6 +1,7 @@
 #ifndef DESKTOP_MUSICVIEW_H
 #define DESKTOP_MUSICVIEW_H
 
+#include "ViewTemplate.h"
 #include "../models/Track.h"
 
 #include <QAudioOutput>
@@ -12,12 +13,10 @@
 #include <QMediaPlayer>
 #include <QPointer>
 #include <QTimer>
-#include <QWidget>
 
 class ApiClient;
 class QComboBox;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QNetworkReply;
@@ -25,17 +24,17 @@ class QPushButton;
 class QSlider;
 class QToolButton;
 
-class MusicView final : public QWidget {
+class MusicView final : public ViewTemplate {
 public:
     explicit MusicView(ApiClient &apiClient, QWidget *parent = nullptr);
     void refresh();
-    void openImportDialog();
-    void openCreateGenreDialog();
     void prepareToClose();
 
 private:
     enum class QueueAction { PlayNext, MoveUp, MoveDown, Remove };
 
+    void openImportDialog();
+    void openCreateGenreDialog();
     QWidget *createPlayerBar();
     void renderTracks(bool resetPlaybackOrder = false);
     void renderPlaybackOrder();
@@ -59,7 +58,6 @@ private:
     void showTime(qint64 position);
 
     ApiClient &apiClient;
-    QLineEdit *search;
     QComboBox *ratingFilter;
     QComboBox *genreFilter;
     QPushButton *classificationFilter;
