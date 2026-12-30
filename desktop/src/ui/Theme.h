@@ -14,6 +14,7 @@ QColor ratingBadgeBackground(int level);
 QColor ratingBadgeText(int level);
 int metric(const char *name);
 QString style(const char *sheet);
+QPalette surfacePalette(const char *name);
 QPalette applicationPalette(QPalette palette);
 
 inline QFont::Weight fontWeight(const char *name) {

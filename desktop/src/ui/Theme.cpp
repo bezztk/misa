@@ -9,9 +9,12 @@ namespace {
 const QHash<QString, QString> &tokens() {
     static const QHash<QString, QString> values{
         {"surfaceBase", "#1B1C22"},
+        {"surfaceChrome", "#1B1C22"},
+        {"surfacePanel", "#222329"},
+        {"surfaceWorkspace", "#292A31"},
         {"surfaceRaised", "#23242A"},
         {"surfaceInput", "#2A2B31"},
-        {"workspaceActiveSurface", "#36373E"},
+        {"surfaceSeparator", "#24252C"},
         {"textPrimary", "#F3F4F9"},
         {"textSecondary", "#B9BAC0"},
         {"textDisabled", "#95969C"},
@@ -19,9 +22,10 @@ const QHash<QString, QString> &tokens() {
         {"borderSubtle", "#404148"},
         {"borderControl", "#5D5E65"},
         {"borderFocus", "#B7B8BF"},
-        {"stateHover", "#32333A"},
-        {"statePressed", "#3C3D44"},
-        {"stateSelected", "#494A53"},
+        {"stateHoverChrome", "#25262D"},
+        {"stateHover", "#35363E"},
+        {"statePressed", "#3E3F48"},
+        {"stateSelected", "#474951"},
         {"sidebarHighlightText", "#C2D3E7"},
         {"sidebarCountBackground", "#39475A"},
         {"primaryAction", "#D1D2D9"},
@@ -112,8 +116,8 @@ const QHash<QString, QString> &tokens() {
         {"flashcardSessionSurface", "#46334F"},
         {"flashcardSessionAccent", "#D6AFE9"},
         {"calendarCurrentTime", "#D27B5E"},
-        {"calendarTodaySurface", "#252E35"},
-        {"calendarMinorGrid", "#292A30"},
+        {"calendarTodaySurface", "#29343E"},
+        {"calendarMinorGrid", "#33343C"},
         {"mediaScrim", "#96000000"},
 
         {"navigationListWidth", "300"},
@@ -187,10 +191,16 @@ int metric(const char *name) {
     return value(name).toInt();
 }
 
+QPalette surfacePalette(const char *name) {
+    QPalette palette;
+    const QColor surface = color(name);
+    palette.setColor(QPalette::Window, surface);
+    palette.setColor(QPalette::Base, surface);
+    return palette;
+}
+
 QPalette applicationPalette(QPalette palette) {
-    const QColor base = color("surfaceBase");
-    palette.setColor(QPalette::Window, base);
-    palette.setColor(QPalette::Base, base);
+    palette = surfacePalette("surfaceBase").resolve(palette);
 
     const QColor raised = color("surfaceRaised");
     palette.setColor(QPalette::Button, raised);
@@ -274,14 +284,14 @@ const char bookReader[] = R"(
         padding: ${spaceXl}px;
     }
     QWidget#bookReaderToolbar {
-        background: ${surfaceRaised};
-        border-bottom: ${borderWidth}px solid ${borderSubtle};
+        background: ${surfaceWorkspace};
+        border-bottom: ${borderWidth}px solid ${surfaceSeparator};
     }
     QTreeView#bookChapters {
-        background: ${surfaceRaised};
+        background: ${surfacePanel};
         color: ${textSecondary};
         border: none;
-        border-right: ${borderWidth}px solid ${borderSubtle};
+        border-right: ${borderWidth}px solid ${surfaceSeparator};
         outline: none;
     }
     QTreeView#bookChapters::item {
@@ -311,7 +321,7 @@ const char bookReader[] = R"(
     }
 )";
 
-const char calendarMonthHeading[] = "background: ${surfaceRaised}; color: ${textSecondary};";
+const char calendarMonthHeading[] = "background: ${surfacePanel}; color: ${textSecondary};";
 
 const char calendarPastHeading[] = "font-size: ${fontBody}px; color: ${textSecondary};";
 
@@ -333,14 +343,14 @@ const char calendarToolButton[] = R"(
 
 const char calendarUpcomingHeading[] = "font-size: ${fontTitle}px;";
 
-const char calendarWeekSurface[] = "background: ${surfaceRaised};";
+const char calendarWeekSurface[] = "background: ${surfacePanel};";
 
-const char calendarWeekdayHeading[] = "background: ${surfaceRaised}; color: ${textSecondary}; border-left: ${borderWidth}px solid ${borderSubtle};";
+const char calendarWeekdayHeading[] = "background: ${surfacePanel}; color: ${textSecondary}; border-left: ${borderWidth}px solid ${borderSubtle};";
 
 const char chromeBar[] = R"(
     QWidget#chromeBar {
-        background: ${surfaceBase};
-        border-bottom: ${borderWidth}px solid ${borderSubtle};
+        background: ${surfaceChrome};
+        border-bottom: ${borderWidth}px solid transparent;
     }
     QWidget#chromeBar QToolButton {
         background: transparent;
@@ -484,13 +494,13 @@ const char documentPanel[] = R"(
         border: none;
     }
     QWidget#documentToolbar, QWidget#documentMetadataBar {
-        background: ${surfaceRaised};
+        background: ${surfaceWorkspace};
     }
     QWidget#documentToolbar {
-        border-bottom: ${borderWidth}px solid ${borderSubtle};
+        border-bottom: ${borderWidth}px solid transparent;
     }
     QWidget#documentMetadataBar {
-        border-top: ${borderWidth}px solid ${borderSubtle};
+        border-top: ${borderWidth}px solid ${surfaceSeparator};
     }
     QPushButton#documentEditMode {
         padding: 0 ${spaceSm}px;
@@ -509,13 +519,13 @@ const char domainSidebar[] = R"(
     QWidget#sidebarPanel, QWidget#sidebarContent,
     QWidget#taskPanel, QWidget#sourcesPanel,
     QScrollArea#sidebarScrollArea {
-        background: ${surfaceBase};
+        background: ${surfacePanel};
         border: none;
     }
     QWidget#sidebarSectionHeader {
-        background: ${surfaceRaised};
+        background: ${surfacePanel};
         border: ${borderWidth}px solid transparent;
-        border-bottom: ${borderWidth}px solid ${borderSubtle};
+        border-bottom: ${borderWidth}px solid ${surfaceSeparator};
     }
     QLabel#sidebarSectionTitle {
         background: transparent;
@@ -529,7 +539,7 @@ const char domainSidebar[] = R"(
         color: ${textSecondary};
     }
     QListView#taskList, QListView#nodeSourceList {
-        background: ${surfaceBase};
+        background: ${surfacePanel};
         border: none;
         outline: none;
     }
@@ -546,7 +556,7 @@ const char domainSidebar[] = R"(
     }
 )";
 
-const char domainSidebarViewport[] = "QWidget#qt_scrollarea_viewport { background: ${surfaceBase}; }";
+const char domainSidebarViewport[] = "QWidget#qt_scrollarea_viewport { background: ${surfacePanel}; }";
 
 const char domainView[] = R"(
     QWidget#domainView {
@@ -698,7 +708,7 @@ const char learningSession[] = R"(
     QLabel#learningDueCount { font-size: ${fontStudyCount}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#learningDueCaption { font-size: ${fontTitle}px; color: ${textSecondary}; }
     QLabel#learningMutedText { color: ${textSecondary}; }
-    QFrame#learningQueuePanel { background: ${surfaceRaised}; }
+    QFrame#learningQueuePanel { background: ${surfacePanel}; }
     QLabel[learningPanelHeading="true"] { font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis}; }
     QListWidget#learningQueue, QTreeWidget#learningUpcoming { background: transparent; outline: 0; }
     QListWidget#learningQueue::item, QTreeWidget#learningUpcoming::item { padding: ${spaceXs}px ${spaceSm}px; }
@@ -757,13 +767,13 @@ const char learningTable[] = R"(
 
 const char mainNavigation[] = R"(
     NavigationSidebar {
-        background: ${surfaceRaised};
+        background: ${surfaceChrome};
         border: none;
-        border-right: ${borderWidth}px solid ${borderControl};
+        border-right: ${borderWidth}px solid transparent;
     }
     QScrollArea#navigationScrollArea,
     QWidget#navigationCardContainer {
-        background: ${surfaceRaised};
+        background: ${surfaceChrome};
     }
     QFrame#navigationGroupSeparator {
         background: ${borderSubtle};
@@ -802,7 +812,7 @@ const char mainNavigation[] = R"(
 )";
 
 const char mediaDetail[] = R"(
-    QWidget#mediaDetailContent { background: ${surfaceBase}; }
+    QWidget#mediaDetailContent { background: ${surfaceWorkspace}; }
     QLabel#mediaDetailTitle { color: ${textPrimary}; font-size: ${mediaTitleSize}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#mediaDetailTitle[compact="true"] { font-size: ${fontDisplay}px; }
     QLabel#mediaSectionTitle { color: ${textPrimary}; font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis}; }
@@ -834,7 +844,7 @@ const char mediaDetail[] = R"(
         padding: ${spaceXs}px ${spaceSm}px;
     }
     QLabel#mediaGenre { background: ${mediaScrim}; color: ${textPrimary}; }
-    QWidget#mediaActionBar { border-bottom: ${borderWidth}px solid ${borderSubtle}; }
+    QWidget#mediaActionBar { border-bottom: ${borderWidth}px solid ${surfaceSeparator}; }
     QWidget#mediaColumnDivider { background: ${surfaceInput}; }
     QFrame#mediaSeason, QFrame#mediaEpisode { background: transparent; border: none; }
     QFrame#mediaSeason[separated="true"] {
@@ -889,7 +899,7 @@ const char mediaDetail[] = R"(
 
 const char mediaLibrary[] = R"(
     QWidget#mediaView, QListWidget#coverCardGrid {
-        background: ${surfaceBase};
+        background: ${surfaceWorkspace};
         border: none;
     }
     QLabel#mediaNotice, QLabel#mediaVisibleCount {
@@ -901,7 +911,7 @@ const char navigationList[] = R"(
     QListWidget {
         background: transparent;
         border: 0;
-        border-right: ${borderWidth}px solid ${borderSubtle};
+        border-right: ${borderWidth}px solid ${surfaceSeparator};
         outline: 0;
         padding: ${spaceSm}px 0;
     }
@@ -923,7 +933,7 @@ const char navigationSegments[] = R"(
     QPushButton[firstSegment="true"] { border-right: none; }
 )";
 
-const char rssSeparator[] = "background: ${borderControl}; border: none;";
+const char rssSeparator[] = "background: ${surfaceSeparator}; border: none;";
 
 const char searchField[] = R"(
     QLineEdit {
@@ -939,18 +949,18 @@ const char searchField[] = R"(
 
 const char viewSidePanels[] = R"(
     QFrame#viewTemplateSidebar, QFrame#viewTemplateResizableSidebar, QFrame#viewTemplateFilterPanel {
-        background: ${surfaceRaised};
+        background: ${surfacePanel};
         border: none;
     }
-    QFrame#viewTemplateSidebar { border-right: ${borderWidth}px solid ${borderSubtle}; }
-    QFrame#viewTemplateFilterPanel { border-left: ${borderWidth}px solid ${borderSubtle}; }
+    QFrame#viewTemplateSidebar { border-right: ${borderWidth}px solid ${surfaceSeparator}; }
+    QFrame#viewTemplateFilterPanel { border-left: ${borderWidth}px solid ${surfaceSeparator}; }
 )";
 
 const char viewToolbar[] = R"(
     QFrame#viewTemplateToolbar {
-        background: ${workspaceActiveSurface};
+        background: ${surfaceWorkspace};
         border: none;
-        border-bottom: ${borderWidth}px solid ${borderSubtle};
+        border-bottom: ${borderWidth}px solid transparent;
         border-radius: 0;
     }
     QFrame#viewTemplateToolbar > QToolButton {
@@ -959,9 +969,9 @@ const char viewToolbar[] = R"(
         border-radius: 0;
         padding: 0;
     }
-    QFrame#viewTemplateToolbar > QToolButton:enabled:hover { background: ${statePressed}; }
-    QFrame#viewTemplateToolbar > QToolButton:checked,
-    QFrame#viewTemplateToolbar > QToolButton:enabled:pressed { background: ${stateSelected}; }
+    QFrame#viewTemplateToolbar > QToolButton:enabled:hover { background: ${stateHover}; }
+    QFrame#viewTemplateToolbar > QToolButton:enabled:pressed { background: ${statePressed}; }
+    QFrame#viewTemplateToolbar > QToolButton:checked { background: ${stateSelected}; }
     QFrame#viewTemplateToolbar > QToolButton:focus { border-color: ${borderFocus}; }
     QFrame#viewTemplateToolbar > QToolButton::menu-indicator { image: none; width: 0; }
     QFrame#viewTemplateToolbar > QLineEdit {
@@ -1024,7 +1034,7 @@ const char sectionTabs[] = R"(
 
 const char shoppingCatalog[] = R"(
     QTreeWidget#productCategories, QTreeWidget#decisionNavigation {
-        background: ${surfaceBase};
+        background: ${surfacePanel};
         border: none;
         outline: none;
     }
@@ -1088,10 +1098,13 @@ const char shoppingCatalog[] = R"(
     QLabel#productPrice, QLabel#catalogOffer { font-size: ${fontBody}px; }
 )";
 
-const char splitter[] = "QSplitter::handle { background: ${borderSubtle}; }";
+const char splitter[] = R"(
+    QSplitter::handle { background: ${surfaceSeparator}; }
+    QSplitter::handle:hover { background: ${stateHover}; }
+)";
 
 const char nutritionDetail[] = R"(
-    QWidget#nutritionDetailContent { background: ${surfaceBase}; }
+    QWidget#nutritionDetailContent { background: ${surfacePanel}; }
     QFrame#nutritionHeader { background: ${surfaceRaised}; }
     QFrame#nutritionGroup {
         background: ${surfaceRaised};
@@ -1216,15 +1229,15 @@ const char transparentScrollArea[] = "QScrollArea { background: transparent; }";
 
 const char workspaceTabs[] = R"(
     QTabWidget#workspaceTabs {
-        background: ${surfaceRaised};
+        background: ${surfaceChrome};
         border: none;
     }
     QTabWidget#workspaceTabs::pane {
-        background: ${surfaceBase};
+        background: ${surfaceWorkspace};
         border: none;
     }
     QTabBar#workspaceTabBar {
-        background: ${surfaceRaised};
+        background: ${surfaceChrome};
         border: none;
         font-family: "${fontFamily}";
         font-size: ${fontTitle}px;
@@ -1236,21 +1249,21 @@ const char workspaceTabs[] = R"(
         margin: 0;
         padding: 0 ${spaceSm}px 0 ${spaceMd}px;
         color: ${textSecondary};
-        background: ${surfaceRaised};
+        background: ${surfaceChrome};
         border: none;
         border-radius: 0;
     }
-    QTabBar#workspaceTabBar::tab:hover {
+    QTabBar#workspaceTabBar::tab:hover:!selected {
         color: ${textPrimary};
-        background: ${stateHover};
+        background: ${stateHoverChrome};
     }
     QTabBar#workspaceTabBar::tab:selected {
         color: ${textPrimary};
-        background: ${workspaceActiveSurface};
+        background: ${surfaceWorkspace};
     }
     QTabBar#workspaceTabBar > QToolButton {
         color: ${textPrimary};
-        background: ${surfaceRaised};
+        background: ${surfaceChrome};
         border: none;
     }
     QTabBar#workspaceTabBar > QToolButton:hover {

@@ -182,6 +182,7 @@ TabGroup::TabGroup(QWidget *parent) : QWidget(parent) {
 }
 
 void TabGroup::addView(QWidget *view, const QString &title, const QIcon &icon) {
+    view->setPalette(Theme::surfacePalette("surfaceWorkspace"));
     view->setAutoFillBackground(true);
 
     const int index = tabs->addTab(view, icon, tabLabel(title));

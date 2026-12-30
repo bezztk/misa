@@ -69,7 +69,7 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        painter.fillRect(rect(), Theme::color("surfaceBase"));
+        painter.fillRect(rect(), Theme::color("surfaceWorkspace"));
         if (cover.isNull() || size().isEmpty()) {
             return;
         }
@@ -556,12 +556,12 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
 QWidget *MusicView::createPlayerBar() {
     auto *bar = new QFrame(libraryContent);
     bar->setObjectName("musicPlayerBar");
-    auto background = Theme::color("surfaceBase");
+    auto background = Theme::color("surfaceWorkspace");
     background.setAlpha(160);
     bar->setStyleSheet(Theme::style(R"(
         QFrame#musicPlayerBar {
             background: %1;
-            border-top: ${borderWidth}px solid ${borderSubtle};
+            border-top: ${borderWidth}px solid ${surfaceSeparator};
         }
         QFrame#musicPlayerBar QToolButton {
             background: transparent;

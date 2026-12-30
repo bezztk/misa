@@ -4,6 +4,7 @@
 #include "ChromeBar.h"
 #include "SoundFeedback.h"
 #include "TabGroup.h"
+#include "Theme.h"
 #include "WorkspaceSplitter.h"
 
 #include <QApplication>
@@ -54,6 +55,8 @@ private:
 } // namespace
 
 WorkspaceManager::WorkspaceManager(SpeechController &speech, QWidget *parent) : QWidget(parent), speech(speech) {
+    setPalette(Theme::surfacePalette("surfaceWorkspace"));
+    setAutoFillBackground(true);
     workspaceLayout = new QVBoxLayout(this);
     workspaceLayout->setContentsMargins(0, 0, 0, 0);
     workspaceLayout->setSpacing(0);

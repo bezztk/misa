@@ -103,7 +103,7 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         const QRect bounds = rect();
-        const QColor surface = Theme::color("surfaceBase");
+        const QColor surface = Theme::color("surfaceWorkspace");
         if (backdrop.isNull()) {
             QLinearGradient background(0, 0, 0, height());
             background.setColorAt(0, Theme::color("surfaceRaised"));

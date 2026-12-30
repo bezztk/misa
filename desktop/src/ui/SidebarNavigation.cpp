@@ -1,6 +1,7 @@
 #include "SidebarNavigation.h"
 
 #include "ChipStyle.h"
+#include "ListUi.h"
 #include "Theme.h"
 #include "resources/Icons.h"
 
@@ -51,11 +52,9 @@ public:
         const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
         const QColor highlightText = Theme::color("sidebarHighlightText");
         const QColor labelColor = selected ? highlightText : Theme::color("textPrimary");
+        paintListItemState(*painter, row, option, false);
         if (selected) {
             painter->fillRect(row.left(), row.top(), Theme::metric("accentBorderWidth"), row.height(), highlightText);
-        } else if (option.state.testFlag(QStyle::State_HasFocus)) {
-            painter->setPen(QPen(Theme::color("borderFocus"), Theme::metric("borderWidth")));
-            painter->drawRect(row.adjusted(0, 0, -1, -1));
         }
 
         const bool compact = navigation.isCompact();

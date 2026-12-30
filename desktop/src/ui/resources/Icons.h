@@ -24,6 +24,8 @@ namespace Icons {
     inline constexpr Resource ChevronRight{.path = ":/assets/icons/navigation/chevron-right.png"};
     inline constexpr Resource Close{.path = ":/assets/icons/navigation/close.png"};
     inline constexpr Resource Expand{.path = ":/assets/icons/navigation/expand.png"};
+    inline constexpr Resource Funnel{.path = ":/assets/icons/navigation/funnel.svg"};
+    inline constexpr Resource FunnelX{.path = ":/assets/icons/navigation/funnel-x.svg"};
     inline constexpr Resource HierarchyDown{.path = ":/assets/icons/navigation/hierarchy_arrow_down.png"};
     inline constexpr Resource HierarchyUp{.path = ":/assets/icons/navigation/hierarchy_arrow_up.png"};
     inline constexpr Resource Maximize{.path = ":/assets/icons/navigation/maximize.png"};
@@ -107,7 +109,6 @@ namespace Icons {
     inline constexpr Resource Delete{.path = ":/assets/icons/actions/delete.png", .appearance = Appearance::Destructive};
     inline constexpr Resource Download{.path = ":/assets/icons/actions/download.png"};
     inline constexpr Resource Edit{.path = ":/assets/icons/actions/edit.png"};
-    inline constexpr Resource Filter{.path = ":/assets/icons/actions/filter.png"};
     inline constexpr Resource Link{.path = ":/assets/icons/actions/link.png"};
     inline constexpr Resource Dictate{.path = ":/assets/icons/actions/mic.png"};
     inline constexpr Resource Open{.path = ":/assets/icons/actions/open.png"};

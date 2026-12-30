@@ -208,7 +208,7 @@ void replaceContent(QScrollArea &scroll, QWidget *content, const bool preservePo
 
 QFrame *journalDivider(QWidget *parent, Qt::Orientation orientation) {
     auto *line = new QFrame(parent);
-    line->setStyleSheet(Theme::style("background: ${borderSubtle};"));
+    line->setStyleSheet(Theme::style("background: ${surfaceSeparator};"));
     if (orientation == Qt::Vertical) {
         line->setFixedWidth(1);
     } else {
@@ -260,8 +260,8 @@ JournalView::JournalView(ApiClient &client, QWidget *parent)
     setObjectName("journalView");
     setAttribute(Qt::WA_StyledBackground);
     setStyleSheet(Theme::style(R"(
-        QWidget#journalView { background: ${surfaceBase}; }
-        QWidget#journalCalendar { background: ${surfaceRaised}; }
+        QWidget#journalView { background: ${surfaceWorkspace}; }
+        QWidget#journalCalendar, QWidget#journalOverview { background: ${surfacePanel}; }
     )"));
 
     auto *layout = new QVBoxLayout(this);
@@ -394,6 +394,8 @@ JournalView::JournalView(ApiClient &client, QWidget *parent)
     body->addWidget(journalDivider(this, Qt::Vertical));
 
     auto *overviewPanel = new QWidget(this);
+    overviewPanel->setObjectName("journalOverview");
+    overviewPanel->setAttribute(Qt::WA_StyledBackground);
     overviewPanel->setMaximumWidth(overviewWidth);
     auto *overviewLayout = new QVBoxLayout(overviewPanel);
     const int sidebarInset = Theme::metric("spaceLg");

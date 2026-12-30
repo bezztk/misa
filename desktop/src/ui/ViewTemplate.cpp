@@ -73,10 +73,17 @@ ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<Too
     contentLayout->setContentsMargins(0, 0, 0, 0);
     contentLayout->setSpacing(0);
     statusLabel->setTextFormat(Qt::PlainText);
-    statusLabel->setStyleSheet(Theme::style(
-        "color: ${textSecondary}; font-size: ${fontCaption}px; padding: ${spaceXs}px ${spaceSm}px;"));
+    statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    statusLabel->setStyleSheet(Theme::style(R"(
+        background: ${surfacePanel};
+        border: none;
+        border-top: ${borderWidth}px solid ${surfaceSeparator};
+        color: ${textSecondary};
+        font-size: ${fontCaption}px;
+        padding: ${spaceXs}px ${spaceSm}px;
+    )"));
     statusLabel->hide();
-    contentLayout->addWidget(statusLabel, 0, Qt::AlignRight);
+    contentLayout->addWidget(statusLabel);
     bodyLayout->addWidget(contentArea, 1);
     viewLayout->addLayout(bodyLayout, 1);
 
@@ -166,6 +173,7 @@ WorkspaceSplitter &ViewTemplate::ensureContentSplitter() {
 void ViewTemplate::addSidebar(QWidget *widget, const int initialWidth) {
     auto *container = new QFrame(this);
     container->setObjectName(initialWidth > 0 ? "viewTemplateResizableSidebar" : "viewTemplateSidebar");
+    container->setPalette(Theme::surfacePalette("surfacePanel"));
     container->setStyleSheet(Theme::style(Theme::viewSidePanels));
     auto *layout = new QVBoxLayout(container);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -206,6 +214,8 @@ void ViewTemplate::addDetailPanel(QWidget *widget, const int initialDetailPercen
         .closeLabel = "Details einklappen",
         .initialWidthPercent = initialDetailPercent,
     }, this);
+    panel->setPalette(Theme::surfacePalette("surfacePanel"));
+    panel->setAutoFillBackground(true);
     auto &splitter = ensureContentSplitter();
     splitter.addWidget(panel);
     splitter.setStretchFactor(splitter.indexOf(panel), 1);
@@ -220,6 +230,7 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
     auto *container = new QFrame(this);
     container->setObjectName("viewTemplateFilterPanel");
     container->setAccessibleName("Filter");
+    container->setPalette(Theme::surfacePalette("surfacePanel"));
     container->setStyleSheet(Theme::style(Theme::viewSidePanels));
     container->setMinimumWidth(224);
     auto *panelLayout = new QVBoxLayout(container);
@@ -233,6 +244,8 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
         .side = CollapsiblePanel::Side::Right,
         .openLabel = "Filter anzeigen",
         .closeLabel = "Filter ausblenden",
+        .openIcon = &Icons::Funnel,
+        .closeIcon = &Icons::FunnelX,
     }, this);
     bodyLayout->addWidget(panel);
     filterPanel = {panel, button};

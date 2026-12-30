@@ -187,6 +187,7 @@ RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent
 NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent) {
     setAttribute(Qt::WA_StyledBackground);
+    setPalette(Theme::surfacePalette("surfaceChrome"));
     setStyleSheet(Theme::style(Theme::mainNavigation));
 
     auto *layout = new QVBoxLayout(this);

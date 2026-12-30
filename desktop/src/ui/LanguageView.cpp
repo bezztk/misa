@@ -228,7 +228,7 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     setStyleSheet(Theme::style(R"(
         QFrame#languageContextBar { background: ${surfaceRaised}; }
         QFrame#languageMeaningCard {
-            background: ${surfaceBase};
+            background: ${surfaceWorkspace};
             border: ${borderWidth}px solid ${borderSubtle};
             border-radius: 0;
         }

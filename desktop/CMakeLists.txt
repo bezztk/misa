@@ -359,6 +359,8 @@ qt_add_resources(desktop "icons"
         assets/icons/navigation/chevron-right.png
         assets/icons/navigation/close.png
         assets/icons/navigation/expand.png
+        assets/icons/navigation/funnel.svg
+        assets/icons/navigation/funnel-x.svg
         assets/icons/navigation/hierarchy_arrow_down.png
         assets/icons/navigation/hierarchy_arrow_up.png
         assets/icons/navigation/maximize.png
@@ -434,7 +436,6 @@ qt_add_resources(desktop "icons"
         assets/icons/actions/delete.png
         assets/icons/actions/download.png
         assets/icons/actions/edit.png
-        assets/icons/actions/filter.png
         assets/icons/actions/link.png
         assets/icons/actions/mic.png
         assets/icons/actions/octagon.svg

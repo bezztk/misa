@@ -399,8 +399,8 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        painter.fillRect(rect(), Theme::color("surfaceBase"));
-        painter.fillRect(0, 0, timeGutterWidth, height(), Theme::color("surfaceRaised"));
+        painter.fillRect(rect(), Theme::color("surfaceWorkspace"));
+        painter.fillRect(0, 0, timeGutterWidth, height(), Theme::color("surfacePanel"));
 
         if (isWeek()) {
             const qint64 currentColumn = firstDate.daysTo(calendar.today);
@@ -860,7 +860,7 @@ void CalendarView::renderMonth(const std::vector<CalendarEntry> &calendarItems) 
             cell->setAutoFillBackground(true);
             QPalette cellPalette = cell->palette();
             cellPalette.setColor(QPalette::Window, Theme::color(date == today
-                ? "calendarTodaySurface" : inMonth ? "surfaceBase" : "surfaceRaised"));
+                ? "calendarTodaySurface" : inMonth ? "surfaceWorkspace" : "surfacePanel"));
             cell->setPalette(cellPalette);
             tiles->addWidget(cell, week + 1, column);
 
