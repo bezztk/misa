@@ -14,6 +14,7 @@ public:
 
     void addControl(QWidget *control);
     void addSpeechControls(SpeechController &speech);
+    QToolButton *addSettingsButton();
 
 #ifdef Q_OS_WIN
     bool handleNativeEvent(void *message, qintptr *result);

@@ -93,6 +93,22 @@ void ChromeBar::addControl(QWidget *control) {
     barLayout->insertWidget(barLayout->indexOf(dragArea), control);
 }
 
+QToolButton *ChromeBar::addSettingsButton() {
+    auto *button = new QToolButton(this);
+    const int size = Theme::metric("chromeBarHeight");
+    button->setFixedSize(size, size);
+    button->setIcon(Icons::get(Icons::Settings));
+    button->setIconSize(Theme::iconSize("iconStandard"));
+    button->setAccessibleName("Einstellungen");
+    button->setToolTip("Einstellungen");
+    button->setFocusPolicy(Qt::TabFocus);
+
+    const int position = barLayout->indexOf(dragArea) + 1;
+    barLayout->insertWidget(position, button);
+    barLayout->insertSpacing(position + 1, Theme::metric("spaceSm"));
+    return button;
+}
+
 void ChromeBar::addSpeechControls(SpeechController &speech) {
     auto *controls = new QWidget(this);
     auto *layout = new QHBoxLayout(controls);

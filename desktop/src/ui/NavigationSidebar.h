@@ -154,7 +154,6 @@ signals:
     void createIdeaRequested();
     void refreshLearningRequested();
     void openDomainNotesRequested();
-    void openSettingsRequested();
 
 private:
     QHash<QString, NavigationCard *> sections;

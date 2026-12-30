@@ -409,6 +409,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/rss.png
         assets/icons/features/save.png
         assets/icons/features/search.png
+        assets/icons/features/setting.png
         assets/icons/features/shopping-cart.png
         assets/icons/features/shopping-list.png
         assets/icons/features/shuffle.png

@@ -195,9 +195,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     sidebarToggle->setFocusPolicy(Qt::TabFocus);
     chromeBar->addControl(sidebarToggle);
     chromeBar->addSpeechControls(speech);
+    auto *settingsButton = chromeBar->addSettingsButton();
     sidebarToggle->hide();
-    connect(pages, &QStackedLayout::currentChanged, sidebarToggle,
-            [this, sidebarToggle] { sidebarToggle->setVisible(pages->currentWidget() == workspacePage); });
+    settingsButton->hide();
+    connect(pages, &QStackedLayout::currentChanged, this, [this, sidebarToggle, settingsButton] {
+        const bool showingWorkspace = pages->currentWidget() == workspacePage;
+        sidebarToggle->setVisible(showingWorkspace);
+        settingsButton->setVisible(showingWorkspace);
+    });
 
     auto *bodyLayout = new QHBoxLayout(workspacePage);
     bodyLayout->setContentsMargins(0, 0, 0, 0);
@@ -219,6 +224,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             });
     connect(sidebarToggle, &QToolButton::clicked, this, [] {
         SoundFeedback::instance().play(SoundFeedback::Cue::Navigation);
+    });
+    connect(settingsButton, &QToolButton::clicked, this, [this] {
+        SoundFeedback::instance().play(SoundFeedback::Cue::Navigation);
+        openSettings();
     });
 
     connect(workspaceManager, &WorkspaceManager::activeViewChanged,
@@ -286,7 +295,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::importGalleryIconRequested, this, [this] { openGallery()->importIcon(); });
     connect(navigation, &NavigationSidebar::createGalleryAlbumRequested, this, [this] { openGallery()->createAlbum(); });
     connect(navigation, &NavigationSidebar::openMusicRequested, this, &MainWindow::openMusic);
-    connect(navigation, &NavigationSidebar::openSettingsRequested, this, &MainWindow::openSettings);
     connect(navigation, &NavigationSidebar::importMusicRequested,
             this, [this] { openMusic()->openImportDialog(); });
     connect(navigation, &NavigationSidebar::createMusicGenreRequested,
@@ -744,7 +752,7 @@ MusicView *MainWindow::openMusic() {
 }
 
 void MainWindow::openSettings() {
-    workspaceManager->openView("settings", "Einstellungen", Icons::get(Icons::Options),
+    workspaceManager->openView("settings", "Einstellungen", Icons::get(Icons::Settings),
         [this] { return new SettingsView(apiClient); });
 }
 
