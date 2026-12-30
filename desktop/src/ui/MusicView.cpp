@@ -403,6 +403,8 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
           {"Genre hinzufügen …", [this] { openCreateGenreDialog(); }, Icons::get(Icons::Add)},
       }, parent),
       apiClient(apiClient) {
+    setStatusPosition(StatusPosition::TopRight);
+
     auto *filters = new QWidget(this);
     auto *controls = new QVBoxLayout(filters);
     controls->setContentsMargins(0, 0, 0, 0);

@@ -573,7 +573,7 @@ bool GalleryView::eventFilter(QObject *watched, QEvent *event) {
             return true;
         }
     }
-    return QWidget::eventFilter(watched, event);
+    return ViewTemplate::eventFilter(watched, event);
 }
 
 QPixmap GalleryView::thumbnail(const MediaAsset &asset) {

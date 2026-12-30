@@ -51,9 +51,13 @@ signals:
     void detailPanelToggled(bool expanded);
 
 protected:
+    enum class StatusPosition { BottomRight, TopRight };
+
+    bool eventFilter(QObject *watched, QEvent *event) override;
     QComboBox &addViewSelector(std::initializer_list<ViewOption> options);
     void addToolbarAction(QAction &action);
     void addToolbarAction(const ToolbarAction &action);
+    void setStatusPosition(StatusPosition position);
     void clearSearch();
     void restoreSearch(const QString &label, const QString &text);
     void setSearchVisible(bool visible);
@@ -73,12 +77,14 @@ private:
     QHBoxLayout &ensureToolbar();
     WorkspaceSplitter &ensureContentSplitter();
     static void setPanelAvailable(const Panel &panel, bool available);
+    void updateStatusGeometry();
 
     QVBoxLayout *viewLayout;
     QHBoxLayout *bodyLayout;
     QWidget *contentArea;
     QVBoxLayout *contentLayout;
     QLabel *statusLabel;
+    StatusPosition statusPosition = StatusPosition::BottomRight;
     WorkspaceSplitter *contentSplitter = nullptr;
     QHBoxLayout *toolbarLayout = nullptr;
     QComboBox *viewSelector = nullptr;

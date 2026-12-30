@@ -11,6 +11,7 @@
 
 #include <QAction>
 #include <QComboBox>
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -19,6 +20,7 @@
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QStyleOptionComboBox>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -73,6 +75,7 @@ ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<Too
     bodyLayout->setSpacing(0);
     contentLayout->setContentsMargins(0, 0, 0, 0);
     contentLayout->setSpacing(0);
+    statusLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     statusLabel->setTextFormat(Qt::PlainText);
     statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     statusLabel->setStyleSheet(Theme::style(R"(
@@ -84,7 +87,7 @@ ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<Too
         padding: ${spaceXs}px ${spaceSm}px;
     )"));
     statusLabel->hide();
-    contentLayout->addWidget(statusLabel);
+    contentArea->installEventFilter(this);
     bodyLayout->addWidget(contentArea, 1);
     viewLayout->addLayout(bodyLayout, 1);
 
@@ -254,11 +257,39 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
 }
 
 void ViewTemplate::addContentWidget(QWidget *widget) {
-    contentLayout->insertWidget(contentLayout->indexOf(statusLabel), widget, 1);
+    contentLayout->addWidget(widget, 1);
+    statusLabel->raise();
+}
+
+bool ViewTemplate::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == contentArea && event->type() == QEvent::Resize) {
+        updateStatusGeometry();
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void ViewTemplate::updateStatusGeometry() {
+    if (statusLabel->text().isEmpty()) return;
+
+    const int inset = Theme::metric("spaceSm");
+    const QRect area = contentArea->rect().adjusted(inset, inset, -inset, -inset);
+    if (area.isEmpty()) {
+        statusLabel->setGeometry(QRect{});
+        return;
+    }
+    const QSize size = statusLabel->sizeHint().boundedTo(area.size());
+    const auto vertical = statusPosition == StatusPosition::TopRight ? Qt::AlignTop : Qt::AlignBottom;
+    statusLabel->setGeometry(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignRight | vertical, size, area));
+}
+
+void ViewTemplate::setStatusPosition(const StatusPosition position) {
+    statusPosition = position;
+    updateStatusGeometry();
 }
 
 void ViewTemplate::setStatusText(const QString &text) {
     statusLabel->setText(text);
+    updateStatusGeometry();
     statusLabel->setVisible(!text.isEmpty());
 }
 
