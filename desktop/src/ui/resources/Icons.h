@@ -19,6 +19,7 @@ namespace Icons {
 
     inline constexpr Resource ArrowLeft{.path = ":/assets/icons/navigation/arrow-left.png"};
     inline constexpr Resource ArrowRight{.path = ":/assets/icons/navigation/arrow-right.png"};
+    inline constexpr Resource ChevronDown{.path = ":/assets/icons/navigation/chevron-down.png"};
     inline constexpr Resource ChevronLeft{.path = ":/assets/icons/navigation/chevron-left.png"};
     inline constexpr Resource ChevronRight{.path = ":/assets/icons/navigation/chevron-right.png"};
     inline constexpr Resource Close{.path = ":/assets/icons/navigation/close.png"};

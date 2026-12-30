@@ -2,6 +2,7 @@
 
 #include "ListUi.h"
 #include "Theme.h"
+#include "resources/Icons.h"
 
 #include <QAction>
 #include <QFrame>
@@ -30,7 +31,7 @@ public:
         ensurePolished();
         const int padding = Theme::metric("spaceMd");
         const int gap = Theme::metric("spaceSm");
-        return {2 * padding + fontMetrics().horizontalAdvance(text()) + gap + chevronWidth,
+        return {2 * padding + fontMetrics().horizontalAdvance(text()) + gap + chevronSize,
                 Theme::metric("formFieldHeight")};
     }
 
@@ -46,20 +47,18 @@ protected:
 
         const int padding = Theme::metric("spaceMd");
         const int gap = Theme::metric("spaceSm");
-        const QRect label = rect().adjusted(padding, 0, -padding - gap - chevronWidth, 0);
+        const QRect label = rect().adjusted(padding, 0, -padding - gap - chevronSize, 0);
         painter.drawItemText(label, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
                              option.palette, isEnabled(), text(), QPalette::ButtonText);
 
-        const QPointF center(width() - padding - chevronWidth / 2.0, height() / 2.0);
-        const QPointF chevron[]{center + QPointF(-4, -2), center + QPointF(0, 2), center + QPointF(4, -2)};
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(Theme::color(isEnabled() ? "textSecondary" : "textDisabled"),
-                            1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        painter.drawPolyline(chevron, 3);
+        const QRect chevronRect(width() - padding - chevronSize, (height() - chevronSize) / 2,
+                                chevronSize, chevronSize);
+        chevron.paint(&painter, chevronRect, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
     }
 
 private:
-    static constexpr int chevronWidth = 10;
+    const int chevronSize = Theme::metric("iconSmall");
+    const QIcon chevron = Icons::get(Icons::ChevronDown, Theme::color("textSecondary"));
 };
 
 }

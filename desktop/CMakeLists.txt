@@ -352,6 +352,7 @@ qt_add_resources(desktop "icons"
         ${MISA_WINDOWS_ICON}
         assets/icons/navigation/arrow-left.png
         assets/icons/navigation/arrow-right.png
+        assets/icons/navigation/chevron-down.png
         assets/icons/navigation/chevron-left.png
         assets/icons/navigation/chevron-right.png
         assets/icons/navigation/close.png
