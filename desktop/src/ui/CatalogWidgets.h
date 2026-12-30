@@ -6,6 +6,8 @@
 #include <QPainter>
 #include <QResizeEvent>
 #include <QScrollBar>
+#include <QStyle>
+#include <QStyleOption>
 #include <QStyledItemDelegate>
 
 #include <algorithm>
@@ -87,15 +89,28 @@ private:
 
         constexpr int maximumContentWidth = 1296;
         const int padding = Theme::metric("spaceLg");
-        // Reserve scrollbar space so cards keep their columns when the scrollbar appears.
-        const int widthForColumns = contentsRect().width() - verticalScrollBar()->sizeHint().width();
+        const QMargins currentMargins = viewportMargins();
+        const int currentHorizontalMargins = currentMargins.left() + currentMargins.right();
+        int widthForColumns = maximumViewportSize().width() + currentHorizontalMargins;
+        const auto *bar = verticalScrollBar();
+        // QListView reserves the as-needed scrollbar in its wrap width even while hidden.
+        if (verticalScrollBarPolicy() == Qt::ScrollBarAsNeeded
+            && !style()->pixelMetric(QStyle::PM_ScrollView_ScrollBarOverlap, nullptr, bar)) {
+            widthForColumns -= style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, bar);
+            if (style()->styleHint(QStyle::SH_ScrollView_FrameOnlyAroundContents, nullptr, this)) {
+                QStyleOption option;
+                option.initFrom(this);
+                widthForColumns -= 2 * style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &option, this);
+            }
+        }
         const int maxColumns = std::clamp(visibleCardCount, 1, qMax(1, maximumContentWidth / cellWidth));
         // Icon mode compares the cell endpoint with the inclusive right edge of the viewport.
         const int columns = std::clamp((widthForColumns - 2 * padding - 1) / cellWidth, 1, maxColumns);
-        const QMargins currentMargins = viewportMargins();
-        const int visibleWidth = viewport()->width() + currentMargins.left() + currentMargins.right();
-        const int spareWidth = qMax(0, visibleWidth - columns * cellWidth - 1);
-        const QMargins margins(spareWidth / 2, padding, spareWidth - spareWidth / 2, 0);
+        const int cardsWidth = columns * cellWidth;
+        const int spareWidth = qMax(0, widthForColumns - cardsWidth - 1);
+        const int visibleWidth = viewport()->width() + currentHorizontalMargins;
+        const int left = std::clamp((visibleWidth - cardsWidth) / 2, 0, spareWidth);
+        const QMargins margins(left, padding, spareWidth - left, 0);
         if (currentMargins != margins) setViewportMargins(margins);
     }
 
