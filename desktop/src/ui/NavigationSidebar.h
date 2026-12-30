@@ -128,7 +128,6 @@ signals:
     void openTextEntriesRequested();
     void openBooksRequested();
     void importBookRequested(QAction &action);
-    void createTextEntryRequested();
     void openMediaRequested();
     void importMediaRequested();
     void openGalleryRequested();

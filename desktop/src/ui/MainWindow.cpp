@@ -270,8 +270,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, &MainWindow::openBooks);
     connect(navigation, &NavigationSidebar::importBookRequested, this,
             [this](QAction &action) { openBooks()->importBook(action); });
-    connect(navigation, &NavigationSidebar::createTextEntryRequested, this,
-            [this] { openTextEntries()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::openMediaRequested,
             this, &MainWindow::openMedia);
     connect(navigation, &NavigationSidebar::importMediaRequested,

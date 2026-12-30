@@ -4,9 +4,9 @@
 #include "ChipStyle.h"
 #include "DialogUtils.h"
 #include "EntityContextMenu.h"
-#include "ListUi.h"
 #include "Theme.h"
 #include "UiLocale.h"
+#include "resources/Icons.h"
 
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -85,33 +85,33 @@ private:
 }
 
 TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient) {
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(Theme::metric("spaceSm"));
-
-    auto *toolbar = new QHBoxLayout;
-    layout->addLayout(toolbar);
+    : ViewTemplate("Texteinträge suchen", {
+          {"Texteintrag erstellen", [this] { openCreateDialog(); }, Icons::get(Icons::Add),
+           ToolbarAction::Placement::Direct},
+      }, parent),
+      apiClient(apiClient) {
+    auto *content = new QWidget(this);
+    auto *layout = new QVBoxLayout(content);
     const int horizontal = Theme::metric("spaceXl");
     const int vertical = Theme::metric("spaceSm");
-    toolbar->setContentsMargins(horizontal, vertical, horizontal, 0);
-    toolbar->setSpacing(vertical);
-    search = addSearchField(*toolbar, "Texteinträge suchen");
+    layout->setContentsMargins(0, vertical, 0, 0);
+    layout->setSpacing(vertical);
 
-    entryCount = new QLabel(this);
+    entryCount = new QLabel(content);
     entryCount->setContentsMargins(horizontal, 0, horizontal, 0);
     entryCount->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
     layout->addWidget(entryCount);
 
-    scroll = new QScrollArea(this);
+    scroll = new QScrollArea(content);
     scroll->setAccessibleName("Textsammlung");
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     scroll->viewport()->setAutoFillBackground(false);
-    layout->addWidget(scroll);
+    layout->addWidget(scroll, 1);
+    addContentWidget(content);
 
-    connect(search, &QLineEdit::textChanged, this, &TextCollectionView::renderCards);
+    connect(this, &ViewTemplate::searchTextChanged, this, &TextCollectionView::renderCards);
     connect(&apiClient, &ApiClient::textEntriesReceived, this,
             [this](const std::vector<TextEntry> &receivedEntries) {
                 entries = receivedEntries;
@@ -129,7 +129,7 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
 }
 
 void TextCollectionView::renderCards() {
-    const QString query = search->text().trimmed();
+    const QString query = searchText().trimmed();
     const int scrollPosition = scroll->verticalScrollBar()->value();
     auto *cards = new QWidget;
     cards->setStyleSheet(Theme::style("QWidget#textEntry:hover { background: ${stateHover}; }"));

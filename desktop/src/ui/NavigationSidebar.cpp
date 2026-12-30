@@ -428,12 +428,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
                 menu.addAction(importBook);
                 menu.exec(position);
             });
-    connect(textCollectionSection, &NavigationCard::contextMenuRequested, this,
-            [this](const QPoint &position) {
-                QMenu menu(this);
-                menu.addAction("Texteintrag erstellen", this, &NavigationSidebar::createTextEntryRequested);
-                menu.exec(position);
-            });
     connect(mediaSection, &MediaNavigationSection::openRequested,
             this, &NavigationSidebar::openMediaRequested);
     connect(mediaSection, &MediaNavigationSection::importRequested,
