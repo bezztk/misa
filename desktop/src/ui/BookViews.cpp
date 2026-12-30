@@ -24,6 +24,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QEvent>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QFutureWatcher>
@@ -461,38 +462,49 @@ private:
 };
 }
 
-BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), workspaceManager(workspaceManager) {
-    auto *layout = new QVBoxLayout(this);
-    const int padding = Theme::metric("spaceLg");
-    layout->setContentsMargins(padding, padding, padding, padding);
-    layout->setSpacing(0);
+BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, QAction &importAction, QWidget *parent)
+    : ViewTemplate("Nach Titel oder Autor suchen", {}, parent), apiClient(apiClient),
+      workspaceManager(workspaceManager), libraryContent(new QWidget(this)) {
+    addToolbarAction(importAction);
 
-    auto *controls = new QHBoxLayout;
-    search = addSearchField(*controls, "Nach Titel oder Autor suchen");
+    auto *filters = new QWidget(this);
+    auto *controls = new QVBoxLayout(filters);
+    controls->setContentsMargins(0, 0, 0, 0);
+    controls->setSpacing(Theme::metric("spaceXs"));
+    auto *statusLabel = new QLabel("Lesestatus", filters);
+    controls->addWidget(statusLabel);
     statusFilter = addFilterComboBox(*controls, "Lesestatus");
+    statusLabel->setBuddy(statusFilter);
     statusFilter->addItem("Alle Status", int(BookStatus::All));
     statusFilter->addItem("Ungelesen", int(BookStatus::Unread));
     statusFilter->addItem("In Bearbeitung", int(BookStatus::Reading));
     statusFilter->addItem("Gelesen", int(BookStatus::Read));
+    controls->addSpacing(Theme::metric("spaceXs"));
+    auto *sortLabel = new QLabel("Sortierung", filters);
+    controls->addWidget(sortLabel);
     sortOrder = addFilterComboBox(*controls, "Sortierung");
+    sortLabel->setBuddy(sortOrder);
     sortOrder->addItem("Titel", int(BookSort::Title));
     sortOrder->addItem("Autor", int(BookSort::Author));
     sortOrder->addItem("Hinzugefügt am", int(BookSort::Added));
     sortOrder->addItem("Zuletzt gelesen", int(BookSort::LastRead));
     sortOrder->addItem("Lesefortschritt", int(BookSort::Progress));
     sortOrder->addItem("Wortanzahl", int(BookSort::WordCount));
-    layout->addLayout(controls);
-    layout->addSpacing(Theme::metric("spaceMd"));
-    bookCount = new QLabel(this);
+    addFilterPanel(filters);
+
+    auto *layout = new QVBoxLayout(libraryContent);
+    const int padding = Theme::metric("spaceLg");
+    layout->setContentsMargins(padding, padding, padding, padding);
+    layout->setSpacing(0);
+    bookCount = new QLabel(libraryContent);
     bookCount->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
     layout->addWidget(bookCount);
     layout->addSpacing(Theme::metric("spaceLg"));
 
-    emptyLabel = new QLabel(this);
+    emptyLabel = new QLabel(libraryContent);
     emptyLabel->hide();
     layout->addWidget(emptyLabel);
-    list = new BookGrid(this);
+    list = new BookGrid(libraryContent);
     list->setObjectName("coverCardGrid");
     list->setAccessibleName("Importierte Bücher");
     list->setViewMode(QListView::IconMode);
@@ -515,8 +527,10 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
         viewport->setCursor(Qt::PointingHandCursor);
     });
     connect(list, &QListWidget::viewportEntered, viewport, &QWidget::unsetCursor);
-    updateGridWidth();
     layout->addWidget(list, 1, Qt::AlignHCenter);
+    libraryContent->installEventFilter(this);
+    addContentWidget(libraryContent);
+    updateGridWidth();
 
     const auto openBook = [this](const QListWidgetItem *item) {
         emit bookRequested(item->data(Qt::UserRole).toInt(), item->text());
@@ -524,7 +538,7 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     connect(list, &QListWidget::itemClicked, this, openBook);
     connect(list, &QListWidget::itemActivated, this, openBook);
     connect(list, &QListWidget::customContextMenuRequested, this, &BooksView::showBookMenu);
-    connect(search, &QLineEdit::textChanged, this, &BooksView::renderBooks);
+    connect(this, &ViewTemplate::searchTextChanged, this, &BooksView::renderBooks);
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
     connect(sortOrder, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
     connect(&apiClient, &ApiClient::booksChanged, this, &BooksView::refresh);
@@ -537,19 +551,21 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     refresh();
 }
 
-void BooksView::resizeEvent(QResizeEvent *event) {
-    QWidget::resizeEvent(event);
-    updateGridWidth();
+bool BooksView::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == libraryContent && event->type() == QEvent::Resize) {
+        updateGridWidth();
+    }
+    return ViewTemplate::eventFilter(watched, event);
 }
 
 void BooksView::updateGridWidth() {
-    const QMargins margins = layout()->contentsMargins();
-    const int available = contentsRect().width() - margins.left() - margins.right();
+    const QMargins margins = libraryContent->layout()->contentsMargins();
+    const int available = libraryContent->contentsRect().width() - margins.left() - margins.right();
     const int cellWidth = bookCardLayout.gridSize().width();
     const int maxColumns = std::clamp(list->count(), 1, maxBookColumns);
     const int scrollBarWidth = list->verticalScrollBar()->sizeHint().width();
     // Icon mode compares the cell endpoint with the inclusive right edge of the viewport.
-    const int columns = std::clamp((available - 1) / cellWidth, 1, maxColumns);
+    const int columns = std::clamp((available - scrollBarWidth - 1) / cellWidth, 1, maxColumns);
     list->setMaximumWidth(columns * cellWidth + scrollBarWidth + 1);
 }
 
@@ -565,7 +581,7 @@ void BooksView::refresh() {
 
 void BooksView::renderBooks() {
     const int request = ++renderRequest;
-    const QString query = search->text().trimmed();
+    const QString query = searchText().trimmed();
     const auto filter = BookStatus(statusFilter->currentData().toInt());
     const auto sort = BookSort(sortOrder->currentData().toInt());
     QList<const Book *> visible;
@@ -665,7 +681,7 @@ void BooksView::renderBooks() {
         }
     }
     updateGridWidth();
-    layout()->activate();
+    libraryContent->layout()->activate();
     list->doItemsLayout();
     list->verticalScrollBar()->setValue(scroll);
 }

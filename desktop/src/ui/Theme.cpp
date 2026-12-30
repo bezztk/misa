@@ -979,6 +979,14 @@ const char searchField[] = R"(
     QLineEdit:focus { border-color: ${borderFocus}; }
 )";
 
+const char viewFilterPanel[] = R"(
+    QFrame#viewTemplateFilterPanel {
+        background: ${surfaceRaised};
+        border: none;
+        border-left: ${borderWidth}px solid ${borderSubtle};
+    }
+)";
+
 const char viewToolbar[] = R"(
     QFrame#viewTemplateToolbar {
         background: ${surfaceRaised};
@@ -992,6 +1000,7 @@ const char viewToolbar[] = R"(
         border-radius: 0;
     }
     QFrame#viewTemplateToolbar > QToolButton:hover { background: ${stateHover}; }
+    QFrame#viewTemplateToolbar > QToolButton:checked { background: ${stateSelected}; }
     QFrame#viewTemplateToolbar > QToolButton:pressed { background: ${statePressed}; }
     QFrame#viewTemplateToolbar > QToolButton:focus { border-color: ${borderFocus}; }
     QFrame#viewTemplateToolbar > QToolButton::menu-indicator { image: none; width: 0; }

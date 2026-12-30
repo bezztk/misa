@@ -102,6 +102,7 @@ namespace Icons {
     inline constexpr Resource Delete{.path = ":/assets/icons/actions/delete.png", .appearance = Appearance::Destructive};
     inline constexpr Resource Download{.path = ":/assets/icons/actions/download.png"};
     inline constexpr Resource Edit{.path = ":/assets/icons/actions/edit.png"};
+    inline constexpr Resource Filter{.path = ":/assets/icons/actions/filter.png"};
     inline constexpr Resource Link{.path = ":/assets/icons/actions/link.png"};
     inline constexpr Resource Dictate{.path = ":/assets/icons/actions/mic.png"};
     inline constexpr Resource Open{.path = ":/assets/icons/actions/open.png"};

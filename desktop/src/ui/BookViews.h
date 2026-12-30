@@ -1,10 +1,9 @@
 #ifndef DESKTOP_BOOKVIEWS_H
 #define DESKTOP_BOOKVIEWS_H
 
+#include "ViewTemplate.h"
 #include "../models/Book.h"
 #include "../models/TextEntry.h"
-
-#include <QWidget>
 
 #include <functional>
 #include <optional>
@@ -15,29 +14,29 @@ class ChapterTreeModel;
 class WorkspaceManager;
 class QAction;
 class QComboBox;
+class QEvent;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 class QMenu;
-class QResizeEvent;
 class QShowEvent;
 class QStackedLayout;
 class QTextCursor;
 class QToolButton;
 class QTreeView;
 
-class BooksView final : public QWidget {
+class BooksView final : public ViewTemplate {
     Q_OBJECT
 
 public:
-    BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, QWidget *parent = nullptr);
+    BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, QAction &importAction,
+              QWidget *parent = nullptr);
     void importBook(QAction &action);
 
 signals:
     void bookRequested(int id, const QString &title);
 
 protected:
-    void resizeEvent(QResizeEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void refresh();
@@ -50,7 +49,7 @@ private:
 
     ApiClient &apiClient;
     WorkspaceManager &workspaceManager;
-    QLineEdit *search;
+    QWidget *libraryContent;
     QComboBox *statusFilter;
     QComboBox *sortOrder;
     QListWidget *list;

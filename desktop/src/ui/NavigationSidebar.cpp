@@ -325,13 +325,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
                        &NavigationSidebar::createLanguageContextRequested);
         menu.exec(position);
     };
-    const auto showPersonMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        const auto *create = menu.addAction(Icons::get(Icons::Add), "Neue Person erstellen");
-        if (menu.exec(position) == create) {
-            emit createPersonRequested();
-        }
-    };
     const auto showMusicMenu = [this](const QPoint &position) {
         QMenu menu(this);
         const auto *import = menu.addAction(Icons::get(Icons::Add), "Titel importieren …");
@@ -386,7 +379,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(personsSection, &NavigationCard::clicked, this, &NavigationSidebar::openPersonsRequested);
     connect(shoppingSection, &NavigationCard::clicked, this, &NavigationSidebar::openShoppingRequested);
     connect(shoppingSection, &NavigationCard::contextMenuRequested, this, showShoppingMenu);
-    connect(personsSection, &NavigationCard::contextMenuRequested, this, showPersonMenu);
     connect(contextsSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openContextsRequested);
     connect(contextsSection, &NavigationCard::contextMenuRequested, this,
@@ -418,16 +410,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openTextEntriesRequested);
     connect(booksSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openBooksRequested);
-    auto *importBook = new QAction("EPUB importieren", booksSection);
-    connect(importBook, &QAction::triggered, this, [this, importBook] {
-        emit importBookRequested(*importBook);
-    });
-    connect(booksSection, &NavigationCard::contextMenuRequested, this,
-            [this, importBook](const QPoint &position) {
-                QMenu menu(this);
-                menu.addAction(importBook);
-                menu.exec(position);
-            });
     connect(mediaSection, &MediaNavigationSection::openRequested,
             this, &NavigationSidebar::openMediaRequested);
     connect(mediaSection, &MediaNavigationSection::importRequested,

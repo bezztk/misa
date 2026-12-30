@@ -5,7 +5,6 @@
 #include "DialogUtils.h"
 #include "EntityContextMenu.h"
 #include "Theme.h"
-#include "UiLocale.h"
 #include "resources/Icons.h"
 
 #include <QDialog>
@@ -86,30 +85,16 @@ private:
 
 TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     : ViewTemplate("Texteinträge suchen", {
-          {"Texteintrag erstellen", [this] { openCreateDialog(); }, Icons::get(Icons::Add),
-           ToolbarAction::Placement::Direct},
+          {"Texteintrag erstellen", [this] { openCreateDialog(); }, Icons::get(Icons::Add)},
       }, parent),
       apiClient(apiClient) {
-    auto *content = new QWidget(this);
-    auto *layout = new QVBoxLayout(content);
-    const int horizontal = Theme::metric("spaceXl");
-    const int vertical = Theme::metric("spaceSm");
-    layout->setContentsMargins(0, vertical, 0, 0);
-    layout->setSpacing(vertical);
-
-    entryCount = new QLabel(content);
-    entryCount->setContentsMargins(horizontal, 0, horizontal, 0);
-    entryCount->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
-    layout->addWidget(entryCount);
-
-    scroll = new QScrollArea(content);
+    scroll = new QScrollArea(this);
     scroll->setAccessibleName("Textsammlung");
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     scroll->viewport()->setAutoFillBackground(false);
-    layout->addWidget(scroll, 1);
-    addContentWidget(content);
+    addContentWidget(scroll);
 
     connect(this, &ViewTemplate::searchTextChanged, this, &TextCollectionView::renderCards);
     connect(&apiClient, &ApiClient::textEntriesReceived, this,
@@ -139,7 +124,6 @@ void TextCollectionView::renderCards() {
     list->setAlignment(Qt::AlignTop);
     const int detailFontSize = Theme::metric("fontCaption");
     const auto detailStyle = Theme::style("color: ${textSecondary};");
-    int visibleEntries = 0;
     for (const auto &entry : entries) {
         if (!entry.content.contains(query, Qt::CaseInsensitive)
             && !entry.title.contains(query, Qt::CaseInsensitive)
@@ -147,7 +131,7 @@ void TextCollectionView::renderCards() {
             && !entry.bookTitle.contains(query, Qt::CaseInsensitive)) {
             continue;
         }
-        if (visibleEntries > 0) {
+        if (list->count() > 0) {
             auto *separator = new QFrame(cards);
             separator->setFixedHeight(Theme::metric("borderWidth"));
             separator->setStyleSheet(Theme::style("background: ${textCollectionDivider};"));
@@ -224,10 +208,7 @@ void TextCollectionView::renderCards() {
             showEntryMenu(entry, card->mapToGlobal(position));
         });
         list->addWidget(card);
-        ++visibleEntries;
     }
-    entryCount->setText(visibleEntries == 1 ? QStringLiteral("1 Eintrag")
-        : QStringLiteral("%1 Einträge").arg(germanUiLocale().toString(visibleEntries)));
     scroll->setWidget(cards);
     cards->setAutoFillBackground(false);
     scroll->verticalScrollBar()->setValue(scrollPosition);

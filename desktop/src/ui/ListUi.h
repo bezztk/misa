@@ -3,6 +3,7 @@
 
 #include <QLabel>
 
+class QBoxLayout;
 class QComboBox;
 class QHBoxLayout;
 class QLineEdit;
@@ -27,6 +28,6 @@ void prepareNavigationList(QListWidget &list);
 void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option,
                         bool showSelectedFocusBorder = true);
 QLineEdit *addSearchField(QHBoxLayout &layout, const QString &label);
-QComboBox *addFilterComboBox(QHBoxLayout &layout, const QString &label);
+QComboBox *addFilterComboBox(QBoxLayout &layout, const QString &label);
 
 #endif // DESKTOP_LISTUI_H

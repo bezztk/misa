@@ -10,13 +10,9 @@
 #include "resources/Icons.h"
 #include "../api/ApiClient.h"
 
-#include <QHBoxLayout>
-#include <QLineEdit>
 #include <QListWidget>
 #include <QPainter>
-#include <QSignalBlocker>
 #include <QStyledItemDelegate>
-#include <QVBoxLayout>
 
 #include <algorithm>
 #include <utility>
@@ -74,19 +70,11 @@ public:
 };
 }
 
-PersonView::PersonView(ApiClient &apiClient, QWidget *parent) : QWidget(parent), apiClient(apiClient) {
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
-    auto *toolbar = new QHBoxLayout;
-    const int horizontal = Theme::metric("spaceXl");
-    const int vertical = Theme::metric("spaceSm");
-    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
-    toolbar->setSpacing(vertical);
-    layout->addLayout(toolbar);
-    search = addSearchField(*toolbar, "Personen suchen");
-
+PersonView::PersonView(ApiClient &apiClient, QWidget *parent)
+    : ViewTemplate("Personen suchen", {
+          {"Neue Person erstellen", [this] { openCreateDialog(); }, Icons::get(Icons::Add)},
+      }, parent),
+      apiClient(apiClient) {
     list = new QListWidget(this);
     list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     list->setFrameShape(QFrame::NoFrame);
@@ -96,9 +84,9 @@ PersonView::PersonView(ApiClient &apiClient, QWidget *parent) : QWidget(parent),
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     list->setItemDelegate(new PersonDelegate(list));
-    layout->addWidget(list, 1);
+    addContentWidget(list);
 
-    connect(search, &QLineEdit::textChanged, this, &PersonView::renderPersons);
+    connect(this, &ViewTemplate::searchTextChanged, this, &PersonView::renderPersons);
     connect(list, &QListWidget::customContextMenuRequested, this, &PersonView::showPersonMenu);
     connect(list, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
         showPersonEditDialog(this, this->apiClient, personById(item->data(Qt::UserRole).toInt()));
@@ -124,7 +112,7 @@ PersonView::PersonView(ApiClient &apiClient, QWidget *parent) : QWidget(parent),
 }
 
 void PersonView::renderPersons() {
-    const QString query = search->text().trimmed();
+    const QString query = searchText().trimmed();
     const auto *selected = list->currentItem();
     const int selectedId = personToShow.value_or(selected ? selected->data(Qt::UserRole).toInt() : 0);
 
@@ -161,10 +149,12 @@ void PersonView::renderPersons() {
 }
 
 void PersonView::showPerson(const int id) {
-    const QSignalBlocker searchBlocker(search);
-    search->clear();
     personToShow = id;
-    renderPersons();
+    if (searchText().isEmpty()) {
+        renderPersons();
+    } else {
+        clearSearch();
+    }
     list->setFocus();
 }
 

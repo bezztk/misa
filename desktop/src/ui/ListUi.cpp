@@ -70,7 +70,7 @@ QLineEdit *addSearchField(QHBoxLayout &layout, const QString &label) {
     return field;
 }
 
-QComboBox *addFilterComboBox(QHBoxLayout &layout, const QString &label) {
+QComboBox *addFilterComboBox(QBoxLayout &layout, const QString &label) {
     auto *filter = new QComboBox(layout.parentWidget());
     filter->setFixedHeight(Theme::metric("formFieldHeight"));
     filter->setSizeAdjustPolicy(QComboBox::AdjustToContents);

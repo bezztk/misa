@@ -6,7 +6,6 @@
 #include <QIcon>
 
 class ApiClient;
-class QAction;
 class QContextMenuEvent;
 class QLabel;
 class QPaintEvent;
@@ -112,7 +111,6 @@ signals:
     void addShoppingFoodRequested();
     void createProductCategoryRequested();
     void createPurchaseDecisionRequested();
-    void createPersonRequested();
     void openContextsRequested();
     void createContextRequested();
     void openCalendarRequested();
@@ -127,7 +125,6 @@ signals:
     void openSourcesRequested();
     void openTextEntriesRequested();
     void openBooksRequested();
-    void importBookRequested(QAction &action);
     void openMediaRequested();
     void importMediaRequested();
     void openGalleryRequested();

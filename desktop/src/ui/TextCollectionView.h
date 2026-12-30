@@ -7,7 +7,6 @@
 #include <vector>
 
 class ApiClient;
-class QLabel;
 class QScrollArea;
 
 std::optional<TextEntry> showTextEntryDialog(QWidget *parent, TextEntry entry);
@@ -28,7 +27,6 @@ private:
     void openEntryDialog(TextEntry entry);
 
     ApiClient &apiClient;
-    QLabel *entryCount;
     QScrollArea *scroll;
     std::vector<TextEntry> entries;
 };

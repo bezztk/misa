@@ -33,6 +33,7 @@
 #include "VideoPlayer.h"
 #include "WorkspaceManager.h"
 
+#include <QAction>
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QJsonValue>
@@ -242,8 +243,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             [this] { openShopping()->createCategory(); });
     connect(navigation, &NavigationSidebar::createPurchaseDecisionRequested, this,
             [this] { openShopping()->createDecision(); });
-    connect(navigation, &NavigationSidebar::createPersonRequested,
-            this, [this] { openPersons()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::openContextsRequested,
             this, &MainWindow::openContexts);
     connect(navigation, &NavigationSidebar::openCalendarRequested,
@@ -268,8 +267,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, &MainWindow::openTextEntries);
     connect(navigation, &NavigationSidebar::openBooksRequested,
             this, &MainWindow::openBooks);
-    connect(navigation, &NavigationSidebar::importBookRequested, this,
-            [this](QAction &action) { openBooks()->importBook(action); });
+    bookImportAction = new QAction("EPUB importieren", this);
+    connect(bookImportAction, &QAction::triggered, this,
+            [this] { openBooks()->importBook(*bookImportAction); }, Qt::QueuedConnection);
     connect(navigation, &NavigationSidebar::openMediaRequested,
             this, &MainWindow::openMedia);
     connect(navigation, &NavigationSidebar::importMediaRequested,
@@ -636,7 +636,7 @@ TextCollectionView *MainWindow::openTextEntries() {
 BooksView *MainWindow::openBooks() {
     return static_cast<BooksView *>(workspaceManager->openView(
         "books", "Bücher", Icons::get(Icons::Book), [this] {
-            auto *view = new BooksView(apiClient, *workspaceManager);
+            auto *view = new BooksView(apiClient, *workspaceManager, *bookImportAction);
             connect(view, &BooksView::bookRequested, this, [this](const int id, const QString &title) {
                 openBook(id, title);
             });

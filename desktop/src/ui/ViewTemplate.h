@@ -8,7 +8,10 @@
 #include <functional>
 #include <initializer_list>
 
+class QAction;
+class QHBoxLayout;
 class QLineEdit;
+class QMenu;
 class QVBoxLayout;
 
 class ViewTemplate : public QWidget {
@@ -16,12 +19,9 @@ class ViewTemplate : public QWidget {
 
 public:
     struct ToolbarAction {
-        enum class Placement { Direct, Menu };
-
         QString label;
         std::function<void()> run;
         QIcon icon = {};
-        Placement placement = Placement::Menu;
     };
 
     explicit ViewTemplate(const QString &searchLabel = {},
@@ -32,10 +32,19 @@ signals:
 
 protected:
     void addContentWidget(QWidget *widget);
+    void addToolbarAction(QAction &action);
+    void addFilterPanel(QWidget *widget);
+    void clearSearch();
     QString searchText() const;
 
 private:
+    QHBoxLayout &ensureToolbar();
+
     QVBoxLayout *viewLayout;
+    QHBoxLayout *bodyLayout;
+    QVBoxLayout *contentLayout;
+    QHBoxLayout *toolbarLayout = nullptr;
+    QMenu *actionsMenu = nullptr;
     QLineEdit *searchField = nullptr;
 };
 

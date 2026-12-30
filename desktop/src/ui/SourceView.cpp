@@ -140,10 +140,8 @@ private:
 
 SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     : ViewTemplate("Quellen suchen", {
-          {"URL-Quelle hinzufügen", [this] { openCreateUrlDialog(); }, Icons::get(Icons::Link),
-           ToolbarAction::Placement::Direct},
-          {"Dokumentquelle hinzufügen", [this] { openCreateDocumentDialog(); }, Icons::get(Icons::File),
-           ToolbarAction::Placement::Menu},
+          {"URL-Quelle hinzufügen", [this] { openCreateUrlDialog(); }, Icons::get(Icons::Link)},
+          {"Dokumentquelle hinzufügen", [this] { openCreateDocumentDialog(); }, Icons::get(Icons::File)},
       }, parent),
       apiClient(apiClient) {
     sourceList = new QListWidget(this);

@@ -427,6 +427,7 @@ qt_add_resources(desktop "icons"
         assets/icons/actions/delete.png
         assets/icons/actions/download.png
         assets/icons/actions/edit.png
+        assets/icons/actions/filter.png
         assets/icons/actions/link.png
         assets/icons/actions/mic.png
         assets/icons/actions/open.png

@@ -5,6 +5,7 @@
 #include "../api/ApiClient.h"
 #include "SpeechController.h"
 
+class QAction;
 class QCloseEvent;
 class QLabel;
 class QResizeEvent;
@@ -84,6 +85,7 @@ private:
     bool startupFailed = false;
     bool startupQuoteRequested = false;
     WorkspaceManager *workspaceManager;
+    QAction *bookImportAction;
     QLabel *toastLabel;
     QTimer *toastTimer;
     bool startupComplete = false;
