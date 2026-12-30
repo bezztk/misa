@@ -18,6 +18,10 @@ class QToolButton;
 class QVBoxLayout;
 class WorkspaceSplitter;
 
+namespace Icons {
+struct Resource;
+}
+
 class ViewTemplate : public QWidget {
     Q_OBJECT
 
@@ -66,7 +70,7 @@ private:
 
     QHBoxLayout &ensureToolbar();
     WorkspaceSplitter &ensureContentSplitter();
-    Panel addPanelToggle(QWidget *widget, const QIcon &icon, const QString &showLabel,
+    Panel addPanelToggle(QWidget *widget, const Icons::Resource &icon, const QString &showLabel,
                          const QString &hideLabel, bool expanded);
     static void setPanelAvailable(const Panel &panel, bool available);
 

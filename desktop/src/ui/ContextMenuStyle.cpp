@@ -24,6 +24,14 @@ bool isActionMenu(const QWidget *widget) {
     return qobject_cast<const QMenu *>(widget) != nullptr;
 }
 
+bool isViewSelector(const QWidget *widget) {
+    return widget && widget->property(viewSelectorProperty).toBool();
+}
+
+int viewSelectorArrowWidth() {
+    return Theme::metric("iconSmall") + 2 * Theme::metric("spaceXs");
+}
+
 const QStyleOptionSlider *verticalScrollBarOption(const QStyle::ComplexControl control,
                                                   const QStyleOptionComplex *option) {
     if (control != QStyle::CC_ScrollBar) {
@@ -40,12 +48,13 @@ public:
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         const QSize size = QStyledItemDelegate::sizeHint(option, index);
-        const int inset = Theme::metric("spaceMd");
+        const bool navigation = isViewSelector(&combo);
+        const int inset = Theme::metric(navigation ? "spaceSm" : "spaceMd");
+        const int rowHeight = Theme::metric(navigation ? "compactFieldHeight" : "formFieldHeight");
         const QVariant count = index.data(comboBoxCountRole);
         const int countWidth = count.isValid()
             ? option.fontMetrics.horizontalAdvance(count.toString()) + Theme::metric("spaceSm") : 0;
-        return {size.width() + 2 * inset + countWidth,
-                qMax(Theme::metric("formFieldHeight"), size.height() + inset)};
+        return {size.width() + 2 * inset + countWidth, qMax(rowHeight, size.height() + inset)};
     }
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
@@ -67,7 +76,7 @@ public:
         if (count.isValid() && !selected && !current) {
             painter->fillRect(item.rect, item.backgroundBrush);
         }
-        const int inset = Theme::metric("spaceMd");
+        const int inset = Theme::metric(isViewSelector(&combo) ? "spaceSm" : "spaceMd");
         item.rect.adjust(inset, 0, -inset, 0);
         if (count.isValid()) {
             const QString countText = count.toString();
@@ -166,6 +175,11 @@ public:
     QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size,
                            const QWidget *widget) const override {
         if (type == CT_ComboBox) {
+            if (isViewSelector(widget)) {
+                const int width = size.width() + Theme::metric("spaceSm") + Theme::metric("spaceMd")
+                    + viewSelectorArrowWidth();
+                return {width, Theme::metric("compactFieldHeight")};
+            }
             const int width = size.width() + 2 * Theme::metric("spaceMd")
                 + Theme::metric("comboArrowWidth") + 2 * Theme::metric("borderWidth")
                 + 2 * Theme::metric("spaceXs");
@@ -217,16 +231,18 @@ public:
                 }
                 return visualRect(option->direction, option->rect, popup);
             }
-            const int border = Theme::metric("borderWidth");
-            const int comboArrowWidth = Theme::metric("comboArrowWidth");
+            const bool navigation = isViewSelector(widget);
+            const int border = navigation ? 0 : Theme::metric("borderWidth");
+            const int comboArrowWidth = navigation ? viewSelectorArrowWidth() : Theme::metric("comboArrowWidth");
             const QRect bounds = option->rect.adjusted(border, border, -border, -border);
             if (subControl == SC_ComboBoxArrow) {
                 const QRect arrow(bounds.right() - comboArrowWidth + 1, bounds.top(), comboArrowWidth, bounds.height());
                 return visualRect(option->direction, option->rect, arrow);
             }
             if (subControl == SC_ComboBoxEditField) {
-                const int inset = Theme::metric("spaceMd");
-                const QRect label = bounds.adjusted(inset, 0, -comboArrowWidth - inset, 0);
+                const int inset = Theme::metric(navigation ? "spaceSm" : "spaceMd");
+                const int trailingInset = navigation ? 0 : inset;
+                const QRect label = bounds.adjusted(inset, 0, -comboArrowWidth - trailingInset, 0);
                 return visualRect(option->direction, option->rect, label);
             }
         }
@@ -251,34 +267,47 @@ public:
 
         const bool enabled = option->state.testFlag(State_Enabled);
         const bool open = option->state.testFlag(State_On);
-        const bool focused = enabled && (open || option->state.testFlag(State_HasFocus));
         const bool hovered = enabled && option->state.testFlag(State_MouseOver);
+        const bool navigation = isViewSelector(widget);
+        const bool focused = enabled && option->state.testFlag(State_HasFocus);
         const bool compact = widget && widget->property(compactComboBoxProperty).toBool();
         const QRect rect = option->rect;
         const QRect arrow = subControlRect(control, option, SC_ComboBoxArrow, widget);
         const int separatorX = option->direction == Qt::RightToLeft ? arrow.right() : arrow.left();
 
         painter->save();
-        const char *surface = compact ? "surfaceRaised" : "surfaceInput";
-        const QColor background = Theme::color(open ? "stateSelected" : hovered ? "stateHover" : surface);
-        const QColor border = Theme::color(focused ? "borderFocus" : compact ? "borderSubtle" : "borderControl");
-        if (widget && widget->property(roundedComboBoxProperty).toBool()) {
-            const int stroke = Theme::metric("borderWidth");
-            const qreal inset = stroke / 2.0;
-            const int radius = Theme::metric("radiusMd");
-            painter->setRenderHint(QPainter::Antialiasing);
-            painter->setPen(QPen(border, stroke));
-            painter->setBrush(background);
-            painter->drawRoundedRect(QRectF(rect).adjusted(inset, inset, -inset, -inset), radius, radius);
+        if (navigation) {
+            if (open || hovered) {
+                painter->fillRect(rect, Theme::color(open ? "stateSelected" : "statePressed"));
+            }
+            if (focused && option->state.testFlag(State_KeyboardFocusChange)) {
+                painter->setPen(Theme::color("borderFocus"));
+                painter->setBrush(Qt::NoBrush);
+                painter->drawRect(rect.adjusted(0, 0, -1, -1));
+            }
         } else {
-            painter->fillRect(rect, background);
-            painter->setPen(border);
-            painter->setBrush(Qt::NoBrush);
-            painter->drawRect(rect.adjusted(0, 0, -1, -1));
-        }
-        if (!compact) {
-            painter->setPen(Theme::color("borderControl"));
-            painter->drawLine(separatorX, arrow.top(), separatorX, arrow.bottom());
+            const char *surface = compact ? "surfaceRaised" : "surfaceInput";
+            const QColor background = Theme::color(open ? "stateSelected" : hovered ? "stateHover" : surface);
+            const QColor border = Theme::color(enabled && (open || focused) ? "borderFocus"
+                : compact ? "borderSubtle" : "borderControl");
+            if (widget && widget->property(roundedComboBoxProperty).toBool()) {
+                const int stroke = Theme::metric("borderWidth");
+                const qreal inset = stroke / 2.0;
+                const int radius = Theme::metric("radiusMd");
+                painter->setRenderHint(QPainter::Antialiasing);
+                painter->setPen(QPen(border, stroke));
+                painter->setBrush(background);
+                painter->drawRoundedRect(QRectF(rect).adjusted(inset, inset, -inset, -inset), radius, radius);
+            } else {
+                painter->fillRect(rect, background);
+                painter->setPen(border);
+                painter->setBrush(Qt::NoBrush);
+                painter->drawRect(rect.adjusted(0, 0, -1, -1));
+            }
+            if (!compact) {
+                painter->setPen(Theme::color("borderControl"));
+                painter->drawLine(separatorX, arrow.top(), separatorX, arrow.bottom());
+            }
         }
 
         const QPoint center = arrow.center();

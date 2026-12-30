@@ -11,6 +11,7 @@ const QHash<QString, QString> &tokens() {
         {"surfaceBase", "#1B1C22"},
         {"surfaceRaised", "#23242A"},
         {"surfaceInput", "#2A2B31"},
+        {"workspaceActiveSurface", "#36373E"},
         {"textPrimary", "#F3F4F9"},
         {"textSecondary", "#B9BAC0"},
         {"textDisabled", "#95969C"},
@@ -989,7 +990,7 @@ const char viewSidePanels[] = R"(
 
 const char viewToolbar[] = R"(
     QFrame#viewTemplateToolbar {
-        background: ${surfaceRaised};
+        background: ${workspaceActiveSurface};
         border: none;
         border-bottom: ${borderWidth}px solid ${borderSubtle};
         border-radius: 0;
@@ -998,16 +999,17 @@ const char viewToolbar[] = R"(
         background: transparent;
         border: ${borderWidth}px solid transparent;
         border-radius: 0;
+        padding: 0;
     }
-    QFrame#viewTemplateToolbar > QToolButton:hover { background: ${stateHover}; }
-    QFrame#viewTemplateToolbar > QToolButton:checked { background: ${stateSelected}; }
-    QFrame#viewTemplateToolbar > QToolButton:pressed { background: ${statePressed}; }
+    QFrame#viewTemplateToolbar > QToolButton:enabled:hover { background: ${statePressed}; }
+    QFrame#viewTemplateToolbar > QToolButton:checked,
+    QFrame#viewTemplateToolbar > QToolButton:enabled:pressed { background: ${stateSelected}; }
     QFrame#viewTemplateToolbar > QToolButton:focus { border-color: ${borderFocus}; }
     QFrame#viewTemplateToolbar > QToolButton::menu-indicator { image: none; width: 0; }
     QFrame#viewTemplateToolbar > QLineEdit {
         background: ${surfaceInput};
         color: ${textPrimary};
-        border: ${borderWidth}px solid transparent;
+        border: ${borderWidth}px solid ${borderControl};
         border-radius: 0;
         padding: 0 ${spaceXs}px;
         font-size: ${fontBody}px;
@@ -1278,7 +1280,6 @@ const char workspaceTabs[] = R"(
         color: ${textSecondary};
         background: ${surfaceRaised};
         border: none;
-        border-bottom: ${accentBorderWidth}px solid transparent;
         border-radius: 0;
     }
     QTabBar#workspaceTabBar::tab:hover {
@@ -1287,7 +1288,7 @@ const char workspaceTabs[] = R"(
     }
     QTabBar#workspaceTabBar::tab:selected {
         color: ${textPrimary};
-        background: ${stateSelected};
+        background: ${workspaceActiveSurface};
     }
     QTabBar#workspaceTabBar > QToolButton {
         color: ${textPrimary};
