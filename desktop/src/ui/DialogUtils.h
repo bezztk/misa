@@ -35,7 +35,7 @@ QString showOpenFileDialog(
 QString showMediaFileDialog(QWidget *parent, const QString &title, MediaFileType type);
 QString showSaveFileDialog(QWidget *parent, const QString &title, const QString &path = {});
 void addPersonChoices(QComboBox &choice, const std::vector<Person> &persons,
-                      const std::function<bool(const Person &)> &includes);
+                      const std::function<bool(const Person &)> &includes = {});
 
 std::optional<QString> showTextInputDialog(
     QWidget *parent,

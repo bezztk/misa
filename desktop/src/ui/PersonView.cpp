@@ -1,6 +1,8 @@
 #include "PersonView.h"
 
+#include "ChipStyle.h"
 #include "CommentUi.h"
+#include "EntityContextMenu.h"
 #include "ListUi.h"
 #include "PersonEditDialog.h"
 #include "Theme.h"
@@ -8,11 +10,9 @@
 #include "resources/Icons.h"
 #include "../api/ApiClient.h"
 
-#include <QComboBox>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QMenu>
 #include <QPainter>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
@@ -22,6 +22,9 @@
 #include <utility>
 
 namespace {
+constexpr int personEntityTypeId = 13;
+constexpr int tagsRole = Qt::UserRole + 1;
+
 class PersonDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -42,8 +45,25 @@ public:
         painter->setPen(option.palette.text().color());
         const int inset = Theme::metric("spaceXl");
         const QRect bounds = option.rect.adjusted(inset, 0, -inset, 0);
-        const auto text = QFontMetrics(font).elidedText(index.data().toString(), Qt::ElideRight, bounds.width());
+        const QFontMetrics nameMetrics(font);
+        auto tagFont = option.font;
+        tagFont.setPixelSize(Theme::metric("fontCaption"));
+        const QFontMetrics tagMetrics(tagFont);
+        const auto tags = index.data(tagsRole).value<ChipStyle::Chips>();
+        const int gap = Theme::metric("spaceSm");
+        const int width = qMax(0, bounds.width());
+        const int reservedForTags = tags.isEmpty() ? 0 : qMin(width / 2, ChipStyle::preferredWidth(tags, tagMetrics) + gap);
+        const auto text = nameMetrics.elidedText(index.data().toString(), Qt::ElideRight, width - reservedForTags);
         painter->drawText(bounds, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
+
+        if (!tags.isEmpty()) {
+            const int offset = text.isEmpty() ? 0 : nameMetrics.horizontalAdvance(text) + gap;
+            const int height = Theme::metric("ratingBadgeHeight");
+            const QRect tagBounds(bounds.left() + offset, bounds.top() + (bounds.height() - height) / 2,
+                                  width - offset, height);
+            painter->setFont(tagFont);
+            ChipStyle::paint(*painter, tags, tagMetrics, tagBounds);
+        }
 
         if (index.row() + 1 < index.model()->rowCount()) {
             painter->setPen(Theme::color("borderSubtle"));
@@ -66,7 +86,6 @@ PersonView::PersonView(ApiClient &apiClient, QWidget *parent) : QWidget(parent),
     toolbar->setSpacing(vertical);
     layout->addLayout(toolbar);
     search = addSearchField(*toolbar, "Personen suchen");
-    categoryFilter = addFilterComboBox(*toolbar, "Kategorie");
 
     list = new QListWidget(this);
     list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
@@ -80,13 +99,18 @@ PersonView::PersonView(ApiClient &apiClient, QWidget *parent) : QWidget(parent),
     layout->addWidget(list, 1);
 
     connect(search, &QLineEdit::textChanged, this, &PersonView::renderPersons);
-    connect(categoryFilter, &QComboBox::currentIndexChanged, this, &PersonView::renderPersons);
     connect(list, &QListWidget::customContextMenuRequested, this, &PersonView::showPersonMenu);
     connect(list, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
         showPersonEditDialog(this, this->apiClient, personById(item->data(Qt::UserRole).toInt()));
     });
-    connect(&apiClient, &ApiClient::metadataReceived, this, &PersonView::renderCategories);
-    connect(&apiClient, &ApiClient::personsChanged, this, [&apiClient] { apiClient.getPersons(); });
+    const auto reload = [this] { this->apiClient.getPersons(); };
+    connect(&apiClient, &ApiClient::personsChanged, this, reload);
+    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, reload);
+    connect(&apiClient, &ApiClient::entityTagsChanged, this, [this, reload](const int entityId) {
+        if (std::ranges::contains(persons, entityId, &Person::id)) {
+            reload();
+        }
+    });
     connect(&apiClient, &ApiClient::personsReceived, this, [this](const std::vector<Person> &received) {
         persons = received;
         std::ranges::sort(persons, [](const Person &left, const Person &right) {
@@ -96,24 +120,10 @@ PersonView::PersonView(ApiClient &apiClient, QWidget *parent) : QWidget(parent),
         renderPersons();
     });
 
-    renderCategories();
-    apiClient.getPersons();
-}
-
-void PersonView::renderCategories() {
-    const QSignalBlocker blocker(categoryFilter);
-    const int selectedId = categoryFilter->currentData().toInt();
-    categoryFilter->clear();
-    categoryFilter->addItem("Alle Kategorien", 0);
-    for (const auto &category : apiClient.metadata().personCategories) {
-        categoryFilter->addItem(category.name, category.id);
-    }
-    categoryFilter->setCurrentIndex(qMax(0, categoryFilter->findData(selectedId)));
-    renderPersons();
+    reload();
 }
 
 void PersonView::renderPersons() {
-    const int categoryId = categoryFilter->currentData().toInt();
     const QString query = search->text().trimmed();
     const auto *selected = list->currentItem();
     const int selectedId = personToShow.value_or(selected ? selected->data(Qt::UserRole).toInt() : 0);
@@ -121,12 +131,25 @@ void PersonView::renderPersons() {
     list->clear();
     for (const auto &person : persons) {
         const QString name = person.listName();
-        if ((categoryId != 0 && categoryId != person.categoryId)
-            || (!name.contains(query, Qt::CaseInsensitive) && !person.fullName().contains(query, Qt::CaseInsensitive))) {
+        if (!name.contains(query, Qt::CaseInsensitive) && !person.fullName().contains(query, Qt::CaseInsensitive)) {
             continue;
         }
         auto *item = new QListWidgetItem(name, list);
         item->setData(Qt::UserRole, person.id);
+        if (!person.tags.isEmpty()) {
+            ChipStyle::Chips tags;
+            QStringList labels;
+            for (const auto &tag : person.tags) {
+                auto chip = ChipStyle::tag(tag);
+                labels.append(chip.label);
+                tags.append(std::move(chip));
+            }
+            item->setData(tagsRole, QVariant::fromValue(tags));
+            item->setData(Qt::AccessibleDescriptionRole, labels.join(" · "));
+            auto tooltip = (name + u'\n' + labels.join(u'\n')).toHtmlEscaped();
+            tooltip.replace(u'\n', QStringLiteral("<br>"));
+            item->setToolTip(QStringLiteral("<qt>%1</qt>").arg(tooltip));
+        }
         if (person.id == selectedId) {
             list->setCurrentItem(item);
             if (personToShow) {
@@ -139,9 +162,7 @@ void PersonView::renderPersons() {
 
 void PersonView::showPerson(const int id) {
     const QSignalBlocker searchBlocker(search);
-    const QSignalBlocker categoryBlocker(categoryFilter);
     search->clear();
-    categoryFilter->setCurrentIndex(0);
     personToShow = id;
     renderPersons();
     list->setFocus();
@@ -152,9 +173,7 @@ const Person &PersonView::personById(const int id) const {
 }
 
 void PersonView::openCreateDialog() {
-    Person person;
-    person.categoryId = categoryFilter->currentData().toInt();
-    showPersonEditDialog(this, apiClient, std::move(person));
+    showPersonEditDialog(this, apiClient, {});
 }
 
 void PersonView::showPersonMenu(const QPoint &position) {
@@ -162,29 +181,22 @@ void PersonView::showPersonMenu(const QPoint &position) {
     if (!item) {
         return;
     }
-    Person person = personById(item->data(Qt::UserRole).toInt());
-
-    QMenu menu(this);
-    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
-    const auto *comments = menu.addAction(
-        Icons::get(Icons::Comments),
-        person.comments.empty() ? "Kommentare anzeigen"
-            : QString("Kommentare anzeigen (%1)").arg(person.comments.size())
-    );
-    menu.addSeparator();
-    const auto *history = menu.addAction(Icons::get(Icons::VersionHistory), "Versionshistorie");
-    menu.addSeparator();
-    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
-
-    const auto *action = menu.exec(list->viewport()->mapToGlobal(position));
-    if (action == edit) {
-        showPersonEditDialog(this, apiClient, std::move(person));
-    } else if (action == comments) {
-        showCommentsDialog(this, apiClient, person.id, "Kommentare – " + person.listName(), person.comments);
-        apiClient.getPersons();
-    } else if (action == history) {
-        showVersionHistoryDialog(this, apiClient, person.id, "Versionshistorie – " + person.listName());
-    } else if (action == remove) {
-        apiClient.deletePerson(person.id);
-    }
+    const int entityId = item->data(Qt::UserRole).toInt();
+    const Person &person = personById(entityId);
+    const QString name = person.listName();
+    EntityContextMenu::popup(*this, apiClient, personEntityTypeId, entityId, list->viewport()->mapToGlobal(position), {
+        .edit = [this, person] { showPersonEditDialog(this, apiClient, person); },
+        .remove = [this, entityId] { apiClient.deletePerson(entityId); },
+        .extra = {
+            {Icons::get(Icons::Comments), person.comments.empty() ? "Kommentare anzeigen"
+                : QString("Kommentare anzeigen (%1)").arg(person.comments.size()),
+             [this, entityId, name, comments = person.comments]() mutable {
+                 showCommentsDialog(this, apiClient, entityId, "Kommentare – " + name, comments);
+                 apiClient.getPersons();
+             }},
+            {Icons::get(Icons::VersionHistory), "Versionshistorie", [this, entityId, name] {
+                showVersionHistoryDialog(this, apiClient, entityId, "Versionshistorie – " + name);
+            }}
+        }
+    });
 }

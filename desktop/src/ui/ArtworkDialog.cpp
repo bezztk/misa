@@ -85,9 +85,7 @@ bool showArtworkDialog(QWidget *parent, ApiClient &apiClient, const int id,
         }
         artist->clear();
         artist->addItem("Keine Zuordnung", 0);
-        addPersonChoices(*artist, *persons, [personId](const Person &person) {
-            return person.categoryId == artistCategoryId || person.id == personId;
-        });
+        addPersonChoices(*artist, *persons);
         artist->setCurrentIndex(qMax(0, artist->findData(personId)));
         artist->setEnabled(true);
     });

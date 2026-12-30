@@ -223,7 +223,6 @@ VALUES (1, 1, 1, 'name'),
        (46, 13, 12, 'residence'),
        (47, 13, 13, 'address'),
        (48, 13, 14, 'website'),
-       (49, 13, 15, 'category_id'),
        (50, 13, 16, 'social_accounts'),
        (51, 11, 9, 'flexible_period'),
        (52, 11, 10, 'occurrences_per_period'),
@@ -265,19 +264,9 @@ CREATE INDEX idx_comments_entity_id ON comments (entity_id);
 --endregion
 
 --region Personen
-CREATE TABLE person_categories
-(
-    id   integer PRIMARY KEY,
-    name varchar(50) NOT NULL UNIQUE
-);
-INSERT INTO person_categories (id, name)
-VALUES (1, 'Privat'),
-       (2, 'Musiker'),
-       (3, 'Künstler');
-
 CREATE TABLE persons
 (
-    entity_id    integer PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    entity_id    INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     first_name   text,
     last_name    text,
     display_name text,
@@ -294,8 +283,7 @@ CREATE TABLE persons
     phone_number text,
     residence    text,
     address      text,
-    website      text,
-    category_id  integer NOT NULL REFERENCES person_categories (id)
+    website      text
 );
 
 CREATE TABLE person_social_accounts

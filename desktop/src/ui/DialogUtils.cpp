@@ -39,7 +39,7 @@ void addPersonChoices(QComboBox &choice, const std::vector<Person> &persons,
     std::vector<const Person *> matches;
     for (const Person &person : persons) {
         ++nameCounts[person.listName()];
-        if (includes(person)) matches.push_back(&person);
+        if (!includes || includes(person)) matches.push_back(&person);
     }
     std::ranges::sort(matches, [](const Person *left, const Person *right) {
         return left->listName() < right->listName();

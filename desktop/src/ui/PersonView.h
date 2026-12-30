@@ -8,7 +8,6 @@
 #include <optional>
 
 class ApiClient;
-class QComboBox;
 class QLineEdit;
 class QListWidget;
 
@@ -19,14 +18,12 @@ public:
     void showPerson(int id);
 
 private:
-    void renderCategories();
     void renderPersons();
     void showPersonMenu(const QPoint &position);
     const Person &personById(int id) const;
 
     ApiClient &apiClient;
     QLineEdit *search;
-    QComboBox *categoryFilter;
     QListWidget *list;
     std::vector<Person> persons;
     std::optional<int> personToShow;

@@ -53,9 +53,6 @@ async fn load_metadata(pool: &PgPool) -> Result<Metadata, sqlx::Error> {
              'media_ratings',
                  (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
                   FROM (SELECT id, name, display_name FROM media_ratings) value),
-             'person_categories',
-                 (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
-                  FROM (SELECT id, name FROM person_categories) value),
              'systemtask_states',
                  (SELECT COALESCE(jsonb_agg(value ORDER BY id), '[]'::jsonb)
                   FROM (SELECT id, name, display_name FROM systemtask_states) value),

@@ -42,7 +42,6 @@ struct Metadata {
     std::vector<MetadataItem> ideaPhases;
     std::vector<MetadataItem> ideaStates;
     std::vector<MetadataItem> mediaRatings;
-    std::vector<MetadataItem> personCategories;
     std::vector<MetadataItem> systemTaskStates;
 };
 

@@ -5,8 +5,7 @@
 
 #include <QDate>
 #include <QString>
-
-inline constexpr int artistCategoryId = 3;
+#include <QStringList>
 
 struct PersonSocialAccount {
     int id = 0;
@@ -34,7 +33,7 @@ struct Person {
     QString residence;
     QString address;
     QString website;
-    int categoryId = 0;
+    QStringList tags;
     std::vector<PersonSocialAccount> socialAccounts;
     std::vector<Comment> comments;
 

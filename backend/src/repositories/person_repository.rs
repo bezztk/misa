@@ -13,31 +13,41 @@ const PERSON_QUERY: &str =
                     ORDER BY id
                 )
                 FROM person_social_accounts WHERE person_id = person.entity_id
-            ), '[]'::jsonb) AS social_accounts
+            ), '[]'::jsonb) AS social_accounts,
+            ARRAY(
+                SELECT tag.name FROM entity_tags AS assignment
+                JOIN tags AS tag ON tag.id = assignment.tag_id
+                WHERE assignment.entity_id = person.entity_id AND (
+                    tag.system_key IS NULL OR EXISTS (
+                        SELECT 1 FROM tag_entity_types AS allowed
+                        WHERE allowed.tag_id = tag.id AND allowed.entity_type_id = entity.type_id
+                    )
+                )
+                ORDER BY lower(tag.name), tag.name, tag.id
+            ) AS tags
      FROM persons person
+     JOIN entities entity ON entity.id = person.entity_id
      WHERE $1::integer IS NULL OR person.entity_id = $1
      ORDER BY person.entity_id";
 
-const FIELD_NAMES: [&str; 19] = [
-    "first_name",
-    "last_name",
-    "display_name",
-    "birth_date",
-    "death_date",
-    "gender",
-    "birthplace",
-    "nationality",
-    "description",
-    "email",
-    "phone_number",
-    "residence",
-    "address",
-    "website",
-    "category_id",
-    "social_accounts",
-    "birth_date_text",
-    "death_date_text",
-    "deathplace",
+const HISTORY_FIELDS: [(i32, &str); 17] = [
+    (1, "first_name"),
+    (2, "last_name"),
+    (3, "display_name"),
+    (4, "birth_date"),
+    (5, "death_date"),
+    (6, "gender"),
+    (7, "birthplace"),
+    (8, "nationality"),
+    (9, "description"),
+    (10, "email"),
+    (11, "phone_number"),
+    (12, "residence"),
+    (13, "address"),
+    (14, "website"),
+    (17, "birth_date_text"),
+    (18, "death_date_text"),
+    (19, "deathplace"),
 ];
 const SOCIAL_ACCOUNTS_FIELD: i32 = 16;
 
@@ -114,8 +124,8 @@ pub async fn save(
         "INSERT INTO persons
              (entity_id, first_name, last_name, display_name, birth_date, death_date, gender,
               birthplace, nationality, description, email, phone_number, residence, address,
-              website, category_id, birth_date_text, death_date_text, deathplace)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+              website, birth_date_text, death_date_text, deathplace)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
          ON CONFLICT (entity_id) DO UPDATE SET
              first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name,
              display_name = EXCLUDED.display_name, birth_date = EXCLUDED.birth_date,
@@ -123,7 +133,7 @@ pub async fn save(
              birthplace = EXCLUDED.birthplace, nationality = EXCLUDED.nationality,
              description = EXCLUDED.description, email = EXCLUDED.email,
              phone_number = EXCLUDED.phone_number, residence = EXCLUDED.residence,
-             address = EXCLUDED.address, website = EXCLUDED.website, category_id = EXCLUDED.category_id,
+             address = EXCLUDED.address, website = EXCLUDED.website,
              birth_date_text = EXCLUDED.birth_date_text, death_date_text = EXCLUDED.death_date_text,
              deathplace = EXCLUDED.deathplace",
     )
@@ -142,7 +152,6 @@ pub async fn save(
     .bind(&fields.residence)
     .bind(&fields.address)
     .bind(&fields.website)
-    .bind(fields.category_id)
     .bind(&fields.birth_date_text)
     .bind(&fields.death_date_text)
     .bind(&fields.deathplace)
@@ -185,16 +194,15 @@ pub async fn save(
     if let Some(previous) = previous {
         let old = json!(previous.fields);
         let new = json!(fields);
-        for (index, field) in FIELD_NAMES.iter().enumerate() {
-            let field_id = index as i32 + 1;
-            if field_id != SOCIAL_ACCOUNTS_FIELD && old[*field] != new[*field] {
+        for (field_id, field) in HISTORY_FIELDS {
+            if old[field] != new[field] {
                 entity_repository::create_field_version(
                     &mut transaction,
                     id,
                     EntityType::Person,
                     field_id,
-                    old[*field].clone(),
-                    new[*field].clone(),
+                    old[field].clone(),
+                    new[field].clone(),
                 )
                 .await?;
             }

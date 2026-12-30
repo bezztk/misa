@@ -784,9 +784,7 @@ void GalleryView::loadArtworkArtists() {
             const QSignalBlocker blocker(artworkArtist);
             artworkArtist->clear();
             artworkArtist->addItem("Alle Künstler", 0);
-            addPersonChoices(*artworkArtist, *persons, [selected](const Person &person) {
-                return person.categoryId == artistCategoryId || person.id == selected;
-            });
+            addPersonChoices(*artworkArtist, *persons);
             artworkArtist->setCurrentIndex(qMax(0, artworkArtist->findData(selected)));
         }
         if (activeFilter == MediaAssetFilter::Artworks && artworkArtist->currentData().toInt() != selected) {

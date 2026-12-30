@@ -90,7 +90,6 @@ static QString fieldName(const QString &name, const bool idea) {
     if (name == "residence") return "Wohnort";
     if (name == "address") return "Adresse";
     if (name == "website") return "Website";
-    if (name == "category_id") return "Kategorie";
     if (name == "social_accounts") return "Social-Media-Konten";
     return name;
 }
@@ -127,9 +126,6 @@ static QString fieldValue(
     }
     if (field == "phase_id") {
         return metadataName(metadata.ideaPhases, value);
-    }
-    if (field == "category_id") {
-        return metadataName(metadata.personCategories, value);
     }
     if (value.isNull()) {
         return "—";

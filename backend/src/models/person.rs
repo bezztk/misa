@@ -3,12 +3,6 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct PersonCategory {
-    pub id: i32,
-    pub name: String,
-}
-
 #[derive(Debug, Deserialize, Serialize, sqlx::FromRow)]
 pub struct PersonFields {
     pub first_name: Option<String>,
@@ -28,7 +22,6 @@ pub struct PersonFields {
     pub residence: Option<String>,
     pub address: Option<String>,
     pub website: Option<String>,
-    pub category_id: i32,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -60,6 +53,7 @@ pub struct Person {
     #[sqlx(flatten)]
     pub fields: PersonFields,
     pub social_accounts: Json<Vec<PersonSocialAccount>>,
+    pub tags: Vec<String>,
     #[sqlx(skip)]
     pub comments: Vec<Comment>,
 }

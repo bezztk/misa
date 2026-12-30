@@ -5,7 +5,6 @@
 #include "resources/Icons.h"
 #include "../api/ApiClient.h"
 
-#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -86,21 +85,6 @@ void showPersonEditDialog(QWidget *parent, ApiClient &apiClient, Person person) 
         form.addRow(label, field);
         return field;
     };
-
-    auto *category = new QComboBox(content);
-    category->setPlaceholderText("Kategorie auswählen");
-    const auto loadCategories = [&apiClient, category] {
-        const int selectedId = category->currentData().toInt();
-        category->clear();
-        for (const auto &item : apiClient.metadata().personCategories) {
-            category->addItem(item.name, item.id);
-        }
-        category->setCurrentIndex(category->findData(selectedId));
-    };
-    loadCategories();
-    category->setCurrentIndex(category->findData(person.categoryId));
-    QObject::connect(&apiClient, &ApiClient::metadataReceived, &dialog, loadCategories);
-    identity->addRow("Kategorie", category);
 
     const auto *displayName = textField(*identity, "Anzeigename", person.displayName);
     const auto *firstName = textField(*identity, "Vorname", person.firstName);
@@ -188,12 +172,6 @@ void showPersonEditDialog(QWidget *parent, ApiClient &apiClient, Person person) 
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
-        if (category->currentIndex() < 0) {
-            status->setText("Bitte eine Kategorie auswählen.");
-            status->show();
-            category->setFocus();
-            return;
-        }
         person.socialAccounts.clear();
         for (const auto &row : rows) {
             const QString platform = row.platform->text().trimmed();
@@ -206,7 +184,6 @@ void showPersonEditDialog(QWidget *parent, ApiClient &apiClient, Person person) 
             }
             person.socialAccounts.push_back({row.id, platform, row.username->text(), row.url->text()});
         }
-        person.categoryId = category->currentData().toInt();
         person.displayName = displayName->text();
         person.firstName = firstName->text();
         person.lastName = lastName->text();

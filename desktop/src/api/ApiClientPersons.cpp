@@ -28,10 +28,13 @@ Person personFromJson(const QJsonObject &object) {
         .residence = object["residence"].toString(),
         .address = object["address"].toString(),
         .website = object["website"].toString(),
-        .categoryId = object["category_id"].toInt(),
+        .tags = {},
         .socialAccounts = {},
         .comments = parseComments(object["comments"].toArray())
     };
+    for (const auto &tag : object["tags"].toArray()) {
+        person.tags.append(tag.toString());
+    }
     for (const QJsonValue &value : object["social_accounts"].toArray()) {
         const auto account = value.toObject();
         person.socialAccounts.push_back({
@@ -115,7 +118,6 @@ void ApiClient::savePerson(const Person &person, LoadFinished finished) {
         {"residence", optionalText(person.residence)},
         {"address", optionalText(person.address)},
         {"website", optionalText(person.website)},
-        {"category_id", person.categoryId},
         {"social_accounts", accounts}
     };
     if (person.id == 0) {
