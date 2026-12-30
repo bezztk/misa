@@ -895,7 +895,7 @@ BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
     tools->setContentsMargins(0, 0, 0, Theme::metric("borderWidth"));
     tools->setSpacing(0);
 
-    auto *sidebarToggle = readerButton(toolbar, {}, "Kapitelnavigation einklappen");
+    auto *sidebarToggle = readerButton(toolbar, {}, "Kapitelnavigation ausklappen");
     sidebarToggle->setStyleSheet("border: none;");
     tools->addWidget(sidebarToggle);
 
@@ -935,7 +935,6 @@ BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
         .side = CollapsiblePanel::Side::Left,
         .openLabel = "Kapitelnavigation ausklappen",
         .closeLabel = "Kapitelnavigation einklappen",
-        .expanded = true,
     }, this);
     body->addWidget(chaptersPanel);
     connect(chaptersPanel, &CollapsiblePanel::expandedChanged, this, [this](const bool open) {

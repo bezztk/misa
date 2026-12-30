@@ -22,6 +22,8 @@ const QHash<QString, QString> &tokens() {
         {"stateHover", "#32333A"},
         {"statePressed", "#3C3D44"},
         {"stateSelected", "#494A53"},
+        {"sidebarHighlightText", "#C2D3E7"},
+        {"sidebarCountBackground", "#39475A"},
         {"primaryAction", "#D1D2D9"},
         {"primaryActionHover", "#E5E6EC"},
         {"primaryActionPressed", "#B7B8BF"},

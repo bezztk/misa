@@ -161,12 +161,11 @@ void ViewTemplate::addSidebar(QWidget *widget, const int initialWidth) {
 
     auto *navigation = qobject_cast<SidebarNavigation *>(widget);
     auto &toolbar = ensureToolbar();
-    auto *button = toolbarButton(toolbar.parentWidget(), "Sidebar einklappen");
+    auto *button = toolbarButton(toolbar.parentWidget(), "Sidebar ausklappen");
     auto *panel = new CollapsiblePanel(*container, *button, {
         .side = CollapsiblePanel::Side::Left,
         .openLabel = "Sidebar ausklappen",
         .closeLabel = "Sidebar einklappen",
-        .expanded = true,
         .expandedWidth = initialWidth,
         .collapsedWidth = navigation ? Theme::metric("compactNavigationWidth") + Theme::metric("borderWidth") : 0,
     }, this);
@@ -180,6 +179,7 @@ void ViewTemplate::addSidebar(QWidget *widget, const int initialWidth) {
     }
     if (navigation) {
         connect(panel, &CollapsiblePanel::compactChanged, navigation, &SidebarNavigation::setCompact);
+        navigation->setCompact(panel->isCompact());
     }
     sidebar = {panel, button};
     toolbar.insertWidget(0, button);

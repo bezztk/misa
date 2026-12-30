@@ -16,7 +16,6 @@ public:
         Side side;
         QString openLabel;
         QString closeLabel;
-        bool expanded = false;
         int expandedWidth = 0;
         int collapsedWidth = 0; // Zero hides the panel.
         int initialWidthPercent = 0;
@@ -26,6 +25,7 @@ public:
 
     void attachToSplitter(QSplitter &splitter, QWidget &adjacentContent);
     void setAvailable(bool available);
+    bool isCompact() const { return compact; }
     QSize sizeHint() const override;
 
 signals:

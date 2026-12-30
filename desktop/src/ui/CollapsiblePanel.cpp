@@ -28,7 +28,7 @@ CollapsiblePanel::CollapsiblePanel(QWidget &content, QToolButton &toggle, Option
     connect(&animation, &QVariantAnimation::finished, this, &CollapsiblePanel::settle);
 
     toggle.setCheckable(true);
-    toggle.setChecked(this->options.expanded);
+    toggle.setChecked(false);
     updateToggle();
     settle();
     connect(&toggle, &QToolButton::toggled, this, [this](const bool expanded) {

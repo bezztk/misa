@@ -93,8 +93,6 @@ public:
             {"Langzeitlernkarten", Icons::get(Icons::Layers)},
         });
         addDetailPanel(&longTerm->queueWidget());
-        setDetailPanelAvailable(true);
-        setDetailPanelExpanded(true);
         addFilterPanel(&cards->filterWidget());
         setSearchVisible(false);
         setFilterPanelAvailable(false);

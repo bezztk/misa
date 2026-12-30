@@ -626,7 +626,6 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
         .side = CollapsiblePanel::Side::Right,
         .openLabel = "Details einblenden",
         .closeLabel = "Details ausblenden",
-        .expanded = true,
     }, this);
     body->addWidget(detailsPanel);
     layout->addLayout(body, 1);

@@ -1,7 +1,8 @@
 #include "SidebarNavigation.h"
 
-#include "ListUi.h"
+#include "ChipStyle.h"
 #include "Theme.h"
+#include "resources/Icons.h"
 
 #include <QPainter>
 #include <QScrollBar>
@@ -46,16 +47,31 @@ public:
             return;
         }
 
-        paintListItemState(*painter, row, option, false);
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+        const QColor highlightText = Theme::color("sidebarHighlightText");
+        const QColor labelColor = selected ? highlightText : Theme::color("textPrimary");
+        if (selected) {
+            painter->fillRect(row.left(), row.top(), Theme::metric("accentBorderWidth"), row.height(), highlightText);
+        } else if (option.state.testFlag(QStyle::State_HasFocus)) {
+            painter->setPen(QPen(Theme::color("borderFocus"), Theme::metric("borderWidth")));
+            painter->drawRect(row.adjusted(0, 0, -1, -1));
+        }
+
         const bool compact = navigation.isCompact();
         const int iconSize = Theme::metric("iconNavigation");
-        const int iconLeft = compact ? row.left() + (row.width() - iconSize) / 2 : row.left() + inset;
+        const int iconInset = compact ? (row.width() - iconSize) / 2 : inset;
+        const int hoverInset = hovered ? Theme::metric("spaceXs") : 0;
+        const int iconLeft = row.left() + iconInset + hoverInset;
         const QRect iconRect(iconLeft, row.top() + (row.height() - iconSize) / 2, iconSize, iconSize);
         const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
         if (icon.isNull()) {
-            painter->setPen(Theme::color("textPrimary"));
+            painter->setPen(labelColor);
             painter->setFont(option.font);
             painter->drawText(iconRect, Qt::AlignCenter, index.data(initialRole).toString());
+        } else if (selected) {
+            const auto pixmap = icon.pixmap(iconRect.size(), painter->device()->devicePixelRatioF());
+            Icons::tinted(pixmap, labelColor).paint(painter, iconRect);
         } else {
             icon.paint(painter, iconRect);
         }
@@ -67,15 +83,23 @@ public:
             if (!count.isEmpty()) {
                 auto countFont = option.font;
                 countFont.setPixelSize(Theme::metric("fontCaption"));
-                const int width = QFontMetrics(countFont).horizontalAdvance(count);
-                const QRect countRect(labelRect.right() + 1 - width, row.top(), width, row.height());
+                const QFontMetrics countMetrics(countFont);
+                const int width = countMetrics.horizontalAdvance(count) + 2 * ChipStyle::horizontalInset();
+                const int height = countMetrics.height() + 2 * Theme::metric("spaceTight");
+                const QRect countRect(labelRect.right() + 1 - width, row.top() + (row.height() - height) / 2,
+                                      width, height);
                 painter->setFont(countFont);
-                painter->setPen(Theme::color("textSecondary"));
-                painter->drawText(countRect, Qt::AlignVCenter | Qt::AlignRight, count);
+                if (selected || hovered) {
+                    const ChipStyle::Chips chips{{count, highlightText, Theme::color("sidebarCountBackground"), {}}};
+                    ChipStyle::paint(*painter, chips, countMetrics, countRect);
+                } else {
+                    painter->setPen(Theme::color("textSecondary"));
+                    painter->drawText(countRect, Qt::AlignCenter, count);
+                }
                 labelRect.setRight(countRect.left() - gap);
             }
             painter->setFont(option.font);
-            painter->setPen(Theme::color("textPrimary"));
+            painter->setPen(labelColor);
             painter->drawText(labelRect, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
                 option.fontMetrics.elidedText(index.data().toString(), Qt::ElideRight, labelRect.width()));
         }
