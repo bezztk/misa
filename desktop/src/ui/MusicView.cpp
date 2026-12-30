@@ -163,14 +163,20 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         painter->save();
         painter->setClipRect(option.rect);
-        auto rowState = option;
-        if (index.data(TrackActiveRole).toBool()) {
-            auto background = Theme::color("stateSelected").lighter(125);
-            background.setAlpha(220);
-            painter->fillRect(option.rect, background);
-            rowState.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver);
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        if (selected || option.state.testFlag(QStyle::State_MouseOver)) {
+            painter->fillRect(option.rect, QColor(0, 0, 0, selected ? 26 : 17));
         }
-        paintListItemState(*painter, option.rect, rowState, false);
+        if (index.data(TrackActiveRole).toBool()) {
+            auto highlight = Theme::color("textPrimary");
+            highlight.setAlpha(24);
+            painter->fillRect(option.rect, highlight);
+        }
+        if (!selected && option.state.testFlag(QStyle::State_HasFocus)) {
+            auto focusOption = option;
+            focusOption.state.setFlag(QStyle::State_MouseOver, false);
+            paintListItemState(*painter, option.rect, focusOption, false);
+        }
 
         const QRect bounds = trackRowBounds(option.rect);
         const QRect thumbnailRect(bounds.topLeft(), QSize(trackThumbnailSize, trackThumbnailSize));
