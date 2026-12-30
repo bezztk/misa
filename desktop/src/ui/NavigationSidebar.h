@@ -44,8 +44,6 @@ public:
 
 signals:
     void openRequested();
-    void createRequested();
-    void createIdeaRequested();
 };
 
 class CalendarNavigationSection final : public NavigationCard {
@@ -81,8 +79,6 @@ public:
 
 signals:
     void openRequested();
-    void createFeedRequested();
-    void refreshAllRequested();
 };
 
 class NavigationSidebar final : public QWidget {
@@ -101,7 +97,6 @@ signals:
     void createProductCategoryRequested();
     void createPurchaseDecisionRequested();
     void openContextsRequested();
-    void createContextRequested();
     void openCalendarRequested();
     void openJournalRequested();
     void openLanguagesRequested();
@@ -127,12 +122,8 @@ signals:
     void openMusicRequested();
     void importMusicRequested();
     void createMusicGenreRequested();
-    void createRssFeedRequested();
-    void refreshAllRssRequested();
-    void createTaskRequested();
     void createCalendarEntryRequested();
     void refreshCalendarRequested();
-    void createIdeaRequested();
     void refreshLearningRequested();
     void openDomainNotesRequested();
 

@@ -433,22 +433,36 @@ QColor taskStatusColor(const QString &name) {
 }
 
 TaskView::TaskView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client) {
-    auto *layout = new QVBoxLayout(this);
+    : ViewTemplate("Aufgaben suchen", {
+          {"Neue Aufgabe erstellen", [this] { openCreateDialog(); }, Icons::get(Icons::Add)},
+          {"Neuen Gedanken erstellen", [this] { openCreateIdeaDialog(); }, Icons::get(Icons::Thoughts)},
+      }, parent),
+      apiClient(client) {
+    auto *filters = new QWidget(this);
+    auto *controls = new QVBoxLayout(filters);
+    controls->setContentsMargins(0, 0, 0, 0);
+    const int spacing = Theme::metric("spaceXs");
+    controls->setSpacing(spacing);
+    auto *contextLabel = new QLabel("Kontext", filters);
+    controls->addWidget(contextLabel);
+    contextFilter = addFilterComboBox(*controls, "Kontext");
+    contextFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    contextLabel->setBuddy(contextFilter);
+    controls->addSpacing(spacing);
+    auto *statusLabel = new QLabel("Status", filters);
+    controls->addWidget(statusLabel);
+    statusFilter = addFilterComboBox(*controls, "Status");
+    statusFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    statusLabel->setBuddy(statusFilter);
+    addFilterPanel(filters);
+
+    auto *content = new QWidget(this);
+    auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    auto *toolbar = new QHBoxLayout;
-    layout->addLayout(toolbar);
     const int horizontal = Theme::metric("spaceXl");
-    const int vertical = Theme::metric("spaceSm");
-    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
-    toolbar->setSpacing(vertical);
-    search = addSearchField(*toolbar, "Aufgaben suchen");
-    contextFilter = addFilterComboBox(*toolbar, "Kontext");
-    statusFilter = addFilterComboBox(*toolbar, "Status");
-
-    taskCount = new QLabel(this);
+    taskCount = new QLabel(content);
     taskCount->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     taskCount->setContentsMargins(horizontal, 0, horizontal, 0);
     taskCount->setForegroundRole(QPalette::PlaceholderText);
@@ -458,7 +472,7 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     layout->addWidget(taskCount);
     layout->addSpacing(Theme::metric("spaceXs"));
 
-    taskList = new QListWidget(this);
+    taskList = new QListWidget(content);
     taskList->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     taskList->setFrameShape(QFrame::NoFrame);
     taskList->setStyleSheet(Theme::style(Theme::flatList));
@@ -469,9 +483,10 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     taskList->setContextMenuPolicy(Qt::CustomContextMenu);
     taskList->setItemDelegate(new TaskCardDelegate(taskList));
     layout->addWidget(taskList, 1);
+    addContentWidget(content);
 
     connect(contextFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
-    connect(search, &QLineEdit::textChanged, this, &TaskView::renderTasks);
+    connect(this, &ViewTemplate::searchTextChanged, this, &TaskView::renderTasks);
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &TaskView::renderTasks);
     connect(taskList, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
         if (const int id = item->data(routineHeaderRole).toInt()) {
@@ -601,7 +616,7 @@ void TaskView::updateContextCounts() {
 
 void TaskView::renderTasks() {
     const auto now = QDateTime::currentDateTime();
-    const QString query = search->text().trimmed();
+    const QString query = searchText().trimmed();
     const int contextId = selectedContextId();
     const int statusId = statusFilter->currentData().toInt();
     const auto &metadata = apiClient.metadata();
@@ -946,14 +961,16 @@ void TaskView::openCreateIdeaDialog() {
 }
 
 void TaskView::showEntry(const int id) {
-    const QSignalBlocker searchBlocker(search);
     const QSignalBlocker contextBlocker(contextFilter);
     const QSignalBlocker statusBlocker(statusFilter);
-    search->clear();
     contextFilter->setCurrentIndex(0);
     statusFilter->setCurrentIndex(0);
     entryToShow = id;
-    renderTasks();
+    if (searchText().isEmpty()) {
+        renderTasks();
+    } else {
+        clearSearch();
+    }
     taskList->setFocus();
     if (entryToShow) {
         const auto task = std::ranges::find(tasks, id, &Task::id);

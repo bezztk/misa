@@ -120,15 +120,6 @@ TasksNavigationSection::TasksNavigationSection(
             [this] { setSubtext({}); });
     connect(this, &NavigationCard::clicked,
             this, &TasksNavigationSection::openRequested);
-    connect(this, &NavigationCard::contextMenuRequested, this,
-            [this](const QPoint &position) {
-                QMenu menu(this);
-                menu.addAction(Icons::get(Icons::Add), "Neue Aufgabe erstellen",
-                               this, &TasksNavigationSection::createRequested);
-                menu.addAction(Icons::get(Icons::Thoughts), "Neuen Gedanken erstellen",
-                               this, &TasksNavigationSection::createIdeaRequested);
-                menu.exec(position);
-            });
 }
 
 CalendarNavigationSection::CalendarNavigationSection(QWidget *parent)
@@ -208,18 +199,6 @@ RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent
             });
     connect(this, &NavigationCard::clicked,
             this, &RssNavigationSection::openRequested);
-    connect(this, &NavigationCard::contextMenuRequested, this,
-            [this](const QPoint &position) {
-                QMenu menu(this);
-                QAction *createFeedAction = menu.addAction("Feed abonnieren");
-                QAction *refreshAction = menu.addAction("Alle Feeds aktualisieren");
-                QAction *selected = menu.exec(position);
-                if (selected == createFeedAction) {
-                    emit createFeedRequested();
-                } else if (selected == refreshAction) {
-                    emit refreshAllRequested();
-                }
-            });
 }
 
 NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
@@ -362,16 +341,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(shoppingSection, &NavigationCard::contextMenuRequested, this, showShoppingMenu);
     connect(contextsSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openContextsRequested);
-    connect(contextsSection, &NavigationCard::contextMenuRequested, this,
-            [this](const QPoint &position) {
-                QMenu menu(this);
-                const auto *create = menu.addAction(
-                    Icons::get(Icons::Add), "Kontext erstellen"
-                );
-                if (menu.exec(position) == create) {
-                    emit createContextRequested();
-                }
-            });
     connect(calendarSection, &CalendarNavigationSection::openRequested,
             this, &NavigationSidebar::openCalendarRequested);
     connect(journalSection, &NavigationCard::clicked, this, &NavigationSidebar::openJournalRequested);
@@ -407,18 +376,10 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     });
     connect(musicSection, &NavigationCard::clicked, this, &NavigationSidebar::openMusicRequested);
     connect(musicSection, &NavigationCard::contextMenuRequested, this, showMusicMenu);
-    connect(rssSection, &RssNavigationSection::createFeedRequested,
-            this, &NavigationSidebar::createRssFeedRequested);
-    connect(rssSection, &RssNavigationSection::refreshAllRequested,
-            this, &NavigationSidebar::refreshAllRssRequested);
-    connect(tasksSection, &TasksNavigationSection::createRequested,
-            this, &NavigationSidebar::createTaskRequested);
     connect(calendarSection, &CalendarNavigationSection::createRequested,
             this, &NavigationSidebar::createCalendarEntryRequested);
     connect(calendarSection, &CalendarNavigationSection::refreshRequested,
             this, &NavigationSidebar::refreshCalendarRequested);
-    connect(tasksSection, &TasksNavigationSection::createIdeaRequested,
-            this, &NavigationSidebar::createIdeaRequested);
     connect(learningSection, &LearningNavigationSection::refreshRequested,
             this, &NavigationSidebar::refreshLearningRequested);
     connect(domainNotesSection, &NavigationCard::clicked,

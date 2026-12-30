@@ -1,27 +1,26 @@
 #ifndef DESKTOP_RSSVIEW_H
 #define DESKTOP_RSSVIEW_H
 
+#include "ViewTemplate.h"
 #include "../models/Rss.h"
 
-#include <QWidget>
 #include <QSet>
 
 #include <vector>
 
 class ApiClient;
 class QComboBox;
-class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QPoint;
 
-class RssView final : public QWidget {
+class RssView final : public ViewTemplate {
 public:
     explicit RssView(ApiClient &apiClient, QWidget *parent = nullptr);
     void refresh();
-    void openCreateFeedDialog();
 
 private:
+    void openCreateFeedDialog();
     void renderNavigation();
     void updateUnreadCounts();
     void renderArticles();
@@ -34,7 +33,6 @@ private:
     std::vector<RssEntry> entries;
     QListWidget *navigation;
     QListWidget *articleList;
-    QLineEdit *search;
     QComboBox *articleFilter;
     QSet<QString> collapsedArticleGroups;
     QSet<int> expandedArticles;

@@ -393,47 +393,29 @@ private:
 } // namespace
 
 RssView::RssView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client), navigation(new QListWidget(this)), articleList(new ArticleList(client, this)) {
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
-    auto *toolbar = new QHBoxLayout;
-    const int horizontal = Theme::metric("spaceLg");
-    const int vertical = Theme::metric("spaceXs");
-    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
-    toolbar->setSpacing(Theme::metric("spaceSm"));
-    layout->addLayout(toolbar);
-
-    auto *sidebarToggle = new QToolButton(this);
-    sidebarToggle->setIcon(Icons::get(Icons::Sidebar));
-    sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
-    sidebarToggle->setFixedSize(Theme::iconSize("formFieldHeight"));
-    sidebarToggle->setAutoRaise(true);
-    sidebarToggle->setCheckable(true);
-    sidebarToggle->setToolTip("Feed-Seitenleiste einklappen");
-    sidebarToggle->setAccessibleName(sidebarToggle->toolTip());
-    sidebarToggle->setStyleSheet(Theme::style(R"(
-        QToolButton { background: transparent; border: ${borderWidth}px solid transparent; }
-        QToolButton:hover { background: ${stateHover}; }
-        QToolButton:checked { background: ${stateSelected}; }
-        QToolButton:focus { border-color: ${borderFocus}; }
-    )"));
-    toolbar->addWidget(sidebarToggle);
-    search = addSearchField(*toolbar, "Beiträge suchen");
-    articleFilter = addFilterComboBox(*toolbar, "Beiträge filtern");
+    : ViewTemplate("Beiträge suchen", {
+          {"Feed abonnieren", [this] { openCreateFeedDialog(); }, Icons::get(Icons::Add)},
+          {"Alle Feeds aktualisieren", [this] { apiClient.refreshAllRssFeeds(); }},
+      }, parent),
+      apiClient(client), navigation(new QListWidget(this)), articleList(new ArticleList(client, this)) {
+    auto *filters = new QWidget(this);
+    auto *controls = new QVBoxLayout(filters);
+    controls->setContentsMargins(0, 0, 0, 0);
+    controls->setSpacing(Theme::metric("spaceXs"));
+    auto *filterLabel = new QLabel("Beiträge filtern", filters);
+    controls->addWidget(filterLabel);
+    articleFilter = addFilterComboBox(*controls, "Beiträge filtern");
+    filterLabel->setBuddy(articleFilter);
     articleFilter->addItem("Alle Beiträge", static_cast<int>(ArticleFilter::All));
     articleFilter->addItem("Ungelesen", static_cast<int>(ArticleFilter::Unread));
     articleFilter->addItem("Gespeichert", static_cast<int>(ArticleFilter::Bookmarked));
+    addFilterPanel(filters);
 
-    auto *body = new QHBoxLayout;
-    body->setSpacing(0);
-    layout->addLayout(body, 1);
     prepareNavigationList(*navigation);
     navigation->setAccessibleName("Feeds");
     navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     navigation->setContextMenuPolicy(Qt::CustomContextMenu);
-    body->addWidget(navigation);
+    addSidebar(navigation);
 
     articleList->setAccessibleName("Beiträge");
     articleList->setFrameShape(QFrame::NoFrame);
@@ -444,19 +426,13 @@ RssView::RssView(ApiClient &client, QWidget *parent)
     articleList->viewport()->setAttribute(Qt::WA_Hover);
     articleList->setItemDelegate(new ArticleDelegate(*articleList));
     articleList->setStyleSheet(Theme::style(Theme::flatList));
-    body->addWidget(articleList, 1);
+    addContentWidget(articleList);
 
-    connect(sidebarToggle, &QToolButton::toggled, this, [this, sidebarToggle](const bool collapsed) {
-        navigation->setVisible(!collapsed);
-        const QString label = collapsed ? "Feed-Seitenleiste ausklappen" : "Feed-Seitenleiste einklappen";
-        sidebarToggle->setToolTip(label);
-        sidebarToggle->setAccessibleName(label);
-    });
     const auto applyFilters = [this] {
         renderArticles();
         articleList->scrollToTop();
     };
-    connect(search, &QLineEdit::textChanged, this, applyFilters);
+    connect(this, &ViewTemplate::searchTextChanged, this, applyFilters);
     connect(articleFilter, &QComboBox::currentIndexChanged, this, applyFilters);
     connect(navigation, &QListWidget::currentItemChanged, this, applyFilters);
     connect(navigation, &QListWidget::customContextMenuRequested, this, &RssView::showNavigationContextMenu);
@@ -534,7 +510,7 @@ void RssView::updateUnreadCounts() {
 void RssView::renderArticles() {
     const int feedId = navigation->currentItem()->data(feedIdRole).toInt();
     const auto filter = static_cast<ArticleFilter>(articleFilter->currentData().toInt());
-    const QString query = search->text().simplified();
+    const QString query = searchText().simplified();
     const int scrollPosition = articleList->verticalScrollBar()->value();
     const QSignalBlocker blocker(articleList);
     articleList->clear();

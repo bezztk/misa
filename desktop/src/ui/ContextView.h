@@ -1,13 +1,13 @@
 #ifndef DESKTOP_CONTEXTVIEW_H
 #define DESKTOP_CONTEXTVIEW_H
 
+#include "ViewTemplate.h"
 #include "../models/Context.h"
 #include "../models/DomainNode.h"
 #include "../models/Idea.h"
 #include "../models/Task.h"
 
 #include <QSet>
-#include <QWidget>
 
 #include <optional>
 #include <utility>
@@ -19,15 +19,15 @@ class QPoint;
 class QScrollArea;
 class QVBoxLayout;
 
-class ContextView final : public QWidget {
+class ContextView final : public ViewTemplate {
     Q_OBJECT
 
 public:
     explicit ContextView(ApiClient &apiClient, QWidget *parent = nullptr);
-    void openCreateDialog();
     void showContext(int id);
 
 private:
+    void openCreateDialog();
     void renderNavigation();
     void showNavigationContextMenu(const QPoint &position);
     void renderContent();

@@ -156,11 +156,10 @@ void addEmptyEntriesLabel(QVBoxLayout &layout, const QString &text) {
 }
 
 ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient), navigation(new QListWidget(this)), scroll(new QScrollArea(this)) {
-    auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
+    : ViewTemplate({}, {
+          {"Kontext erstellen", [this] { openCreateDialog(); }, Icons::get(Icons::Add)},
+      }, parent),
+      apiClient(apiClient), navigation(new QListWidget(this)), scroll(new QScrollArea(this)) {
     navigation->setAccessibleName("Kontexte");
     navigation->setFixedWidth(NAVIGATION_WIDTH);
     auto navigationFont = navigation->font();
@@ -174,14 +173,13 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
         QListWidget {
             background: transparent;
             border: none;
-            border-right: ${borderWidth}px solid ${borderSubtle};
             outline: 0;
             padding: 0;
         }
     )"));
     navigation->setItemDelegate(new ContextNavigationDelegate(*navigation));
     navigation->setContextMenuPolicy(Qt::CustomContextMenu);
-    layout->addWidget(navigation);
+    addSidebar(navigation);
 
     scroll->setAccessibleName("Kontextinhalt");
     scroll->setFrameShape(QFrame::NoFrame);
@@ -197,7 +195,7 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     scroll->setWidget(content);
     content->setAutoFillBackground(false);
     scroll->viewport()->setAutoFillBackground(false);
-    layout->addWidget(scroll, 1);
+    addContentWidget(scroll);
 
     connect(navigation, &QListWidget::currentItemChanged, this, [this] {
         scroll->verticalScrollBar()->setValue(0);

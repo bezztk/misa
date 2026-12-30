@@ -287,20 +287,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, [this] { openMusic()->openImportDialog(); });
     connect(navigation, &NavigationSidebar::createMusicGenreRequested,
             this, [this] { openMusic()->openCreateGenreDialog(); });
-    connect(navigation, &NavigationSidebar::createRssFeedRequested,
-            this, [this] { openRss()->openCreateFeedDialog(); });
-    connect(navigation, &NavigationSidebar::refreshAllRssRequested,
-            this, [this] { apiClient.refreshAllRssFeeds(); });
-    connect(navigation, &NavigationSidebar::createTaskRequested,
-            this, [this] { openTasks()->openCreateDialog(); });
-    connect(navigation, &NavigationSidebar::createContextRequested,
-            this, [this] { openContexts()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::createCalendarEntryRequested,
             this, [this] { openCalendar()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::refreshCalendarRequested,
             this, [this] { openCalendar()->refresh(); });
-    connect(navigation, &NavigationSidebar::createIdeaRequested,
-            this, [this] { openTasks()->openCreateIdeaDialog(); });
     connect(navigation, &NavigationSidebar::refreshLearningRequested,
             this, [this] { openLearning()->refreshLongTerm(); });
     connect(navigation, &NavigationSidebar::openDomainNotesRequested,

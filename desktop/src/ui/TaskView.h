@@ -1,6 +1,7 @@
 #ifndef DESKTOP_TASKVIEW_H
 #define DESKTOP_TASKVIEW_H
 
+#include "ViewTemplate.h"
 #include "../models/CalendarEntry.h"
 #include "../models/Context.h"
 #include "../models/Idea.h"
@@ -8,22 +9,20 @@
 #include "../models/Task.h"
 
 #include <QHash>
-#include <QWidget>
 
 class ApiClient;
 class QComboBox;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 
-class TaskView : public QWidget {
+class TaskView : public ViewTemplate {
 public:
     explicit TaskView(ApiClient &apiClient, QWidget *parent = nullptr);
-    void openCreateDialog();
-    void openCreateIdeaDialog();
     void showEntry(int id);
 
 private:
+    void openCreateDialog();
+    void openCreateIdeaDialog();
     void renderContextFilter();
     void renderFilters();
     void updateContextCounts();
@@ -35,7 +34,6 @@ private:
 
     ApiClient &apiClient;
     QComboBox *contextFilter;
-    QLineEdit *search;
     QComboBox *statusFilter;
     QLabel *taskCount;
     QListWidget *taskList;
