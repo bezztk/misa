@@ -44,7 +44,7 @@ pub async fn details(
          FROM fitness_exercises exercise
          JOIN fitness_muscles muscle_group ON muscle_group.id = exercise.muscle_group_id
          JOIN fitness_muscles target ON target.id = exercise.target_id
-         JOIN media_assets asset ON asset.id = exercise.gif_media_asset_id
+         JOIN media_assets asset ON asset.entity_id = exercise.gif_media_asset_id
          WHERE exercise.entity_id = $1",
     )
     .bind(entity_id)

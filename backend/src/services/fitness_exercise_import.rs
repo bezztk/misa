@@ -168,8 +168,8 @@ async fn import_exercise(
     let (image_stage, image) = stage_media(folder, record, &record.image, ImageFormat::Jpeg)?;
     let (gif_stage, gif) = stage_media(folder, record, &record.gif_url, ImageFormat::Gif)?;
     let mut tx = connection.begin().await?;
-    let image_id = assets::insert(&mut *tx, &image, Some(folder.album_id)).await?;
-    let gif_id = assets::insert(&mut *tx, &gif, Some(folder.album_id)).await?;
+    let (image_id, image_key) = assets::insert(&mut *tx, &image, Some(folder.album_id)).await?;
+    let (gif_id, gif_key) = assets::insert(&mut *tx, &gif, Some(folder.album_id)).await?;
     let secondary_muscle_ids: Vec<_> = record
         .secondary_muscles
         .iter()
@@ -193,8 +193,8 @@ async fn import_exercise(
     .await?;
 
     let image_path =
-        media::path(image_id, image.media_type, &image.filename).map_err(media_error)?;
-    let gif_path = media::path(gif_id, gif.media_type, &gif.filename).map_err(media_error)?;
+        media::path(image_key, image.media_type, &image.filename).map_err(media_error)?;
+    let gif_path = media::path(gif_key, gif.media_type, &gif.filename).map_err(media_error)?;
     for path in [&image_path, &gif_path] {
         match fs::symlink_metadata(path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
@@ -203,12 +203,12 @@ async fn import_exercise(
         }
     }
 
-    // Keep the asset IDs on disk until the outcome of the transaction is known.
+    // Keep the storage keys on disk until the outcome of the transaction is known.
     let pending = folder.workspace.join(PENDING_FILE);
     let temporary = folder.workspace.join("pending.tmp");
     {
         let file = File::create_new(&temporary)?;
-        serde_json::to_writer(&file, &(image_id, gif_id))?;
+        serde_json::to_writer(&file, &(image_key, gif_key))?;
         file.sync_all()?;
     }
     fs::rename(temporary, &pending)?;
@@ -248,15 +248,16 @@ fn stage_media(
 async fn recover_publication(connection: &mut PgConnection, workspace: &Path) -> ImportResult<()> {
     match File::open(workspace.join(PENDING_FILE)) {
         Ok(file) => {
-            let (image_id, gif_id): (i32, i32) = serde_json::from_reader(file)?;
-            let committed: bool =
-                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM media_assets WHERE id = $1)")
-                    .bind(image_id)
-                    .fetch_one(connection)
-                    .await?;
+            let (image_key, gif_key): (i32, i32) = serde_json::from_reader(file)?;
+            let committed: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM media_assets WHERE storage_key = $1)",
+            )
+            .bind(image_key)
+            .fetch_one(connection)
+            .await?;
             if !committed {
-                for (id, filename) in [(image_id, "exercise.jpg"), (gif_id, "exercise.gif")] {
-                    let path = media::path(id, "image", filename).map_err(media_error)?;
+                for (key, filename) in [(image_key, "exercise.jpg"), (gif_key, "exercise.gif")] {
+                    let path = media::path(key, "image", filename).map_err(media_error)?;
                     match fs::remove_file(path) {
                         Ok(()) => (),
                         Err(error) if error.kind() == io::ErrorKind::NotFound => (),

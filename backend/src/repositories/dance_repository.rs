@@ -35,11 +35,11 @@ pub async fn cards(pool: &PgPool, genre_id: Option<i32>) -> Result<Vec<DanceCard
          FROM dances d
          JOIN dance_types t ON t.id = d.dance_type_id
          LEFT JOIN LATERAL (
-             SELECT a.id AS asset_id
+             SELECT a.entity_id AS asset_id
              FROM dance_recordings r
              JOIN dance_videos v ON v.recording_id = r.id
              JOIN dance_cameras c ON c.id = v.camera_id
-             JOIN media_assets a ON a.id = v.media_asset_id
+             JOIN media_assets a ON a.entity_id = v.media_asset_id
              WHERE r.dance_id = d.entity_id AND c.code IN ('c01', 'c02')
                AND a.media_type = 'video' AND a.thumbnail IS NOT NULL
              ORDER BY c.code, r.bpm, r.id
@@ -83,12 +83,12 @@ pub async fn details(pool: &PgPool, entity_id: i32) -> Result<Option<DanceDetail
 
     let rows = sqlx::query_as::<_, TempoVideo>(
         "WITH videos AS (
-             SELECT r.id AS recording_id, r.bpm, c.code AS camera, a.id AS asset_id,
+             SELECT r.id AS recording_id, r.bpm, c.code AS camera, a.entity_id AS asset_id,
                     a.width, a.height, a.duration_ms
              FROM dance_recordings r
              JOIN dance_videos v ON v.recording_id = r.id
              JOIN dance_cameras c ON c.id = v.camera_id
-             JOIN media_assets a ON a.id = v.media_asset_id
+             JOIN media_assets a ON a.entity_id = v.media_asset_id
              WHERE r.dance_id = $1 AND c.code IN ('c01', 'c02') AND a.media_type = 'video'
          ), selected AS (
              SELECT DISTINCT ON (bpm) bpm, recording_id
@@ -183,7 +183,7 @@ pub struct CatalogEntry {
 #[derive(sqlx::FromRow)]
 pub struct RecordingVideo {
     pub camera_id: i32,
-    pub asset_id: i32,
+    pub storage_key: i32,
     pub filename: String,
 }
 
@@ -234,8 +234,8 @@ pub async fn recording_videos(
     recording_id: i32,
 ) -> Result<Vec<RecordingVideo>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT v.camera_id, a.id AS asset_id, a.filename
-         FROM dance_videos v JOIN media_assets a ON a.id = v.media_asset_id
+        "SELECT v.camera_id, a.storage_key, a.filename
+         FROM dance_videos v JOIN media_assets a ON a.entity_id = v.media_asset_id
          WHERE v.recording_id = $1",
     )
     .bind(recording_id)

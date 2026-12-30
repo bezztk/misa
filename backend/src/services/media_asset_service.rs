@@ -67,28 +67,38 @@ fn video_format(filename: &str) -> ApiResult<(&'static str, &'static str, &'stat
     }
 }
 
-fn storage_name(id: i32, media_type: &str, filename: &str) -> ApiResult<String> {
+fn storage_name(storage_key: i32, media_type: &str, filename: &str) -> ApiResult<String> {
     if media_type == "image" {
-        let extension = match Path::new(filename).extension().and_then(|value| value.to_str()) {
+        let extension = match Path::new(filename)
+            .extension()
+            .and_then(|value| value.to_str())
+        {
             Some("jpg") => "jpg",
             Some("gif") => "gif",
             _ => "webp",
         };
-        return Ok(format!("{id}.{extension}"));
+        return Ok(format!("{storage_key}.{extension}"));
     }
     let (extension, _, _) = video_format(filename)?;
-    Ok(format!("{id}.{extension}"))
+    Ok(format!("{storage_key}.{extension}"))
 }
 
-pub fn path(id: i32, media_type: &str, filename: &str) -> ApiResult<PathBuf> {
-    Ok(root()?.join(storage_name(id, media_type, filename)?))
+pub fn path(storage_key: i32, media_type: &str, filename: &str) -> ApiResult<PathBuf> {
+    Ok(root()?.join(storage_name(storage_key, media_type, filename)?))
 }
 
-pub async fn read_icon(id: Option<i32>) -> ApiResult<Option<Vec<u8>>> {
+pub async fn read_icon(pool: &PgPool, id: Option<i32>) -> ApiResult<Option<Vec<u8>>> {
     let Some(id) = id else {
         return Ok(None);
     };
-    match fs::read(path(id, "image", "")?).await {
+    let Some(storage_key) = repository::storage_key(pool, id).await? else {
+        return Ok(None);
+    };
+    read_icon_file(storage_key).await
+}
+
+pub async fn read_icon_file(storage_key: i32) -> ApiResult<Option<Vec<u8>>> {
+    match fs::read(path(storage_key, "image", "")?).await {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(ApiError::internal(error)),
@@ -182,7 +192,10 @@ pub fn prepare(
         directory,
         filename,
         matches!(target, UploadTarget::Icon),
-        matches!(target, UploadTarget::Gallery(_) | UploadTarget::BodyProgress),
+        matches!(
+            target,
+            UploadTarget::Gallery(_) | UploadTarget::BodyProgress
+        ),
     )
 }
 
@@ -416,7 +429,7 @@ pub async fn publish(
                 Some(repository::system_album_id(&mut *tx, PRODUCTS_ALBUM).await?)
             }
         };
-        let id = repository::insert(&mut *tx, &asset, album_id).await?;
+        let (id, storage_key) = repository::insert(&mut *tx, &asset, album_id).await?;
         match target {
             UploadTarget::BodyProgress => {
                 repository::add_body_progress(&mut tx, id).await?;
@@ -431,7 +444,11 @@ pub async fn publish(
             }
             _ => {}
         }
-        let destination = root.join(storage_name(id, asset.media_type, &asset.filename)?);
+        let destination = root.join(storage_name(
+            storage_key,
+            asset.media_type,
+            &asset.filename,
+        )?);
         publish_file(&staging, &asset, &destination).await?;
         if let Err(error) = tx.commit().await {
             if let Err(cleanup) = fs::remove_file(&destination).await {
@@ -455,13 +472,14 @@ pub async fn replace_artwork_image(
 ) -> ApiResult<()> {
     tokio::spawn(async move {
         let mut tx = pool.begin().await?;
-        if !repository::replace_artwork_image(&mut tx, id, &asset).await?
-            || !artwork_repository::save(&mut *tx, id, &fields, false).await?
-        {
+        let storage_key = repository::replace_artwork_image(&mut tx, id, &asset)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+        if !artwork_repository::save(&mut *tx, id, &fields, false).await? {
             return Err(ApiError::NotFound);
         }
 
-        let name = storage_name(id, asset.media_type, &asset.filename)?;
+        let name = storage_name(storage_key, asset.media_type, &asset.filename)?;
         let destination = root.join(&name);
         fs::copy(&destination, staging.path().join(&name))
             .await
@@ -497,7 +515,9 @@ pub async fn delete(pool: PgPool, ids: Vec<i32>) -> ApiResult<()> {
         }
         let names = deleted
             .into_iter()
-            .map(|(id, media_type, filename)| storage_name(id, &media_type, &filename))
+            .map(|(storage_key, media_type, filename)| {
+                storage_name(storage_key, &media_type, &filename)
+            })
             .collect::<ApiResult<Vec<_>>>()?;
         let root = root()?;
         let staging = StagingDirectory::new(&root).map_err(ApiError::internal)?;

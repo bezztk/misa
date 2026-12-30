@@ -17,12 +17,14 @@ public:
         QString label;
         std::function<void()> run;
         bool enabled = true;
+        std::vector<Action> children;
     };
 
     struct Actions {
         std::function<void()> edit;
         std::function<void()> remove;
         std::vector<Action> extra;
+        bool showFavorite = true;
     };
 
     static void popup(QWidget &owner, ApiClient &apiClient, int entityTypeId, int entityId,

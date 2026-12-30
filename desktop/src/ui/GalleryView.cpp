@@ -5,6 +5,7 @@
 #include "CatalogWidgets.h"
 #include "CoverCard.h"
 #include "DialogUtils.h"
+#include "EntityContextMenu.h"
 #include "ListUi.h"
 #include "MediaImages.h"
 #include "SidebarNavigation.h"
@@ -374,8 +375,12 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
         refreshCounts();
     });
     connect(&apiClient, &ApiClient::systemTagTypesChanged, this, &GalleryView::refreshFavoriteAvailability);
+    connect(&apiClient, &ApiClient::entityTagsChanged, this, [this](const int id, const int entityTypeId) {
+        if (entityTypeId == mediaAssetEntityTypeId) {
+            refreshAssetFavorite(id);
+        }
+    });
     if (navigation) {
-        connect(&apiClient, &ApiClient::entityTagsChanged, this, &GalleryView::refreshCounts);
         refreshAlbums();
     }
     refreshFavoriteAvailability();
@@ -479,9 +484,34 @@ void GalleryView::refreshCounts() {
     });
 }
 
+void GalleryView::refreshAssetFavorite(const int id) {
+    refreshCounts();
+    if (activeFilter == MediaAssetFilter::Favorites) {
+        resetMedia();
+        return;
+    }
+    if (std::ranges::find(assets, id, &MediaAsset::id) == assets.end()) {
+        if (loading) resetMedia();
+        return;
+    }
+    const int request = ++favoriteRequestRevision;
+    favoriteRequests.insert(id, request);
+    apiClient.getEntityTagOptions(id, *this, [this, id, request](std::optional<EntityTagOptions> options) {
+        if (favoriteRequests.value(id) != request) return;
+        favoriteRequests.remove(id);
+        if (!options) return;
+        const auto asset = std::ranges::find(assets, id, &MediaAsset::id);
+        if (asset == assets.end()) return;
+        const auto favorite = std::ranges::find(options->tags, QStringLiteral("favorite"), &TagListItem::systemKey);
+        asset->favorite = favorite != options->tags.end() && std::ranges::contains(options->assignedTagIds, favorite->id);
+        grid->viewport()->update();
+    });
+}
+
 void GalleryView::resetMedia() {
     searchDelay->stop();
     ++mediaRevision;
+    favoriteRequests.clear();
     loading = false;
     nextPage = 0;
     nextPageAt.clear();
@@ -799,55 +829,42 @@ void GalleryView::showMediaMenu(const QPoint &position) {
     grid->setCurrentRow(index.row());
     const MediaAsset asset = assets[index.row()];
 
-    QMenu menu(this);
-    if (favoriteAvailable && !isFitnessAlbum() && activeFilter != MediaAssetFilter::Icons) {
-        menu.addAction(Icons::get(Icons::Like), asset.favorite ? "Favorit entfernen" : "Favorit", this, [this, asset] {
-            const bool favorite = !asset.favorite;
-            apiClient.setMediaAssetFavorite(asset.id, favorite, *this, [this, id = asset.id, favorite](const bool saved) {
-                if (!saved) return;
-                refreshCounts();
-                if (activeFilter == MediaAssetFilter::Favorites) {
-                    resetMedia();
-                    return;
-                }
-                for (auto &item : assets) {
-                    if (item.id == id) {
-                        item.favorite = favorite;
-                        grid->viewport()->update();
-                        break;
-                    }
-                }
+    const bool icons = activeFilter == MediaAssetFilter::Icons;
+    const bool fitness = isFitnessAlbum();
+    EntityContextMenu::Actions actions{
+        .extra = {{Icons::get(Icons::Download), "Herunterladen", [this, asset] {
+            const QString path = showSaveFileDialog(this, "Datei herunterladen", asset.filename);
+            if (!path.isEmpty()) apiClient.downloadMediaAsset(asset.id, path);
+        }}},
+        .showFavorite = !icons && !fitness
+    };
+    if (!fitness) {
+        if (activeFilter != MediaAssetFilter::BodyProgress) {
+            if (icons) {
+                actions.extra.push_back({Icons::get(Icons::Edit), "Umbenennen", [this, asset] { renameIcon(asset); }});
+            } else {
+                actions.edit = [this, asset] { editMedia(asset); };
+            }
+            actions.extra.push_back({
+                Icons::get(Icons::Edit), "Medientitel bearbeiten", [this, asset] { editMediaTitle(asset); }
             });
-        });
-    }
-    menu.addAction(Icons::get(Icons::Download), "Herunterladen", this, [this, asset] {
-        const QString path = showSaveFileDialog(this, "Datei herunterladen", asset.filename);
-        if (!path.isEmpty()) apiClient.downloadMediaAsset(asset.id, path);
-    });
-    if (isFitnessAlbum()) {
-        menu.exec(grid->viewport()->mapToGlobal(position));
-        return;
-    }
-    if (activeFilter != MediaAssetFilter::BodyProgress) {
-        if (activeFilter == MediaAssetFilter::Icons) {
-            menu.addAction(Icons::get(Icons::Edit), "Umbenennen", this, [this, asset] { renameIcon(asset); });
-        } else {
-            menu.addAction(Icons::get(Icons::Edit), "Bearbeiten", this, [this, asset] { editMedia(asset); });
+            if (asset.isArtwork()) {
+                actions.extra.push_back({
+                    Icons::get(Icons::Edit), "Kunstwerk bearbeiten", [this, asset] { editArtwork(asset); }
+                });
+            }
         }
-        menu.addAction(Icons::get(Icons::Edit), "Medientitel bearbeiten", this, [this, asset] { editMediaTitle(asset); });
-        if (asset.isArtwork()) {
-            menu.addAction(Icons::get(Icons::Edit), "Kunstwerk bearbeiten", this, [this, asset] { editArtwork(asset); });
-        }
+        actions.remove = [this, asset] {
+            const QString question = (asset.isArtwork() ? QString("„%1“ samt Bild löschen?")
+                                                         : QString("„%1“ löschen?")).arg(asset.displayName());
+            if (QMessageBox::question(this, asset.isArtwork() ? "Kunstwerk löschen" : "Medium löschen", question,
+                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+                apiClient.deleteMediaAssets({asset.id}, *this, [](bool) {});
+            }
+        };
     }
-    menu.addAction(Icons::get(Icons::Delete), "Löschen", this, [this, asset] {
-        const QString question = (asset.isArtwork() ? QString("„%1“ samt Bild löschen?")
-                                                     : QString("„%1“ löschen?")).arg(asset.displayName());
-        if (QMessageBox::question(this, asset.isArtwork() ? "Kunstwerk löschen" : "Medium löschen", question,
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
-            apiClient.deleteMediaAssets({asset.id}, *this, [](bool) {});
-        }
-    });
-    menu.exec(grid->viewport()->mapToGlobal(position));
+    EntityContextMenu::popup(*this, apiClient, mediaAssetEntityTypeId, asset.id,
+                             grid->viewport()->mapToGlobal(position), std::move(actions));
 }
 
 void GalleryView::renameIcon(const MediaAsset &asset) {

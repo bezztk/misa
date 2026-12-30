@@ -28,6 +28,16 @@
 namespace {
 
 QAction *insertAction(QMenu &menu, QWidget &owner, EntityContextMenu::Action entry, QAction *before = nullptr) {
+    if (!entry.children.empty()) {
+        auto *submenu = new QMenu(entry.label, &menu);
+        submenu->setIcon(entry.icon);
+        for (auto &child : entry.children) {
+            insertAction(*submenu, owner, std::move(child));
+        }
+        auto *action = menu.insertMenu(before, submenu);
+        action->setEnabled(entry.enabled);
+        return action;
+    }
     auto *action = new QAction(entry.icon, entry.label, &menu);
     action->setEnabled(entry.enabled);
     QObject::connect(action, &QAction::triggered, &owner, std::move(entry.run), Qt::QueuedConnection);
@@ -145,7 +155,8 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     layout->addWidget(buttons);
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     QObject::connect(buttons, &QDialogButtonBox::accepted, dialog,
-                     [dialog, &apiClient, entityId, chips = std::move(chips), dropdowns = std::move(dropdowns),
+                     [dialog, &apiClient, entityId, entityTypeId = options.entityTypeId,
+                      chips = std::move(chips), dropdowns = std::move(dropdowns),
                       assigned = options.assignedTagIds, fields, buttons, status] {
         std::vector<int> added;
         std::vector<int> removed;
@@ -174,7 +185,8 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
         status->hide();
         buttons->setEnabled(false);
         fields->setEnabled(false);
-        apiClient.changeEntityTags(entityId, added, removed, *dialog, [dialog, fields, buttons, status](const bool saved) {
+        apiClient.changeEntityTags(entityId, entityTypeId, added, removed, *dialog,
+                                   [dialog, fields, buttons, status](const bool saved) {
             if (saved) {
                 dialog->accept();
                 return;
@@ -190,26 +202,27 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
 }
 
 void addTagActions(QMenu &menu, QWidget &owner, ApiClient &apiClient, const int entityId,
-                   QAction *edit, EntityTagOptions options) {
+                   QAction *edit, const bool showFavorite, EntityTagOptions options) {
     const auto favorite = std::ranges::find(options.tags, QStringLiteral("favorite"), &TagListItem::systemKey);
+    const bool canFavorite = showFavorite && favorite != options.tags.end();
     const bool canManageTags = std::ranges::any_of(options.tags, [](const auto &tag) { return !tag.isSystem; });
-    if (favorite == options.tags.end() && !canManageTags) {
+    if (!canFavorite && !canManageTags) {
         return;
     }
     auto *standardGroupEnd = menu.actions().value(edit ? 1 : 0);
     if (!edit && standardGroupEnd) {
         standardGroupEnd = menu.insertSeparator(standardGroupEnd);
     }
-    if (favorite != options.tags.end()) {
+    if (canFavorite) {
         const bool assigned = std::ranges::contains(options.assignedTagIds, favorite->id);
         insertAction(menu, owner, {
             Icons::get(Icons::Like), assigned ? "Favorit entfernen" : "Als Favorit markieren",
-            [&owner, &apiClient, entityId, tagId = favorite->id, assigned] {
+            [&owner, &apiClient, entityId, entityTypeId = options.entityTypeId, tagId = favorite->id, assigned] {
                 std::vector<int> added;
                 std::vector<int> removed;
                 auto &changed = assigned ? removed : added;
                 changed.push_back(tagId);
-                apiClient.changeEntityTags(entityId, added, removed, owner, [&owner](const bool saved) {
+                apiClient.changeEntityTags(entityId, entityTypeId, added, removed, owner, [&owner](const bool saved) {
                     if (!saved) {
                         QMessageBox::warning(&owner, "Favorit", "Favorit konnte nicht geändert werden.");
                     }
@@ -255,10 +268,11 @@ void EntityContextMenu::popup(QWidget &owner, ApiClient &apiClient, const int en
         menu->popup(position);
     }
     apiClient.getEntityTagOptions(entityId, *menu,
-        [menu, &owner, &apiClient, entityId, entityTypeId, position, hasInitialActions, edit](
+        [menu, &owner, &apiClient, entityId, entityTypeId, position, hasInitialActions, edit,
+         showFavorite = actions.showFavorite](
             std::optional<EntityTagOptions> options) {
         if (options && options->entityTypeId == entityTypeId) {
-            addTagActions(*menu, owner, apiClient, entityId, edit, std::move(*options));
+            addTagActions(*menu, owner, apiClient, entityId, edit, showFavorite, std::move(*options));
         }
         if (!hasInitialActions) {
             if (menu->isEmpty()) {

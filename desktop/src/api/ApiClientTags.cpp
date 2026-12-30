@@ -110,16 +110,16 @@ void ApiClient::getEntityTagOptions(const int entityId, QObject &context,
     });
 }
 
-void ApiClient::changeEntityTags(const int entityId, const std::vector<int> &added,
+void ApiClient::changeEntityTags(const int entityId, const int entityTypeId, const std::vector<int> &added,
                                  const std::vector<int> &removed, QObject &context, LoadFinished finished) {
     const QJsonObject body{
         {"add_tag_ids", idsJson(added)},
         {"remove_tag_ids", idsJson(removed)}
     };
     sendTagChange(QStringLiteral("/entities/%1/tags").arg(entityId), 0, "PATCH", body, *this,
-                  [this, entityId, receiver = QPointer(&context), finished = std::move(finished)](bool saved) {
+                  [this, entityId, entityTypeId, receiver = QPointer(&context), finished = std::move(finished)](bool saved) {
         if (saved) {
-            emit entityTagsChanged(entityId);
+            emit entityTagsChanged(entityId, entityTypeId);
         }
         if (receiver) {
             finished(saved);

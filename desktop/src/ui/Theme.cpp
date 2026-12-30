@@ -774,7 +774,7 @@ const char mainNavigation[] = R"(
     NavigationSidebar {
         background: ${surfaceChrome};
         border: none;
-        border-right: ${borderWidth}px solid ${surfaceSeparator};
+        border-right: ${borderWidth}px solid ${borderSubtle};
     }
     QScrollArea#navigationScrollArea,
     QWidget#navigationCardContainer {
@@ -960,15 +960,15 @@ const char viewSidePanels[] = R"(
         background: ${surfacePanel};
         border: none;
     }
-    QFrame#viewTemplateSidebar { border-right: ${borderWidth}px solid ${surfaceSeparator}; }
-    QFrame#viewTemplateFilterPanel { border-left: ${borderWidth}px solid ${surfaceSeparator}; }
+    QFrame#viewTemplateSidebar { border-right: ${borderWidth}px solid ${borderSubtle}; }
+    QFrame#viewTemplateFilterPanel { border-left: ${borderWidth}px solid ${borderSubtle}; }
 )";
 
 const char viewToolbar[] = R"(
     QFrame#viewTemplateToolbar {
         background: ${surfacePanel};
         border: none;
-        border-bottom: ${borderWidth}px solid ${surfaceSeparator};
+        border-bottom: ${borderWidth}px solid ${borderSubtle};
         border-radius: 0;
     }
     QFrame#viewTemplateToolbar > QToolButton {
@@ -1053,7 +1053,7 @@ const char shoppingCatalog[] = R"(
         padding: ${spaceTight}px ${spaceXs}px;
     }
     QTreeWidget#decisionNavigation {
-        font-size: ${fontTitle}px;
+        font-size: ${fontBody}px;
     }
     QTreeWidget#decisionNavigation::item {
         padding: ${spaceSm}px ${spaceMd}px;
@@ -1116,6 +1116,8 @@ const char shoppingCatalog[] = R"(
 const char splitter[] = R"(
     QSplitter::handle { background: ${surfaceSeparator}; }
     QSplitter::handle:hover { background: ${stateHover}; }
+    QSplitter#viewTemplateContentSplitter::handle { background: ${borderSubtle}; }
+    QSplitter#viewTemplateContentSplitter::handle:hover { background: ${borderControl}; }
 )";
 
 const char nutritionDetail[] = R"(

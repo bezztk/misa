@@ -830,8 +830,8 @@ VALUES ('Icons', TRUE, 'icons'), ('Produktbilder', TRUE, 'products'),
 
 CREATE TABLE media_assets
 (
-    id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    entity_id   INT NOT NULL UNIQUE REFERENCES entities (id) ON DELETE CASCADE,
+    entity_id   INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
+    storage_key INT GENERATED ALWAYS AS IDENTITY UNIQUE,
     media_type  text NOT NULL CONSTRAINT media_assets_media_type_check
         CHECK (media_type IN ('image', 'video')),
     album_id    INT REFERENCES media_albums (id) ON DELETE SET NULL,
@@ -847,11 +847,11 @@ CREATE TABLE media_assets
     added_at    timestamptz NOT NULL DEFAULT NOW(),
     thumbnail   bytea
 );
-CREATE INDEX idx_media_assets_album_id ON media_assets (album_id, id DESC);
+CREATE INDEX idx_media_assets_album_id ON media_assets (album_id, entity_id DESC);
 
 CREATE TABLE artworks
 (
-    media_asset_id     INT PRIMARY KEY REFERENCES media_assets (id) ON DELETE CASCADE,
+    media_asset_id     INT PRIMARY KEY REFERENCES media_assets (entity_id) ON DELETE CASCADE,
     person_id          INT REFERENCES persons (entity_id) ON DELETE SET NULL,
     title              text NOT NULL CHECK (btrim(title) <> ''),
     description        text,
@@ -865,10 +865,10 @@ CREATE TABLE artworks
 CREATE INDEX idx_artworks_person_id ON artworks (person_id) WHERE person_id IS NOT NULL;
 
 ALTER TABLE contexts ADD CONSTRAINT contexts_icon_id_fkey
-    FOREIGN KEY (icon_id) REFERENCES media_assets (id) ON DELETE RESTRICT;
+    FOREIGN KEY (icon_id) REFERENCES media_assets (entity_id) ON DELETE RESTRICT;
 CREATE INDEX idx_contexts_icon_id ON contexts (icon_id) WHERE icon_id IS NOT NULL;
 ALTER TABLE knowledge_domains ADD CONSTRAINT knowledge_domains_icon_id_fkey
-    FOREIGN KEY (icon_id) REFERENCES media_assets (id) ON DELETE RESTRICT;
+    FOREIGN KEY (icon_id) REFERENCES media_assets (entity_id) ON DELETE RESTRICT;
 CREATE INDEX idx_knowledge_domains_icon_id ON knowledge_domains (icon_id) WHERE icon_id IS NOT NULL;
 --endregion Media assets
 
@@ -887,7 +887,7 @@ CREATE TABLE products
     id            INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     category_id   INT REFERENCES product_categories (id) ON DELETE RESTRICT,
     name          text NOT NULL,
-    image_id      INT REFERENCES media_assets (id) ON DELETE SET NULL,
+    image_id      INT REFERENCES media_assets (entity_id) ON DELETE SET NULL,
     rating        INT CHECK (rating BETWEEN 1 AND 5),
     rating_reason text
 );
@@ -1007,7 +1007,7 @@ CREATE TABLE recipes
 (
     id             INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name           text NOT NULL CHECK (btrim(name) <> ''),
-    media_asset_id INT REFERENCES media_assets (id) ON DELETE SET NULL,
+    media_asset_id INT REFERENCES media_assets (entity_id) ON DELETE SET NULL,
     servings       INT NOT NULL CHECK (servings >= 1)
 );
 CREATE INDEX idx_recipes_media_asset_id ON recipes (media_asset_id) WHERE media_asset_id IS NOT NULL;
@@ -1518,7 +1518,7 @@ CREATE TABLE dance_videos
 (
     recording_id   INT NOT NULL REFERENCES dance_recordings (id) ON DELETE CASCADE,
     camera_id      INT NOT NULL REFERENCES dance_cameras (id),
-    media_asset_id INT NOT NULL UNIQUE REFERENCES media_assets (id) ON DELETE CASCADE,
+    media_asset_id INT NOT NULL UNIQUE REFERENCES media_assets (entity_id) ON DELETE CASCADE,
     PRIMARY KEY (recording_id, camera_id)
 );
 --endregion Tanz
@@ -1551,8 +1551,8 @@ CREATE TABLE fitness_exercises
     target_id            INT NOT NULL REFERENCES fitness_muscles (id),
     muscle_group_id      INT NOT NULL REFERENCES fitness_muscles (id),
     instruction_steps    TEXT[] NOT NULL,
-    image_media_asset_id INT NOT NULL REFERENCES media_assets (id) ON DELETE RESTRICT,
-    gif_media_asset_id   INT NOT NULL REFERENCES media_assets (id) ON DELETE RESTRICT,
+    image_media_asset_id INT NOT NULL REFERENCES media_assets (entity_id) ON DELETE RESTRICT,
+    gif_media_asset_id   INT NOT NULL REFERENCES media_assets (entity_id) ON DELETE RESTRICT,
     media_id             text NOT NULL UNIQUE
 );
 
@@ -1586,7 +1586,7 @@ CREATE TABLE fitness_body_measurements
 
 CREATE TABLE fitness_body_media
 (
-    media_asset_id INT PRIMARY KEY REFERENCES media_assets (id) ON DELETE CASCADE
+    media_asset_id INT PRIMARY KEY REFERENCES media_assets (entity_id) ON DELETE CASCADE
 );
 
 CREATE TABLE workout_plans
@@ -1674,7 +1674,7 @@ CREATE TABLE journal_prompts
     id          int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     period_type integer NOT NULL CHECK (period_type BETWEEN 0 AND 3),
     title       text    NOT NULL,
-    icon_id     INT REFERENCES media_assets (id) ON DELETE RESTRICT,
+    icon_id     INT REFERENCES media_assets (entity_id) ON DELETE RESTRICT,
     icon_color  varchar(7)
 );
 CREATE INDEX idx_journal_prompts_icon_id ON journal_prompts (icon_id) WHERE icon_id IS NOT NULL;

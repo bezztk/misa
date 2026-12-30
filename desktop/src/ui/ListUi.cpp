@@ -31,7 +31,7 @@ void ElidedLabel::resizeEvent(QResizeEvent *event) {
 
 void prepareNavigationList(QListWidget &list) {
     QFont font(Theme::value("fontFamily"));
-    font.setPixelSize(Theme::metric("fontTitle"));
+    font.setPixelSize(Theme::metric("fontBody"));
     font.setWeight(Theme::fontWeight("fontWeightMedium"));
     list.setFont(font);
     list.setFixedWidth(Theme::metric("navigationListWidth"));

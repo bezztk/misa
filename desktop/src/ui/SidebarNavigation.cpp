@@ -116,7 +116,7 @@ private:
 SidebarNavigation::SidebarNavigation(const QString &name, QWidget *parent) : QListWidget(parent) {
     setAccessibleName(name);
     QFont rowFont(Theme::value("fontFamily"));
-    rowFont.setPixelSize(Theme::metric("fontSection"));
+    rowFont.setPixelSize(Theme::metric("fontTitle"));
     rowFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
     setFont(rowFont);
     setFrameShape(QFrame::NoFrame);

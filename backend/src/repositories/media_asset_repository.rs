@@ -12,14 +12,14 @@ const PAGE_SIZE: usize = 96;
 const ICON_PAGE_SIZE: usize = 16;
 
 const SELECT_ASSET: &str =
-    "SELECT id, media_type, album_id, filename, mime_type, size_bytes, width,
+    "SELECT media_assets.entity_id AS id, storage_key, media_type, album_id, filename, mime_type, size_bytes, width,
     height, duration_ms, captured_at, added_at, favorite.tag_id IS NOT NULL AS is_favorite,
     media_assets.title, media_assets.source_url,
     COALESCE(captured_at, added_at AT TIME ZONE 'Europe/Berlin') AS progress_at,
     artworks.title AS artwork_title";
 
 const ASSET_FROM: &str =
-    " FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id
+    " FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.entity_id
     LEFT JOIN entity_tags favorite ON favorite.entity_id = media_assets.entity_id
         AND favorite.tag_id = (
             SELECT tag.id FROM tags AS tag
@@ -28,11 +28,9 @@ const ASSET_FROM: &str =
             WHERE tag.system_key = 'favorite' AND entity.id = media_assets.entity_id
          )";
 
-const IS_DANCE_VIDEO: &str =
-    "EXISTS (SELECT 1 FROM dance_videos WHERE dance_videos.media_asset_id = media_assets.id)";
+const IS_DANCE_VIDEO: &str = "EXISTS (SELECT 1 FROM dance_videos WHERE dance_videos.media_asset_id = media_assets.entity_id)";
 
-const IS_BODY_PROGRESS: &str =
-    "EXISTS (SELECT 1 FROM fitness_body_media WHERE fitness_body_media.media_asset_id = media_assets.id)";
+const IS_BODY_PROGRESS: &str = "EXISTS (SELECT 1 FROM fitness_body_media WHERE fitness_body_media.media_asset_id = media_assets.entity_id)";
 
 const PROGRESS_AT: &str = "COALESCE(captured_at, added_at AT TIME ZONE 'Europe/Berlin')";
 
@@ -144,23 +142,21 @@ pub async fn list(
             query
                 .push(" AND (")
                 .push(PROGRESS_AT)
-                .push(", id) < (")
+                .push(", media_assets.entity_id) < (")
                 .push_bind(at)
                 .push(", ")
                 .push_bind(id)
                 .push(")");
         }
-        query.push(" ORDER BY progress_at DESC, id DESC");
+        query.push(" ORDER BY progress_at DESC, media_assets.entity_id DESC");
     } else {
         if let Some(id) = before {
-            query.push(" AND id < ").push_bind(id);
+            query.push(" AND media_assets.entity_id < ").push_bind(id);
         }
-        query.push(" ORDER BY id DESC");
+        query.push(" ORDER BY media_assets.entity_id DESC");
     }
     let page_size = if icons { ICON_PAGE_SIZE } else { PAGE_SIZE };
-    query
-        .push(" LIMIT ")
-        .push_bind(page_size as i64 + 1);
+    query.push(" LIMIT ").push_bind(page_size as i64 + 1);
     let mut assets = query.build_query_as::<MediaAsset>().fetch_all(pool).await?;
     let next = if assets.len() > page_size {
         assets.pop();
@@ -173,12 +169,24 @@ pub async fn list(
 
 pub async fn get(pool: &PgPool, id: i32) -> Result<Option<MediaAsset>, sqlx::Error> {
     let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
-    query.push(ASSET_FROM).push(" WHERE id = ").push_bind(id);
+    query
+        .push(ASSET_FROM)
+        .push(" WHERE media_assets.entity_id = ")
+        .push_bind(id);
     query.build_query_as().fetch_optional(pool).await
 }
 
 pub async fn thumbnail(pool: &PgPool, id: i32) -> Result<Option<Vec<u8>>, sqlx::Error> {
-    sqlx::query_scalar("SELECT thumbnail FROM media_assets WHERE id = $1 AND thumbnail IS NOT NULL")
+    sqlx::query_scalar(
+        "SELECT thumbnail FROM media_assets WHERE entity_id = $1 AND thumbnail IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn storage_key(pool: &PgPool, id: i32) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar("SELECT storage_key FROM media_assets WHERE entity_id = $1")
         .bind(id)
         .fetch_optional(pool)
         .await
@@ -188,15 +196,15 @@ pub async fn insert(
     conn: &mut PgConnection,
     asset: &NewMediaAsset,
     album_id: Option<i32>,
-) -> Result<i32, sqlx::Error> {
+) -> Result<(i32, i32), sqlx::Error> {
     if asset.metadata.is_favorite {
         tag_repository::lock_tag_reads(conn).await?;
     }
     let entity_id = entity_repository::create_entity(conn, EntityType::MediaAsset).await?;
-    let id = sqlx::query_scalar(
+    let storage_key = sqlx::query_scalar(
         "INSERT INTO media_assets (entity_id, media_type, filename, mime_type, size_bytes, width, height,
                                    duration_ms, captured_at, album_id, thumbnail, title, source_url)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING storage_key",
     )
     .bind(entity_id)
     .bind(asset.media_type)
@@ -216,7 +224,7 @@ pub async fn insert(
     if asset.metadata.is_favorite {
         write_favorite_tag(conn, entity_id, true).await?;
     }
-    Ok(id)
+    Ok((entity_id, storage_key))
 }
 
 pub async fn add_body_progress(conn: &mut PgConnection, id: i32) -> Result<(), sqlx::Error> {
@@ -248,11 +256,12 @@ pub async fn replace_artwork_image(
     connection: &mut PgConnection,
     id: i32,
     asset: &NewMediaAsset,
-) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query(
+) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar(
         "UPDATE media_assets SET filename = $2, mime_type = $3, size_bytes = $4, width = $5,
              height = $6, captured_at = $7, thumbnail = $8
-         WHERE id = $1 AND EXISTS (SELECT 1 FROM artworks WHERE media_asset_id = $1)",
+         WHERE entity_id = $1 AND EXISTS (SELECT 1 FROM artworks WHERE media_asset_id = $1)
+         RETURNING storage_key",
     )
     .bind(id)
     .bind(&asset.filename)
@@ -262,9 +271,8 @@ pub async fn replace_artwork_image(
     .bind(asset.height)
     .bind(asset.captured_at)
     .bind(asset.thumbnail.as_deref())
-    .execute(connection)
-    .await?;
-    Ok(result.rows_affected() != 0)
+    .fetch_optional(connection)
+    .await
 }
 
 pub async fn image_in_system_album(
@@ -275,7 +283,7 @@ pub async fn image_in_system_album(
     sqlx::query_scalar(
         "SELECT EXISTS (
             SELECT 1 FROM media_assets AS asset JOIN media_albums AS album ON album.id = asset.album_id
-            WHERE asset.id = $1 AND asset.media_type = 'image' AND album.system_key = $2
+            WHERE asset.entity_id = $1 AND asset.media_type = 'image' AND album.system_key = $2
         )",
     )
     .bind(id)
@@ -287,7 +295,7 @@ pub async fn image_in_system_album(
 pub async fn rename_icon(pool: &PgPool, id: i32, filename: &str) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "UPDATE media_assets SET filename = $2
-         WHERE id = $1 AND album_id = (SELECT id FROM media_albums WHERE system_key = $3)",
+         WHERE entity_id = $1 AND album_id = (SELECT id FROM media_albums WHERE system_key = $3)",
     )
     .bind(id)
     .bind(filename)
@@ -298,7 +306,7 @@ pub async fn rename_icon(pool: &PgPool, id: i32, filename: &str) -> Result<bool,
 }
 
 pub async fn set_title(pool: &PgPool, id: i32, title: Option<&str>) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE media_assets SET title = $2 WHERE id = $1")
+    let result = sqlx::query("UPDATE media_assets SET title = $2 WHERE entity_id = $1")
         .bind(id)
         .bind(title)
         .execute(pool)
@@ -311,7 +319,7 @@ pub async fn set_favorite(pool: &PgPool, id: i32, favorite: bool) -> Result<bool
     tag_repository::lock_tag_reads(&mut transaction).await?;
     let entity_id = sqlx::query_scalar(
         "SELECT asset.entity_id FROM media_assets asset JOIN entities entity ON entity.id = asset.entity_id
-         WHERE asset.id = $1 AND NOT EXISTS (
+         WHERE asset.entity_id = $1 AND NOT EXISTS (
              SELECT 1 FROM media_albums WHERE id = asset.album_id AND system_key = $2
          ) FOR UPDATE OF entity",
     )
@@ -362,7 +370,7 @@ pub async fn assign(pool: &PgPool, ids: &[i32], album_id: Option<i32>) -> Result
     let mut tx = pool.begin().await?;
     let count = sqlx::query(
         "UPDATE media_assets SET album_id = $2
-         WHERE id = ANY($1) AND NOT EXISTS (
+         WHERE entity_id = ANY($1) AND NOT EXISTS (
              SELECT 1 FROM media_albums WHERE is_system AND id IN (media_assets.album_id, $2)
          )",
     )
@@ -383,8 +391,8 @@ pub async fn delete(
 ) -> Result<Vec<(i32, String, String)>, sqlx::Error> {
     sqlx::query_as(
         "DELETE FROM entities USING media_assets asset
-         WHERE entities.id = asset.entity_id AND asset.id = ANY($1)
-         RETURNING asset.id, asset.media_type, asset.filename",
+         WHERE entities.id = asset.entity_id AND asset.entity_id = ANY($1)
+         RETURNING asset.storage_key, asset.media_type, asset.filename",
     )
     .bind(ids)
     .fetch_all(conn)

@@ -267,7 +267,7 @@ async fn process_recording(
         let camera_id = folder.cameras[&video.camera];
         if let Some(asset) = existing.iter().find(|asset| asset.camera_id == camera_id) {
             let stored =
-                media::path(asset.asset_id, "video", &asset.filename).map_err(media_error)?;
+                media::path(asset.storage_key, "video", &asset.filename).map_err(media_error)?;
             if !same_content(&folder.source.join(&video.filename), &stored)? {
                 return Err(format!(
                     "Kameraplatz {} enthält bereits eine andere Datei.",
@@ -343,10 +343,10 @@ async fn publish_recording(
 
     let mut publication = Vec::new();
     for video in prepared {
-        let id = assets::insert(&mut *tx, &video.asset, None).await?;
+        let (id, storage_key) = assets::insert(&mut *tx, &video.asset, None).await?;
         dances::insert_video(&mut tx, recording_id, video.camera_id, id).await?;
-        let destination =
-            media::path(id, video.asset.media_type, &video.asset.filename).map_err(media_error)?;
+        let destination = media::path(storage_key, video.asset.media_type, &video.asset.filename)
+            .map_err(media_error)?;
         match fs::symlink_metadata(&destination) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
             Err(error) => return Err(error.into()),
@@ -354,15 +354,15 @@ async fn publish_recording(
                 return Err(format!("Datei ist bereits belegt: {}", destination.display()).into());
             }
         }
-        publication.push((id, destination, video));
+        publication.push((storage_key, destination, video));
     }
 
-    // Record the asset IDs before moving files into their final locations.
-    let ids: Vec<_> = publication.iter().map(|(id, _, _)| *id).collect();
+    // Record the storage keys before moving files into their final locations.
+    let storage_keys: Vec<_> = publication.iter().map(|(key, _, _)| *key).collect();
     let temporary = workspace.join("pending.tmp");
     {
         let marker = File::create_new(&temporary)?;
-        serde_json::to_writer(&marker, &ids)?;
+        serde_json::to_writer(&marker, &storage_keys)?;
         marker.sync_all()?;
     }
     let pending = workspace.join(PENDING_FILE);
@@ -380,14 +380,18 @@ async fn publish_recording(
 async fn recover_publication(connection: &mut PgConnection, workspace: &Path) -> ImportResult<()> {
     match File::open(workspace.join(PENDING_FILE)) {
         Ok(file) => {
-            let ids: Vec<i32> = serde_json::from_reader(file)?;
-            let committed: Vec<i32> =
-                sqlx::query_scalar("SELECT id FROM media_assets WHERE id = ANY($1)")
-                    .bind(&ids)
-                    .fetch_all(connection)
-                    .await?;
-            for id in ids.into_iter().filter(|id| !committed.contains(id)) {
-                let path = media::path(id, "video", "dance.mp4").map_err(media_error)?;
+            let storage_keys: Vec<i32> = serde_json::from_reader(file)?;
+            let committed: Vec<i32> = sqlx::query_scalar(
+                "SELECT storage_key FROM media_assets WHERE storage_key = ANY($1)",
+            )
+            .bind(&storage_keys)
+            .fetch_all(connection)
+            .await?;
+            for key in storage_keys
+                .into_iter()
+                .filter(|key| !committed.contains(key))
+            {
+                let path = media::path(key, "video", "dance.mp4").map_err(media_error)?;
                 match fs::remove_file(path) {
                     Ok(()) => (),
                     Err(error) if error.kind() == io::ErrorKind::NotFound => (),

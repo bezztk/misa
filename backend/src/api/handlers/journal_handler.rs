@@ -20,7 +20,7 @@ pub async fn get_journal(
     let entries = journal_repository::get_month_entries(&pool, query.month).await?;
     let mut prompts = journal_repository::get_prompts(&pool).await?;
     for prompt in &mut prompts {
-        prompt.icon = read_icon(prompt.icon_id).await?;
+        prompt.icon = read_icon(&pool, prompt.icon_id).await?;
     }
     Ok(Json(JournalMonth { prompts, entries }))
 }

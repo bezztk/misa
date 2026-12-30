@@ -91,7 +91,7 @@ signals:
     void mediaDeleted();
     void mediaImportFailed(int requestId, const QString &message);
     void musicChanged();
-    void entityTagsChanged(int entityId);
+    void entityTagsChanged(int entityId, int entityTypeId);
     void tagCatalogChanged();
     void systemTagTypesChanged();
     void mediaSeasonsReceived(int requestId, const std::vector<MediaSeason> &seasons);
@@ -194,7 +194,7 @@ public:
     void getTagCatalog(QObject &context, std::function<void(std::optional<TagCatalog>)> finished);
     void getEntityTagOptions(int entityId, QObject &context,
                              std::function<void(std::optional<EntityTagOptions>)> finished);
-    void changeEntityTags(int entityId, const std::vector<int> &added, const std::vector<int> &removed,
+    void changeEntityTags(int entityId, int entityTypeId, const std::vector<int> &added, const std::vector<int> &removed,
                           QObject &context, LoadFinished finished);
     void saveTag(const TagListItem &tag, QObject &context, LoadFinished finished);
     void setSystemTagTypes(int id, const std::vector<int> &entityTypeIds, QObject &context, LoadFinished finished);
@@ -344,7 +344,6 @@ public:
     void setMediaAssetTitle(int id, const QString &title, QObject &context, LoadFinished finished);
     static QUrl mediaAssetUrl(int id);
     void downloadMediaAsset(int id, const QString &localFile, LoadFinished finished = {});
-    void setMediaAssetFavorite(int id, bool favorite, QObject &context, LoadFinished finished);
     void assignMediaAssets(const QList<int> &ids, int albumId, QObject &context, LoadFinished finished);
     void deleteMediaAssets(const QList<int> &ids, QObject &context, LoadFinished finished);
     void saveMediaAlbum(int id, const QString &name, QObject &context, LoadFinished finished);

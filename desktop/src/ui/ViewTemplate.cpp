@@ -181,6 +181,7 @@ void ViewTemplate::addViewSelector(QStackedWidget &pages, std::initializer_list<
 WorkspaceSplitter &ViewTemplate::ensureContentSplitter() {
     if (!contentSplitter) {
         contentSplitter = new WorkspaceSplitter(Qt::Horizontal, this);
+        contentSplitter->setObjectName("viewTemplateContentSplitter");
         contentSplitter->setOpaqueResize(true);
         const int position = bodyLayout->indexOf(contentArea);
         bodyLayout->removeWidget(contentArea);

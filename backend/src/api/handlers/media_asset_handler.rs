@@ -175,7 +175,7 @@ pub async fn list(
         repository::list(&pool, filter, query.before, query.before_at, title).await?;
     if icons {
         for asset in &mut assets {
-            asset.icon = service::read_icon(Some(asset.id)).await?;
+            asset.icon = service::read_icon_file(asset.storage_key).await?;
         }
     }
     Ok(Json(AssetPage { assets, next }))
@@ -188,7 +188,7 @@ async fn asset(pool: &PgPool, id: i32) -> ApiResult<MediaAsset> {
 pub async fn get(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<Json<MediaAsset>> {
     let mut asset = asset(&pool, id).await?;
     if repository::image_in_system_album(&pool, id, ICONS_ALBUM).await? {
-        asset.icon = service::read_icon(Some(id)).await?;
+        asset.icon = service::read_icon_file(asset.storage_key).await?;
     }
     Ok(Json(asset))
 }
@@ -388,7 +388,7 @@ pub async fn thumbnail(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiRe
     let data = match repository::thumbnail(&pool, id).await? {
         Some(data) => data,
         None if repository::image_in_system_album(&pool, id, ICONS_ALBUM).await? => {
-            service::read_icon(Some(id))
+            service::read_icon(&pool, Some(id))
                 .await?
                 .ok_or(ApiError::NotFound)?
         }
@@ -406,7 +406,7 @@ pub async fn original(
 }
 
 async fn serve_original(asset: MediaAsset, headers: HeaderMap) -> ApiResult<Response> {
-    let path = service::path(asset.id, &asset.media_type, &asset.filename)?;
+    let path = service::path(asset.storage_key, &asset.media_type, &asset.filename)?;
     let mut file = File::open(path).await.map_err(ApiError::internal)?;
     let size = file.metadata().await.map_err(ApiError::internal)?.len();
     let mut response = Response::builder()

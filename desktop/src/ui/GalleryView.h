@@ -4,6 +4,7 @@
 #include "../models/MediaAsset.h"
 
 #include <QCache>
+#include <QHash>
 #include <QPixmap>
 #include <QSet>
 
@@ -45,6 +46,7 @@ private:
     void selectFilter(MediaAssetFilter filter, int albumId = 0);
     void refreshAlbums(bool showIcons = false);
     void refreshCounts();
+    void refreshAssetFavorite(int id);
     void refreshFavoriteAvailability();
     void editAlbum(int id, const QString &name);
     void showAlbumMenu(int id, const QString &name, const QPoint &position);
@@ -78,6 +80,7 @@ private:
     std::vector<MediaAsset> assets;
     QCache<int, QPixmap> thumbnails{384};
     QSet<int> thumbnailRequests;
+    QHash<int, int> favoriteRequests;
     MediaAssetFilter activeFilter = MediaAssetFilter::All;
     int activeAlbumId = 0;
     int fitnessAlbumId = 0;
@@ -85,6 +88,7 @@ private:
     int albumRevision = 0;
     int countRevision = 0;
     int favoriteAvailabilityRevision = 0;
+    int favoriteRequestRevision = 0;
     int nextPage = 0;
     QString nextPageAt;
     bool loading = false;

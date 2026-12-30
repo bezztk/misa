@@ -122,7 +122,7 @@ pub async fn save(pool: &PgPool, id: Option<i32>, recipe: &SaveRecipe) -> ApiRes
     let mut tx = pool.begin().await?;
     if let Some(media_id) = recipe.media_asset_id {
         let is_image: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM media_assets WHERE id = $1 AND media_type = 'image')",
+            "SELECT EXISTS (SELECT 1 FROM media_assets WHERE entity_id = $1 AND media_type = 'image')",
         )
         .bind(media_id)
         .fetch_one(&mut *tx)

@@ -10,6 +10,7 @@
 #include "ContextLink.h"
 #include "DateTimePicker.h"
 #include "DialogUtils.h"
+#include "EntityContextMenu.h"
 #include "EntryLink.h"
 #include "IconAppearanceEditor.h"
 #include "IdeaEditDialog.h"
@@ -51,6 +52,7 @@
 
 
 namespace {
+constexpr int ideaEntityTypeId = 9;
 constexpr int ALL_CONTEXTS = -1;
 constexpr int WITHOUT_CONTEXT = 0;
 constexpr int ALL_FILTER_VALUES = 0;
@@ -1029,21 +1031,15 @@ void ContextView::showTaskMenu(const QPoint &position) {
     const int id = item->data(Qt::UserRole).toInt();
     if (item->data(ideaRowRole).toBool()) {
         const Idea idea = ideaById(id);
-        QMenu menu(this);
-        const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
-        const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare anzeigen");
-        menu.addSeparator();
-        const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
-        const auto *selected = menu.exec(globalPosition);
-        if (selected == edit) {
-            showIdeaEditDialog(this, apiClient, idea);
-        } else if (selected == comments) {
-            apiClient.getEntityComments(id, *this, [this, id, title = idea.title](std::vector<Comment> entries) {
-                showCommentsDialog(this, apiClient, id, "Kommentare – " + title, entries);
-            });
-        } else if (selected == remove) {
-            apiClient.deleteIdea(id);
-        }
+        EntityContextMenu::popup(*this, apiClient, ideaEntityTypeId, id, globalPosition, {
+            .edit = [this, idea] { showIdeaEditDialog(this, apiClient, idea); },
+            .remove = [this, id] { apiClient.deleteIdea(id); },
+            .extra = {{Icons::get(Icons::Comments), "Kommentare anzeigen", [this, id, title = idea.title] {
+                apiClient.getEntityComments(id, *this, [this, id, title](std::vector<Comment> entries) {
+                    showCommentsDialog(this, apiClient, id, "Kommentare – " + title, entries);
+                });
+            }}}
+        });
         return;
     }
     TaskLink::showMenu(this, apiClient, taskById(id), globalPosition);

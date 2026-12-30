@@ -252,10 +252,6 @@ void ApiClient::getMediaAssetBytes(const int id, QObject &context, std::function
     });
 }
 
-void ApiClient::setMediaAssetFavorite(const int id, const bool favorite, QObject &context, LoadFinished finished) {
-    sendFileChange(buildUrl(assetPath(id) + "/favorite"), "PUT", {{"is_favorite", favorite}}, context, std::move(finished));
-}
-
 void ApiClient::assignMediaAssets(const QList<int> &ids, const int albumId, QObject &context, LoadFinished finished) {
     const QJsonValue album = albumId ? QJsonValue(albumId) : QJsonValue(QJsonValue::Null);
     sendFileChange(buildUrl("/media-assets/album"), "PUT", {{"ids", assetSelection(ids)}, {"album_id", album}},

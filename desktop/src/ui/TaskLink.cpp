@@ -3,17 +3,22 @@
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
 #include "CommentUi.h"
+#include "EntityContextMenu.h"
 #include "TaskEditDialog.h"
 #include "TaskRelationsDialog.h"
 #include "VersionHistoryDialog.h"
 #include "resources/Icons.h"
 
 #include <QDialog>
-#include <QMenu>
 #include <QPointer>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
+
+namespace {
+constexpr int taskEntityTypeId = 2;
+}
 
 TaskLink::TaskLink(ApiClient &apiClient, const Task &task, QWidget *parent, const Presentation presentation)
     : TaskLink(apiClient, task.id, task.name, parent, presentation) {
@@ -54,60 +59,60 @@ void TaskLink::showComments(QWidget *parent, ApiClient &apiClient, Task task) {
     apiClient.getTasks();
 }
 
-void TaskLink::showMenu(QWidget *parent, ApiClient &apiClient, Task task, const QPoint &position) {
-    const QPointer<QWidget> owner(parent);
-    QMenu menu;
-    const auto *open = menu.addAction(Icons::get(Icons::Checklist), "Aufgabe öffnen");
-    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
-    const auto *planning = menu.addAction(Icons::get(Icons::Calendar), task.routine
-        ? (task.routine->scheduledAt.isValid() ? "Termin anzeigen oder ändern" : "Termin einplanen")
-        : "Zeitplanung anzeigen");
-    QAction *reminder = nullptr;
-    QAction *appointment = nullptr;
-    if (!task.routine) {
-        auto *schedule = menu.addMenu(Icons::get(Icons::Clock), "Einplanen");
-        reminder = schedule->addAction("Erinnerung");
-        appointment = schedule->addAction("Termin");
-    }
-    QAction *feature = nullptr;
-    if (task.routine && !task.routine->systemTypeKey.isEmpty()) {
-        feature = menu.addAction(task.routine->workoutPlanId ? "Trainingsplan öffnen" : "Verknüpfte Funktion öffnen");
-    }
-    const auto *relations = menu.addAction(Icons::get(Icons::Link), "Beziehungen verwalten");
-    const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare");
-    const auto *history = menu.addAction(Icons::get(Icons::VersionHistory), "Versionshistorie");
-    QAction *remove = nullptr;
-    if (!task.routine) {
-        menu.addSeparator();
-        remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
-    }
-
-    const auto *selected = menu.exec(position);
-    if (!selected || !owner) {
+void TaskLink::showMenu(QWidget *parent, ApiClient &apiClient, Task selectedTask, const QPoint &position) {
+    if (!parent) {
         return;
     }
-    if (selected == open) {
-        openTask(owner, apiClient, task.id);
-    } else if (selected == edit) {
-        showTaskEditDialog(owner, apiClient, task);
-    } else if (selected == reminder || selected == appointment) {
-        if (const auto entry = showTaskScheduleDialog(owner, task, selected == reminder)) {
-            apiClient.createCalendarEntry(*entry);
+    const auto task = std::make_shared<const Task>(std::move(selectedTask));
+    const int id = task->id;
+    const QString planningLabel = task->routine
+        ? (task->routine->scheduledAt.isValid() ? "Termin anzeigen oder ändern" : "Termin einplanen")
+        : "Zeitplanung anzeigen";
+    EntityContextMenu::Actions actions{
+        .edit = [parent, &apiClient, task] { showTaskEditDialog(parent, apiClient, *task); },
+        .extra = {
+            {Icons::get(Icons::Checklist), "Aufgabe öffnen", [parent, &apiClient, id] {
+                openTask(parent, apiClient, id);
+            }},
+            {Icons::get(Icons::Calendar), planningLabel, [parent, &apiClient, task] {
+                showTaskPlanningDialog(parent, apiClient, *task);
+            }}
         }
-    } else if (selected == planning) {
-        showTaskPlanningDialog(owner, apiClient, task);
-    } else if (selected == feature) {
-        emit apiClient.routineFeatureRequested(task.routine->systemTypeKey, task.routine->workoutPlanId);
-        if (auto *dialog = qobject_cast<QDialog *>(owner.data())) {
-            dialog->accept();
-        }
-    } else if (selected == relations) {
-        showRelationsDialog(owner, apiClient, RelationSource::Task, task.id, task.name);
-    } else if (selected == comments) {
-        showComments(owner, apiClient, std::move(task));
-    } else if (selected == history) {
-        showVersionHistoryDialog(owner, apiClient, task.id, "Versionshistorie – " + task.name);
-    } else if (selected == remove) {
-        apiClient.deleteTask(task.id);
+    };
+    if (!task->routine) {
+        const auto schedule = [parent, &apiClient, task](const bool reminder) {
+            if (const auto entry = showTaskScheduleDialog(parent, *task, reminder)) {
+                apiClient.createCalendarEntry(*entry);
+            }
+        };
+        actions.extra.push_back({
+            .icon = Icons::get(Icons::Clock),
+            .label = "Einplanen",
+            .children = {
+                {{}, "Erinnerung", [schedule] { schedule(true); }},
+                {{}, "Termin", [schedule] { schedule(false); }}
+            }
+        });
+        actions.remove = [&apiClient, id] { apiClient.deleteTask(id); };
+    } else if (!task->routine->systemTypeKey.isEmpty()) {
+        actions.extra.push_back({
+            {}, task->routine->workoutPlanId ? "Trainingsplan öffnen" : "Verknüpfte Funktion öffnen",
+            [owner = QPointer<QWidget>(parent), &apiClient, task] {
+                emit apiClient.routineFeatureRequested(task->routine->systemTypeKey, task->routine->workoutPlanId);
+                if (auto *dialog = qobject_cast<QDialog *>(owner.data())) {
+                    dialog->accept();
+                }
+            }
+        });
     }
+    actions.extra.push_back({Icons::get(Icons::Link), "Beziehungen verwalten", [parent, &apiClient, id, task] {
+        showRelationsDialog(parent, apiClient, RelationSource::Task, id, task->name);
+    }});
+    actions.extra.push_back({Icons::get(Icons::Comments), "Kommentare", [parent, &apiClient, task] {
+        showComments(parent, apiClient, *task);
+    }});
+    actions.extra.push_back({Icons::get(Icons::VersionHistory), "Versionshistorie", [parent, &apiClient, id, task] {
+        showVersionHistoryDialog(parent, apiClient, id, "Versionshistorie – " + task->name);
+    }});
+    EntityContextMenu::popup(*parent, apiClient, taskEntityTypeId, id, position, std::move(actions));
 }

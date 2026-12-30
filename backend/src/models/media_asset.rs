@@ -27,6 +27,8 @@ pub struct IconAppearance {
 #[derive(Serialize, sqlx::FromRow)]
 pub struct MediaAsset {
     pub id: i32,
+    #[serde(skip)]
+    pub storage_key: i32,
     pub media_type: String,
     pub album_id: Option<i32>,
     pub filename: String,
