@@ -66,12 +66,13 @@ private:
     struct Panel {
         QWidget *widget = nullptr;
         QToolButton *button = nullptr;
+        bool keepVisibleWhenCollapsed = false;
     };
 
     QHBoxLayout &ensureToolbar();
     WorkspaceSplitter &ensureContentSplitter();
     Panel addPanelToggle(QWidget *widget, const Icons::Resource &icon, const QString &showLabel,
-                         const QString &hideLabel, bool expanded);
+                         const QString &hideLabel, bool expanded, bool keepVisibleWhenCollapsed = false);
     static void setPanelAvailable(const Panel &panel, bool available);
 
     QVBoxLayout *viewLayout;

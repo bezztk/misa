@@ -6,7 +6,7 @@
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
 #include "ListUi.h"
-#include "NavigationListDelegate.h"
+#include "SidebarNavigation.h"
 
 #include <QComboBox>
 #include <QDesktopServices>
@@ -22,12 +22,14 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSignalBlocker>
+#include <QStyledItemDelegate>
 #include <QTextDocumentFragment>
 #include <QTextLayout>
 #include <QToolButton>
@@ -43,7 +45,6 @@
 namespace {
 
 constexpr int allFeedsId = 0;
-constexpr int feedIdRole = Qt::UserRole;
 enum ArticleRole { EntryIdRole = Qt::UserRole, GroupRole, SourceRole, TimeRole, UrlRole, ReadRole, SummaryRole, BookmarkRole };
 enum class ArticleFilter { All, Unread, Bookmarked };
 enum class ArticleAction { Open, Read, Bookmark };
@@ -397,7 +398,7 @@ RssView::RssView(ApiClient &client, QWidget *parent)
           {"Feed abonnieren", [this] { openCreateFeedDialog(); }, Icons::get(Icons::Add)},
           {"Alle Feeds aktualisieren", [this] { apiClient.refreshAllRssFeeds(); }},
       }, parent),
-      apiClient(client), navigation(new QListWidget(this)), articleList(new ArticleList(client, this)) {
+      apiClient(client), navigation(new SidebarNavigation("Feeds", this)), articleList(new ArticleList(client, this)) {
     auto *filters = new QWidget(this);
     auto *controls = new QVBoxLayout(filters);
     controls->setContentsMargins(0, 0, 0, 0);
@@ -411,10 +412,6 @@ RssView::RssView(ApiClient &client, QWidget *parent)
     articleFilter->addItem("Gespeichert", static_cast<int>(ArticleFilter::Bookmarked));
     addFilterPanel(filters);
 
-    prepareNavigationList(*navigation);
-    navigation->setAccessibleName("Feeds");
-    navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    navigation->setContextMenuPolicy(Qt::CustomContextMenu);
     addSidebar(navigation);
 
     articleList->setAccessibleName("Beiträge");
@@ -434,8 +431,8 @@ RssView::RssView(ApiClient &client, QWidget *parent)
     };
     connect(this, &ViewTemplate::searchTextChanged, this, applyFilters);
     connect(articleFilter, &QComboBox::currentIndexChanged, this, applyFilters);
-    connect(navigation, &QListWidget::currentItemChanged, this, applyFilters);
-    connect(navigation, &QListWidget::customContextMenuRequested, this, &RssView::showNavigationContextMenu);
+    connect(navigation, &SidebarNavigation::entryChanged, this, applyFilters);
+    connect(navigation, &SidebarNavigation::entryMenuRequested, this, &RssView::showNavigationContextMenu);
     connect(articleList, &QListWidget::itemClicked, this, &RssView::toggleArticle);
     connect(articleList, &QListWidget::itemDoubleClicked, this, [](const QListWidgetItem *item) {
         openArticle(item->data(UrlRole).toString());
@@ -447,7 +444,7 @@ RssView::RssView(ApiClient &client, QWidget *parent)
     });
     connect(&apiClient, &ApiClient::rssEntriesReceived, this, [this](const std::vector<RssEntry> &received) {
         entries = received;
-        updateUnreadCounts();
+        updateFeedCounts();
         renderArticles();
     });
 
@@ -460,55 +457,31 @@ void RssView::refresh() {
 }
 
 void RssView::renderNavigation() {
-    const int selectedId = navigation->currentItem() ? navigation->currentItem()->data(feedIdRole).toInt() : allFeedsId;
-    const int scrollPosition = navigation->verticalScrollBar()->value();
-    const QSignalBlocker blocker(navigation);
-    navigation->clear();
-
-    const auto addFeed = [this](const QIcon &icon, const QString &title, const int id) {
-        auto *item = new QListWidgetItem(icon, title, navigation);
-        item->setData(feedIdRole, id);
-        item->setSizeHint(QSize(0, 44));
-        return item;
-    };
     const QIcon rssIcon = Icons::get(Icons::Rss);
-    QListWidgetItem *selected = addFeed(rssIcon, "Alle Feeds", allFeedsId);
+    std::vector<SidebarNavigation::Entry> rows{{allFeedsId, "Alle Feeds", rssIcon}};
     for (const RssFeed &feed : feeds) {
         const QString title = feed.titleIsCustom ? feed.title : displayedTitle(feed.title);
         QPixmap favicon;
-        const QIcon icon = !feed.favicon.isEmpty() && favicon.loadFromData(feed.favicon) ? QIcon(favicon) : rssIcon;
-        auto *item = addFeed(icon, feed.enabled ? title : title + " – deaktiviert", feed.id);
-        if (feed.id == selectedId) {
-            selected = item;
-        }
+        const QIcon icon = !feed.favicon.isEmpty() && favicon.loadFromData(feed.favicon) ? QIcon(favicon) : QIcon{};
+        rows.push_back({feed.id, feed.enabled ? title : title + " – deaktiviert", icon});
     }
-    updateUnreadCounts();
-    navigation->setCurrentItem(selected);
-    navigation->doItemsLayout();
-    navigation->verticalScrollBar()->setValue(scrollPosition);
+    navigation->setEntries(rows);
+    updateFeedCounts();
 }
 
-void RssView::updateUnreadCounts() {
-    QHash<int, int> counts;
-    int total = 0;
+void RssView::updateFeedCounts() {
+    QHash<int, qint64> counts;
     for (const RssEntry &entry : entries) {
-        if (!entry.isRead) {
-            ++counts[entry.feedId];
-            ++total;
-        }
+        ++counts[entry.feedId];
     }
-    for (int row = 0; row < navigation->count(); ++row) {
-        auto *item = navigation->item(row);
-        const int id = item->data(feedIdRole).toInt();
-        const int count = id == allFeedsId ? total : counts.value(id);
-        item->setData(NavigationListDelegate::CountRole, count);
-        item->setData(Qt::AccessibleDescriptionRole,
-                      count == 1 ? "1 ungelesener Beitrag" : QString("%1 ungelesene Beiträge").arg(count));
+    navigation->setEntryCount(allFeedsId, static_cast<qint64>(entries.size()));
+    for (const RssFeed &feed : feeds) {
+        navigation->setEntryCount(feed.id, counts.value(feed.id));
     }
 }
 
 void RssView::renderArticles() {
-    const int feedId = navigation->currentItem()->data(feedIdRole).toInt();
+    const int feedId = navigation->currentId();
     const auto filter = static_cast<ArticleFilter>(articleFilter->currentData().toInt());
     const QString query = searchText().simplified();
     const int scrollPosition = articleList->verticalScrollBar()->value();
@@ -654,12 +627,8 @@ void RssView::openFeedDialog(const RssFeed &feed) {
     }
 }
 
-void RssView::showNavigationContextMenu(const QPoint &position) {
-    const auto *item = navigation->itemAt(position);
-    if (!item) {
-        return;
-    }
-    const auto feed = std::ranges::find(feeds, item->data(feedIdRole).toInt(), &RssFeed::id);
+void RssView::showNavigationContextMenu(const int id, const QPoint &globalPosition) {
+    const auto feed = std::ranges::find(feeds, id, &RssFeed::id);
     if (feed == feeds.end()) {
         return;
     }
@@ -672,7 +641,7 @@ void RssView::showNavigationContextMenu(const QPoint &position) {
     QAction *editAction = menu.addAction("Bearbeiten");
     menu.addSeparator();
     QAction *hideAction = menu.addAction("Ausblenden");
-    QAction *selected = menu.exec(navigation->viewport()->mapToGlobal(position));
+    QAction *selected = menu.exec(globalPosition);
     if (selected == refreshAction) {
         apiClient.refreshRssFeed(selectedFeed.id);
     } else if (selected == readAction) {

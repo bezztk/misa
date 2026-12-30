@@ -7,18 +7,19 @@
 #include <QPixmap>
 #include <QSet>
 
+#include <optional>
+#include <vector>
+
 class ApiClient;
 class GalleryTileDelegate;
-class QButtonGroup;
 class QComboBox;
 class QLabel;
 class QListWidget;
 class QModelIndex;
 class QPushButton;
-class QScrollArea;
 class QTimer;
 class QUrl;
-class QVBoxLayout;
+class SidebarNavigation;
 
 class GalleryView final : public ViewTemplate {
     Q_OBJECT
@@ -40,10 +41,10 @@ private:
     void addArtwork();
     void importIcon();
     void createAlbum();
-    QPushButton *addFilterButton(QVBoxLayout &layout, const QString &name, MediaAssetFilter filter,
-                                 int albumId = 0, bool editableAlbum = false);
-    void selectFilter(QPushButton &button, MediaAssetFilter filter, int albumId = 0);
+    void renderNavigation();
+    void selectFilter(MediaAssetFilter filter, int albumId = 0);
     void refreshAlbums(bool showIcons = false);
+    void refreshCounts();
     void refreshFavoriteAvailability();
     void editAlbum(int id, const QString &name);
     void showAlbumMenu(int id, const QString &name, const QPoint &position);
@@ -65,20 +66,15 @@ private:
     QPixmap thumbnail(const MediaAsset &asset);
 
     ApiClient &apiClient;
-    QScrollArea *navigation;
-    QButtonGroup *filterButtons;
-    QPushButton *allMedia;
-    QPushButton *artworks;
-    QPushButton *favoritesFilter;
+    SidebarNavigation *navigation = nullptr;
     QPushButton *bodyProgressImport = nullptr;
     QComboBox *artworkArtist;
     QTimer *searchDelay;
-    QVBoxLayout *systemAlbums;
-    QVBoxLayout *userAlbums;
     QListWidget *grid;
     QLabel *notice;
     GalleryTileDelegate *tiles;
     std::vector<MediaAlbum> albums;
+    std::optional<MediaAssetCounts> sidebarCounts;
     std::vector<MediaAsset> assets;
     QCache<int, QPixmap> thumbnails{384};
     QSet<int> thumbnailRequests;
@@ -87,6 +83,7 @@ private:
     int fitnessAlbumId = 0;
     int mediaRevision = 0;
     int albumRevision = 0;
+    int countRevision = 0;
     int favoriteAvailabilityRevision = 0;
     int nextPage = 0;
     QString nextPageAt;

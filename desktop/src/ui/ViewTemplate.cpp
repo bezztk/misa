@@ -2,6 +2,7 @@
 
 #include "ContextMenuStyle.h"
 #include "ListUi.h"
+#include "SidebarNavigation.h"
 #include "Theme.h"
 #include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
@@ -137,19 +138,21 @@ void ViewTemplate::addViewSelector(QStackedWidget &pages, std::initializer_list<
 }
 
 ViewTemplate::Panel ViewTemplate::addPanelToggle(QWidget *widget, const Icons::Resource &icon, const QString &showLabel,
-                                                const QString &hideLabel, const bool expanded) {
+                                                const QString &hideLabel, const bool expanded,
+                                                const bool keepVisibleWhenCollapsed) {
     auto &layout = ensureToolbar();
     auto *button = toolbarButton(layout.parentWidget(), icon, expanded ? hideLabel : showLabel);
     button->setCheckable(true);
     button->setChecked(expanded);
-    widget->setVisible(expanded);
-    connect(button, &QToolButton::toggled, widget, [button, widget, showLabel, hideLabel](const bool open) {
-        widget->setVisible(open && !button->isHidden());
+    widget->setVisible(expanded || keepVisibleWhenCollapsed);
+    connect(button, &QToolButton::toggled, widget,
+            [button, widget, showLabel, hideLabel, keepVisibleWhenCollapsed](const bool open) {
+        widget->setVisible(!button->isHidden() && (open || keepVisibleWhenCollapsed));
         const QString &label = open ? hideLabel : showLabel;
         button->setToolTip(label);
         button->setAccessibleName(label);
     });
-    return {widget, button};
+    return {widget, button, keepVisibleWhenCollapsed};
 }
 
 WorkspaceSplitter &ViewTemplate::ensureContentSplitter() {
@@ -185,7 +188,14 @@ void ViewTemplate::addSidebar(QWidget *widget, const int initialWidth) {
         bodyLayout->insertWidget(0, panel);
     }
 
-    sidebar = addPanelToggle(panel, Icons::Sidebar, "Sidebar ausklappen", "Sidebar einklappen", true);
+    auto *navigation = qobject_cast<SidebarNavigation *>(widget);
+    sidebar = addPanelToggle(panel, Icons::Sidebar, "Sidebar ausklappen", "Sidebar einklappen", true,
+                             navigation != nullptr);
+    if (navigation) {
+        connect(sidebar.button, &QToolButton::toggled, navigation, [navigation](const bool open) {
+            navigation->setCompact(!open);
+        });
+    }
     toolbarLayout->insertWidget(0, sidebar.button);
 }
 
@@ -258,7 +268,7 @@ void ViewTemplate::setSearchVisible(const bool visible) {
 void ViewTemplate::setPanelAvailable(const Panel &panel, const bool available) {
     if (panel.button) {
         panel.button->setVisible(available);
-        panel.widget->setVisible(available && panel.button->isChecked());
+        panel.widget->setVisible(available && (panel.button->isChecked() || panel.keepVisibleWhenCollapsed));
     }
 }
 

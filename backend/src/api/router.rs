@@ -28,6 +28,7 @@ pub fn create_router(pool: PgPool) -> Router {
                 .delete(media_asset_handler::delete),
         )
         .route("/media-assets/album", put(media_asset_handler::assign))
+        .route("/media-assets/counts", get(media_asset_handler::counts))
         .route("/dance-genres", get(dance_handler::genres))
         .route("/dance-mastery-levels", get(dance_handler::mastery_levels))
         .route("/dances", get(dance_handler::cards))

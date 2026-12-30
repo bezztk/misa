@@ -13,6 +13,7 @@ class QComboBox;
 class QListWidget;
 class QListWidgetItem;
 class QPoint;
+class SidebarNavigation;
 
 class RssView final : public ViewTemplate {
 public:
@@ -22,16 +23,16 @@ public:
 private:
     void openCreateFeedDialog();
     void renderNavigation();
-    void updateUnreadCounts();
+    void updateFeedCounts();
     void renderArticles();
     void toggleArticle(QListWidgetItem *item);
     void openFeedDialog(const RssFeed &feed);
-    void showNavigationContextMenu(const QPoint &position);
+    void showNavigationContextMenu(int id, const QPoint &globalPosition);
 
     ApiClient &apiClient;
     std::vector<RssFeed> feeds;
     std::vector<RssEntry> entries;
-    QListWidget *navigation;
+    SidebarNavigation *navigation;
     QListWidget *articleList;
     QComboBox *articleFilter;
     QSet<QString> collapsedArticleGroups;

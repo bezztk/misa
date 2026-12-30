@@ -8,7 +8,7 @@
 #include "ExpansionButton.h"
 #include "IconAppearanceEditor.h"
 #include "IdeaLink.h"
-#include "ListUi.h"
+#include "SidebarNavigation.h"
 #include "TaskLink.h"
 #include "UiLocale.h"
 #include "../api/ApiClient.h"
@@ -22,14 +22,10 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
-#include <QPainter>
 #include <QPlainTextEdit>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QSignalBlocker>
-#include <QStyledItemDelegate>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -38,30 +34,11 @@
 #include <utility>
 
 namespace {
-constexpr int NAVIGATION_WIDTH = 240;
 constexpr int WITHOUT_CONTEXT = 0;
 const QString WITHOUT_CONTEXT_TITLE = QStringLiteral("Ohne Kontext");
 constexpr int CONTEXT_HEADER_HEIGHT = 64;
 constexpr int GOAL_HEADER_HEIGHT = 48;
 constexpr int MENU_SIZE = 28;
-
-class ContextNavigationDelegate final : public QStyledItemDelegate {
-public:
-    explicit ContextNavigationDelegate(QListWidget &list) : QStyledItemDelegate(&list), list(list) {}
-
-    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        paintListItemState(*painter, option.rect, option);
-        auto item = option;
-        initStyleOption(&item, index);
-        item.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus | QStyle::State_MouseOver);
-        const int inset = Theme::metric("spaceSm");
-        item.rect.adjust(inset, 0, -inset, 0);
-        list.style()->drawControl(QStyle::CE_ItemViewItem, &item, painter, &list);
-    }
-
-private:
-    QListWidget &list;
-};
 
 class ContextSectionTitle final : public QLabel {
 public:
@@ -159,26 +136,7 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     : ViewTemplate({}, {
           {"Kontext erstellen", [this] { openCreateDialog(); }, Icons::get(Icons::Add)},
       }, parent),
-      apiClient(apiClient), navigation(new QListWidget(this)), scroll(new QScrollArea(this)) {
-    navigation->setAccessibleName("Kontexte");
-    navigation->setFixedWidth(NAVIGATION_WIDTH);
-    auto navigationFont = navigation->font();
-    navigationFont.setPixelSize(Theme::metric("fontTitle"));
-    navigation->setFont(navigationFont);
-    navigation->setIconSize(Theme::iconSize("iconStandard"));
-    navigation->setMouseTracking(true);
-    navigation->viewport()->setAttribute(Qt::WA_Hover);
-    navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    navigation->setStyleSheet(Theme::style(R"(
-        QListWidget {
-            background: transparent;
-            border: none;
-            outline: 0;
-            padding: 0;
-        }
-    )"));
-    navigation->setItemDelegate(new ContextNavigationDelegate(*navigation));
-    navigation->setContextMenuPolicy(Qt::CustomContextMenu);
+      apiClient(apiClient), navigation(new SidebarNavigation("Kontexte", this)), scroll(new QScrollArea(this)) {
     addSidebar(navigation);
 
     scroll->setAccessibleName("Kontextinhalt");
@@ -197,11 +155,11 @@ ContextView::ContextView(ApiClient &apiClient, QWidget *parent)
     scroll->viewport()->setAutoFillBackground(false);
     addContentWidget(scroll);
 
-    connect(navigation, &QListWidget::currentItemChanged, this, [this] {
+    connect(navigation, &SidebarNavigation::entryChanged, this, [this] {
         scroll->verticalScrollBar()->setValue(0);
         renderContent();
     });
-    connect(navigation, &QListWidget::customContextMenuRequested, this, &ContextView::showNavigationContextMenu);
+    connect(navigation, &SidebarNavigation::entryMenuRequested, this, &ContextView::showNavigationContextMenu);
     connect(&apiClient, &ApiClient::contextsReceived, this, &ContextView::renderNavigation);
     connect(&apiClient, &ApiClient::contextsChanged, this, [this] { this->apiClient.getDomainTree(); });
     connect(&apiClient, &ApiClient::taskReceived, this, [this](const std::vector<Task> &received) {
@@ -337,55 +295,23 @@ void ContextView::openCreateDialog() {
 }
 
 void ContextView::showContext(const int id) {
-    for (int row = 0; row < navigation->count(); ++row) {
-        auto *item = navigation->item(row);
-        if (item->data(Qt::UserRole).toInt() == id) {
-            navigation->setCurrentItem(item);
-            navigation->scrollToItem(item);
-            return;
-        }
-    }
+    navigation->selectEntry(id);
 }
 
 void ContextView::renderNavigation() {
-    const auto *current = navigation->currentItem();
-    const int selectedId = current ? current->data(Qt::UserRole).toInt() : WITHOUT_CONTEXT;
-    const int scrollPosition = navigation->verticalScrollBar()->value();
-    const QSignalBlocker blocker(navigation);
-    navigation->clear();
-
-    const auto addItem = [this](const QString &title, const int id, const QIcon &icon) {
-        auto *item = new QListWidgetItem(icon, title, navigation);
-        item->setData(Qt::UserRole, id);
-        item->setSizeHint(QSize(0, Theme::metric("navigationCardHeight")));
-        item->setToolTip(title);
-        return item;
-    };
-    auto *selected = addItem(WITHOUT_CONTEXT_TITLE, WITHOUT_CONTEXT, {});
+    const int selectedId = navigation->currentId();
+    std::vector<SidebarNavigation::Entry> entries{{WITHOUT_CONTEXT, WITHOUT_CONTEXT_TITLE}};
     for (const Context &context : apiClient.contexts()) {
-        auto *item = addItem(context.title, context.id, context.icon.rendered());
-        if (context.id == selectedId) {
-            selected = item;
-        }
+        entries.push_back({context.id, context.title, context.icon.rendered(), context.entityCount});
     }
-
-    navigation->setCurrentItem(selected);
-    navigation->doItemsLayout();
-    if (selected->data(Qt::UserRole).toInt() == selectedId) {
-        navigation->verticalScrollBar()->setValue(scrollPosition);
-    } else {
-        navigation->scrollToTop();
+    navigation->setEntries(entries);
+    if (navigation->currentId() != selectedId) {
         scroll->verticalScrollBar()->setValue(0);
     }
     renderContent();
 }
 
-void ContextView::showNavigationContextMenu(const QPoint &position) {
-    const auto *item = navigation->itemAt(position);
-    if (!item) {
-        return;
-    }
-    const int id = item->data(Qt::UserRole).toInt();
+void ContextView::showNavigationContextMenu(const int id, const QPoint &globalPosition) {
     const auto &contexts = apiClient.contexts();
     const auto match = std::ranges::find(contexts, id, &Context::id);
     const auto context = match != contexts.end() ? std::optional(*match) : std::nullopt;
@@ -404,7 +330,7 @@ void ContextView::showNavigationContextMenu(const QPoint &position) {
         }
     }
 
-    const auto *action = menu.exec(navigation->viewport()->mapToGlobal(position));
+    const auto *action = menu.exec(globalPosition);
     if (action == createGoal) {
         openGoalDialog(id, std::nullopt);
     } else if (action == showCompleted) {
@@ -421,15 +347,36 @@ void ContextView::showNavigationContextMenu(const QPoint &position) {
     }
 }
 
+qint64 ContextView::unassignedEntryCount() const {
+    QHash<int, qint64> attachedTasks;
+    qint64 count = std::ranges::count_if(ideas, [](const Idea &idea) {
+        return idea.stateId == 1 && !idea.contextId;
+    });
+    for (const Task &task : tasks) {
+        if (task.domainNodeId) {
+            ++attachedTasks[*task.domainNodeId];
+        } else if (task.contextIds.empty()) {
+            ++count;
+        }
+    }
+    for (const DomainNode &node : domainNodes) {
+        const qint64 taskCount = attachedTasks.value(node.id);
+        if (!node.contextId && (taskCount > 0 || node.pursuit != PursuitGoals{})) {
+            count += 1 + taskCount;
+        }
+    }
+    return count;
+}
+
 void ContextView::renderContent() {
+    navigation->setEntryCount(WITHOUT_CONTEXT, unassignedEntryCount());
     const int scrollPosition = scroll->verticalScrollBar()->value();
     while (QLayoutItem *item = contentLayout->takeAt(0)) {
         delete item->widget();
         delete item;
     }
 
-    const auto *current = navigation->currentItem();
-    const int id = current ? current->data(Qt::UserRole).toInt() : WITHOUT_CONTEXT;
+    const int id = navigation->currentId();
     const auto &contexts = apiClient.contexts();
     const auto selected = std::ranges::find(contexts, id, &Context::id);
     const Context *context = selected != contexts.end() ? &*selected : nullptr;

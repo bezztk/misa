@@ -86,6 +86,29 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
     });
 }
 
+void ApiClient::getMediaAssetCounts(QObject &context, std::function<void(MediaAssetCounts)> received) {
+    auto *reply = manager.get(QNetworkRequest(buildUrl("/media-assets/counts")));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument document;
+        if (!readJson(reply, "Galerie-Anzahlen laden", document) || !document.isObject()) return;
+
+        const auto response = document.object();
+        const auto filters = response["filters"].toObject();
+        const auto albums = response["albums"].toObject();
+        MediaAssetCounts counts;
+        for (const auto filter : {MediaAssetFilter::All, MediaAssetFilter::Favorites,
+                 MediaAssetFilter::Unassigned, MediaAssetFilter::DanceVideos,
+                 MediaAssetFilter::BodyProgress, MediaAssetFilter::Artworks}) {
+            counts.filters.insert(filter, filters.value(filterValue(filter)).toInteger());
+        }
+        for (auto it = albums.constBegin(); it != albums.constEnd(); ++it) {
+            counts.albums.insert(it.key().toInt(), it.value().toInteger());
+        }
+        received(std::move(counts));
+    });
+}
+
 void ApiClient::getArtwork(const int id, QObject &context,
                            std::function<void(std::optional<Artwork>)> received) {
     auto *reply = manager.get(QNetworkRequest(buildUrl(QString("/artworks/%1").arg(id))));

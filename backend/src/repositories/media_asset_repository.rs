@@ -3,7 +3,8 @@ use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
 use crate::models::entity::EntityType;
 use crate::models::media_asset::{
-    AssetFilter, FITNESS_EXERCISES_ALBUM, ICONS_ALBUM, MediaAlbum, MediaAsset, NewMediaAsset,
+    AssetFilter, FITNESS_EXERCISES_ALBUM, ICONS_ALBUM, MediaAlbum, MediaAsset, MediaAssetCounts,
+    MediaAssetFilterCounts, NewMediaAsset,
 };
 use crate::repositories::{entity_repository, tag_repository};
 
@@ -15,15 +16,17 @@ const SELECT_ASSET: &str =
     height, duration_ms, captured_at, added_at, favorite.tag_id IS NOT NULL AS is_favorite,
     media_assets.title, media_assets.source_url,
     COALESCE(captured_at, added_at AT TIME ZONE 'Europe/Berlin') AS progress_at,
-    artworks.title AS artwork_title
-    FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id
+    artworks.title AS artwork_title";
+
+const ASSET_FROM: &str =
+    " FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id
     LEFT JOIN entity_tags favorite ON favorite.entity_id = media_assets.entity_id
         AND favorite.tag_id = (
             SELECT tag.id FROM tags AS tag
             JOIN tag_entity_types AS allowed ON allowed.tag_id = tag.id
             JOIN entities AS entity ON entity.type_id = allowed.entity_type_id
             WHERE tag.system_key = 'favorite' AND entity.id = media_assets.entity_id
-        ) WHERE ";
+         )";
 
 const IS_DANCE_VIDEO: &str =
     "EXISTS (SELECT 1 FROM dance_videos WHERE dance_videos.media_asset_id = media_assets.id)";
@@ -33,16 +36,7 @@ const IS_BODY_PROGRESS: &str =
 
 const PROGRESS_AT: &str = "COALESCE(captured_at, added_at AT TIME ZONE 'Europe/Berlin')";
 
-pub async fn list(
-    pool: &PgPool,
-    filter: AssetFilter,
-    before: Option<i32>,
-    before_at: Option<NaiveDateTime>,
-    title: Option<&str>,
-) -> Result<(Vec<MediaAsset>, Option<i32>), sqlx::Error> {
-    let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
-    let icons = matches!(filter, AssetFilter::Icons);
-    let body_progress = matches!(filter, AssetFilter::BodyProgress);
+fn push_asset_filter(query: &mut QueryBuilder<Postgres>, filter: &AssetFilter) {
     match filter {
         AssetFilter::All => {
             query
@@ -72,7 +66,7 @@ pub async fn list(
             query.push(IS_BODY_PROGRESS);
         }
         AssetFilter::Album(id) => {
-            query.push("album_id = ").push_bind(id);
+            query.push("album_id = ").push_bind(*id);
         }
         AssetFilter::Icons => {
             query
@@ -85,10 +79,60 @@ pub async fn list(
             if let Some(person_id) = person_id {
                 query
                     .push(" AND artworks.person_id = ")
-                    .push_bind(person_id);
+                    .push_bind(*person_id);
             }
         }
     }
+}
+
+pub async fn counts(pool: &PgPool) -> Result<MediaAssetCounts, sqlx::Error> {
+    let mut query = QueryBuilder::<Postgres>::new("SELECT ");
+    for (index, (name, filter)) in [
+        ("all", AssetFilter::All),
+        ("favorites", AssetFilter::Favorites),
+        ("unassigned", AssetFilter::Unassigned),
+        ("dance_videos", AssetFilter::DanceVideos),
+        ("body_progress", AssetFilter::BodyProgress),
+        ("artworks", AssetFilter::Artworks { person_id: None }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if index > 0 {
+            query.push(", ");
+        }
+        query.push("COUNT(*) FILTER (WHERE ");
+        push_asset_filter(&mut query, &filter);
+        query.push(") AS \"").push(name).push("\"");
+    }
+    query.push(ASSET_FROM);
+    let filters = query
+        .build_query_as::<MediaAssetFilterCounts>()
+        .fetch_one(pool)
+        .await?;
+    let albums = sqlx::query_as::<_, (i32, i64)>(
+        "SELECT album_id, COUNT(*) FROM media_assets WHERE album_id IS NOT NULL GROUP BY album_id",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(MediaAssetCounts {
+        filters,
+        albums: albums.into_iter().collect(),
+    })
+}
+
+pub async fn list(
+    pool: &PgPool,
+    filter: AssetFilter,
+    before: Option<i32>,
+    before_at: Option<NaiveDateTime>,
+    title: Option<&str>,
+) -> Result<(Vec<MediaAsset>, Option<i32>), sqlx::Error> {
+    let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
+    query.push(ASSET_FROM).push(" WHERE ");
+    let icons = matches!(filter, AssetFilter::Icons);
+    let body_progress = matches!(filter, AssetFilter::BodyProgress);
+    push_asset_filter(&mut query, &filter);
     if let Some(title) = title {
         query
             .push(" AND strpos(lower(COALESCE(media_assets.title, artworks.title, media_assets.filename)), lower(")
@@ -129,7 +173,7 @@ pub async fn list(
 
 pub async fn get(pool: &PgPool, id: i32) -> Result<Option<MediaAsset>, sqlx::Error> {
     let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
-    query.push("id = ").push_bind(id);
+    query.push(ASSET_FROM).push(" WHERE id = ").push_bind(id);
     query.build_query_as().fetch_optional(pool).await
 }
 

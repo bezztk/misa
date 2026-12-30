@@ -16,7 +16,8 @@ use tokio_util::io::ReaderStream;
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::media_asset::{
-    AssetFilter, ICONS_ALBUM, ImportMetadata, MediaAlbum, MediaAsset, UploadTarget,
+    AssetFilter, ICONS_ALBUM, ImportMetadata, MediaAlbum, MediaAsset, MediaAssetCounts,
+    UploadTarget,
 };
 use crate::repositories::media_asset_repository as repository;
 use crate::services::file_storage::{self, StagingDirectory};
@@ -137,6 +138,10 @@ pub(super) fn valid_filename(filename: &str) -> bool {
     file_storage::valid_name(filename)
         && !filename.contains(['<', '>', '"', '|', '?', '*'])
         && !filename.chars().any(char::is_control)
+}
+
+pub async fn counts(State(pool): State<PgPool>) -> ApiResult<Json<MediaAssetCounts>> {
+    Ok(Json(repository::counts(&pool).await?))
 }
 
 pub async fn list(

@@ -332,6 +332,7 @@ public:
     void getMediaAssets(MediaAssetFilter filter, int albumId, int before, QObject &context,
                         std::function<void(std::optional<MediaAssetPage>)> received,
                         const QString &title = {}, int personId = 0, const QString &beforeAt = {});
+    void getMediaAssetCounts(QObject &context, std::function<void(MediaAssetCounts)> received);
     void getArtwork(int id, QObject &context, std::function<void(std::optional<Artwork>)> received);
     void saveArtwork(int id, const Artwork &artwork, const QString &localFile,
                      QObject &context, LoadFinished finished);

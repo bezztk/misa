@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize, Serializer};
@@ -82,6 +84,22 @@ pub struct MediaAlbum {
     pub name: String,
     pub is_system: bool,
     pub system_key: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct MediaAssetCounts {
+    pub filters: MediaAssetFilterCounts,
+    pub albums: HashMap<i32, i64>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct MediaAssetFilterCounts {
+    pub all: i64,
+    pub favorites: i64,
+    pub unassigned: i64,
+    pub dance_videos: i64,
+    pub body_progress: i64,
+    pub artworks: i64,
 }
 
 pub enum AssetFilter {

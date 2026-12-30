@@ -72,6 +72,8 @@ add_executable(desktop
         src/ui/UiLocale.h
         src/ui/ListUi.cpp
         src/ui/ListUi.h
+        src/ui/SidebarNavigation.cpp
+        src/ui/SidebarNavigation.h
         src/ui/ViewTemplate.cpp
         src/ui/ViewTemplate.h
         src/ui/FlowLayout.h

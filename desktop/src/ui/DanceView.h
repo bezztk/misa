@@ -20,6 +20,7 @@ class QListWidget;
 class QListWidgetItem;
 class QScrollArea;
 class QToolButton;
+class SidebarNavigation;
 class VideoPlayer;
 
 class DanceView final : public ViewTemplate {
@@ -54,7 +55,7 @@ private:
     void repaintCards();
 
     ApiClient &apiClient;
-    QComboBox *genreFilter;
+    SidebarNavigation *genres;
     QLabel *genreNotice;
     QToolButton *favoritesOnly;
     QToolButton *withTarget;

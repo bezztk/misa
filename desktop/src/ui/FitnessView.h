@@ -12,12 +12,12 @@
 class ApiClient;
 class CatalogGrid;
 class QLabel;
-class QListWidget;
 class QPushButton;
 class QScrollArea;
 class QStackedWidget;
 class WorkoutPlanView;
 class QVBoxLayout;
+class SidebarNavigation;
 
 class FitnessView final : public ViewTemplate {
     Q_OBJECT
@@ -54,7 +54,7 @@ private:
     TagGroup equipment;
     TagGroup targets;
     TagGroup secondaryMuscles;
-    QListWidget *bodyParts;
+    SidebarNavigation *bodyParts;
     CatalogGrid *cards;
     QLabel *exerciseCount;
     QLabel *cardsNotice;

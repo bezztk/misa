@@ -5,7 +5,7 @@
 #include "ContextMenuStyle.h"
 #include "DanceEditDialog.h"
 #include "FlowLayout.h"
-#include "ListUi.h"
+#include "SidebarNavigation.h"
 #include "Theme.h"
 #include "VideoPlayer.h"
 #include "resources/Icons.h"
@@ -80,10 +80,6 @@ QToolButton *toggle(QWidget *parent, const QString &text) {
         QToolButton:focus { border-color: ${borderFocus}; }
     )"));
     return button;
-}
-
-QString countLabel(const qsizetype count) {
-    return count == 1 ? QStringLiteral("1 Tanzbewegung") : QStringLiteral("%1 Tanzbewegungen").arg(count);
 }
 
 bool targetReached(const DanceFields &fields) {
@@ -283,18 +279,14 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     overviewLayout->setContentsMargins(0, 0, 0, gap);
     overviewLayout->setSpacing(inset);
 
+    genres = new SidebarNavigation("Tanzstile", this);
+    genres->setEntries({{0, "Alle Tanzstile"}});
+    addSidebar(genres);
+
     auto *controls = new QWidget(this);
     auto *controlsLayout = new QVBoxLayout(controls);
     controlsLayout->setContentsMargins(0, 0, 0, 0);
     controlsLayout->setSpacing(inset);
-    auto *genreLabel = new QLabel("Tanzstile", controls);
-    controlsLayout->addWidget(genreLabel);
-    genreFilter = addFilterComboBox(*controlsLayout, "Tanzstile");
-    genreFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    genreFilter->setMinimumContentsLength(12);
-    genreLabel->setBuddy(genreFilter);
-    genreFilter->addItem("Alle Tanzstile", 0);
-
     auto *filters = new FlowLayout;
     favoritesOnly = toggle(controls, "Favoriten");
     withTarget = toggle(controls, "Mit Ziel");
@@ -451,7 +443,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
         cameraLayoutToggle->setToolTip(sideBySide ? "Kameraansichten untereinander" : "Kameraansichten nebeneinander");
         cameraLayoutToggle->setAccessibleName(cameraLayoutToggle->toolTip());
     });
-    connect(genreFilter, &QComboBox::currentIndexChanged, this, [this] {
+    connect(genres, &SidebarNavigation::entryChanged, this, [this] {
         closeDetails();
         cardScroll->verticalScrollBar()->setValue(0);
         refreshCards();
@@ -464,10 +456,12 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
             genreNotice->show();
             return;
         }
+        std::vector<SidebarNavigation::Entry> entries{{0, "Alle Tanzstile"}};
         for (const auto &genre : *result) {
             genreNames.insert(genre.id, genre.name);
-            genreFilter->addItem(genre.name, genre.id);
+            entries.push_back({genre.id, genre.name});
         }
+        genres->setEntries(entries);
         if (activeDanceEntityId != 0 && catalog) {
             const auto active = std::ranges::find(*catalog, activeDanceEntityId, &DanceCard::entityId);
             if (active != catalog->end()) {
@@ -495,7 +489,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
 }
 
 void DanceView::refreshCards() {
-    const int genreId = genreFilter->currentData().toInt();
+    const int genreId = genres->currentId();
     if (!catalog) return;
 
     QHash<int, int> counts;
@@ -517,15 +511,13 @@ void DanceView::refreshCards() {
         matches.push_back(&card);
     }
 
-    const auto total = static_cast<qsizetype>(catalog->size());
-    for (int row = 0; row < genreFilter->count(); ++row) {
-        const int id = genreFilter->itemData(row).toInt();
-        const qsizetype count = id == 0 ? total : counts.value(id);
-        genreFilter->setItemData(row, count, comboBoxCountRole);
-        genreFilter->setItemData(row, countLabel(count), Qt::AccessibleDescriptionRole);
+    const auto total = static_cast<qint64>(catalog->size());
+    genres->setEntryCount(0, total);
+    for (auto it = genreNames.cbegin(); it != genreNames.cend(); ++it) {
+        genres->setEntryCount(it.key(), counts.value(it.key()));
     }
 
-    const qsizetype styleTotal = genreId == 0 ? total : counts.value(genreId);
+    const qint64 styleTotal = genreId == 0 ? total : counts.value(genreId);
     cardsNotice->setText(styleTotal == 0 ? "Keine Tänze vorhanden." : "Keine passenden Tanzbewegungen.");
     cardsNotice->setVisible(matches.empty());
 

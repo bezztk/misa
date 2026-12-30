@@ -8,6 +8,7 @@
 #include "ExpansionButton.h"
 #include "FitnessLabels.h"
 #include "FlowLayout.h"
+#include "SidebarNavigation.h"
 #include "Theme.h"
 #include "UiLocale.h"
 #include "WorkoutPlanView.h"
@@ -27,7 +28,7 @@
 #include <utility>
 
 namespace {
-constexpr int fitnessSidebarWidth = 250;
+constexpr int fitnessFilterWidth = 250;
 constexpr int minCardWidth = 220;
 constexpr int maxCardWidth = 260;
 constexpr int animationSize = 300;
@@ -216,27 +217,13 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent)
     connect(bodyProgress, &BodyProgressView::videoRequested, this, &FitnessView::videoRequested);
     connect(workoutPlans, &WorkoutPlanView::exerciseRequested, this, &FitnessView::openExercise);
 
-    auto *sidebar = new QScrollArea(this);
-    sidebar->setFixedWidth(fitnessSidebarWidth);
-    sidebar->setWidgetResizable(true);
-    sidebar->setFrameShape(QFrame::NoFrame);
-    sidebar->setStyleSheet(Theme::style(Theme::transparentScrollArea));
-    auto *sidebarContent = new QWidget(sidebar);
-    auto *sidebarLayout = new QVBoxLayout(sidebarContent);
-    sidebarLayout->setContentsMargins(0, gap, 0, gap);
-    bodyParts = createCatalogSidebarList(sidebarContent, "Körperbereiche");
-    auto *all = new QListWidgetItem("Alle Körperbereiche", bodyParts);
-    all->setData(Qt::UserRole, 0);
-    bodyParts->setCurrentItem(all);
-    bodyParts->setFixedHeight(catalogSidebarRowHeight + Theme::metric("spaceSm"));
-    sidebarLayout->addWidget(bodyParts);
-    sidebarLayout->addStretch();
-    sidebar->setWidget(sidebarContent);
-    addSidebar(sidebar);
+    bodyParts = new SidebarNavigation("Körperbereiche", this);
+    bodyParts->setEntries({{0, "Alle Körperbereiche"}});
+    addSidebar(bodyParts);
 
     auto *filters = new QScrollArea(this);
     filters->setAccessibleName("Übungsfilter");
-    filters->setMinimumWidth(fitnessSidebarWidth);
+    filters->setMinimumWidth(fitnessFilterWidth);
     filters->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     filters->setWidgetResizable(true);
     filters->setFrameShape(QFrame::NoFrame);
@@ -353,15 +340,21 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent)
         for (auto *values : {&catalog.bodyParts, &catalog.equipment, &catalog.muscles}) {
             for (QString &name : *values) name = fitnessDisplayName(name);
         }
-        for (const int id : orderedIds(catalog.bodyParts)) {
-            auto *item = new QListWidgetItem(catalog.bodyParts.value(id), bodyParts);
-            item->setData(Qt::UserRole, id);
+        QHash<int, qint64> counts;
+        for (const auto &exercise : catalog.exercises) {
+            ++counts[exercise.bodyPartId];
         }
-        bodyParts->setFixedHeight(bodyParts->count() * catalogSidebarRowHeight + Theme::metric("spaceSm"));
+        std::vector<SidebarNavigation::Entry> entries{
+            {0, "Alle Körperbereiche", {}, static_cast<qint64>(catalog.exercises.size())}
+        };
+        for (const int id : orderedIds(catalog.bodyParts)) {
+            entries.push_back({id, catalog.bodyParts.value(id), {}, counts.value(id)});
+        }
+        bodyParts->setEntries(entries);
         addTags(*filterLayout, equipment, "Ausrüstung", catalog.equipment);
         addTags(*filterLayout, targets, "Zielmuskel", catalog.muscles);
         addTags(*filterLayout, secondaryMuscles, "Sekundäre Muskeln", catalog.muscles);
-        connect(bodyParts, &QListWidget::currentItemChanged, this, &FitnessView::updateFilters);
+        connect(bodyParts, &SidebarNavigation::entryChanged, this, &FitnessView::updateFilters);
         connect(this, &ViewTemplate::searchTextChanged, this, &FitnessView::updateFilters);
         updateFilters();
     });
@@ -468,7 +461,7 @@ void FitnessView::updateTags(const TagGroup &group, const QSet<int> &available) 
 }
 
 void FitnessView::updateFilters() {
-    const int bodyPart = bodyParts->currentItem()->data(Qt::UserRole).toInt();
+    const int bodyPart = bodyParts->currentId();
     const QString query = searchText().trimmed();
     int total = 0;
     QSet<int> availableEquipment;

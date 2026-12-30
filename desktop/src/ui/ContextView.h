@@ -14,10 +14,10 @@
 #include <vector>
 
 class ApiClient;
-class QListWidget;
 class QPoint;
 class QScrollArea;
 class QVBoxLayout;
+class SidebarNavigation;
 
 class ContextView final : public ViewTemplate {
     Q_OBJECT
@@ -29,7 +29,8 @@ public:
 private:
     void openCreateDialog();
     void renderNavigation();
-    void showNavigationContextMenu(const QPoint &position);
+    void showNavigationContextMenu(int id, const QPoint &globalPosition);
+    qint64 unassignedEntryCount() const;
     void renderContent();
     void addContextHeader(const Context *context);
     void populateDetails(QVBoxLayout &layout, const Context *context);
@@ -39,7 +40,7 @@ private:
     void openGoalDialog(int contextId, std::optional<Goal> goal);
 
     ApiClient &apiClient;
-    QListWidget *navigation;
+    SidebarNavigation *navigation;
     QScrollArea *scroll;
     QVBoxLayout *contentLayout;
     QSet<std::pair<int, int>> collapsedNotes;

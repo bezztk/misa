@@ -924,31 +924,6 @@ const char navigationList[] = R"(
     }
 )";
 
-const char galleryNavigation[] = R"(
-    QScrollArea#galleryNavigation { background: transparent; }
-    QWidget#galleryNavigationDivider { background: ${borderSubtle}; }
-    QScrollArea#galleryNavigation QPushButton {
-        background: transparent;
-        color: ${textSecondary};
-        border: none;
-        border-left: ${accentBorderWidth}px solid transparent;
-        border-radius: 0;
-        padding: 0 ${spaceMd}px;
-        font-size: ${fontBody}px;
-        text-align: left;
-    }
-    QScrollArea#galleryNavigation QPushButton:hover {
-        background: ${stateHover};
-        color: ${textPrimary};
-    }
-    QScrollArea#galleryNavigation QPushButton:checked {
-        background: ${stateSelected};
-        color: ${textPrimary};
-        border-left-color: ${accent};
-    }
-    QScrollArea#galleryNavigation QPushButton:focus { border-left-color: ${borderFocus}; }
-)";
-
 const char navigationSegments[] = R"(
     QPushButton {
         background: ${surfaceRaised};

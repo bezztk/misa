@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDate>
+#include <QHash>
 #include <QPixmap>
 #include <QString>
 
@@ -44,6 +45,11 @@ struct MediaAssetImport {
 struct MediaAssetPage {
     std::vector<MediaAsset> assets;
     int next = 0;
+};
+
+struct MediaAssetCounts {
+    QHash<MediaAssetFilter, qint64> filters;
+    QHash<int, qint64> albums;
 };
 
 struct MediaAlbum {
