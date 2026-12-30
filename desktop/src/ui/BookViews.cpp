@@ -542,7 +542,7 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
     connect(sortOrder, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
     connect(&apiClient, &ApiClient::booksChanged, this, &BooksView::refresh);
-    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, &BooksView::refresh);
+    connect(&apiClient, &ApiClient::tagCatalogChanged, this, &BooksView::refresh);
     connect(&apiClient, &ApiClient::entityTagsChanged, this, [this](const int entityId) {
         if (std::ranges::contains(books, entityId, &Book::entityId)) {
             refresh();
@@ -659,8 +659,8 @@ void BooksView::renderBooks() {
         }
         if (!book->tags.isEmpty()) {
             ChipStyle::Chips tags;
-            for (const auto &name : book->tags) {
-                auto chip = ChipStyle::tag(name);
+            for (const auto &tag : book->tags) {
+                auto chip = ChipStyle::tag(tag);
                 details += u'\n' + chip.label;
                 tags.append(std::move(chip));
             }

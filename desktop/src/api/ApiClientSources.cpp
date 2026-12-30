@@ -23,17 +23,13 @@ static std::vector<Source> parseSources(const QJsonArray &items) {
     std::vector<Source> sources;
     for (const QJsonValue &value : items) {
         const QJsonObject source = value.toObject();
-        QStringList tags;
-        for (const auto &tag : source["tags"].toArray()) {
-            tags.append(tag.toString());
-        }
         sources.push_back({
             .id = source["id"].toInt(),
             .entityId = source["entity_id"].toInt(),
             .title = source["title"].toString(),
             .url = source["url"].toString(),
             .filePath = source["file_path"].toString(),
-            .tags = std::move(tags),
+            .tags = ApiJson::toAssignedTags(source["tags"]),
             .favicon = ApiJson::toBytes(source["favicon"])
         });
     }

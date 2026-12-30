@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -28,13 +29,10 @@ Person personFromJson(const QJsonObject &object) {
         .residence = object["residence"].toString(),
         .address = object["address"].toString(),
         .website = object["website"].toString(),
-        .tags = {},
+        .tags = ApiJson::toAssignedTags(object["tags"]),
         .socialAccounts = {},
         .comments = parseComments(object["comments"].toArray())
     };
-    for (const auto &tag : object["tags"].toArray()) {
-        person.tags.append(tag.toString());
-    }
     for (const QJsonValue &value : object["social_accounts"].toArray()) {
         const auto account = value.toObject();
         person.socialAccounts.push_back({

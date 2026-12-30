@@ -92,6 +92,7 @@ signals:
     void mediaImportFailed(int requestId, const QString &message);
     void musicChanged();
     void entityTagsChanged(int entityId);
+    void tagCatalogChanged();
     void systemTagTypesChanged();
     void mediaSeasonsReceived(int requestId, const std::vector<MediaSeason> &seasons);
     void mediaEpisodesReceived(int requestId, const std::vector<MediaEpisode> &episodes);
@@ -478,6 +479,8 @@ private:
     void finishFileChange(QNetworkReply *reply, QObject &context, LoadFinished finished);
     void changeTagCatalogEntry(const QString &resource, int id, const QByteArray &method,
                                const QJsonObject &body, QObject &context, LoadFinished finished);
+    void sendTagChange(const QString &resource, int id, const QByteArray &method,
+                       const QJsonObject &body, QObject &context, LoadFinished finished);
     void uploadLocalFile(QNetworkRequest request, const QByteArray &method, const QString &localFile,
                          QObject &context, LoadFinished finished);
     void downloadLocalFile(const QUrl &url, const QString &localFile, LoadFinished finished = {});

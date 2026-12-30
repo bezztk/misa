@@ -1,9 +1,10 @@
 #ifndef DESKTOP_BOOK_H
 #define DESKTOP_BOOK_H
 
+#include "Tag.h"
+
 #include <QDateTime>
 #include <QString>
-#include <QStringList>
 
 struct Book {
     int entityId = 0;
@@ -20,7 +21,7 @@ struct Book {
     bool isRead = false;
     QDateTime addedAt;
     QDateTime lastReadAt;
-    QStringList tags;
+    AssignedTags tags;
 
     double progress() const {
         return wordCount > 0 ? double(progressWords) / wordCount : 0.0;

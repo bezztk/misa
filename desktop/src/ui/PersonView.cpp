@@ -12,6 +12,7 @@
 
 #include <QListWidget>
 #include <QPainter>
+#include <QStringList>
 #include <QStyledItemDelegate>
 
 #include <algorithm>
@@ -93,7 +94,7 @@ PersonView::PersonView(ApiClient &apiClient, QWidget *parent)
     });
     const auto reload = [this] { this->apiClient.getPersons(); };
     connect(&apiClient, &ApiClient::personsChanged, this, reload);
-    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, reload);
+    connect(&apiClient, &ApiClient::tagCatalogChanged, this, reload);
     connect(&apiClient, &ApiClient::entityTagsChanged, this, [this, reload](const int entityId) {
         if (std::ranges::contains(persons, entityId, &Person::id)) {
             reload();

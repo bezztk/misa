@@ -1,34 +1,29 @@
 use crate::models::book::{Book, BookProgress, BookUpdate, CreateBook};
 use crate::models::entity::EntityType;
-use crate::repositories::entity_repository;
-use sqlx::PgPool;
+use crate::repositories::{entity_repository, tag_repository::query_with_assigned_tags};
+use sqlx::{AssertSqlSafe, PgPool};
 
-const BOOK_QUERY: &str = "SELECT book.*,
-        ARRAY(
-            SELECT tag.name FROM entity_tags AS assignment
-            JOIN tags AS tag ON tag.id = assignment.tag_id
-            WHERE assignment.entity_id = book.entity_id AND (
-                tag.system_key IS NULL OR EXISTS (
-                    SELECT 1 FROM tag_entity_types AS allowed
-                    WHERE allowed.tag_id = tag.id AND allowed.entity_type_id = entity.type_id
-                )
-            )
-            ORDER BY lower(tag.name), tag.name, tag.id
-        ) AS tags
-     FROM books AS book
-     JOIN entities AS entity ON entity.id = book.entity_id
-     WHERE $1::integer IS NULL OR book.entity_id = $1
-     ORDER BY book.title, book.author, book.entity_id";
+fn book_query() -> AssertSqlSafe<String> {
+    query_with_assigned_tags(
+        "SELECT book.*, {assigned_tags}
+         FROM books AS book
+         JOIN entities AS entity ON entity.id = book.entity_id
+         WHERE $1::integer IS NULL OR book.entity_id = $1
+         ORDER BY book.title, book.author, book.entity_id",
+        "book.entity_id",
+        "entity.type_id",
+    )
+}
 
 pub async fn list(pool: &PgPool) -> Result<Vec<Book>, sqlx::Error> {
-    sqlx::query_as(BOOK_QUERY)
+    sqlx::query_as(book_query())
         .bind(None::<i32>)
         .fetch_all(pool)
         .await
 }
 
 pub async fn get(pool: &PgPool, id: i32) -> Result<Option<Book>, sqlx::Error> {
-    sqlx::query_as(BOOK_QUERY)
+    sqlx::query_as(book_query())
         .bind(id)
         .fetch_optional(pool)
         .await

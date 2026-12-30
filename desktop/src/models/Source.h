@@ -1,11 +1,12 @@
 #ifndef DESKTOP_SOURCE_H
 #define DESKTOP_SOURCE_H
 
+#include "Tag.h"
+
 #include <QByteArray>
 #include <QDir>
 #include <QStandardPaths>
 #include <QString>
-#include <QStringList>
 #include <QUrl>
 
 struct Source {
@@ -14,7 +15,7 @@ struct Source {
     QString title;
     QString url;
     QString filePath;
-    QStringList tags;
+    AssignedTags tags;
     QByteArray favicon;
 
     static QString documentFile(const QString &relativePath) {

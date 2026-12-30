@@ -1,6 +1,7 @@
 #include "EntityContextMenu.h"
 
 #include "../api/ApiClient.h"
+#include "ChipStyle.h"
 #include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 #include "FlowLayout.h"
@@ -58,21 +59,7 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
         QScrollArea#entityTagScroll, QWidget#entityTagViewport, QWidget#entityTagFields {
             background: transparent;
         }
-        QToolButton#entityTagChip {
-            background: ${surfaceRaised};
-            color: ${textSecondary};
-            border: ${borderWidth}px solid ${borderSubtle};
-            border-radius: ${radiusLg}px;
-            padding: ${spaceXs}px ${spaceMd}px;
-        }
-        QToolButton#entityTagChip:enabled:hover { background: ${stateHover}; }
-        QToolButton#entityTagChip:checked {
-            background: ${stateSelected};
-            color: ${textPrimary};
-            border-color: ${accent};
-        }
-        QToolButton#entityTagChip:focus { border-color: ${borderFocus}; }
-    )"));
+    )") + ChipStyle::tagButtonStyle());
 
     QHash<int, std::vector<const TagListItem *>> tagsByGroup;
     for (const auto &tag : options.tags) {
@@ -82,18 +69,23 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     }
     for (auto &tags : tagsByGroup) {
         std::ranges::stable_sort(tags, [](const auto *left, const auto *right) {
-            return QString::localeAwareCompare(left->name, right->name) < 0;
+            return ChipStyle::tagDisplayOrder(*left, *right);
         });
     }
 
     std::vector<std::pair<int, QToolButton *>> chips;
     std::vector<std::pair<QComboBox *, int>> dropdowns;
+    const QIcon tagIcon = Icons::get(Icons::Hashtag);
     const auto addChips = [&](QVBoxLayout &section, const std::vector<const TagListItem *> &tags) {
         auto *row = new FlowLayout;
         for (const auto *tag : tags) {
             auto *chip = new QToolButton(fields);
-            chip->setObjectName("entityTagChip");
+            chip->setProperty("tagChip", true);
+            chip->setProperty("globalTag", tag->isGlobal);
             chip->setText(QString(tag->name).replace(u'&', QStringLiteral("&&")));
+            chip->setIcon(tagIcon);
+            chip->setIconSize(Theme::iconSize("iconSmall"));
+            chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
             chip->setAccessibleName(tag->name);
             chip->setCheckable(true);
             chip->setChecked(std::ranges::contains(options.assignedTagIds, tag->id));
@@ -106,7 +98,9 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     if (const auto ungrouped = tagsByGroup.constFind(0); ungrouped != tagsByGroup.cend()) {
         addChips(*sections, ungrouped.value());
     }
-    for (const auto &group : options.groups) {
+    auto groups = options.groups;
+    std::ranges::stable_sort(groups, ChipStyle::tagDisplayOrder);
+    for (const auto &group : groups) {
         const auto tags = tagsByGroup.constFind(group.id);
         if (tags == tagsByGroup.cend()) {
             continue;
@@ -131,7 +125,7 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
         combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         combo->addItem("Keine Auswahl", 0);
         for (const auto *tag : tags.value()) {
-            combo->addItem(tag->name, tag->id);
+            combo->addItem(tagIcon, tag->name, tag->id);
             if (combo->currentIndex() == 0 && std::ranges::contains(options.assignedTagIds, tag->id)) {
                 combo->setCurrentIndex(combo->count() - 1);
             }
@@ -225,7 +219,7 @@ void addTagActions(QMenu &menu, QWidget &owner, ApiClient &apiClient, const int 
     }
     if (canManageTags) {
         insertAction(menu, owner, {
-            Icons::get(Icons::Category), "Tags verwalten",
+            Icons::get(Icons::Hashtag), "Tags verwalten",
             [&owner, &apiClient, entityId, options = std::move(options)] {
                 showTagDialog(owner, apiClient, entityId, options);
             }

@@ -2,8 +2,55 @@ use crate::models::tag::{
     ChangeEntityTagsRequest, EntityTagOptions, SaveTagGroupRequest, SaveTagRequest, TagCatalog,
     TagGroupListItem, TagListItem,
 };
-use sqlx::{PgConnection, PgPool};
+use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use std::collections::HashSet;
+
+const TAG_TREE: &str = "WITH RECURSIVE tag_tree AS (
+         SELECT tag.id, tag.name, tag.parent_id, tag.tag_group_id, tag.system_key,
+                tag.tag_group_id AS effective_group_id,
+                CASE WHEN tag.tag_group_id IS NULL THEN ARRAY(
+                    SELECT entity_type_id FROM tag_entity_types
+                    WHERE tag_id = tag.id ORDER BY entity_type_id
+                ) ELSE COALESCE(
+                    (SELECT array_agg(entity_type_id ORDER BY entity_type_id)
+                     FROM tag_group_entity_types WHERE tag_group_id = tag.tag_group_id),
+                    ARRAY(SELECT id FROM entity_types ORDER BY id)
+                ) END AS entity_type_ids
+         FROM tags tag WHERE tag.parent_id IS NULL
+         UNION ALL
+         SELECT child.id, child.name, child.parent_id, child.tag_group_id,
+                child.system_key, parent.effective_group_id, parent.entity_type_ids
+         FROM tags child JOIN tag_tree parent ON child.parent_id = parent.id
+     ), tag_display AS (
+         SELECT tag_tree.*,
+                cardinality(entity_type_ids) > 0 AND
+                cardinality(entity_type_ids) = (SELECT count(*) FROM entity_types) AS is_global
+         FROM tag_tree
+     )";
+
+pub(super) fn query_with_assigned_tags(
+    query: &'static str,
+    entity_id: &'static str,
+    entity_type: &'static str,
+) -> AssertSqlSafe<String> {
+    let tags_column = format!(
+        "COALESCE((
+             SELECT jsonb_agg(
+                 jsonb_build_object('name', tag.name, 'is_global', tag.is_global)
+                 ORDER BY tag.is_global DESC, lower(tag.name), tag.name, tag.id
+             )
+             FROM entity_tags AS assignment
+             JOIN tag_display AS tag ON tag.id = assignment.tag_id
+             WHERE assignment.entity_id = {entity_id}
+               AND (tag.system_key IS NULL OR {entity_type} = ANY(tag.entity_type_ids))
+         ), '[]'::jsonb) AS tags"
+    );
+    // The query template and SQL expressions are literals at the call sites.
+    AssertSqlSafe(format!(
+        "{TAG_TREE}\n{}",
+        query.replace("{assigned_tags}", &tags_column)
+    ))
+}
 
 pub enum SaveTagError {
     NotFound,
@@ -41,11 +88,15 @@ pub async fn list(pool: &PgPool) -> Result<TagCatalog, sqlx::Error> {
 
 async fn load_groups(connection: &mut PgConnection) -> Result<Vec<TagGroupListItem>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT tag_group.id, tag_group.name, tag_group.allow_multiple, ARRAY(
-             SELECT entity_type_id FROM tag_group_entity_types
-             WHERE tag_group_id = tag_group.id ORDER BY entity_type_id
-         ) AS entity_type_ids
-         FROM tag_groups tag_group ORDER BY tag_group.id",
+        "SELECT tag_group_types.*,
+                cardinality(entity_type_ids) IN (0, (SELECT count(*) FROM entity_types)) AS is_global
+         FROM (
+             SELECT tag_group.id, tag_group.name, tag_group.allow_multiple, ARRAY(
+                 SELECT entity_type_id FROM tag_group_entity_types
+                 WHERE tag_group_id = tag_group.id ORDER BY entity_type_id
+             ) AS entity_type_ids
+             FROM tag_groups tag_group
+         ) AS tag_group_types ORDER BY id",
     )
     .fetch_all(connection)
     .await
@@ -55,31 +106,15 @@ async fn load_tags(
     connection: &mut PgConnection,
     entity_type_id: Option<i32>,
 ) -> Result<Vec<TagListItem>, sqlx::Error> {
-    sqlx::query_as(
-        "WITH RECURSIVE tag_tree AS (
-             SELECT tag.id, tag.name, tag.parent_id, tag.tag_group_id, tag.system_key,
-                    tag.tag_group_id AS effective_group_id,
-                    CASE WHEN tag.tag_group_id IS NULL THEN ARRAY(
-                        SELECT entity_type_id FROM tag_entity_types
-                        WHERE tag_id = tag.id ORDER BY entity_type_id
-                    ) ELSE COALESCE(
-                        (SELECT array_agg(entity_type_id ORDER BY entity_type_id)
-                         FROM tag_group_entity_types WHERE tag_group_id = tag.tag_group_id),
-                        ARRAY(SELECT id FROM entity_types ORDER BY id)
-                    ) END AS entity_type_ids
-             FROM tags tag WHERE tag.parent_id IS NULL
-             UNION ALL
-             SELECT child.id, child.name, child.parent_id, child.tag_group_id,
-                    child.system_key, parent.effective_group_id, parent.entity_type_ids
-             FROM tags child JOIN tag_tree parent ON child.parent_id = parent.id
-         )
-         SELECT id, name, parent_id, tag_group_id, system_key IS NOT NULL AS is_system,
-                system_key, effective_group_id, entity_type_ids FROM tag_tree
-         WHERE $1::integer IS NULL OR $1 = ANY(entity_type_ids) ORDER BY id",
-    )
-    .bind(entity_type_id)
-    .fetch_all(connection)
-    .await
+    let query = format!(
+        "{TAG_TREE}
+         SELECT tag_display.*, system_key IS NOT NULL AS is_system FROM tag_display
+         WHERE $1::integer IS NULL OR $1 = ANY(entity_type_ids) ORDER BY id"
+    );
+    sqlx::query_as(AssertSqlSafe(query))
+        .bind(entity_type_id)
+        .fetch_all(connection)
+        .await
 }
 
 async fn assigned_tag_ids(

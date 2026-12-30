@@ -1,12 +1,15 @@
 use crate::models::entity::EntityType;
 use crate::models::person::{Person, PersonSocialAccount, SavePersonRequest};
-use crate::repositories::{comment_repository, entity_repository};
+use crate::repositories::{
+    comment_repository, entity_repository, tag_repository::query_with_assigned_tags,
+};
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
 use std::collections::{HashMap, HashSet};
 
-const PERSON_QUERY: &str =
-    "SELECT person.*,
+fn person_query() -> AssertSqlSafe<String> {
+    query_with_assigned_tags(
+        "SELECT person.*,
             COALESCE((
                 SELECT jsonb_agg(
                     jsonb_build_object('id', id, 'platform', platform, 'username', username, 'url', url)
@@ -14,21 +17,15 @@ const PERSON_QUERY: &str =
                 )
                 FROM person_social_accounts WHERE person_id = person.entity_id
             ), '[]'::jsonb) AS social_accounts,
-            ARRAY(
-                SELECT tag.name FROM entity_tags AS assignment
-                JOIN tags AS tag ON tag.id = assignment.tag_id
-                WHERE assignment.entity_id = person.entity_id AND (
-                    tag.system_key IS NULL OR EXISTS (
-                        SELECT 1 FROM tag_entity_types AS allowed
-                        WHERE allowed.tag_id = tag.id AND allowed.entity_type_id = entity.type_id
-                    )
-                )
-                ORDER BY lower(tag.name), tag.name, tag.id
-            ) AS tags
-     FROM persons person
-     JOIN entities entity ON entity.id = person.entity_id
-     WHERE $1::integer IS NULL OR person.entity_id = $1
-     ORDER BY person.entity_id";
+            {assigned_tags}
+         FROM persons person
+         JOIN entities entity ON entity.id = person.entity_id
+         WHERE $1::integer IS NULL OR person.entity_id = $1
+         ORDER BY person.entity_id",
+        "person.entity_id",
+        "entity.type_id",
+    )
+}
 
 const HISTORY_FIELDS: [(i32, &str); 17] = [
     (1, "first_name"),
@@ -58,7 +55,7 @@ pub enum SavePersonOutcome {
 }
 
 pub async fn list(pool: &PgPool) -> Result<Vec<Person>, sqlx::Error> {
-    let mut persons = sqlx::query_as::<_, Person>(PERSON_QUERY)
+    let mut persons = sqlx::query_as::<_, Person>(person_query())
         .bind(None::<i32>)
         .fetch_all(pool)
         .await?;
@@ -96,7 +93,7 @@ pub async fn save(
         if entity.is_none() {
             return Ok(SavePersonOutcome::NotFound);
         }
-        let previous = sqlx::query_as::<_, Person>(PERSON_QUERY)
+        let previous = sqlx::query_as::<_, Person>(person_query())
             .bind(id)
             .fetch_one(&mut *transaction)
             .await?;
@@ -208,7 +205,7 @@ pub async fn save(
             }
         }
 
-        let saved = sqlx::query_as::<_, Person>(PERSON_QUERY)
+        let saved = sqlx::query_as::<_, Person>(person_query())
             .bind(id)
             .fetch_one(&mut *transaction)
             .await?;

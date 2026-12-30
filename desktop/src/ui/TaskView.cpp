@@ -231,7 +231,7 @@ struct TaskCardLine {
         const int phaseGap = Theme::metric("spaceSm");
         int titleWidth = titleAndPeopleWidth - firstCardSpace;
         if (!phase.isEmpty()) {
-            phaseChips.append(ChipStyle::tag(phase));
+            phaseChips.append(ChipStyle::phase(phase));
             titleWidth -= qMin(titleWidth / 2, ChipStyle::preferredWidth(phaseChips, detailMetrics) + phaseGap);
         }
         title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, titleWidth);

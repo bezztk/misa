@@ -2,7 +2,7 @@ use sqlx::PgPool;
 
 use crate::models::entity::EntityType;
 use crate::models::source::Source;
-use crate::repositories::entity_repository;
+use crate::repositories::{entity_repository, tag_repository::query_with_assigned_tags};
 
 pub async fn get_sources(pool: &PgPool) -> Result<Vec<Source>, sqlx::Error> {
     list_sources(pool, None).await
@@ -13,30 +13,23 @@ pub async fn get_node_sources(pool: &PgPool, node_id: i32) -> Result<Vec<Source>
 }
 
 async fn list_sources(pool: &PgPool, node_id: Option<i32>) -> Result<Vec<Source>, sqlx::Error> {
-    sqlx::query_as::<_, Source>(
+    let query = query_with_assigned_tags(
         "SELECT source.id, source.entity_id, source.title, source.url, source.file_path, source.favicon,
-                ARRAY(
-                    SELECT tag.name FROM entity_tags AS assignment
-                    JOIN tags AS tag ON tag.id = assignment.tag_id
-                    WHERE assignment.entity_id = source.entity_id AND (
-                        tag.system_key IS NULL OR EXISTS (
-                            SELECT 1 FROM tag_entity_types AS allowed
-                            WHERE allowed.tag_id = tag.id AND allowed.entity_type_id = $2
-                        )
-                    )
-                    ORDER BY lower(tag.name), tag.name, tag.id
-                ) AS tags
+                {assigned_tags}
          FROM sources AS source
          WHERE $1::integer IS NULL OR EXISTS (
              SELECT 1 FROM domain_node_sources AS link
              WHERE link.domain_node_id = $1 AND link.source_id = source.id
          )
          ORDER BY source.created_at DESC, source.id",
-    )
-    .bind(node_id)
-    .bind(EntityType::Source as i32)
-    .fetch_all(pool)
-    .await
+        "source.entity_id",
+        "$2",
+    );
+    sqlx::query_as::<_, Source>(query)
+        .bind(node_id)
+        .bind(EntityType::Source as i32)
+        .fetch_all(pool)
+        .await
 }
 
 pub async fn link_node_source(

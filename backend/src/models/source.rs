@@ -1,4 +1,6 @@
+use crate::models::tag::AssignedTag;
 use serde::{Deserialize, Serialize};
+use sqlx::types::Json;
 
 #[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct Source {
@@ -7,7 +9,7 @@ pub struct Source {
     pub title: Option<String>,
     pub url: Option<String>,
     pub file_path: Option<String>,
-    pub tags: Vec<String>,
+    pub tags: Json<Vec<AssignedTag>>,
     pub favicon: Option<Vec<u8>>,
 }
 

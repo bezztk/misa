@@ -1,5 +1,7 @@
+use crate::models::tag::AssignedTag;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use sqlx::types::Json;
 
 #[derive(FromRow, Serialize)]
 pub struct TextEntry {
@@ -12,7 +14,7 @@ pub struct TextEntry {
     pub chapter_index: Option<i32>,
     pub start_offset: Option<i32>,
     pub end_offset: Option<i32>,
-    pub tags: Vec<String>,
+    pub tags: Json<Vec<AssignedTag>>,
 }
 
 #[derive(Deserialize)]

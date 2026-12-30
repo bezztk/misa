@@ -82,10 +82,6 @@ void ApiClient::getMusicTracks(QObject &context,
                 }
                 genres.push_back({id.toInt(), name.toString(), parentName.toString()});
             }
-            QStringList tags;
-            for (const auto &tag : track["tags"].toArray()) {
-                tags.append(tag.toString());
-            }
             QPixmap thumbnail;
             if (const auto bytes = ApiJson::toBytes(track["thumbnail"]); !bytes.isEmpty()) {
                 thumbnail.loadFromData(bytes);
@@ -100,7 +96,7 @@ void ApiClient::getMusicTracks(QObject &context,
                 .researchTasks = parseResearchTasks(track),
                 .channelName = track["channel_name"].toString(),
                 .genres = std::move(genres),
-                .tags = std::move(tags),
+                .tags = ApiJson::toAssignedTags(track["tags"]),
                 .thumbnail = std::move(thumbnail),
             });
         }

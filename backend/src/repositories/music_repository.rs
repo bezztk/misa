@@ -3,7 +3,7 @@ use crate::models::music::{
     Genre, GenreOption, NewTrack, Rating, Track, TrackDetails, TrackEditDetails, TrackListItem,
     TrackOption, UpdateTrackRequest,
 };
-use crate::repositories::entity_repository;
+use crate::repositories::{entity_repository, tag_repository::query_with_assigned_tags};
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 
@@ -16,7 +16,7 @@ pub enum TrackUpdate {
 }
 
 pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Error> {
-    sqlx::query_as(
+    let query = query_with_assigned_tags(
         "SELECT tracks.entity_id, tracks.title, track_variants.name AS variant_name,
                 tracks.duration, tracks.rating_id,
                 tracks.genre_classification_rating_id,
@@ -40,24 +40,17 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
                     LEFT JOIN music_genres AS parent ON parent.id = genre.parent_id
                     WHERE track_genre_assignments.track_id = tracks.entity_id
                 ), '[]'::jsonb) AS genres,
-                ARRAY(
-                    SELECT tag.name FROM entity_tags AS assignment
-                    JOIN tags AS tag ON tag.id = assignment.tag_id
-                    WHERE assignment.entity_id = tracks.entity_id AND (
-                        tag.system_key IS NULL OR EXISTS (
-                            SELECT 1 FROM tag_entity_types AS allowed
-                            WHERE allowed.tag_id = tag.id AND allowed.entity_type_id = $1
-                        )
-                    )
-                    ORDER BY lower(tag.name), tag.name, tag.id
-                ) AS tags
+                {assigned_tags}
          FROM tracks LEFT JOIN music_channels ON music_channels.id = tracks.channel_id
          LEFT JOIN track_variants ON track_variants.id = tracks.variant_id
          ORDER BY tracks.title, tracks.entity_id",
-    )
-    .bind(EntityType::Track as i32)
-    .fetch_all(pool)
-    .await
+        "tracks.entity_id",
+        "$1",
+    );
+    sqlx::query_as(query)
+        .bind(EntityType::Track as i32)
+        .fetch_all(pool)
+        .await
 }
 
 pub async fn list_ratings(pool: &PgPool) -> Result<Vec<Rating>, sqlx::Error> {

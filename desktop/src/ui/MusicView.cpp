@@ -537,7 +537,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     connect(classificationFilter, &QPushButton::toggled, this, [this] { renderTracks(); });
 
     connect(&apiClient, &ApiClient::musicChanged, this, &MusicView::refresh);
-    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, &MusicView::refresh);
+    connect(&apiClient, &ApiClient::tagCatalogChanged, this, &MusicView::refresh);
     connect(&apiClient, &ApiClient::entityTagsChanged, this, [this](const int entityId) {
         if (tracks.contains(entityId)) {
             refresh();
@@ -990,8 +990,8 @@ void MusicView::renderPlaybackOrder() {
 
         ChipStyle::Chips tags;
         QStringList labels;
-        for (const auto &name : track.tags) {
-            auto chip = ChipStyle::tag(name);
+        for (const auto &tag : track.tags) {
+            auto chip = ChipStyle::tag(tag);
             labels.append(chip.label);
             tags.append(std::move(chip));
         }

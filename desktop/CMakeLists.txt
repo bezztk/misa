@@ -384,6 +384,7 @@ qt_add_resources(desktop "icons"
         assets/icons/features/flag.png
         assets/icons/features/folder.png
         assets/icons/features/goal.png
+        assets/icons/features/hashtag.png
         assets/icons/features/inbox-download.png
         assets/icons/features/journal.png
         assets/icons/features/language.png

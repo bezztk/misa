@@ -47,6 +47,7 @@ pub struct TagListItem {
     pub system_key: Option<String>,
     pub effective_group_id: Option<i32>,
     pub entity_type_ids: Vec<i32>,
+    pub is_global: bool,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -55,6 +56,13 @@ pub struct TagGroupListItem {
     pub name: String,
     pub allow_multiple: bool,
     pub entity_type_ids: Vec<i32>,
+    pub is_global: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct AssignedTag {
+    pub name: String,
+    pub is_global: bool,
 }
 
 #[derive(Serialize, sqlx::FromRow)]

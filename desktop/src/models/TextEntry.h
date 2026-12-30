@@ -1,8 +1,9 @@
 #ifndef DESKTOP_TEXTENTRY_H
 #define DESKTOP_TEXTENTRY_H
 
+#include "Tag.h"
+
 #include <QString>
-#include <QStringList>
 
 #include <optional>
 
@@ -20,7 +21,7 @@ struct TextEntry {
     QString bookTitle;
     std::optional<int> chapterIndex;
     std::optional<TextPosition> position;
-    QStringList tags;
+    AssignedTags tags;
 
     bool isFromBook() const { return bookId.has_value() || chapterIndex.has_value(); }
 };

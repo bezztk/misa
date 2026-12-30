@@ -2,10 +2,10 @@
 #define DESKTOP_PERSON_H
 
 #include "Comment.h"
+#include "Tag.h"
 
 #include <QDate>
 #include <QString>
-#include <QStringList>
 
 struct PersonSocialAccount {
     int id = 0;
@@ -33,7 +33,7 @@ struct Person {
     QString residence;
     QString address;
     QString website;
-    QStringList tags;
+    AssignedTags tags;
     std::vector<PersonSocialAccount> socialAccounts;
     std::vector<Comment> comments;
 

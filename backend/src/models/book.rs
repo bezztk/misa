@@ -1,6 +1,8 @@
+use crate::models::tag::AssignedTag;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use sqlx::types::Json;
 
 #[derive(FromRow, Serialize)]
 pub struct Book {
@@ -18,7 +20,7 @@ pub struct Book {
     pub is_read: bool,
     pub added_at: DateTime<Utc>,
     pub last_read_at: Option<DateTime<Utc>>,
-    pub tags: Vec<String>,
+    pub tags: Json<Vec<AssignedTag>>,
 }
 
 #[derive(Deserialize)]

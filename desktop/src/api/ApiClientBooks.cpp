@@ -1,5 +1,6 @@
 #include "ApiClient.h"
 #include "../books/Epub.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -10,10 +11,6 @@
 
 namespace {
 Book bookFromJson(const QJsonObject &book) {
-    QStringList tags;
-    for (const auto &tag : book["tags"].toArray()) {
-        tags.append(tag.toString());
-    }
     return {
         book["entity_id"].toInt(),
         book["title"].toString(),
@@ -29,7 +26,7 @@ Book bookFromJson(const QJsonObject &book) {
         book["is_read"].toBool(),
         QDateTime::fromString(book["added_at"].toString(), Qt::ISODate),
         QDateTime::fromString(book["last_read_at"].toString(), Qt::ISODate),
-        std::move(tags)
+        ApiJson::toAssignedTags(book["tags"])
     };
 }
 

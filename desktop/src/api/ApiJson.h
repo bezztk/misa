@@ -2,6 +2,7 @@
 #define DESKTOP_APIJSON_H
 
 #include "../models/IconAppearance.h"
+#include "../models/Tag.h"
 
 #include <QByteArray>
 #include <QJsonArray>
@@ -11,6 +12,17 @@
 #include <vector>
 
 namespace ApiJson {
+inline AssignedTags toAssignedTags(const QJsonValue &value) {
+    const auto items = value.toArray();
+    AssignedTags tags;
+    tags.reserve(items.size());
+    for (const auto &item : items) {
+        const auto tag = item.toObject();
+        tags.append(AssignedTag{tag["name"].toString(), tag["is_global"].toBool()});
+    }
+    return tags;
+}
+
 inline QJsonArray fromIds(const std::vector<int> &ids) {
     QJsonArray array;
     for (const int id : ids) {

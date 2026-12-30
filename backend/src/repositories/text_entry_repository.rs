@@ -1,6 +1,6 @@
 use crate::models::entity::EntityType;
 use crate::models::text_entry::{CreateTextEntry, SaveTextEntry, TextEntry};
-use crate::repositories::entity_repository;
+use crate::repositories::{entity_repository, tag_repository::query_with_assigned_tags};
 use sqlx::PgPool;
 
 pub async fn get_entries(
@@ -8,31 +8,24 @@ pub async fn get_entries(
     book_id: Option<i32>,
     chapter_index: Option<i32>,
 ) -> Result<Vec<TextEntry>, sqlx::Error> {
-    sqlx::query_as(
+    let query = query_with_assigned_tags(
         "SELECT entry.entity_id, entry.title, entry.content,
                 COALESCE(book.author, entry.author) AS author, entry.book_id, book.title AS book_title,
                 entry.chapter_index, entry.start_offset, entry.end_offset,
-                ARRAY(
-                    SELECT tag.name FROM entity_tags AS assignment
-                    JOIN tags AS tag ON tag.id = assignment.tag_id
-                    WHERE assignment.entity_id = entry.entity_id AND (
-                        tag.system_key IS NULL OR EXISTS (
-                            SELECT 1 FROM tag_entity_types AS allowed
-                            WHERE allowed.tag_id = tag.id AND allowed.entity_type_id = entity.type_id
-                        )
-                    )
-                    ORDER BY lower(tag.name), tag.name, tag.id
-                ) AS tags
+                {assigned_tags}
          FROM text_entries entry
          JOIN entities entity ON entity.id = entry.entity_id
          LEFT JOIN books book ON book.entity_id = entry.book_id
          WHERE $1::int IS NULL OR (entry.book_id = $1 AND entry.chapter_index = $2)
          ORDER BY entity.created_at DESC, entry.entity_id DESC",
-    )
-    .bind(book_id)
-    .bind(chapter_index)
-    .fetch_all(pool)
-    .await
+        "entry.entity_id",
+        "entity.type_id",
+    );
+    sqlx::query_as(query)
+        .bind(book_id)
+        .bind(chapter_index)
+        .fetch_all(pool)
+        .await
 }
 
 fn optional_text(value: &Option<String>) -> Option<&str> {

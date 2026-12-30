@@ -20,6 +20,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QStringList>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -46,7 +47,7 @@ QLabel *entryLabel(QWidget *parent, const int fontSize, const QFont::Weight weig
 
 class EntryTags final : public QWidget {
 public:
-    explicit EntryTags(const QStringList &names, QWidget *parent) : QWidget(parent) {
+    explicit EntryTags(const AssignedTags &tags, QWidget *parent) : QWidget(parent) {
         auto detailFont = font();
         detailFont.setPixelSize(Theme::metric("fontCaption"));
         setFont(detailFont);
@@ -54,8 +55,8 @@ public:
         setContextMenuPolicy(Qt::NoContextMenu);
 
         QStringList labels;
-        for (const auto &name : names) {
-            auto chip = ChipStyle::tag(name);
+        for (const auto &tag : tags) {
+            auto chip = ChipStyle::tag(tag);
             labels.append(chip.label);
             chips.append(std::move(chip));
         }
@@ -104,7 +105,7 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
             });
     const auto reload = [this] { this->apiClient.getTextEntries(); };
     connect(&apiClient, &ApiClient::textEntriesChanged, this, reload);
-    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, reload);
+    connect(&apiClient, &ApiClient::tagCatalogChanged, this, reload);
     connect(&apiClient, &ApiClient::entityTagsChanged, this, [this, reload](const int entityId) {
         if (std::ranges::contains(entries, entityId, &TextEntry::entityId)) {
             reload();

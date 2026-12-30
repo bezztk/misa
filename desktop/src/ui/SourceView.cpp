@@ -25,6 +25,7 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QStringList>
 #include <QStyledItemDelegate>
 #include <QUrl>
 
@@ -165,7 +166,7 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
             });
     const auto reload = [this] { this->apiClient.getSources(); };
     connect(&apiClient, &ApiClient::sourcesChanged, this, reload);
-    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, reload);
+    connect(&apiClient, &ApiClient::tagCatalogChanged, this, reload);
     connect(&apiClient, &ApiClient::entityTagsChanged, this, [this, reload](const int entityId) {
         if (std::ranges::any_of(sources, [entityId](const Source &source) { return source.entityId == entityId; })) {
             reload();
@@ -255,8 +256,8 @@ void SourceView::rebuildList() {
 
         ChipStyle::Chips tags;
         QStringList labels{subtitle};
-        for (const auto &name : source.tags) {
-            auto chip = ChipStyle::tag(name);
+        for (const auto &tag : source.tags) {
+            auto chip = ChipStyle::tag(tag);
             labels.append(chip.label);
             tags.append(std::move(chip));
         }

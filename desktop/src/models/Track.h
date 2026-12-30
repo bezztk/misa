@@ -1,9 +1,10 @@
 #ifndef DESKTOP_TRACK_H
 #define DESKTOP_TRACK_H
 
+#include "Tag.h"
+
 #include <QPixmap>
 #include <QString>
-#include <QStringList>
 
 #include <optional>
 #include <vector>
@@ -30,7 +31,7 @@ struct TrackListItem {
     TrackResearchTasks researchTasks;
     QString channelName;
     std::vector<TrackListGenre> genres;
-    QStringList tags;
+    AssignedTags tags;
     QPixmap thumbnail;
 };
 

@@ -1,4 +1,5 @@
 use crate::models::comment::Comment;
+use crate::models::tag::AssignedTag;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
@@ -53,7 +54,7 @@ pub struct Person {
     #[sqlx(flatten)]
     pub fields: PersonFields,
     pub social_accounts: Json<Vec<PersonSocialAccount>>,
-    pub tags: Vec<String>,
+    pub tags: Json<Vec<AssignedTag>>,
     #[sqlx(skip)]
     pub comments: Vec<Comment>,
 }

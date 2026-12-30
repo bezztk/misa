@@ -36,7 +36,8 @@ std::vector<TagListItem> parseTags(const QJsonArray &items) {
             .isSystem = item.value("is_system").toBool(),
             .systemKey = item.value("system_key").toString(),
             .effectiveGroupId = item.value("effective_group_id").toInt(),
-            .entityTypeIds = parseIds(item.value("entity_type_ids").toArray())
+            .entityTypeIds = parseIds(item.value("entity_type_ids").toArray()),
+            .isGlobal = item.value("is_global").toBool()
         });
     }
     return tags;
@@ -50,7 +51,8 @@ std::vector<TagGroupListItem> parseGroups(const QJsonArray &items) {
             .id = item.value("id").toInt(),
             .name = item.value("name").toString(),
             .allowMultiple = item.value("allow_multiple").toBool(),
-            .entityTypeIds = parseIds(item.value("entity_type_ids").toArray())
+            .entityTypeIds = parseIds(item.value("entity_type_ids").toArray()),
+            .isGlobal = item.value("is_global").toBool()
         });
     }
     return groups;
@@ -114,9 +116,8 @@ void ApiClient::changeEntityTags(const int entityId, const std::vector<int> &add
         {"add_tag_ids", idsJson(added)},
         {"remove_tag_ids", idsJson(removed)}
     };
-    changeTagCatalogEntry(QStringLiteral("/entities/%1/tags").arg(entityId), 0,
-                          "PATCH", body, *this,
-                          [this, entityId, receiver = QPointer(&context), finished = std::move(finished)](bool saved) {
+    sendTagChange(QStringLiteral("/entities/%1/tags").arg(entityId), 0, "PATCH", body, *this,
+                  [this, entityId, receiver = QPointer(&context), finished = std::move(finished)](bool saved) {
         if (saved) {
             emit entityTagsChanged(entityId);
         }
@@ -168,7 +169,20 @@ void ApiClient::deleteTagGroup(const int id, QObject &context, LoadFinished fini
 }
 
 void ApiClient::changeTagCatalogEntry(const QString &resource, const int id, const QByteArray &method,
-                                      const QJsonObject &body, QObject &context, LoadFinished finished) {
+                                     const QJsonObject &body, QObject &context, LoadFinished finished) {
+    sendTagChange(resource, id, method, body, *this,
+                  [this, receiver = QPointer(&context), finished = std::move(finished)](const bool saved) {
+        if (saved) {
+            emit tagCatalogChanged();
+        }
+        if (receiver) {
+            finished(saved);
+        }
+    });
+}
+
+void ApiClient::sendTagChange(const QString &resource, const int id, const QByteArray &method,
+                              const QJsonObject &body, QObject &context, LoadFinished finished) {
     const auto path = id ? QStringLiteral("%1/%2").arg(resource).arg(id) : resource;
     QNetworkRequest request(buildUrl(path));
     request.setAttribute(HANDLE_ERROR_LOCALLY, true);

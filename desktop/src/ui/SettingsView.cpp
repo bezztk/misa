@@ -1,6 +1,7 @@
 #include "SettingsView.h"
 
 #include "../api/ApiClient.h"
+#include "ChipStyle.h"
 #include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 #include "FlowLayout.h"
@@ -24,7 +25,6 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSizePolicy>
-#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -48,37 +48,35 @@ QString entityTypeLabel(const TagTypeOption &type) {
     return labels.value(type.name, type.name);
 }
 
-bool coversAllTypes(const std::vector<int> &ids, const std::vector<TagTypeOption> &types) {
-    return !types.empty() && std::ranges::all_of(types, [&ids](const TagTypeOption &type) {
-        return std::ranges::find(ids, type.id) != ids.end();
-    });
-}
-
 QString selectionModeLabel(const bool allowMultiple) {
     return allowMultiple ? QStringLiteral("Mehrfachauswahl") : QStringLiteral("Einzelauswahl");
 }
 
 QPushButton *createCatalogButton(const QString &label, const bool global, QWidget *parent) {
     auto *button = new QPushButton(QString(label).replace('&', "&&"), parent);
-    static const QString style = Theme::style(R"(
-        QPushButton {
-            background: %1;
-            border: %2px solid %3;
-            border-radius: ${radiusMd}px;
-            padding: ${spaceXs}px ${spaceSm}px;
-        }
-        QPushButton:hover { background: ${stateHover}; }
-        QPushButton:focus { border-color: %4; background: ${stateHover}; }
-    )");
-    button->setStyleSheet(style.arg(global ? Theme::value("surfaceInput") : QStringLiteral("transparent"))
-                              .arg(Theme::metric(global ? "accentBorderWidth" : "borderWidth"))
-                              .arg(Theme::value(global ? "accent" : "borderSubtle"))
-                              .arg(Theme::value(global ? "accent" : "borderFocus")));
+    button->setProperty("tagChip", true);
+    button->setProperty("globalTag", global);
+    button->setStyleSheet(ChipStyle::tagButtonStyle());
     button->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     button->setIconSize(Theme::iconSize("iconSmall"));
+    button->setAccessibleName(label);
     button->setToolTip(QStringLiteral("<qt>%1</qt>").arg(label.toHtmlEscaped()));
     button->setContextMenuPolicy(Qt::ActionsContextMenu);
     return button;
+}
+
+void setTagBranchIndicator(QPushButton &button, const bool expanded) {
+    auto label = button.accessibleName();
+    label.replace('&', "&&");
+    button.setText(label + (expanded ? QStringLiteral(" ▾") : QStringLiteral(" ▸")));
+}
+
+void sortTagBranches(QHash<int, std::vector<const TagListItem *>> &branches) {
+    for (auto &tags : branches) {
+        std::ranges::stable_sort(tags, [](const auto *left, const auto *right) {
+            return ChipStyle::tagDisplayOrder(*left, *right);
+        });
+    }
 }
 
 struct EntityTypeChecks {
@@ -136,7 +134,7 @@ bool acceptEditor(QDialog &dialog, QLineEdit &name, const bool editing) {
 SettingsView::SettingsView(ApiClient &apiClient, QWidget *parent)
     : ViewTemplate({}, {}, parent), apiClient(apiClient),
       overview(new QScrollArea(this)), detail(new QScrollArea(this)),
-      createTagAction(new QAction(Icons::get(Icons::Add), "Tag erstellen", this)),
+      createTagAction(new QAction(Icons::get(Icons::Hashtag), "Tag erstellen", this)),
       createGroupAction(new QAction(Icons::get(Icons::Add), "Gruppe erstellen", this)),
       retryButton(new QPushButton("Erneut laden", this)),
       status(new QLabel(this)) {
@@ -195,6 +193,8 @@ void SettingsView::loadTags() {
                 tagsByParent[tag.parentId].push_back(&tag);
             }
         }
+        sortTagBranches(tagsByParent);
+        sortTagBranches(tagsByGroup);
         showTagSections();
         showTagDetails();
         status->hide();
@@ -225,6 +225,11 @@ void SettingsView::showTagSections() {
     sections->setContentsMargins(0, 0, 0, 0);
     sections->setSpacing(Theme::metric("spaceSm"));
 
+    struct CatalogChip {
+        QString name;
+        bool isGlobal;
+        QPushButton *button;
+    };
     const auto roots = tagsByParent.value(0);
     const auto addSection = [this, content, sections, &roots](const QString &title, const std::optional<int> typeId) {
         auto *section = new QVBoxLayout;
@@ -234,18 +239,20 @@ void SettingsView::showTagSections() {
         auto *heading = new QLabel(title, content);
         heading->setTextFormat(Qt::PlainText);
         auto font = heading->font();
-        font.setBold(true);
+        font.setPixelSize(Theme::metric("fontSection"));
+        font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         heading->setFont(font);
         section->addWidget(heading);
 
         auto *row = new FlowLayout;
         section->addLayout(row);
+        std::vector<CatalogChip> chips;
         for (const auto &group : catalog.groups) {
             const auto &ids = group.entityTypeIds;
             const bool showGroup = typeId ? ids.empty() || std::ranges::find(ids, *typeId) != ids.end()
                                           : ids.size() != 1;
             if (showGroup) {
-                row->addWidget(createGroupButton(group, content));
+                chips.push_back({group.name, group.isGlobal, createGroupButton(group, content)});
             }
         }
         for (const auto *tag : roots) {
@@ -255,14 +262,18 @@ void SettingsView::showTagSections() {
                 continue;
             }
             auto *button = createTagButton(*tag, content);
-            row->addWidget(button);
+            chips.push_back({tag->name, tag->isGlobal, button});
             if (tagsByParent.contains(tag->id)) {
                 connect(button, &QPushButton::clicked, this, [this, parent = TagParent{.tagId = tag->id}] {
                     setTagDetails(detailRoot == parent && !detail->isHidden() ? TagParent{} : parent);
                 });
             }
         }
-        if (row->count() == 0) {
+        std::ranges::stable_sort(chips, ChipStyle::tagDisplayOrder);
+        for (const auto &chip : chips) {
+            row->addWidget(chip.button);
+        }
+        if (chips.empty()) {
             auto *empty = new QLabel("Keine Tags zugeordnet", content);
             empty->setStyleSheet(Theme::style("color: ${textSecondary};"));
             section->addWidget(empty);
@@ -332,7 +343,7 @@ void SettingsView::showTagDetails() {
         addTagChildren(tags, *children);
     } else {
         auto *rootButton = createTagButton(*tag, content);
-        rootButton->setIcon(rootButton->style()->standardIcon(QStyle::SP_ArrowDown));
+        setTagBranchIndicator(*rootButton, true);
         rows->addWidget(rootButton, 0, Qt::AlignLeft);
         connect(rootButton, &QPushButton::clicked, this, [this] { setTagDetails({}); });
         rows->addLayout(children);
@@ -369,7 +380,7 @@ void SettingsView::addTagChildren(const std::vector<const TagListItem *> &childr
             } else {
                 expandedTags.remove(id);
             }
-            button->setIcon(button->style()->standardIcon(open ? QStyle::SP_ArrowDown : QStyle::SP_ArrowRight));
+            setTagBranchIndicator(*button, open);
             branch->setVisible(open);
         });
         button->setChecked(expandedTags.contains(tag->id));
@@ -377,15 +388,15 @@ void SettingsView::addTagChildren(const std::vector<const TagListItem *> &childr
 }
 
 QPushButton *SettingsView::createTagButton(const TagListItem &tag, QWidget *parent) {
-    QString label = QStringLiteral("#") + tag.name;
+    QString label = tag.name;
     if (tag.entityTypeIds.empty()) {
         label += " (ohne Typzuordnung)";
     }
-    const bool global = tag.isSystem || coversAllTypes(tag.entityTypeIds, catalog.entityTypes);
-    auto *button = createCatalogButton(label, global, parent);
+    auto *button = createCatalogButton(label, tag.isGlobal, parent);
+    button->setIcon(Icons::get(Icons::Hashtag));
     if (tagsByParent.contains(tag.id)) {
         button->setCursor(Qt::PointingHandCursor);
-        button->setIcon(button->style()->standardIcon(QStyle::SP_ArrowRight));
+        setTagBranchIndicator(*button, false);
     }
     if (tag.isSystem) {
         const auto description = QStringLiteral("System-Tag mit einstellbaren Entitätstypen");
@@ -406,8 +417,7 @@ QPushButton *SettingsView::createTagButton(const TagListItem &tag, QWidget *pare
 }
 
 QPushButton *SettingsView::createGroupButton(const TagGroupListItem &group, QWidget *parent) {
-    const bool global = group.entityTypeIds.empty() || coversAllTypes(group.entityTypeIds, catalog.entityTypes);
-    auto *button = createCatalogButton(group.name, global, parent);
+    auto *button = createCatalogButton(group.name, group.isGlobal, parent);
     button->setIcon(Icons::get(Icons::Category));
     button->setCursor(Qt::PointingHandCursor);
     connect(button, &QPushButton::clicked, this, [this, id = group.id] { setTagDetails({.groupId = id}); });
@@ -536,7 +546,7 @@ void SettingsView::editTag(TagListItem tag) {
             if (candidate.id == selected.tagId || candidate.name.contains(query, Qt::CaseInsensitive)) {
                 const auto label = nameCounts.value(candidate.name) > 1
                     ? QStringLiteral("%1 (#%2)").arg(candidate.name).arg(candidate.id) : candidate.name;
-                parentChoice->addItem(label, candidate.id);
+                parentChoice->addItem(Icons::get(Icons::Hashtag), label, candidate.id);
             }
         }
         const int index = selected.groupId ? parentChoice->findData(selected.groupId, groupParentRole)

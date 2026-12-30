@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -16,10 +17,6 @@ std::optional<int> optionalInt(const QJsonValue &value) {
 TextEntry textEntryFromJson(const QJsonObject &data) {
     const auto start = optionalInt(data["start_offset"]);
     const auto end = optionalInt(data["end_offset"]);
-    QStringList tags;
-    for (const auto &tag : data["tags"].toArray()) {
-        tags.append(tag.toString());
-    }
     return {
         .entityId = data["entity_id"].toInt(),
         .content = data["content"].toString(),
@@ -29,7 +26,7 @@ TextEntry textEntryFromJson(const QJsonObject &data) {
         .bookTitle = data["book_title"].toString(),
         .chapterIndex = optionalInt(data["chapter_index"]),
         .position = start && end ? std::optional{TextPosition{*start, *end}} : std::nullopt,
-        .tags = std::move(tags)
+        .tags = ApiJson::toAssignedTags(data["tags"])
     };
 }
 

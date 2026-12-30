@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QString>
 
 #include <vector>
@@ -18,6 +19,7 @@ struct TagListItem {
     QString systemKey;
     int effectiveGroupId = 0;
     std::vector<int> entityTypeIds;
+    bool isGlobal = false;
 };
 
 struct TagGroupListItem {
@@ -25,7 +27,15 @@ struct TagGroupListItem {
     QString name;
     bool allowMultiple = true;
     std::vector<int> entityTypeIds;
+    bool isGlobal = false;
 };
+
+struct AssignedTag {
+    QString name;
+    bool isGlobal = false;
+};
+
+using AssignedTags = QList<AssignedTag>;
 
 struct TagCatalog {
     std::vector<TagTypeOption> entityTypes;
