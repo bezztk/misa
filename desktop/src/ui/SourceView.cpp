@@ -16,7 +16,6 @@
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFormLayout>
-#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
@@ -28,7 +27,6 @@
 #include <QScrollBar>
 #include <QStyledItemDelegate>
 #include <QUrl>
-#include <QVBoxLayout>
 
 #include <algorithm>
 #include <utility>
@@ -141,18 +139,7 @@ private:
 }
 
 SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient) {
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(Theme::metric("spaceSm"));
-
-    auto *toolbar = new QHBoxLayout;
-    layout->addLayout(toolbar);
-    const int horizontal = Theme::metric("spaceXl");
-    const int vertical = Theme::metric("spaceSm");
-    toolbar->setContentsMargins(horizontal, vertical, horizontal, vertical);
-    toolbar->setSpacing(vertical);
-    search = addSearchField(*toolbar, "Quellen suchen");
+    : ViewTemplate("Quellen suchen", parent), apiClient(apiClient) {
     sourceList = new QListWidget(this);
     sourceList->setAccessibleName("Quellen");
     sourceList->setFrameShape(QFrame::NoFrame);
@@ -162,9 +149,9 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     sourceList->viewport()->setAttribute(Qt::WA_Hover);
     sourceList->setItemDelegate(new SourceCardDelegate(sourceList));
     sourceList->setStyleSheet("QListWidget { background: transparent; outline: 0; }");
-    layout->addWidget(sourceList);
+    addContentWidget(sourceList);
 
-    connect(search, &QLineEdit::textChanged, this, &SourceView::applySearch);
+    connect(this, &ViewTemplate::searchTextChanged, this, &SourceView::applySearch);
     connect(sourceList, &QListWidget::customContextMenuRequested, this, &SourceView::showContextMenu);
 
     connect(&apiClient, &ApiClient::sourcesReceived, this,
@@ -286,12 +273,12 @@ void SourceView::rebuildList() {
             }
         }
     }
-    applySearch();
+    applySearch(searchText());
     sourceList->verticalScrollBar()->setValue(scrollPosition);
 }
 
-void SourceView::applySearch() {
-    const QString query = search->text().trimmed();
+void SourceView::applySearch(const QString &text) {
+    const QString query = text.trimmed();
     for (int row = 0; row < sourceList->count(); ++row) {
         auto *item = sourceList->item(row);
         const bool matches = item->text().contains(query, Qt::CaseInsensitive)

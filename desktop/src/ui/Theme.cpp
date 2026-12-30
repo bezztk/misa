@@ -979,6 +979,10 @@ const char searchField[] = R"(
     QLineEdit:focus { border-color: ${borderFocus}; }
 )";
 
+const char viewToolbar[] = R"(
+    QFrame#viewTemplateToolbar { border-bottom: ${borderWidth}px solid ${borderSubtle}; }
+)";
+
 const char selfImage[] = R"(
     QFrame#selfImagePanel {
         background: ${selfImageSurface};
