@@ -242,9 +242,7 @@ private:
         painter.setFont(font);
         painter.setPen(Theme::color("textSecondary"));
         const QRect dateRow = titleRow.translated(0, titleRow.height());
-        const QDate date = view.activeFilter == MediaAssetFilter::BodyProgress
-            ? QDate::fromString(asset.progressAt.left(10), Qt::ISODate) : asset.addedDate;
-        painter.drawText(dateRow, coverCardTextFlags, germanUiLocale().toString(date, "dd.MM.yyyy"));
+        painter.drawText(dateRow, coverCardTextFlags, germanUiLocale().toString(asset.addedDate, "dd.MM.yyyy"));
         if (asset.isGif()) painter.drawText(dateRow, Qt::AlignRight | Qt::AlignVCenter, "GIF");
     }
 
@@ -254,8 +252,8 @@ private:
     bool active = false;
 };
 
-GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyProgressOnly)
-    : ViewTemplate(bodyProgressOnly ? QString{} : QStringLiteral("Medien nach Namen suchen"), {}, parent),
+GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
+    : ViewTemplate("Medien nach Namen suchen", {}, parent),
       apiClient(apiClient) {
     const int gap = Theme::metric("spaceSm");
     auto *filters = new QWidget(this);
@@ -270,33 +268,28 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     artistLabel->setBuddy(artworkArtist);
     artworkArtist->addItem("Alle Künstler", 0);
 
-    if (bodyProgressOnly) {
-        activeFilter = MediaAssetFilter::BodyProgress;
-        filters->hide();
-    } else {
-        navigation = new SidebarNavigation("Galerie-Navigation", this);
-        renderNavigation();
-        addSidebar(navigation);
-        connect(navigation, &SidebarNavigation::entryChanged, this, [this](const int id) {
-            if (id < 0) {
-                selectFilter(static_cast<MediaAssetFilter>(-1 - id));
-            } else if (const auto album = std::ranges::find(albums, id, &MediaAlbum::id); album != albums.end()) {
-                selectFilter(album->systemKey == "icons" ? MediaAssetFilter::Icons : MediaAssetFilter::Album, id);
-            }
-        });
-        connect(navigation, &SidebarNavigation::entryMenuRequested, this, [this](const int id, const QPoint &position) {
-            if (const auto album = std::ranges::find(albums, id, &MediaAlbum::id);
-                album != albums.end() && !album->isSystem) {
-                showAlbumMenu(id, album->name, position);
-            }
-        });
-        addFilterPanel(filters);
-        setFilterPanelAvailable(false);
-        addToolbarAction({"Medium hinzufügen", [this] { importMedia(); }, Icons::get(Icons::Add)});
-        addToolbarAction({"Kunstwerk hinzufügen", [this] { addArtwork(); }, Icons::get(Icons::Add)});
-        addToolbarAction({"Icon hinzufügen", [this] { importIcon(); }, Icons::get(Icons::Images)});
-        addToolbarAction({"Album erstellen", [this] { createAlbum(); }, Icons::get(Icons::Folder)});
-    }
+    navigation = new SidebarNavigation("Galerie-Navigation", this);
+    renderNavigation();
+    addSidebar(navigation);
+    connect(navigation, &SidebarNavigation::entryChanged, this, [this](const int id) {
+        if (id < 0) {
+            selectFilter(static_cast<MediaAssetFilter>(-1 - id));
+        } else if (const auto album = std::ranges::find(albums, id, &MediaAlbum::id); album != albums.end()) {
+            selectFilter(album->systemKey == "icons" ? MediaAssetFilter::Icons : MediaAssetFilter::Album, id);
+        }
+    });
+    connect(navigation, &SidebarNavigation::entryMenuRequested, this, [this](const int id, const QPoint &position) {
+        if (const auto album = std::ranges::find(albums, id, &MediaAlbum::id);
+            album != albums.end() && !album->isSystem) {
+            showAlbumMenu(id, album->name, position);
+        }
+    });
+    addFilterPanel(filters);
+    setFilterPanelAvailable(false);
+    addToolbarAction({"Medium hinzufügen", [this] { importMedia(); }, Icons::get(Icons::Add)});
+    addToolbarAction({"Kunstwerk hinzufügen", [this] { addArtwork(); }, Icons::get(Icons::Add)});
+    addToolbarAction({"Icon hinzufügen", [this] { importIcon(); }, Icons::get(Icons::Images)});
+    addToolbarAction({"Album erstellen", [this] { createAlbum(); }, Icons::get(Icons::Folder)});
     searchDelay = new QTimer(this);
     searchDelay->setSingleShot(true);
     searchDelay->setInterval(250);
@@ -309,19 +302,13 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
 
     auto *content = new QWidget(this);
     auto *mediaLayout = new QVBoxLayout(content);
-    const int outerInset = bodyProgressOnly ? gap : 0;
-    mediaLayout->setContentsMargins(outerInset, outerInset, 0, 0);
-    if (bodyProgressOnly) {
-        bodyProgressImport = new QPushButton(Icons::get(Icons::Add), "Bild oder Video hinzufügen", content);
-        mediaLayout->addWidget(bodyProgressImport, 0, Qt::AlignLeft);
-        connect(bodyProgressImport, &QPushButton::clicked, this, &GalleryView::importMedia);
-    }
+    mediaLayout->setContentsMargins(0, 0, 0, 0);
     notice = new QLabel(content);
     notice->setAlignment(Qt::AlignCenter);
     notice->setWordWrap(true);
     mediaLayout->addWidget(notice, 1);
 
-    grid = new CenteredCardGrid(content, !bodyProgressOnly);
+    grid = new CenteredCardGrid(content);
     const int slot = mediaPreviewSize + gap;
     grid->setGridSize(QSize(slot, slot + cardInfoHeight()));
     grid->setAccessibleName("Galerie-Medien");
@@ -339,7 +326,7 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     grid->setFrameShape(QFrame::NoFrame);
     grid->setStyleSheet(Theme::style(Theme::transparentListBackground));
     grid->viewport()->setAutoFillBackground(false);
-    content->setMinimumWidth(slot + outerInset + grid->verticalScrollBar()->sizeHint().width() + 1);
+    content->setMinimumWidth(slot + grid->verticalScrollBar()->sizeHint().width() + 1);
     grid->viewport()->setMouseTracking(true);
     grid->viewport()->installEventFilter(this);
     grid->installEventFilter(this);
@@ -380,9 +367,7 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
             refreshAssetFavorite(id);
         }
     });
-    if (navigation) {
-        refreshAlbums();
-    }
+    refreshAlbums();
     refreshFavoriteAvailability();
     resetMedia();
 }
@@ -397,7 +382,6 @@ void GalleryView::renderNavigation() {
     addFilter(MediaAssetFilter::All, "Alle Medien", Icons::Gallery);
     addFilter(MediaAssetFilter::Artworks, "Kunstwerke", Icons::Images);
     addFilter(MediaAssetFilter::DanceVideos, "Tänze", Icons::Dance);
-    addFilter(MediaAssetFilter::BodyProgress, "Körperentwicklung", Icons::Fitness);
     if (favoriteAvailable) addFilter(MediaAssetFilter::Favorites, "Favoriten", Icons::Favorite);
     addFilter(MediaAssetFilter::Unassigned, "Nicht zugeordnet", Icons::Octagon);
 
@@ -417,7 +401,7 @@ void GalleryView::renderNavigation() {
 void GalleryView::selectFilter(const MediaAssetFilter filter, const int albumId) {
     activeFilter = filter;
     activeAlbumId = albumId;
-    if (navigation) {
+    {
         const QSignalBlocker blocker(navigation);
         navigation->selectEntry(albumId ? albumId : filterEntryId(filter));
     }
@@ -439,7 +423,7 @@ void GalleryView::refreshFavoriteAvailability() {
             return;
         }
         favoriteAvailable = available;
-        if (navigation) renderNavigation();
+        renderNavigation();
         emit favoriteAvailabilityChanged(available);
         if (!available && activeFilter == MediaAssetFilter::Favorites) {
             selectFilter(MediaAssetFilter::All);
@@ -470,7 +454,6 @@ void GalleryView::refreshAlbums(const bool showIcons) {
 }
 
 void GalleryView::refreshCounts() {
-    if (!navigation) return;
     const int revision = ++countRevision;
     apiClient.getMediaAssetCounts(*this, [this, revision](MediaAssetCounts counts) {
         if (revision != countRevision) return;
@@ -514,7 +497,6 @@ void GalleryView::resetMedia() {
     favoriteRequests.clear();
     loading = false;
     nextPage = 0;
-    nextPageAt.clear();
     tiles->setHovered({});
     grid->clear();
     assets.clear();
@@ -539,8 +521,6 @@ void GalleryView::loadPage() {
                 return;
             }
             nextPage = page->next;
-            nextPageAt = activeFilter == MediaAssetFilter::BodyProgress && nextPage
-                ? page->assets.back().progressAt : QString();
             for (auto &asset : page->assets) {
                 auto *row = new QListWidgetItem(asset.displayName());
                 row->setToolTip(asset.displayName());
@@ -558,7 +538,7 @@ void GalleryView::loadPage() {
                 grid->show();
                 QTimer::singleShot(0, this, &GalleryView::loadNearEnd);
             }
-        }, title, artworkArtist->currentData().toInt(), nextPageAt);
+        }, title, artworkArtist->currentData().toInt());
 }
 
 void GalleryView::loadNearEnd() {
@@ -630,27 +610,6 @@ void GalleryView::importIcon() {
 }
 
 void GalleryView::importMedia() {
-    if (activeFilter == MediaAssetFilter::BodyProgress) {
-        if (importingBodyProgress) return;
-        const QString file = showMediaFileDialog(this, "Bild oder Video auswählen", MediaFileType::ImageOrVideo);
-        if (file.isEmpty()) return;
-        importingBodyProgress = true;
-        setCursor(Qt::BusyCursor);
-        if (bodyProgressImport) {
-            bodyProgressImport->setEnabled(false);
-            bodyProgressImport->setText("Medium wird importiert …");
-        }
-        apiClient.importMediaAsset(file, {.bodyProgress = true}, *this, [this](const bool saved) {
-            importingBodyProgress = false;
-            unsetCursor();
-            if (bodyProgressImport) {
-                bodyProgressImport->setEnabled(true);
-                bodyProgressImport->setText("Bild oder Video hinzufügen");
-            }
-            if (!saved) QMessageBox::warning(this, "Medium importieren", "Das Medium konnte nicht importiert werden.");
-        });
-        return;
-    }
     importAsset(false);
 }
 
@@ -839,20 +798,18 @@ void GalleryView::showMediaMenu(const QPoint &position) {
         .showFavorite = !icons && !fitness
     };
     if (!fitness) {
-        if (activeFilter != MediaAssetFilter::BodyProgress) {
-            if (icons) {
-                actions.extra.push_back({Icons::get(Icons::Edit), "Umbenennen", [this, asset] { renameIcon(asset); }});
-            } else {
-                actions.edit = [this, asset] { editMedia(asset); };
-            }
+        if (icons) {
+            actions.extra.push_back({Icons::get(Icons::Edit), "Umbenennen", [this, asset] { renameIcon(asset); }});
+        } else {
+            actions.edit = [this, asset] { editMedia(asset); };
+        }
+        actions.extra.push_back({
+            Icons::get(Icons::Edit), "Medientitel bearbeiten", [this, asset] { editMediaTitle(asset); }
+        });
+        if (asset.isArtwork()) {
             actions.extra.push_back({
-                Icons::get(Icons::Edit), "Medientitel bearbeiten", [this, asset] { editMediaTitle(asset); }
+                Icons::get(Icons::Edit), "Kunstwerk bearbeiten", [this, asset] { editArtwork(asset); }
             });
-            if (asset.isArtwork()) {
-                actions.extra.push_back({
-                    Icons::get(Icons::Edit), "Kunstwerk bearbeiten", [this, asset] { editArtwork(asset); }
-                });
-            }
         }
         actions.remove = [this, asset] {
             const QString question = (asset.isArtwork() ? QString("„%1“ samt Bild löschen?")

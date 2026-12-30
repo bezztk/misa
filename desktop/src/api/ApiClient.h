@@ -284,9 +284,6 @@ public:
     void getDanceDetails(int entityId, QObject &context, std::function<void(std::optional<DanceDetails>)> received);
     void updateDance(int entityId, const DanceFields &fields, QObject &context, std::function<void(bool)> finished);
     void getFitnessCatalog(QObject &context, std::function<void(std::optional<FitnessCatalog>)> received);
-    void getBodyMeasurements(QObject &context, std::function<void(std::optional<std::vector<BodyMeasurement>>)> received);
-    void saveBodyMeasurement(const BodyMeasurement &measurement, QObject &context, LoadFinished finished);
-    void deleteBodyMeasurement(int id, QObject &context, LoadFinished finished);
     void getFoods(const QString &query, QObject &context,
                   std::function<void(std::optional<std::vector<FoodSummary>>)> received);
     void getFoodDetails(int foodId, QObject &context,
@@ -331,7 +328,7 @@ public:
     void deleteBook(int id, LoadFinished finished);
     void getMediaAssets(MediaAssetFilter filter, int albumId, int before, QObject &context,
                         std::function<void(std::optional<MediaAssetPage>)> received,
-                        const QString &title = {}, int personId = 0, const QString &beforeAt = {});
+                        const QString &title = {}, int personId = 0);
     void getMediaAssetCounts(QObject &context, std::function<void(MediaAssetCounts)> received);
     void getArtwork(int id, QObject &context, std::function<void(std::optional<Artwork>)> received);
     void saveArtwork(int id, const Artwork &artwork, const QString &localFile,

@@ -7,7 +7,7 @@
 
 #include <vector>
 
-enum class MediaAssetFilter { All, Favorites, Unassigned, DanceVideos, BodyProgress, Album, Icons, Artworks };
+enum class MediaAssetFilter { All, Favorites, Unassigned, DanceVideos, Album, Icons, Artworks };
 
 struct MediaAsset {
     int id;
@@ -22,7 +22,6 @@ struct MediaAsset {
     QString artworkTitle;
     QString title;
     QString sourceUrl;
-    QString progressAt;
 
     bool isVideo() const { return mediaType == "video"; }
     bool isGif() const { return mimeType == "image/gif"; }
@@ -39,7 +38,6 @@ struct MediaAssetImport {
     int albumId = 0;
     bool favorite = false;
     bool icon = false;
-    bool bodyProgress = false;
 };
 
 struct MediaAssetPage {

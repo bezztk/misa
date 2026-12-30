@@ -1,4 +1,3 @@
-use chrono::NaiveDateTime;
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 
 use crate::models::entity::EntityType;
@@ -15,7 +14,6 @@ const SELECT_ASSET: &str =
     "SELECT media_assets.entity_id AS id, storage_key, media_type, album_id, filename, mime_type, size_bytes, width,
     height, duration_ms, captured_at, added_at, favorite.tag_id IS NOT NULL AS is_favorite,
     media_assets.title, media_assets.source_url,
-    COALESCE(captured_at, added_at AT TIME ZONE 'Europe/Berlin') AS progress_at,
     artworks.title AS artwork_title";
 
 const ASSET_FROM: &str =
@@ -30,19 +28,13 @@ const ASSET_FROM: &str =
 
 const IS_DANCE_VIDEO: &str = "EXISTS (SELECT 1 FROM dance_videos WHERE dance_videos.media_asset_id = media_assets.entity_id)";
 
-const IS_BODY_PROGRESS: &str = "EXISTS (SELECT 1 FROM fitness_body_media WHERE fitness_body_media.media_asset_id = media_assets.entity_id)";
-
-const PROGRESS_AT: &str = "COALESCE(captured_at, added_at AT TIME ZONE 'Europe/Berlin')";
-
 fn push_asset_filter(query: &mut QueryBuilder<Postgres>, filter: &AssetFilter) {
     match filter {
         AssetFilter::All => {
             query
                 .push("NOT EXISTS (SELECT 1 FROM media_albums WHERE id = media_assets.album_id AND is_system)")
                 .push(" AND NOT ")
-                .push(IS_DANCE_VIDEO)
-                .push(" AND NOT ")
-                .push(IS_BODY_PROGRESS);
+                .push(IS_DANCE_VIDEO);
         }
         AssetFilter::Favorites => {
             query
@@ -51,17 +43,10 @@ fn push_asset_filter(query: &mut QueryBuilder<Postgres>, filter: &AssetFilter) {
                 .push(")");
         }
         AssetFilter::Unassigned => {
-            query
-                .push("album_id IS NULL AND NOT ")
-                .push(IS_DANCE_VIDEO)
-                .push(" AND NOT ")
-                .push(IS_BODY_PROGRESS);
+            query.push("album_id IS NULL AND NOT ").push(IS_DANCE_VIDEO);
         }
         AssetFilter::DanceVideos => {
             query.push(IS_DANCE_VIDEO);
-        }
-        AssetFilter::BodyProgress => {
-            query.push(IS_BODY_PROGRESS);
         }
         AssetFilter::Album(id) => {
             query.push("album_id = ").push_bind(*id);
@@ -90,7 +75,6 @@ pub async fn counts(pool: &PgPool) -> Result<MediaAssetCounts, sqlx::Error> {
         ("favorites", AssetFilter::Favorites),
         ("unassigned", AssetFilter::Unassigned),
         ("dance_videos", AssetFilter::DanceVideos),
-        ("body_progress", AssetFilter::BodyProgress),
         ("artworks", AssetFilter::Artworks { person_id: None }),
     ]
     .into_iter()
@@ -123,13 +107,11 @@ pub async fn list(
     pool: &PgPool,
     filter: AssetFilter,
     before: Option<i32>,
-    before_at: Option<NaiveDateTime>,
     title: Option<&str>,
 ) -> Result<(Vec<MediaAsset>, Option<i32>), sqlx::Error> {
     let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
     query.push(ASSET_FROM).push(" WHERE ");
     let icons = matches!(filter, AssetFilter::Icons);
-    let body_progress = matches!(filter, AssetFilter::BodyProgress);
     push_asset_filter(&mut query, &filter);
     if let Some(title) = title {
         query
@@ -137,24 +119,10 @@ pub async fn list(
             .push_bind(title)
             .push(")) > 0");
     }
-    if body_progress {
-        if let Some((id, at)) = before.zip(before_at) {
-            query
-                .push(" AND (")
-                .push(PROGRESS_AT)
-                .push(", media_assets.entity_id) < (")
-                .push_bind(at)
-                .push(", ")
-                .push_bind(id)
-                .push(")");
-        }
-        query.push(" ORDER BY progress_at DESC, media_assets.entity_id DESC");
-    } else {
-        if let Some(id) = before {
-            query.push(" AND media_assets.entity_id < ").push_bind(id);
-        }
-        query.push(" ORDER BY media_assets.entity_id DESC");
+    if let Some(id) = before {
+        query.push(" AND media_assets.entity_id < ").push_bind(id);
     }
+    query.push(" ORDER BY media_assets.entity_id DESC");
     let page_size = if icons { ICON_PAGE_SIZE } else { PAGE_SIZE };
     query.push(" LIMIT ").push_bind(page_size as i64 + 1);
     let mut assets = query.build_query_as::<MediaAsset>().fetch_all(pool).await?;
@@ -225,14 +193,6 @@ pub async fn insert(
         write_favorite_tag(conn, entity_id, true).await?;
     }
     Ok((entity_id, storage_key))
-}
-
-pub async fn add_body_progress(conn: &mut PgConnection, id: i32) -> Result<(), sqlx::Error> {
-    sqlx::query("INSERT INTO fitness_body_media (media_asset_id) VALUES ($1)")
-        .bind(id)
-        .execute(conn)
-        .await?;
-    Ok(())
 }
 
 pub async fn user_album_exists(conn: &mut PgConnection, id: i32) -> Result<bool, sqlx::Error> {

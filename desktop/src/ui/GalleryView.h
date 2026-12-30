@@ -17,7 +17,6 @@ class GalleryTileDelegate;
 class QComboBox;
 class QLabel;
 class QModelIndex;
-class QPushButton;
 class QTimer;
 class QUrl;
 class SidebarNavigation;
@@ -26,7 +25,7 @@ class GalleryView final : public ViewTemplate {
     Q_OBJECT
 
 public:
-    explicit GalleryView(ApiClient &apiClient, QWidget *parent = nullptr, bool bodyProgressOnly = false);
+    explicit GalleryView(ApiClient &apiClient, QWidget *parent = nullptr);
 
 signals:
     void videoRequested(int assetId, const QString &title);
@@ -68,8 +67,7 @@ private:
     QPixmap thumbnail(const MediaAsset &asset);
 
     ApiClient &apiClient;
-    SidebarNavigation *navigation = nullptr;
-    QPushButton *bodyProgressImport = nullptr;
+    SidebarNavigation *navigation;
     QComboBox *artworkArtist;
     QTimer *searchDelay;
     CenteredCardGrid *grid;
@@ -90,8 +88,6 @@ private:
     int favoriteAvailabilityRevision = 0;
     int favoriteRequestRevision = 0;
     int nextPage = 0;
-    QString nextPageAt;
     bool loading = false;
-    bool importingBodyProgress = false;
     bool favoriteAvailable = false;
 };

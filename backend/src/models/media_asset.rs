@@ -12,7 +12,6 @@ pub const FITNESS_EXERCISES_ALBUM: &str = "fitness_exercises";
 
 pub enum UploadTarget {
     Gallery(Option<i32>),
-    BodyProgress,
     Icon,
     Product(i32),
     Artwork(ArtworkFields),
@@ -41,7 +40,6 @@ pub struct MediaAsset {
     pub duration_ms: Option<i64>,
     pub captured_at: Option<NaiveDateTime>,
     pub added_at: DateTime<Utc>,
-    pub progress_at: NaiveDateTime,
     pub is_favorite: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artwork_title: Option<String>,
@@ -100,7 +98,6 @@ pub struct MediaAssetFilterCounts {
     pub favorites: i64,
     pub unassigned: i64,
     pub dance_videos: i64,
-    pub body_progress: i64,
     pub artworks: i64,
 }
 
@@ -109,7 +106,6 @@ pub enum AssetFilter {
     Favorites,
     Unassigned,
     DanceVideos,
-    BodyProgress,
     Album(i32),
     Icons,
     Artworks { person_id: Option<i32> },

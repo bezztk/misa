@@ -26,9 +26,6 @@ public:
     explicit FitnessView(ApiClient &apiClient, QWidget *parent = nullptr);
     void openWorkoutPlan(int planId);
 
-signals:
-    void videoRequested(int assetId, const QString &title);
-
 private:
     struct TagGroup {
         QWidget *section = nullptr;

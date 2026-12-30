@@ -1,7 +1,6 @@
 #include "FitnessView.h"
 
 #include "../api/ApiClient.h"
-#include "BodyProgressView.h"
 #include "CatalogWidgets.h"
 #include "CoverCard.h"
 #include "DialogUtils.h"
@@ -206,15 +205,11 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent)
     pages->addWidget(catalogPage);
     workoutPlans = new WorkoutPlanView(apiClient, pages);
     pages->addWidget(workoutPlans);
-    auto *bodyProgress = new BodyProgressView(apiClient, pages);
-    pages->addWidget(bodyProgress);
     addContentWidget(pages);
     addViewSelector(*pages, {
         {"Übungskatalog", Icons::get(Icons::Fitness)},
         {"Trainingspläne", Icons::get(Icons::Checklist)},
-        {"Körperentwicklung", Icons::get(Icons::Fitness)},
     });
-    connect(bodyProgress, &BodyProgressView::videoRequested, this, &FitnessView::videoRequested);
     connect(workoutPlans, &WorkoutPlanView::exerciseRequested, this, &FitnessView::openExercise);
 
     bodyParts = new SidebarNavigation("Körperbereiche", this);

@@ -192,10 +192,7 @@ pub fn prepare(
         directory,
         filename,
         matches!(target, UploadTarget::Icon),
-        matches!(
-            target,
-            UploadTarget::Gallery(_) | UploadTarget::BodyProgress
-        ),
+        matches!(target, UploadTarget::Gallery(_)),
     )
 }
 
@@ -423,7 +420,7 @@ pub async fn publish(
                 }
                 album_id
             }
-            UploadTarget::Artwork(_) | UploadTarget::BodyProgress => None,
+            UploadTarget::Artwork(_) => None,
             UploadTarget::Icon => Some(repository::system_album_id(&mut *tx, ICONS_ALBUM).await?),
             UploadTarget::Product(_) => {
                 Some(repository::system_album_id(&mut *tx, PRODUCTS_ALBUM).await?)
@@ -431,9 +428,6 @@ pub async fn publish(
         };
         let (id, storage_key) = repository::insert(&mut *tx, &asset, album_id).await?;
         match target {
-            UploadTarget::BodyProgress => {
-                repository::add_body_progress(&mut tx, id).await?;
-            }
             UploadTarget::Product(product_id) => {
                 if !product_repository::set_image(&mut *tx, product_id, Some(id)).await? {
                     return Err(ApiError::NotFound);

@@ -189,8 +189,6 @@ add_executable(desktop
         src/ui/CatalogWidgets.h
         src/ui/FitnessView.cpp
         src/ui/FitnessView.h
-        src/ui/BodyProgressView.cpp
-        src/ui/BodyProgressView.h
         src/ui/NutritionView.cpp
         src/ui/NutritionView.h
         src/ui/RecipeDialog.cpp

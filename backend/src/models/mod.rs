@@ -1,5 +1,4 @@
 pub mod artwork;
-pub mod body_measurement;
 pub mod book;
 pub mod calendar_entry;
 pub mod comment;

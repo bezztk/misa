@@ -68,8 +68,7 @@ inline QListWidget *createCatalogSidebarList(QWidget *parent, const QString &nam
 
 class CenteredCardGrid final : public QListWidget {
 public:
-    explicit CenteredCardGrid(QWidget *parent, const bool centerCards = true)
-        : QListWidget(parent), centerCards(centerCards) {}
+    explicit CenteredCardGrid(QWidget *parent) : QListWidget(parent) {}
 
     void setVisibleCardCount(const int count) {
         visibleCardCount = count;
@@ -85,7 +84,7 @@ protected:
 private:
     void updateCardMargins() {
         const int cellWidth = gridSize().width();
-        if (!centerCards || cellWidth <= 0) return;
+        if (cellWidth <= 0) return;
 
         constexpr int maximumContentWidth = 1296;
         const int padding = Theme::metric("spaceLg");
@@ -114,7 +113,6 @@ private:
         if (currentMargins != margins) setViewportMargins(margins);
     }
 
-    const bool centerCards;
     int visibleCardCount = 0;
 };
 
