@@ -40,7 +40,8 @@ QString entityTypeLabel(const TagTypeOption &type) {
         {"calendar_entry", "Kalendereinträge"}, {"ideas", "Ideen"}, {"media", "Medien"},
         {"routine", "Routinen"}, {"goal", "Ziele"}, {"person", "Personen"}, {"track", "Musik"},
         {"journal_entry", "Tagebucheinträge"}, {"product", "Produkte"}, {"dance", "Tanz"},
-        {"fitness_exercise", "Fitnessübungen"}, {"workout_plan", "Trainingspläne"}, {"media_asset", "Galerie-Medien"}
+        {"fitness_exercise", "Fitnessübungen"}, {"workout_plan", "Trainingspläne"},
+        {"media_asset", "Galerie-Medien"}, {"source", "Quellen"}
     };
     return labels.value(type.name, type.name);
 }
@@ -368,7 +369,7 @@ void SettingsView::addTagChildren(const std::vector<const TagListItem *> &childr
 
 QPushButton *SettingsView::createTagButton(const TagListItem &tag, QWidget *parent) {
     QString label = QStringLiteral("#") + tag.name;
-    if (tag.entityTypeIds.empty() && !tag.isSystem) {
+    if (tag.entityTypeIds.empty()) {
         label += " (ohne Typzuordnung)";
     }
     const bool global = tag.isSystem || coversAllTypes(tag.entityTypeIds, catalog.entityTypes);
@@ -378,9 +379,12 @@ QPushButton *SettingsView::createTagButton(const TagListItem &tag, QWidget *pare
         button->setIcon(button->style()->standardIcon(QStyle::SP_ArrowRight));
     }
     if (tag.isSystem) {
-        const auto description = QStringLiteral("Schreibgeschütztes System-Tag");
+        const auto description = QStringLiteral("System-Tag mit einstellbaren Entitätstypen");
         button->setToolTip(description);
         button->setAccessibleDescription(description);
+        auto *editTypes = new QAction(Icons::get(Icons::Edit), "Entitätstypen bearbeiten", button);
+        button->addAction(editTypes);
+        connect(editTypes, &QAction::triggered, this, [this, tag] { editSystemTagTypes(tag); });
         return button;
     }
 
@@ -556,6 +560,31 @@ void SettingsView::editTag(TagListItem tag) {
     status->show();
     apiClient.saveTag(tag, *this, [this](const bool saved) {
         finishSave(saved, "Tag konnte nicht gespeichert werden.");
+    });
+}
+
+void SettingsView::editSystemTagTypes(TagListItem tag) {
+    QDialog dialog(this);
+    dialog.setWindowTitle(QStringLiteral("Entitätstypen für #%1").arg(tag.name));
+    auto *layout = new QVBoxLayout(&dialog);
+    const auto typeChecks = createTypeChecks(dialog, catalog.entityTypes, tag.entityTypeIds);
+    typeChecks.area->setAccessibleName("Entitätstypen");
+    layout->addWidget(typeChecks.area);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Save)->setText("Speichern");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    prepareFormDialog(dialog, *buttons);
+    if (execDialog(dialog) != QDialog::Accepted) {
+        return;
+    }
+
+    setCatalogEnabled(false);
+    status->setText("Entitätstypen werden gespeichert …");
+    status->show();
+    apiClient.setSystemTagTypes(tag.id, typeChecks.selectedIds(), *this, [this](const bool saved) {
+        finishSave(saved, "Entitätstypen konnten nicht gespeichert werden.");
     });
 }
 

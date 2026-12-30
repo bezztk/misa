@@ -85,6 +85,11 @@ pub struct ChangeEntityTagsRequest {
 }
 
 #[derive(Deserialize)]
+pub struct SystemTagTypesRequest {
+    pub entity_type_ids: Vec<i32>,
+}
+
+#[derive(Deserialize)]
 pub struct SaveTagRequest {
     pub name: String,
     pub parent_id: Option<i32>,

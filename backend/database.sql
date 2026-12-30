@@ -20,7 +20,8 @@ VALUES (1, 'domain_node'),
        (18, 'dance'),
        (19, 'fitness_exercise'),
        (20, 'workout_plan'),
-       (29, 'media_asset');
+       (29, 'media_asset'),
+       (30, 'source');
 
 CREATE TABLE importance_levels
 (
@@ -1624,19 +1625,13 @@ ALTER TABLE routines
         CHECK ((system_routine_type_key IS NOT DISTINCT FROM 'workout') = (workout_plan_id IS NOT NULL));
 
 --region Sources
-CREATE TABLE source_categories
-(
-    id   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name text NOT NULL
-);
-
 CREATE TABLE sources
 (
     id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    entity_id   INT NOT NULL UNIQUE REFERENCES entities (id) ON DELETE CASCADE,
     title       text,
     url         text,
     file_path   text,
-    category_id INT REFERENCES source_categories (id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     favicon     bytea,
     CONSTRAINT sources_location_check CHECK ((url IS NULL) <> (file_path IS NULL))

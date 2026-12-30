@@ -43,13 +43,19 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
                 ARRAY(
                     SELECT tag.name FROM entity_tags AS assignment
                     JOIN tags AS tag ON tag.id = assignment.tag_id
-                    WHERE assignment.entity_id = tracks.entity_id
+                    WHERE assignment.entity_id = tracks.entity_id AND (
+                        tag.system_key IS NULL OR EXISTS (
+                            SELECT 1 FROM tag_entity_types AS allowed
+                            WHERE allowed.tag_id = tag.id AND allowed.entity_type_id = $1
+                        )
+                    )
                     ORDER BY lower(tag.name), tag.name, tag.id
                 ) AS tags
          FROM tracks LEFT JOIN music_channels ON music_channels.id = tracks.channel_id
          LEFT JOIN track_variants ON track_variants.id = tracks.variant_id
          ORDER BY tracks.title, tracks.entity_id",
     )
+    .bind(EntityType::Track as i32)
     .fetch_all(pool)
     .await
 }

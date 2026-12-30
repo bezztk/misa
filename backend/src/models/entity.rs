@@ -41,6 +41,7 @@ pub enum EntityType {
     FitnessExercise = 19,
     WorkoutPlan = 20,
     MediaAsset = 29,
+    Source = 30,
 }
 
 #[repr(i32)]

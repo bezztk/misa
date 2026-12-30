@@ -384,7 +384,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         menu.addAction("URL-Quelle", this, &NavigationSidebar::createUrlSourceRequested);
         menu.addAction("Dokumentquelle", this, &NavigationSidebar::createDocumentSourceRequested);
         menu.addSeparator();
-        menu.addAction("Kategorien verwalten", this, &NavigationSidebar::manageSourceCategoriesRequested);
         menu.exec(position);
     };
     const auto showFitnessMenu = [this](const QPoint &position) {

@@ -39,10 +39,12 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <optional>
 
 namespace {
 constexpr int navigationTabHeight = 44;
+constexpr int mediaAssetEntityTypeId = 29;
 constexpr int mediaPreviewSize = 240;
 constexpr QSize galleryIconPreview{128, 128};
 constexpr int maxThumbnailRequests = 8;
@@ -296,7 +298,8 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     artworks = addFilterButton(*navigationLayout, "Kunstwerke", MediaAssetFilter::Artworks);
     addFilterButton(*navigationLayout, "Tänze", MediaAssetFilter::DanceVideos);
     auto *bodyProgress = addFilterButton(*navigationLayout, "Körperentwicklung", MediaAssetFilter::BodyProgress);
-    addFilterButton(*navigationLayout, "Favoriten", MediaAssetFilter::Favorites);
+    favoritesFilter = addFilterButton(*navigationLayout, "Favoriten", MediaAssetFilter::Favorites);
+    favoritesFilter->hide();
     addFilterButton(*navigationLayout, "Nicht zugeordnet", MediaAssetFilter::Unassigned);
 
     const auto addAlbumGroup = [navigationContent, navigationLayout, gap] {
@@ -408,7 +411,9 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     connect(scroll, &QScrollBar::rangeChanged, this, [this] { loadNearEnd(); });
 
     connect(&apiClient, &ApiClient::mediaAssetsChanged, this, &GalleryView::resetMedia);
+    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, &GalleryView::refreshFavoriteAvailability);
     if (!bodyProgressOnly) refreshAlbums();
+    refreshFavoriteAvailability();
     resetMedia();
 }
 
@@ -441,6 +446,29 @@ void GalleryView::selectFilter(QPushButton &button, const MediaAssetFilter filte
     artworkArtist->setVisible(filter == MediaAssetFilter::Artworks);
     if (filter == MediaAssetFilter::Artworks) loadArtworkArtists();
     resetMedia();
+}
+
+void GalleryView::refreshFavoriteAvailability() {
+    const int revision = ++favoriteAvailabilityRevision;
+    apiClient.getTagCatalog(*this, [this, revision](std::optional<TagCatalog> catalog) {
+        if (revision != favoriteAvailabilityRevision || !catalog) {
+            return;
+        }
+        const auto favorite = std::ranges::find(catalog->tags, QStringLiteral("favorite"), &TagListItem::systemKey);
+        const bool available = favorite != catalog->tags.end()
+            && std::ranges::contains(favorite->entityTypeIds, mediaAssetEntityTypeId);
+        if (available == favoriteAvailable) {
+            return;
+        }
+        favoriteAvailable = available;
+        favoritesFilter->setVisible(available);
+        emit favoriteAvailabilityChanged(available);
+        if (!available && activeFilter == MediaAssetFilter::Favorites) {
+            selectFilter(*allMedia, MediaAssetFilter::All);
+        } else {
+            resetMedia();
+        }
+    });
 }
 
 void GalleryView::refreshAlbums(const bool showIcons) {
@@ -665,6 +693,10 @@ void GalleryView::importAsset(const bool icon) {
 
     auto *favorite = new QCheckBox("Favorit", &dialog);
     form->addRow(favorite);
+    form->setRowVisible(favorite, favoriteAvailable);
+    connect(this, &GalleryView::favoriteAvailabilityChanged, &dialog, [form, favorite](const bool available) {
+        form->setRowVisible(favorite, available);
+    });
     auto *status = new QLabel(&dialog);
     status->setWordWrap(true);
     status->hide();
@@ -704,7 +736,7 @@ void GalleryView::importAsset(const bool icon) {
             .title = title->text().trimmed(),
             .sourceUrl = source->text().trimmed(),
             .albumId = album ? album->currentData().toInt() : 0,
-            .favorite = favorite->isChecked(),
+            .favorite = favoriteAvailable && favorite->isChecked(),
             .icon = icon,
         }, dialog, [&](const bool saved) {
             dialog.importing = false;
@@ -803,7 +835,7 @@ void GalleryView::showMediaMenu(const QPoint &position) {
     const MediaAsset asset = assets[index.row()];
 
     QMenu menu(this);
-    if (!isFitnessAlbum() && activeFilter != MediaAssetFilter::Icons) {
+    if (favoriteAvailable && !isFitnessAlbum() && activeFilter != MediaAssetFilter::Icons) {
         menu.addAction(Icons::get(Icons::Like), asset.favorite ? "Favorit entfernen" : "Favorit", this, [this, asset] {
             const bool favorite = !asset.favorite;
             apiClient.setMediaAssetFavorite(asset.id, favorite, *this, [this, id = asset.id, favorite](const bool saved) {

@@ -92,6 +92,7 @@ signals:
     void mediaImportFailed(int requestId, const QString &message);
     void musicChanged();
     void entityTagsChanged(int entityId);
+    void systemTagTypesChanged();
     void mediaSeasonsReceived(int requestId, const std::vector<MediaSeason> &seasons);
     void mediaEpisodesReceived(int requestId, const std::vector<MediaEpisode> &episodes);
     void mediaSeriesProgressReceived(int requestId, const MediaSeriesProgress &progress);
@@ -150,8 +151,6 @@ signals:
     void rssEntryUpdated();
     void sourcesReceived(const std::vector<Source> &sources);
     void sourcesChanged();
-    void sourceCategoriesReceived(const std::vector<SourceCategory> &categories);
-    void sourceCategoriesChanged();
     void textEntriesReceived(const std::vector<TextEntry> &entries,
                                  const std::vector<TextCategory> &categories);
     void textEntriesChanged();
@@ -198,6 +197,7 @@ public:
     void changeEntityTags(int entityId, const std::vector<int> &added, const std::vector<int> &removed,
                           QObject &context, LoadFinished finished);
     void saveTag(const TagListItem &tag, QObject &context, LoadFinished finished);
+    void setSystemTagTypes(int id, const std::vector<int> &entityTypeIds, QObject &context, LoadFinished finished);
     void saveTagGroup(const TagGroupListItem &group, QObject &context, LoadFinished finished);
     void deleteTag(int id, QObject &context, LoadFinished finished);
     void deleteTagGroup(int id, QObject &context, LoadFinished finished);
@@ -259,13 +259,10 @@ public:
     void updateRssEntryRead(int id, bool isRead);
     void updateRssEntryBookmark(int id, bool isBookmarked);
     void getSources();
-    void createSource(const QString &url, const QString &title, std::optional<int> categoryId);
-    bool createDocumentSource(const QString &file, const QString &title, std::optional<int> categoryId);
-    void updateSource(int id, const QString &title, std::optional<int> categoryId);
+    void createSource(const QString &url, const QString &title);
+    bool createDocumentSource(const QString &file, const QString &title);
+    void updateSource(int id, const QString &title);
     void deleteSource(const Source &source);
-    void getSourceCategories();
-    void saveSourceCategory(int id, const QString &name);
-    void deleteSourceCategory(int id);
     void getTextEntries(std::function<void(const std::vector<TextEntry> &)> received = {});
     void getChapterTextEntries(int bookId, int chapterIndex, QObject &context,
                                std::function<void(QList<TextEntry>)> received);
@@ -451,7 +448,6 @@ private:
     static constexpr auto PATH_RSS_FEEDS = "/rss/feeds";
     static constexpr auto PATH_RSS_ENTRIES = "/rss/entries";
     static constexpr auto PATH_SOURCES = "/sources";
-    static constexpr auto PATH_SOURCE_CATEGORIES = "/source-categories";
     static constexpr auto PATH_TEXT_ENTRIES = "/text-entries";
     static constexpr auto PATH_TEXT_CATEGORIES = "/text-categories";
     static constexpr auto PATH_JOURNAL = "/journal";

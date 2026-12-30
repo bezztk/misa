@@ -477,6 +477,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     connect(classificationFilter, &QPushButton::toggled, this, [this] { renderTracks(); });
 
     connect(&apiClient, &ApiClient::musicChanged, this, &MusicView::refresh);
+    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, &MusicView::refresh);
     connect(&apiClient, &ApiClient::entityTagsChanged, this, [this](const int entityId) {
         if (tracks.contains(entityId)) {
             refresh();

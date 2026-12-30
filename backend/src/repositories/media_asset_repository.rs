@@ -5,7 +5,7 @@ use crate::models::entity::EntityType;
 use crate::models::media_asset::{
     AssetFilter, FITNESS_EXERCISES_ALBUM, ICONS_ALBUM, MediaAlbum, MediaAsset, NewMediaAsset,
 };
-use crate::repositories::entity_repository;
+use crate::repositories::{entity_repository, tag_repository};
 
 const PAGE_SIZE: usize = 96;
 const ICON_PAGE_SIZE: usize = 16;
@@ -18,7 +18,12 @@ const SELECT_ASSET: &str =
     artworks.title AS artwork_title
     FROM media_assets LEFT JOIN artworks ON artworks.media_asset_id = media_assets.id
     LEFT JOIN entity_tags favorite ON favorite.entity_id = media_assets.entity_id
-        AND favorite.tag_id = (SELECT id FROM tags WHERE system_key = 'favorite') WHERE ";
+        AND favorite.tag_id = (
+            SELECT tag.id FROM tags AS tag
+            JOIN tag_entity_types AS allowed ON allowed.tag_id = tag.id
+            JOIN entities AS entity ON entity.type_id = allowed.entity_type_id
+            WHERE tag.system_key = 'favorite' AND entity.id = media_assets.entity_id
+        ) WHERE ";
 
 const IS_DANCE_VIDEO: &str =
     "EXISTS (SELECT 1 FROM dance_videos WHERE dance_videos.media_asset_id = media_assets.id)";
@@ -140,6 +145,9 @@ pub async fn insert(
     asset: &NewMediaAsset,
     album_id: Option<i32>,
 ) -> Result<i32, sqlx::Error> {
+    if asset.metadata.is_favorite {
+        tag_repository::lock_tag_reads(conn).await?;
+    }
     let entity_id = entity_repository::create_entity(conn, EntityType::MediaAsset).await?;
     let id = sqlx::query_scalar(
         "INSERT INTO media_assets (entity_id, media_type, filename, mime_type, size_bytes, width, height,
@@ -256,6 +264,7 @@ pub async fn set_title(pool: &PgPool, id: i32, title: Option<&str>) -> Result<bo
 
 pub async fn set_favorite(pool: &PgPool, id: i32, favorite: bool) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
+    tag_repository::lock_tag_reads(&mut transaction).await?;
     let entity_id = sqlx::query_scalar(
         "SELECT asset.entity_id FROM media_assets asset JOIN entities entity ON entity.id = asset.entity_id
          WHERE asset.id = $1 AND NOT EXISTS (
@@ -269,19 +278,28 @@ pub async fn set_favorite(pool: &PgPool, id: i32, favorite: bool) -> Result<bool
     let Some(entity_id) = entity_id else {
         return Ok(false);
     };
-    write_favorite_tag(&mut transaction, entity_id, favorite).await?;
+    let saved = write_favorite_tag(&mut transaction, entity_id, favorite).await?;
     transaction.commit().await?;
-    Ok(true)
+    Ok(saved)
 }
 
 async fn write_favorite_tag(
     conn: &mut PgConnection,
     entity_id: i32,
     favorite: bool,
-) -> Result<(), sqlx::Error> {
-    let tag_id: i32 = sqlx::query_scalar("SELECT id FROM tags WHERE system_key = 'favorite'")
-        .fetch_one(&mut *conn)
-        .await?;
+) -> Result<bool, sqlx::Error> {
+    let tag_id: Option<i32> = sqlx::query_scalar(
+        "SELECT tag.id FROM tags AS tag
+         JOIN tag_entity_types AS allowed ON allowed.tag_id = tag.id
+         JOIN entities AS entity ON entity.type_id = allowed.entity_type_id
+         WHERE tag.system_key = 'favorite' AND entity.id = $1",
+    )
+    .bind(entity_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(tag_id) = tag_id else {
+        return Ok(false);
+    };
     let statement = if favorite {
         "INSERT INTO entity_tags (entity_id, tag_id) VALUES ($1, $2)
          ON CONFLICT (entity_id, tag_id) DO NOTHING"
@@ -293,7 +311,7 @@ async fn write_favorite_tag(
         .bind(tag_id)
         .execute(conn)
         .await?;
-    Ok(())
+    Ok(true)
 }
 
 pub async fn assign(pool: &PgPool, ids: &[i32], album_id: Option<i32>) -> Result<u64, sqlx::Error> {

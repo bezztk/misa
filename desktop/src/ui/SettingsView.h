@@ -38,6 +38,7 @@ private:
     void addChildTagAction(QPushButton &button, TagParent parent);
     void addDeleteAction(QPushButton &button, TagParent entry, const QString &name);
     void editTag(TagListItem tag);
+    void editSystemTagTypes(TagListItem tag);
     void editTagGroup(TagGroupListItem group);
 
     ApiClient &apiClient;

@@ -7,31 +7,26 @@
 #include <QWidget>
 
 class ApiClient;
-class QComboBox;
 class QLineEdit;
+class QListWidget;
 class QPoint;
-class QTreeWidget;
 
 class SourceView final : public QWidget {
 public:
     explicit SourceView(ApiClient &apiClient, QWidget *parent = nullptr);
     void openCreateUrlDialog();
     void openCreateDocumentDialog();
-    void openCategoriesDialog();
 
 private:
     void showSourceDialog(const Source &source, const QString &importFile = {});
-    void rebuildCategoryFilter();
-    void rebuildGroups();
-    void applyFilters();
+    void rebuildList();
+    void applySearch();
     void showContextMenu(const QPoint &position);
 
     ApiClient &apiClient;
     QLineEdit *search;
-    QComboBox *categoryFilter;
-    QTreeWidget *sourceTree;
+    QListWidget *sourceList;
     std::vector<Source> sources;
-    std::vector<SourceCategory> categories;
 };
 
 #endif // DESKTOP_SOURCEVIEW_H

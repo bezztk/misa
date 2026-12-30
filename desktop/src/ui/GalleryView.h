@@ -33,6 +33,7 @@ public:
 
 signals:
     void videoRequested(int assetId, const QString &title);
+    void favoriteAvailabilityChanged(bool available);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -44,6 +45,7 @@ private:
                                  int albumId = 0, bool editableAlbum = false);
     void selectFilter(QPushButton &button, MediaAssetFilter filter, int albumId = 0);
     void refreshAlbums(bool showIcons = false);
+    void refreshFavoriteAvailability();
     void editAlbum(int id, const QString &name);
     void showAlbumMenu(int id, const QString &name, const QPoint &position);
     void resetMedia();
@@ -68,6 +70,7 @@ private:
     QButtonGroup *filterButtons;
     QPushButton *allMedia;
     QPushButton *artworks;
+    QPushButton *favoritesFilter;
     QPushButton *bodyProgressImport = nullptr;
     QLineEdit *search;
     QComboBox *artworkArtist;
@@ -86,8 +89,10 @@ private:
     int fitnessAlbumId = 0;
     int mediaRevision = 0;
     int albumRevision = 0;
+    int favoriteAvailabilityRevision = 0;
     int nextPage = 0;
     QString nextPageAt;
     bool loading = false;
     bool importingBodyProgress = false;
+    bool favoriteAvailable = false;
 };

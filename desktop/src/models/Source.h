@@ -5,15 +5,16 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
-#include <optional>
 
 struct Source {
     int id = 0;
+    int entityId = 0;
     QString title;
     QString url;
     QString filePath;
-    std::optional<int> categoryId;
+    QStringList tags;
     QByteArray favicon;
 
     static QString documentFile(const QString &relativePath) {
@@ -24,11 +25,6 @@ struct Source {
     QUrl targetUrl() const {
         return filePath.isEmpty() ? QUrl(url) : QUrl::fromLocalFile(documentFile(filePath));
     }
-};
-
-struct SourceCategory {
-    int id;
-    QString name;
 };
 
 #endif // DESKTOP_SOURCE_H

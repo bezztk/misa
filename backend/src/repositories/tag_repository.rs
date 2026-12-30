@@ -134,9 +134,7 @@ pub async fn change_entity_tags(
 
     let mut transaction = pool.begin().await?;
     // Keep the catalog stable while validating changes to this entity.
-    sqlx::query("LOCK TABLE tags IN SHARE MODE")
-        .execute(&mut *transaction)
-        .await?;
+    lock_tag_reads(&mut transaction).await?;
     let entity_type_id =
         sqlx::query_scalar("SELECT type_id FROM entities WHERE id = $1 FOR NO KEY UPDATE")
             .bind(entity_id)
@@ -254,6 +252,31 @@ pub async fn save(
     }
     transaction.commit().await?;
     Ok(tag_id)
+}
+
+pub async fn set_system_tag_types(
+    pool: &PgPool,
+    tag_id: i32,
+    type_ids: &[i32],
+) -> Result<(), SaveTagError> {
+    let mut transaction = pool.begin().await?;
+    lock_tag_writes(&mut transaction).await?;
+    let is_system: bool =
+        sqlx::query_scalar("SELECT system_key IS NOT NULL FROM tags WHERE id = $1")
+            .bind(tag_id)
+            .fetch_optional(&mut *transaction)
+            .await?
+            .ok_or(SaveTagError::NotFound)?;
+    if !is_system {
+        return Err(SaveTagError::InvalidAssignment);
+    }
+    sqlx::query("DELETE FROM tag_entity_types WHERE tag_id = $1")
+        .bind(tag_id)
+        .execute(&mut *transaction)
+        .await?;
+    insert_entity_types(&mut transaction, tag_id, type_ids).await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 async fn validate_parent(
@@ -396,6 +419,13 @@ pub async fn delete_group(pool: &PgPool, id: i32) -> Result<(), SaveTagError> {
         .execute(&mut *transaction)
         .await?;
     transaction.commit().await?;
+    Ok(())
+}
+
+pub async fn lock_tag_reads(connection: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("LOCK TABLE tags IN SHARE MODE")
+        .execute(connection)
+        .await?;
     Ok(())
 }
 

@@ -200,14 +200,6 @@ pub fn create_router(pool: PgPool) -> Router {
             patch(source_handler::update_source).delete(source_handler::delete_source),
         )
         .route(
-            "/source-categories",
-            get(source_handler::get_categories).post(source_handler::create_category),
-        )
-        .route(
-            "/source-categories/{id}",
-            put(source_handler::update_category).delete(source_handler::delete_category),
-        )
-        .route(
             "/product-categories",
             get(product_handler::list_categories).post(product_handler::create_category),
         )
@@ -519,6 +511,10 @@ pub fn create_router(pool: PgPool) -> Router {
         .route(
             "/tags/{id}",
             put(tag_handler::update).delete(tag_handler::delete),
+        )
+        .route(
+            "/tags/{id}/entity-types",
+            put(tag_handler::set_system_tag_types),
         )
         .route("/tag-groups", post(tag_handler::create_group))
         .route(

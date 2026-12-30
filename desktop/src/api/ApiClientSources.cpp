@@ -9,6 +9,8 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 
+#include <utility>
+
 static bool removeDocumentFile(const QString &file) {
     if (QFile::exists(file) && !QFile::remove(file)) {
         return false;
@@ -21,13 +23,17 @@ static std::vector<Source> parseSources(const QJsonArray &items) {
     std::vector<Source> sources;
     for (const QJsonValue &value : items) {
         const QJsonObject source = value.toObject();
-        const QJsonValue categoryId = source["category_id"];
+        QStringList tags;
+        for (const auto &tag : source["tags"].toArray()) {
+            tags.append(tag.toString());
+        }
         sources.push_back({
             .id = source["id"].toInt(),
+            .entityId = source["entity_id"].toInt(),
             .title = source["title"].toString(),
             .url = source["url"].toString(),
             .filePath = source["file_path"].toString(),
-            .categoryId = categoryId.isDouble() ? std::optional{categoryId.toInt()} : std::nullopt,
+            .tags = std::move(tags),
             .favicon = ApiJson::toBytes(source["favicon"])
         });
     }
@@ -36,11 +42,6 @@ static std::vector<Source> parseSources(const QJsonArray &items) {
 
 static QString nodeSourcesPath(const int nodeId) {
     return QString("/domain-nodes/%1/sources").arg(nodeId);
-}
-
-static QJsonObject sourceDetails(const QString &title, const std::optional<int> categoryId) {
-    return {{"title", title},
-            {"category_id", categoryId ? QJsonValue(*categoryId) : QJsonValue(QJsonValue::Null)}};
 }
 
 void ApiClient::getSources() {
@@ -86,14 +87,12 @@ void ApiClient::changeNodeSource(
     });
 }
 
-void ApiClient::createSource(const QString &url, const QString &title, const std::optional<int> categoryId) {
-    auto body = sourceDetails(title, categoryId);
-    body["url"] = url;
+void ApiClient::createSource(const QString &url, const QString &title) {
+    const QJsonObject body{{"title", title}, {"url", url}};
     sendChange(PATH_SOURCES, "POST", body, &ApiClient::sourcesChanged);
 }
 
-bool ApiClient::createDocumentSource(const QString &file, const QString &title,
-                                     const std::optional<int> categoryId) {
+bool ApiClient::createDocumentSource(const QString &file, const QString &title) {
     const auto directoryId = createImportDirectory(QDir(Source::documentFile("sources")));
     if (!directoryId) {
         return false;
@@ -106,8 +105,7 @@ bool ApiClient::createDocumentSource(const QString &file, const QString &title,
         return false;
     }
 
-    auto body = sourceDetails(title, categoryId);
-    body["file_path"] = relativePath;
+    const QJsonObject body{{"title", title}, {"file_path", relativePath}};
     sendChange(QString(PATH_SOURCES) + "/documents", "POST", body, &ApiClient::sourcesChanged,
         [destination](const bool success) {
             if (!success) {
@@ -117,46 +115,11 @@ bool ApiClient::createDocumentSource(const QString &file, const QString &title,
     return true;
 }
 
-void ApiClient::updateSource(const int id, const QString &title, const std::optional<int> categoryId) {
+void ApiClient::updateSource(const int id, const QString &title) {
     sendChange(
         QString("%1/%2").arg(PATH_SOURCES).arg(id), "PATCH",
-        sourceDetails(title, categoryId), &ApiClient::sourcesChanged
+        {{"title", title}}, &ApiClient::sourcesChanged
     );
-}
-
-void ApiClient::getSourceCategories() {
-    auto *reply = manager.get(QNetworkRequest(buildUrl(PATH_SOURCE_CATEGORIES)));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        QJsonDocument response;
-        if (readJson(reply, "Quellenkategorien laden", response) && response.isArray()) {
-            std::vector<SourceCategory> categories;
-            for (const auto &value : response.array()) {
-                const auto category = value.toObject();
-                categories.push_back({category["id"].toInt(), category["name"].toString()});
-            }
-            emit sourceCategoriesReceived(categories);
-        }
-        reply->deleteLater();
-    });
-}
-
-void ApiClient::saveSourceCategory(const int id, const QString &name) {
-    const QJsonObject body{{"name", name}};
-    if (id == 0) {
-        sendChange(PATH_SOURCE_CATEGORIES, "POST", body, &ApiClient::sourceCategoriesChanged);
-    } else {
-        sendChange(QString("%1/%2").arg(PATH_SOURCE_CATEGORIES).arg(id), "PUT",
-                   body, &ApiClient::sourceCategoriesChanged);
-    }
-}
-
-void ApiClient::deleteSourceCategory(const int id) {
-    sendChange(QString("%1/%2").arg(PATH_SOURCE_CATEGORIES).arg(id), "DELETE", {},
-               &ApiClient::sourceCategoriesChanged, [this](const bool success) {
-                   if (success) {
-                       emit sourcesChanged();
-                   }
-               });
 }
 
 void ApiClient::deleteSource(const Source &source) {

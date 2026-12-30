@@ -5,8 +5,8 @@ use sqlx::PgPool;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::source::{
-    CreateDocumentSourceRequest, CreateSourceRequest, CreateSourceResponse, SaveSourceCategory,
-    Source, SourceCategory, UpdateSourceRequest,
+    CreateDocumentSourceRequest, CreateSourceRequest, CreateSourceResponse, Source,
+    UpdateSourceRequest,
 };
 use crate::repositories::source_repository;
 use crate::services::favicon_service;
@@ -53,14 +53,8 @@ pub async fn create_source(
     let parsed_url = parse_http_url(url).ok_or(ApiError::BadRequest)?;
 
     let favicon = favicon_service::fetch_favicon(parsed_url).await;
-    let id = source_repository::create_source(
-        &pool,
-        title,
-        url,
-        payload.category_id,
-        favicon.as_deref(),
-    )
-    .await?;
+    let id =
+        source_repository::create_source(&pool, title, Some(url), None, favicon.as_deref()).await?;
     Ok((StatusCode::CREATED, Json(CreateSourceResponse { id })))
 }
 
@@ -86,13 +80,8 @@ pub async fn create_document_source(
         return Err(ApiError::BadRequest);
     }
 
-    let id = source_repository::create_document_source(
-        &pool,
-        title,
-        &payload.file_path,
-        payload.category_id,
-    )
-    .await?;
+    let id = source_repository::create_source(&pool, title, None, Some(&payload.file_path), None)
+        .await?;
     Ok((StatusCode::CREATED, Json(CreateSourceResponse { id })))
 }
 
@@ -115,48 +104,7 @@ pub async fn update_source(
     if title.is_empty() {
         return Err(ApiError::BadRequest);
     }
-    if !source_repository::update_source(&pool, id, title, payload.category_id).await? {
-        return Err(ApiError::NotFound);
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn get_categories(State(pool): State<PgPool>) -> ApiResult<Json<Vec<SourceCategory>>> {
-    Ok(Json(source_repository::get_categories(&pool).await?))
-}
-
-pub async fn create_category(
-    State(pool): State<PgPool>,
-    Json(category): Json<SaveSourceCategory>,
-) -> ApiResult<StatusCode> {
-    let name = category.name.trim();
-    if name.is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-    source_repository::create_category(&pool, name).await?;
-    Ok(StatusCode::CREATED)
-}
-
-pub async fn update_category(
-    State(pool): State<PgPool>,
-    Path(id): Path<i32>,
-    Json(category): Json<SaveSourceCategory>,
-) -> ApiResult<StatusCode> {
-    let name = category.name.trim();
-    if name.is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-    if !source_repository::update_category(&pool, id, name).await? {
-        return Err(ApiError::NotFound);
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn delete_category(
-    State(pool): State<PgPool>,
-    Path(id): Path<i32>,
-) -> ApiResult<StatusCode> {
-    if !source_repository::delete_category(&pool, id).await? {
+    if !source_repository::update_source(&pool, id, title).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

@@ -136,6 +136,20 @@ void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished f
     changeTagCatalogEntry("/tags", tag.id, tag.id ? "PUT" : "POST", body, context, std::move(finished));
 }
 
+void ApiClient::setSystemTagTypes(const int id, const std::vector<int> &entityTypeIds,
+                                  QObject &context, LoadFinished finished) {
+    const QJsonObject body{{"entity_type_ids", idsJson(entityTypeIds)}};
+    changeTagCatalogEntry(QStringLiteral("/tags/%1/entity-types").arg(id), 0, "PUT", body, *this,
+                          [this, receiver = QPointer(&context), finished = std::move(finished)](const bool saved) {
+        if (saved) {
+            emit systemTagTypesChanged();
+        }
+        if (receiver) {
+            finished(saved);
+        }
+    });
+}
+
 void ApiClient::saveTagGroup(const TagGroupListItem &group, QObject &context, LoadFinished finished) {
     const QJsonObject body{
         {"name", group.name},
