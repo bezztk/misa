@@ -7,6 +7,7 @@
 #include "EntityContextMenu.h"
 #include "GenreChipStyle.h"
 #include "ListUi.h"
+#include "MediaImages.h"
 #include "Theme.h"
 #include "TrackInformationDialog.h"
 #include "TrackResearchUi.h"
@@ -24,10 +25,12 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMediaMetaData>
 #include <QMessageBox>
 #include <QNetworkReply>
 #include <QPainter>
@@ -50,6 +53,35 @@
 
 #include <algorithm>
 #include <utility>
+
+class MusicView::LibraryContent final : public QWidget {
+public:
+    using QWidget::QWidget;
+
+    void setCover(const QPixmap &pixmap) {
+        if (cover.cacheKey() == pixmap.cacheKey()) return;
+        cover = pixmap;
+        blurredCover = {};
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        if (cover.isNull() || size().isEmpty()) return;
+
+        const qreal scale = devicePixelRatioF();
+        if (blurredCover.size() != size() * scale || blurredCover.devicePixelRatio() != scale) {
+            blurredCover = blurredMediaPixmap(cover, mediaImageCrop(cover, size()), size(), scale, 12);
+        }
+        QPainter painter(this);
+        painter.drawPixmap(rect(), blurredCover);
+        painter.fillRect(rect(), Theme::color("mediaScrim"));
+    }
+
+private:
+    QPixmap cover;
+    QPixmap blurredCover;
+};
 
 namespace {
 constexpr int trackIdRole = Qt::UserRole;
@@ -412,7 +444,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     controls->addWidget(classificationFilter);
     addFilterPanel(filters);
 
-    auto *libraryContent = new QWidget(this);
+    libraryContent = new LibraryContent(this);
     auto *layout = new QVBoxLayout(libraryContent);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -430,7 +462,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(list, 1);
-    auto *playerBar = createPlayerBar(libraryContent);
+    auto *playerBar = createPlayerBar();
     layout->addWidget(playerBar);
     addContentWidget(libraryContent, list);
 
@@ -464,6 +496,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     connect(&player, &QMediaPlayer::positionChanged, this, &MusicView::updateTimeline);
     connect(&player, &QMediaPlayer::durationChanged, this, &MusicView::updateTimeline);
     connect(&player, &QMediaPlayer::seekableChanged, this, &MusicView::updateTimeline);
+    connect(&player, &QMediaPlayer::metaDataChanged, this, &MusicView::updateActiveTrackAppearance);
     connect(&player, &QMediaPlayer::errorOccurred, this, [this] {
         finishPlaybackSession(false);
         updateTimeline();
@@ -511,12 +544,14 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     updateTimeline();
 }
 
-QWidget *MusicView::createPlayerBar(QWidget *parent) {
-    auto *bar = new QFrame(parent);
+QWidget *MusicView::createPlayerBar() {
+    auto *bar = new QFrame(libraryContent);
     bar->setObjectName("musicPlayerBar");
+    auto background = Theme::color("surfacePanel");
+    background.setAlpha(160);
     bar->setStyleSheet(Theme::style(R"(
         QFrame#musicPlayerBar {
-            background: ${surfacePanel};
+            background: %1;
             border-top: ${borderWidth}px solid ${surfaceSeparator};
         }
         QFrame#musicPlayerBar QToolButton {
@@ -540,7 +575,7 @@ QWidget *MusicView::createPlayerBar(QWidget *parent) {
             border-radius: 4px;
         }
         QSlider#musicPositionSlider::handle:horizontal:disabled { background: ${borderControl}; }
-    )"));
+    )").arg(background.name(QColor::HexArgb)));
     auto *layout = new QVBoxLayout(bar);
     const int horizontalPadding = Theme::metric("spaceXl");
     const int verticalPadding = Theme::metric("spaceLg");
@@ -865,6 +900,9 @@ void MusicView::updateActiveTrackAppearance() {
     if (auto *item = visibleTracks.value(currentTrackId)) {
         item->setData(TrackActiveRole, hasPlaybackSession);
     }
+    const QImage cover = hasPlaybackSession && player.sourceDevice() == &audioBuffer
+        ? player.metaData().value(QMediaMetaData::CoverArtImage).value<QImage>() : QImage{};
+    libraryContent->setCover(QPixmap::fromImage(cover));
 }
 
 void MusicView::updatePlayerControls() {
