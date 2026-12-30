@@ -9,6 +9,7 @@
 #include <optional>
 
 class ApiClient;
+class BookGrid;
 class BookTextBrowser;
 class ChapterTreeModel;
 class WorkspaceManager;
@@ -16,7 +17,6 @@ class QAction;
 class QComboBox;
 class QEvent;
 class QLabel;
-class QListWidget;
 class QMenu;
 class QShowEvent;
 class QStackedLayout;
@@ -37,6 +37,7 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    QRect statusScrollRect(const QAbstractScrollArea &area) const override;
 
 private:
     void refresh();
@@ -52,7 +53,7 @@ private:
     QWidget *libraryContent;
     QComboBox *statusFilter;
     QComboBox *sortOrder;
-    QListWidget *list;
+    BookGrid *list;
     QLabel *emptyLabel;
     QList<Book> books;
     int listRequest = 0;

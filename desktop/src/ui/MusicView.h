@@ -31,12 +31,11 @@ public:
     void prepareToClose();
 
 private:
-    class LibraryContent;
     enum class QueueAction { PlayNext, MoveUp, MoveDown, Remove };
 
     void openImportDialog();
     void openCreateGenreDialog();
-    QWidget *createPlayerBar();
+    QWidget *createPlayerBar(QWidget *parent);
     void renderTracks(bool resetPlaybackOrder = false);
     void renderPlaybackOrder();
     void playTrack(const QListWidgetItem &item);
@@ -63,7 +62,6 @@ private:
     QComboBox *ratingFilter;
     QComboBox *genreFilter;
     QPushButton *classificationFilter;
-    LibraryContent *libraryContent;
     QListWidget *list;
     QLabel *trackTitle;
     QLabel *trackTime;

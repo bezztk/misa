@@ -12,6 +12,7 @@ const QHash<QString, QString> &tokens() {
         {"surfaceChrome", "#1B1C22"},
         {"surfacePanel", "#23242A"},
         {"surfaceWorkspace", "#292A31"},
+        {"surfaceWorkspaceTop", "#2D2E35"},
         {"surfaceRaised", "#23242A"},
         {"surfaceInput", "#2A2B31"},
         {"surfaceSeparator", "#303138"},
@@ -120,7 +121,7 @@ const QHash<QString, QString> &tokens() {
         {"flashcardSessionAccent", "#D6AFE9"},
         {"calendarCurrentTime", "#D27B5E"},
         {"calendarTodaySurface", "#29343E"},
-        {"calendarMinorGrid", "#33343C"},
+        {"calendarMinorGrid", "#35363E"},
         {"mediaScrim", "#96000000"},
 
         {"navigationListWidth", "300"},
@@ -738,7 +739,7 @@ const char learningSession[] = R"(
 const char learningSetTitle[] = "font-size: ${fontHeading}px; font-weight: ${fontWeightEmphasis};";
 
 const char learningSets[] = R"(
-    QListWidget#shortTermSetsGrid { background: palette(window); }
+    QListWidget#shortTermSetsGrid { background: transparent; }
     QFrame#shortTermSetCard {
         background: transparent;
         border: ${borderWidth}px solid ${borderSubtle};
@@ -902,8 +903,11 @@ const char mediaDetail[] = R"(
 )";
 
 const char mediaLibrary[] = R"(
-    QWidget#mediaView, QListWidget#coverCardGrid {
+    QWidget#mediaView {
         background: ${surfaceWorkspace};
+    }
+    QListWidget#coverCardGrid {
+        background: transparent;
         border: none;
     }
     QLabel#mediaNotice {

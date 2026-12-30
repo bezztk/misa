@@ -17,7 +17,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLinearGradient>
 #include <QMenu>
+#include <QPainter>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStackedWidget>
@@ -27,6 +29,26 @@
 #include <QVBoxLayout>
 
 namespace {
+
+class ViewContentArea final : public QWidget {
+public:
+    explicit ViewContentArea(QWidget *parent) : QWidget(parent) {
+        setAttribute(Qt::WA_OpaquePaintEvent);
+        // Scroll viewports and their content can inherit transparency over the fixed background.
+        QPalette transparentPalette;
+        transparentPalette.setColor(QPalette::Window, Qt::transparent);
+        transparentPalette.setColor(QPalette::Base, Qt::transparent);
+        setPalette(transparentPalette);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QLinearGradient background(0, 0, 0, height());
+        background.setColorAt(0.0, Theme::color("surfaceWorkspaceTop"));
+        background.setColorAt(1.0, Theme::color("surfaceWorkspace"));
+        QPainter(this).fillRect(rect(), background);
+    }
+};
 
 class ViewSelector final : public QComboBox {
 public:
@@ -68,7 +90,7 @@ QToolButton *toolbarButton(QWidget *parent, const QString &label) {
 
 ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<ToolbarAction> actions, QWidget *parent)
     : QWidget(parent), viewLayout(new QVBoxLayout(this)),
-      bodyLayout(new QHBoxLayout), contentArea(new QWidget(this)), contentLayout(new QVBoxLayout(contentArea)),
+      bodyLayout(new QHBoxLayout), contentArea(new ViewContentArea(this)), contentLayout(new QVBoxLayout(contentArea)),
       statusLabel(new QLabel(contentArea)) {
     viewLayout->setContentsMargins(0, 0, 0, 0);
     viewLayout->setSpacing(0);
@@ -280,38 +302,46 @@ void ViewTemplate::setStatusScrollArea(QAbstractScrollArea &area) {
     updateStatusGeometry();
 }
 
+QRect ViewTemplate::statusScrollRect(const QAbstractScrollArea &area) const {
+    return area.viewport()->geometry();
+}
+
 void ViewTemplate::updateStatusGeometry() {
     if (statusLabel->text().isEmpty()) return;
 
-    const QWidget *anchor = contentArea;
+    QRect anchorRect = contentArea->rect();
     if (statusScrollArea && statusScrollArea->isVisibleTo(contentArea)) {
-        anchor = statusScrollArea->viewport();
+        anchorRect = statusScrollRect(*statusScrollArea);
+        anchorRect.moveTopLeft(statusScrollArea->mapTo(contentArea, anchorRect.topLeft()));
     }
-    const QRect anchorRect(anchor->mapTo(contentArea, QPoint{}), anchor->size());
-    const QRect area = anchorRect.intersected(contentArea->rect()).adjusted(0, 0, -Theme::metric("spaceXs"), 0);
+    const bool atTop = statusPosition == StatusPosition::TopRight;
+    const int rightInset = Theme::metric(atTop ? "spaceSm" : "spaceXs");
+    const QRect area = anchorRect.intersected(contentArea->rect()).adjusted(0, 0, -rightInset, 0);
     if (area.isEmpty()) {
         statusLabel->setGeometry(QRect{});
         return;
     }
     const QSize size = statusLabel->sizeHint().boundedTo(area.size());
-    const auto vertical = statusPosition == StatusPosition::TopRight ? Qt::AlignTop : Qt::AlignBottom;
+    const auto vertical = atTop ? Qt::AlignTop : Qt::AlignBottom;
     statusLabel->setGeometry(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignRight | vertical, size, area));
 }
 
 void ViewTemplate::setStatusPosition(const StatusPosition position) {
     statusPosition = position;
-    const auto roundedEdge = position == StatusPosition::TopRight ? QStringLiteral("bottom") : QStringLiteral("top");
+    const bool atTop = position == StatusPosition::TopRight;
+    const auto roundedEdge = atTop ? QStringLiteral("bottom") : QStringLiteral("top");
+    const auto attachedEdge = atTop ? QStringLiteral("top") : QStringLiteral("bottom");
     const int borderWidth = Theme::metric("borderWidth") + 1;
     statusLabel->setStyleSheet(Theme::style(R"(
         background: ${surfacePanel};
         border: %1px solid ${borderSubtle};
-        border-bottom: none;
+        border-%3: none;
         border-%2-left-radius: ${radiusLg}px;
         border-%2-right-radius: ${radiusLg}px;
         color: ${textSecondary};
         font-size: ${fontCaption}px;
         padding: ${spaceXs}px ${spaceMd}px;
-    )").arg(QString::number(borderWidth), roundedEdge));
+    )").arg(QString::number(borderWidth), roundedEdge, attachedEdge));
     updateStatusGeometry();
 }
 

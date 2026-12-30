@@ -112,15 +112,6 @@ struct ReaderChapter {
     int textStart = 0;
 };
 
-class BookGrid final : public QListWidget {
-public:
-    using QListWidget::QListWidget;
-
-    QSize sizeHint() const override {
-        return {maximumWidth(), QListWidget::sizeHint().height()};
-    }
-};
-
 class BookCardDelegate final : public QStyledItemDelegate {
 public:
     explicit BookCardDelegate(QObject *parent)
@@ -461,6 +452,23 @@ private:
 };
 }
 
+class BookGrid final : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+    void centerCards(const int width) {
+        const int padding = Theme::metric("spaceLg");
+        const int available = width - verticalScrollBar()->sizeHint().width();
+        const int cellWidth = bookCardLayout.gridSize().width();
+        const int maxColumns = std::clamp(count(), 1, maxBookColumns);
+        // Icon mode compares the cell endpoint with the inclusive right edge of the viewport.
+        const int columns = std::clamp((available - 2 * padding - 1) / cellWidth, 1, maxColumns);
+        const int spareWidth = qMax(0, available - columns * cellWidth - 1);
+        const QMargins margins(spareWidth / 2, padding, spareWidth - spareWidth / 2, 0);
+        if (viewportMargins() != margins) setViewportMargins(margins);
+    }
+};
+
 BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, QAction &importAction, QWidget *parent)
     : ViewTemplate("Nach Titel oder Autor suchen", {}, parent), apiClient(apiClient),
       workspaceManager(workspaceManager), libraryContent(new QWidget(this)) {
@@ -493,10 +501,11 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
 
     auto *layout = new QVBoxLayout(libraryContent);
     const int padding = Theme::metric("spaceLg");
-    layout->setContentsMargins(padding, padding, padding, padding);
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
     emptyLabel = new QLabel(libraryContent);
+    emptyLabel->setContentsMargins(padding, padding, padding, 0);
     emptyLabel->hide();
     layout->addWidget(emptyLabel);
     list = new BookGrid(libraryContent);
@@ -522,7 +531,7 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
         viewport->setCursor(Qt::PointingHandCursor);
     });
     connect(list, &QListWidget::viewportEntered, viewport, &QWidget::unsetCursor);
-    layout->addWidget(list, 1, Qt::AlignHCenter);
+    layout->addWidget(list, 1);
     libraryContent->installEventFilter(this);
     addContentWidget(libraryContent, list);
     updateGridWidth();
@@ -554,14 +563,17 @@ bool BooksView::eventFilter(QObject *watched, QEvent *event) {
 }
 
 void BooksView::updateGridWidth() {
-    const QMargins margins = libraryContent->layout()->contentsMargins();
-    const int available = libraryContent->contentsRect().width() - margins.left() - margins.right();
-    const int cellWidth = bookCardLayout.gridSize().width();
-    const int maxColumns = std::clamp(list->count(), 1, maxBookColumns);
-    const int scrollBarWidth = list->verticalScrollBar()->sizeHint().width();
-    // Icon mode compares the cell endpoint with the inclusive right edge of the viewport.
-    const int columns = std::clamp((available - scrollBarWidth - 1) / cellWidth, 1, maxColumns);
-    list->setMaximumWidth(columns * cellWidth + scrollBarWidth + 1);
+    list->centerCards(libraryContent->width());
+}
+
+QRect BooksView::statusScrollRect(const QAbstractScrollArea &area) const {
+    QRect rect = ViewTemplate::statusScrollRect(area);
+    const auto *scrollBar = area.verticalScrollBar();
+    const int right = scrollBar->isVisibleTo(&area)
+        ? scrollBar->mapTo(&area, QPoint{}).x() - 1 : area.contentsRect().right();
+    rect.setLeft(area.contentsRect().left());
+    rect.setRight(right);
+    return rect;
 }
 
 void BooksView::refresh() {

@@ -65,6 +65,36 @@ QIcon calendarEntryIcon(const CalendarEntry &entry) {
     return {};
 }
 
+class CalendarMonthGrid final : public QWidget {
+public:
+    CalendarMonthGrid() : tiles(new QGridLayout(this)) {
+        const int border = Theme::metric("borderWidth");
+        tiles->setContentsMargins(border, border, border, border);
+        tiles->setSpacing(border);
+    }
+
+    QGridLayout &cells() { return *tiles; }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.setPen(Theme::color("borderSubtle"));
+        const QRect bounds = rect().adjusted(0, 0, -1, -1);
+        painter.drawRect(bounds);
+        for (int column = 1; column < tiles->columnCount(); ++column) {
+            const int x = tiles->cellRect(0, column).left() - 1;
+            painter.drawLine(x, bounds.top(), x, bounds.bottom());
+        }
+        for (int row = 1; row < tiles->rowCount(); ++row) {
+            const int y = tiles->cellRect(row, 0).top() - 1;
+            painter.drawLine(bounds.left(), y, bounds.right(), y);
+        }
+    }
+
+private:
+    QGridLayout *tiles;
+};
+
 } // namespace
 
 class CalendarView::EntryButton final : public QAbstractButton {
@@ -399,7 +429,6 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        painter.fillRect(rect(), Theme::color("surfaceWorkspace"));
         painter.fillRect(0, 0, timeGutterWidth, height(), Theme::color("surfacePanel"));
 
         if (isWeek()) {
@@ -832,14 +861,8 @@ void CalendarView::renderMonth(const std::vector<CalendarEntry> &calendarItems) 
     const int cellCount = firstOfMonth.dayOfWeek() - 1 + firstOfMonth.daysInMonth();
     const int weekCount = (cellCount + daysPerWeek - 1) / daysPerWeek;
 
-    auto *month = new QWidget;
-    QPalette monthPalette = month->palette();
-    monthPalette.setColor(QPalette::Window, Theme::color("borderSubtle"));
-    month->setPalette(monthPalette);
-
-    auto *tiles = new QGridLayout(month);
-    tiles->setContentsMargins(1, 1, 1, 1);
-    tiles->setSpacing(1);
+    auto *month = new CalendarMonthGrid;
+    auto *tiles = &month->cells();
     for (int column = 0; column < daysPerWeek; ++column) {
         auto *label = new QLabel(germanUiLocale().dayName(column + 1, QLocale::ShortFormat), month);
         label->setAlignment(Qt::AlignCenter);
@@ -857,11 +880,13 @@ void CalendarView::renderMonth(const std::vector<CalendarEntry> &calendarItems) 
             const bool inMonth = date.month() == firstOfMonth.month();
             auto *cell = new QWidget(month);
             cell->setMinimumHeight(74);
-            cell->setAutoFillBackground(true);
-            QPalette cellPalette = cell->palette();
-            cellPalette.setColor(QPalette::Window, Theme::color(date == today
-                ? "calendarTodaySurface" : inMonth ? "surfaceWorkspace" : "surfacePanel"));
-            cell->setPalette(cellPalette);
+            if (date == today || !inMonth) {
+                const char *tone = date == today ? "calendarTodaySurface" : "surfacePanel";
+                QPalette cellPalette;
+                cellPalette.setColor(QPalette::Window, Theme::color(tone));
+                cell->setPalette(cellPalette);
+                cell->setAutoFillBackground(true);
+            }
             tiles->addWidget(cell, week + 1, column);
 
             auto *items = new QVBoxLayout(cell);
