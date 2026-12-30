@@ -11,10 +11,10 @@
 #include <vector>
 
 class ApiClient;
+class CenteredCardGrid;
 class GalleryTileDelegate;
 class QComboBox;
 class QLabel;
-class QListWidget;
 class QModelIndex;
 class QPushButton;
 class QTimer;
@@ -70,7 +70,7 @@ private:
     QPushButton *bodyProgressImport = nullptr;
     QComboBox *artworkArtist;
     QTimer *searchDelay;
-    QListWidget *grid;
+    CenteredCardGrid *grid;
     QLabel *notice;
     GalleryTileDelegate *tiles;
     std::vector<MediaAlbum> albums;

@@ -2,6 +2,7 @@
 
 #include "../api/ApiClient.h"
 #include "ArtworkDialog.h"
+#include "CatalogWidgets.h"
 #include "CoverCard.h"
 #include "DialogUtils.h"
 #include "ListUi.h"
@@ -82,7 +83,7 @@ int cardInfoHeight() {
 
 QRect cardBounds(const QRect &slot) {
     const int gap = Theme::metric("spaceSm");
-    return slot.adjusted(0, 0, -gap, -gap);
+    return slot.adjusted(gap / 2, 0, -(gap - gap / 2), -gap);
 }
 
 QRect thumbnailBounds(const QRect &slot) {
@@ -307,7 +308,8 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
 
     auto *content = new QWidget(this);
     auto *mediaLayout = new QVBoxLayout(content);
-    mediaLayout->setContentsMargins(gap, gap, 0, 0);
+    const int outerInset = bodyProgressOnly ? gap : 0;
+    mediaLayout->setContentsMargins(outerInset, outerInset, 0, 0);
     if (bodyProgressOnly) {
         bodyProgressImport = new QPushButton(Icons::get(Icons::Add), "Bild oder Video hinzufügen", content);
         mediaLayout->addWidget(bodyProgressImport, 0, Qt::AlignLeft);
@@ -318,7 +320,7 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     notice->setWordWrap(true);
     mediaLayout->addWidget(notice, 1);
 
-    grid = new QListWidget(content);
+    grid = new CenteredCardGrid(content, !bodyProgressOnly);
     const int slot = mediaPreviewSize + gap;
     grid->setGridSize(QSize(slot, slot + cardInfoHeight()));
     grid->setAccessibleName("Galerie-Medien");
@@ -334,7 +336,9 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent, const bool bodyP
     grid->setEditTriggers(QAbstractItemView::NoEditTriggers);
     grid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     grid->setFrameShape(QFrame::NoFrame);
-    content->setMinimumWidth(slot + gap + grid->verticalScrollBar()->sizeHint().width() + 1);
+    grid->setStyleSheet(Theme::style(Theme::transparentListBackground));
+    grid->viewport()->setAutoFillBackground(false);
+    content->setMinimumWidth(slot + outerInset + grid->verticalScrollBar()->sizeHint().width() + 1);
     grid->viewport()->setMouseTracking(true);
     grid->viewport()->installEventFilter(this);
     grid->installEventFilter(this);
@@ -513,6 +517,7 @@ void GalleryView::loadPage() {
                 assets.push_back(std::move(asset));
                 grid->addItem(row);
             }
+            grid->setVisibleCardCount(grid->count());
             setStatusCount(grid->count(), "Medium geladen", "Medien geladen");
             loading = false;
             if (assets.empty()) {

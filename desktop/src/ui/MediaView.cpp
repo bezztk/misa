@@ -3,6 +3,7 @@
 #include "ListUi.h"
 
 #include "../api/ApiClient.h"
+#include "CatalogWidgets.h"
 #include "CoverCard.h"
 #include "MediaDetailView.h"
 #include "MediaImages.h"
@@ -149,12 +150,10 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
 
     auto *library = new QWidget(overview);
     auto *layout = new QVBoxLayout(library);
-    layout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceLg"), Theme::metric("spaceXs"), 0);
-    layout->setSpacing(Theme::metric("spaceLg"));
-    const QMargins margins = layout->contentsMargins();
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     library->setMinimumWidth(mediaCardLayout.gridSize().width()
-                            + margins.left() + margins.right()
-                            + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+                            + style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 1);
 
     auto *filters = new QWidget(overview);
     auto *controls = new QVBoxLayout(filters);
@@ -197,7 +196,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     notice->setWordWrap(true);
     content->addWidget(notice);
 
-    grid = new QListWidget(content);
+    grid = new CenteredCardGrid(content);
     grid->setObjectName("coverCardGrid");
     grid->setAccessibleName("Film- und Serienübersicht");
     grid->setViewMode(QListView::IconMode);
@@ -413,6 +412,7 @@ void MediaView::applyFilters() {
         item->setHidden(!visible);
         matches += visible;
     }
+    grid->setVisibleCardCount(matches);
     overview->setStatusCount(matches, "Medium", "Medien");
     if (matches > 0) {
         content->setCurrentWidget(grid);

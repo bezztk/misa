@@ -8,12 +8,12 @@
 #include <vector>
 
 class ApiClient;
+class CenteredCardGrid;
 class MediaDetailView;
 class ViewTemplate;
 class QComboBox;
 class QEvent;
 class QLabel;
-class QListWidget;
 class QPoint;
 class QStackedWidget;
 
@@ -39,7 +39,7 @@ private:
     QComboBox *watchStatusFilter;
     QComboBox *genreFilter;
     QStackedWidget *content;
-    QListWidget *grid;
+    CenteredCardGrid *grid;
     QLabel *notice;
     std::vector<Media> media;
     int requestId = 0;

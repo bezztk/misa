@@ -20,6 +20,7 @@
 #include <QLinearGradient>
 #include <QMenu>
 #include <QPainter>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStackedWidget>
@@ -302,8 +303,18 @@ void ViewTemplate::setStatusScrollArea(QAbstractScrollArea &area) {
     updateStatusGeometry();
 }
 
-QRect ViewTemplate::statusScrollRect(const QAbstractScrollArea &area) const {
-    return area.viewport()->geometry();
+QRect ViewTemplate::statusScrollRect(const QAbstractScrollArea &area) {
+    const QRect bounds = area.contentsRect();
+    QRect rect = area.viewport()->geometry();
+    rect.setLeft(bounds.left());
+    rect.setRight(bounds.right());
+    const auto *scrollBar = area.verticalScrollBar();
+    if (scrollBar->isVisibleTo(&area)) {
+        const int x = scrollBar->mapTo(&area, QPoint{}).x();
+        if (area.isRightToLeft()) rect.setLeft(x + scrollBar->width());
+        else rect.setRight(x - 1);
+    }
+    return rect;
 }
 
 void ViewTemplate::updateStatusGeometry() {

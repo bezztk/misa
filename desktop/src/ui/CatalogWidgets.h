@@ -5,7 +5,10 @@
 #include <QListWidget>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QScrollBar>
 #include <QStyledItemDelegate>
+
+#include <algorithm>
 
 inline constexpr int catalogSidebarWidth = 196;
 inline constexpr int catalogSidebarRowHeight = 40;
@@ -60,6 +63,45 @@ inline QListWidget *createCatalogSidebarList(QWidget *parent, const QString &nam
     list->setItemDelegate(new CatalogSidebarRow(*list));
     return list;
 }
+
+class CenteredCardGrid final : public QListWidget {
+public:
+    explicit CenteredCardGrid(QWidget *parent, const bool centerCards = true)
+        : QListWidget(parent), centerCards(centerCards) {}
+
+    void setVisibleCardCount(const int count) {
+        visibleCardCount = count;
+        updateCardMargins();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override {
+        QListWidget::resizeEvent(event);
+        updateCardMargins();
+    }
+
+private:
+    void updateCardMargins() {
+        const int cellWidth = gridSize().width();
+        if (!centerCards || cellWidth <= 0) return;
+
+        constexpr int maximumContentWidth = 1296;
+        const int padding = Theme::metric("spaceLg");
+        // Reserve scrollbar space so cards keep their columns when the scrollbar appears.
+        const int widthForColumns = contentsRect().width() - verticalScrollBar()->sizeHint().width();
+        const int maxColumns = std::clamp(visibleCardCount, 1, qMax(1, maximumContentWidth / cellWidth));
+        // Icon mode compares the cell endpoint with the inclusive right edge of the viewport.
+        const int columns = std::clamp((widthForColumns - 2 * padding - 1) / cellWidth, 1, maxColumns);
+        const QMargins currentMargins = viewportMargins();
+        const int visibleWidth = viewport()->width() + currentMargins.left() + currentMargins.right();
+        const int spareWidth = qMax(0, visibleWidth - columns * cellWidth - 1);
+        const QMargins margins(spareWidth / 2, padding, spareWidth - spareWidth / 2, 0);
+        if (currentMargins != margins) setViewportMargins(margins);
+    }
+
+    const bool centerCards;
+    int visibleCardCount = 0;
+};
 
 class CatalogGrid : public QListWidget {
 public:

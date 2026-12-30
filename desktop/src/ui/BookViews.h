@@ -9,13 +9,12 @@
 #include <optional>
 
 class ApiClient;
-class BookGrid;
 class BookTextBrowser;
+class CenteredCardGrid;
 class ChapterTreeModel;
 class WorkspaceManager;
 class QAction;
 class QComboBox;
-class QEvent;
 class QLabel;
 class QMenu;
 class QShowEvent;
@@ -35,14 +34,9 @@ public:
 signals:
     void bookRequested(int id, const QString &title);
 
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-    QRect statusScrollRect(const QAbstractScrollArea &area) const override;
-
 private:
     void refresh();
     void renderBooks();
-    void updateGridWidth();
     void showBookMenu(const QPoint &position);
     void editMetadata(const Book &book);
     void changeCover(const Book &book);
@@ -53,7 +47,7 @@ private:
     QWidget *libraryContent;
     QComboBox *statusFilter;
     QComboBox *sortOrder;
-    BookGrid *list;
+    CenteredCardGrid *list;
     QLabel *emptyLabel;
     QList<Book> books;
     int listRequest = 0;

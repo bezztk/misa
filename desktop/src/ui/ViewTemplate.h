@@ -61,7 +61,6 @@ protected:
     void addToolbarAction(const ToolbarAction &action);
     void setStatusPosition(StatusPosition position);
     void setStatusScrollArea(QAbstractScrollArea &area);
-    virtual QRect statusScrollRect(const QAbstractScrollArea &area) const;
     void clearSearch();
     void restoreSearch(const QString &label, const QString &text);
     void setSearchVisible(bool visible);
@@ -81,6 +80,7 @@ private:
     QHBoxLayout &ensureToolbar();
     WorkspaceSplitter &ensureContentSplitter();
     static void setPanelAvailable(const Panel &panel, bool available);
+    static QRect statusScrollRect(const QAbstractScrollArea &area);
     void updateStatusGeometry();
 
     QVBoxLayout *viewLayout;

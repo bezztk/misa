@@ -356,7 +356,7 @@ const char calendarWeekdayHeading[] = "background: ${surfacePanel}; color: ${tex
 const char chromeBar[] = R"(
     QWidget#chromeBar {
         background: ${surfaceChrome};
-        border-bottom: ${borderWidth}px solid transparent;
+        border-bottom: ${borderWidth}px solid ${surfaceSeparator};
     }
     QWidget#chromeBar QToolButton {
         background: transparent;
