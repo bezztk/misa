@@ -28,6 +28,10 @@ namespace Icons {
     inline constexpr Resource HierarchyUp{.path = ":/assets/icons/navigation/hierarchy_arrow_up.png"};
     inline constexpr Resource Maximize{.path = ":/assets/icons/navigation/maximize.png"};
     inline constexpr Resource Minimize{.path = ":/assets/icons/navigation/minimize.png"};
+    inline constexpr Resource PanelLeftOpen{.path = ":/assets/icons/navigation/panel-left-open.svg"};
+    inline constexpr Resource PanelLeftClose{.path = ":/assets/icons/navigation/panel-left-close.svg"};
+    inline constexpr Resource PanelRightOpen{.path = ":/assets/icons/navigation/panel-right-open.svg"};
+    inline constexpr Resource PanelRightClose{.path = ":/assets/icons/navigation/panel-right-close.svg"};
     inline constexpr Resource Sidebar{.path = ":/assets/icons/navigation/sidebar.png"};
     inline constexpr Resource SplitDown{.path = ":/assets/icons/navigation/split-down.png"};
     inline constexpr Resource SplitRight{.path = ":/assets/icons/navigation/split-right.png"};

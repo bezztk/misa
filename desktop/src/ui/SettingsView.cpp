@@ -265,7 +265,7 @@ void SettingsView::showTagSections() {
             chips.push_back({tag->name, tag->isGlobal, button});
             if (tagsByParent.contains(tag->id)) {
                 connect(button, &QPushButton::clicked, this, [this, parent = TagParent{.tagId = tag->id}] {
-                    setTagDetails(detailRoot == parent && !detail->isHidden() ? TagParent{} : parent);
+                    setTagDetails(detailRoot == parent && isDetailPanelExpanded() ? TagParent{} : parent);
                 });
             }
         }

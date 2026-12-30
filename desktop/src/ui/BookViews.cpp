@@ -6,6 +6,7 @@
 #include "../api/ApiClient.h"
 #include "../books/Epub.h"
 #include "ChipStyle.h"
+#include "CollapsiblePanel.h"
 #include "CoverCard.h"
 #include "DialogUtils.h"
 #include "EntityContextMenu.h"
@@ -894,9 +895,7 @@ BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
     tools->setContentsMargins(0, 0, 0, Theme::metric("borderWidth"));
     tools->setSpacing(0);
 
-    auto *sidebarToggle = readerButton(toolbar, Icons::get(Icons::Sidebar), "Kapitelnavigation einklappen");
-    sidebarToggle->setCheckable(true);
-    sidebarToggle->setChecked(true);
+    auto *sidebarToggle = readerButton(toolbar, {}, "Kapitelnavigation einklappen");
     sidebarToggle->setStyleSheet("border: none;");
     tools->addWidget(sidebarToggle);
 
@@ -932,16 +931,15 @@ BookReader::BookReader(ApiClient &apiClient, const int id, QWidget *parent)
     navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     chapters = new ChapterTreeModel(navigation);
     navigation->setModel(chapters);
-    body->addWidget(navigation);
-
-    connect(sidebarToggle, &QToolButton::toggled, this, [this, sidebarToggle](const bool open) {
-        navigation->setVisible(open);
-        const QString label = open ? "Kapitelnavigation einklappen" : "Kapitelnavigation ausklappen";
-        sidebarToggle->setToolTip(label);
-        sidebarToggle->setAccessibleName(label);
-        if (open) {
-            syncChapterSelection();
-        }
+    auto *chaptersPanel = new CollapsiblePanel(*navigation, *sidebarToggle, {
+        .side = CollapsiblePanel::Side::Left,
+        .openLabel = "Kapitelnavigation ausklappen",
+        .closeLabel = "Kapitelnavigation einklappen",
+        .expanded = true,
+    }, this);
+    body->addWidget(chaptersPanel);
+    connect(chaptersPanel, &CollapsiblePanel::expandedChanged, this, [this](const bool open) {
+        if (open) syncChapterSelection();
     });
 
     auto *readingPane = new QWidget(this);

@@ -5,6 +5,7 @@
 #include "DomainNodeDialogs.h"
 #include "GoalSelection.h"
 #include "CommentUi.h"
+#include "CollapsiblePanel.h"
 #include "DocumentEditor.h"
 #include "EmptyState.h"
 #include "IconAppearanceEditor.h"
@@ -972,13 +973,9 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
 
     detailsButton = new QToolButton(toolbar);
     detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    detailsButton->setIcon(Icons::get(Icons::Sidebar));
     detailsButton->setIconSize(Theme::iconSize("iconStandard"));
     detailsButton->setAutoRaise(true);
     detailsButton->setFixedSize(buttonHeight, buttonHeight);
-    detailsButton->setCheckable(true);
-    detailsButton->setAccessibleName("Details");
-    detailsButton->setToolTip("Details einblenden");
     toolbarLayout->addWidget(editModeButton);
     toolbarLayout->addStretch();
     toolbarLayout->addWidget(actionsButton);
@@ -1029,7 +1026,7 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     editorLayout->addWidget(documentMetadataWidget);
     editorWidget->hide();
 
-    auto *sidebarWidget = new QWidget(documentSplitter);
+    auto *sidebarWidget = new QWidget(editorWidget);
     sidebarWidget->setObjectName("sidebarPanel");
     sidebarWidget->setMinimumWidth(Theme::metric("documentDetailsMinWidth"));
     sidebarWidget->setStyleSheet(Theme::style(Theme::domainSidebar));
@@ -1135,28 +1132,23 @@ DomainView::DomainView(ApiClient &client, QWidget *parent)
     sidebarContentLayout->addStretch();
     sidebarScrollArea->setWidget(sidebarContent);
     sidebarLayout->addWidget(sidebarScrollArea);
+    const int savedDetailsWidth = QSettings("Misa", "misa").value("document/detailsWidth", 0).toInt();
+    auto *detailsPanel = new CollapsiblePanel(*sidebarWidget, *detailsButton, {
+        .side = CollapsiblePanel::Side::Right,
+        .openLabel = "Details einblenden",
+        .closeLabel = "Details ausblenden",
+        .expandedWidth = savedDetailsWidth > 0 ? savedDetailsWidth : Theme::metric("documentDetailsWidth"),
+        .initialWidthPercent = savedDetailsWidth > 0 ? 0 : 50,
+    }, editorWidget);
     documentSplitter->addWidget(documentContent);
-    documentSplitter->addWidget(sidebarWidget);
+    documentSplitter->addWidget(detailsPanel);
     documentSplitter->setStretchFactor(0, 1);
     documentSplitter->setStretchFactor(1, 0);
-    sidebarWidget->hide();
+    detailsPanel->attachToSplitter(*documentSplitter, *documentContent);
     documentMetadataWidget->hide();
     editModeButton->hide();
-    connect(detailsButton, &QToolButton::toggled, this,
-            [this, documentSplitter, sidebarWidget](const bool visible) {
-                detailsButton->setToolTip(visible ? "Details ausblenden" : "Details einblenden");
-                sidebarWidget->setVisible(visible);
-                if (visible) {
-                    const int available = documentSplitter->width() - documentSplitter->handleWidth();
-                    const int defaultWidth = qMin(Theme::metric("documentDetailsWidth"), available / 2);
-                    const int width = QSettings("Misa", "misa").value(
-                        "document/detailsWidth", defaultWidth
-                    ).toInt();
-                    documentSplitter->setSizes({qMax(1, available - width), width});
-                }
-            });
-    connect(documentSplitter, &QSplitter::splitterMoved, this, [documentSplitter] {
-        QSettings("Misa", "misa").setValue("document/detailsWidth", documentSplitter->sizes()[1]);
+    connect(detailsPanel, &CollapsiblePanel::splitterWidthChanged, this, [](const int width) {
+        QSettings("Misa", "misa").setValue("document/detailsWidth", width);
     });
 
     splitter->addWidget(treeView);

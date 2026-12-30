@@ -6,6 +6,7 @@
 #include "CalendarView.h"
 #include "BookViews.h"
 #include "ChromeBar.h"
+#include "CollapsiblePanel.h"
 #include "ContextView.h"
 #include "DialogUtils.h"
 #include "DomainView.h"
@@ -162,14 +163,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     chromeBar = new ChromeBar(this);
     setMenuWidget(chromeBar);
     auto *sidebarToggle = new QToolButton(chromeBar);
-    sidebarToggle->setIcon(Icons::get(Icons::Sidebar));
     sidebarToggle->setIconSize(Theme::iconSize("iconStandard"));
-    sidebarToggle->setAccessibleName("Hauptnavigation umschalten");
-    sidebarToggle->setToolTip("Hauptnavigation ausklappen");
     const int chromeButtonSize = Theme::metric("chromeBarHeight");
     sidebarToggle->setFixedSize(chromeButtonSize, chromeButtonSize);
-    sidebarToggle->setCheckable(true);
-    sidebarToggle->setChecked(true);
     sidebarToggle->setFocusPolicy(Qt::TabFocus);
     chromeBar->addControl(sidebarToggle);
     chromeBar->addSpeechControls(speech);
@@ -191,15 +187,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(&apiClient, &ApiClient::bookMetadataChanged, this, [this](const int id, const QString &title) {
         workspaceManager->setViewTitle(QString("books:%1").arg(id), title);
     });
-    bodyLayout->addWidget(navigation);
+    auto *navigationPanel = new CollapsiblePanel(*navigation, *sidebarToggle, {
+        .side = CollapsiblePanel::Side::Left,
+        .openLabel = "Hauptnavigation ausklappen",
+        .closeLabel = "Hauptnavigation einklappen",
+        .expandedWidth = 220,
+        .collapsedWidth = Theme::metric("compactNavigationWidth"),
+    }, workspacePage);
+    bodyLayout->addWidget(navigationPanel);
     bodyLayout->addWidget(workspaceManager, 1);
 
-    connect(sidebarToggle, &QToolButton::toggled, this,
-            [navigation, sidebarToggle](const bool collapsed) {
-                navigation->setExpanded(!collapsed);
-                sidebarToggle->setToolTip(collapsed
-                    ? "Hauptnavigation ausklappen" : "Hauptnavigation einklappen");
-            });
+    connect(navigationPanel, &CollapsiblePanel::compactChanged, navigation, [navigation](const bool compact) {
+        navigation->setExpanded(!compact);
+    });
     connect(sidebarToggle, &QToolButton::clicked, this, [] {
         SoundFeedback::instance().play(SoundFeedback::Cue::Navigation);
     });

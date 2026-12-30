@@ -74,6 +74,8 @@ add_executable(desktop
         src/ui/ListUi.h
         src/ui/SidebarNavigation.cpp
         src/ui/SidebarNavigation.h
+        src/ui/CollapsiblePanel.cpp
+        src/ui/CollapsiblePanel.h
         src/ui/ViewTemplate.cpp
         src/ui/ViewTemplate.h
         src/ui/FlowLayout.h
@@ -363,6 +365,10 @@ qt_add_resources(desktop "icons"
         assets/icons/navigation/hierarchy_arrow_up.png
         assets/icons/navigation/maximize.png
         assets/icons/navigation/minimize.png
+        assets/icons/navigation/panel-left-open.svg
+        assets/icons/navigation/panel-left-close.svg
+        assets/icons/navigation/panel-right-open.svg
+        assets/icons/navigation/panel-right-close.svg
         assets/icons/navigation/sidebar.png
         assets/icons/navigation/split-down.png
         assets/icons/navigation/split-right.png

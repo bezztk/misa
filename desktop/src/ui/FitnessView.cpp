@@ -572,7 +572,7 @@ void FitnessView::openExercise(const int exerciseId, const QString &name) {
             }
             detailNotice->hide();
             animationPreview->show();
-            if (!detail->isHidden()) animation.start();
+            if (isDetailPanelExpanded()) animation.start();
         });
     });
 }

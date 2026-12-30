@@ -29,6 +29,7 @@ NavigationCard::NavigationCard(
     setText(title);
     setFocusPolicy(Qt::StrongFocus);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setFixedHeight(Theme::metric("navigationCardHeight"));
     setCursor(Qt::PointingHandCursor);
 
     auto *row = new QHBoxLayout(this);
@@ -63,10 +64,9 @@ NavigationCard::NavigationCard(
 }
 
 void NavigationCard::setExpanded(const bool expanded) {
-    const int inset = expanded ? Theme::metric("spaceLg") : 0;
+    const int inset = expanded ? (Theme::metric("compactNavigationWidth") - Theme::metric("sidebarIconWidth")) / 2 : 0;
     layout()->setContentsMargins(inset, 0, inset, 0);
     textContainer->setVisible(expanded);
-    setFixedHeight(Theme::metric(expanded ? "navigationCardHeight" : "compactNavigationRowHeight"));
     setToolTip(expanded ? QString{} : text());
 }
 
@@ -323,7 +323,6 @@ void NavigationSidebar::setExpanded(const bool expanded) {
     for (auto *section : std::as_const(sections)) {
         section->setExpanded(expanded);
     }
-    setFixedWidth(expanded ? 220 : Theme::metric("compactNavigationWidth"));
 }
 
 void NavigationSidebar::setActiveView(const QString &key) {

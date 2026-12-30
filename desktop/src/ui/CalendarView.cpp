@@ -6,6 +6,7 @@
 
 #include "../api/ApiClient.h"
 #include "CalendarEntryDialog.h"
+#include "CollapsiblePanel.h"
 #include "DomainNodeLink.h"
 #include "LearningUi.h"
 #include "RoutineView.h"
@@ -593,12 +594,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     header->addWidget(manageRoutines);
     auto *detailsButton = new QToolButton(this);
     detailsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    detailsButton->setIcon(Icons::get(Icons::Sidebar));
     detailsButton->setIconSize(Theme::iconSize("iconStandard"));
-    detailsButton->setAccessibleName("Details");
-    detailsButton->setToolTip("Details ausblenden");
-    detailsButton->setCheckable(true);
-    detailsButton->setChecked(true);
     detailsButton->setMinimumHeight(headerButtonHeight);
     detailsButton->setStyleSheet(Theme::style(Theme::calendarToolButton));
     header->addWidget(detailsButton);
@@ -613,7 +609,7 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     grid = new TimeGrid(*this, *timeScroll);
     timeScroll->setWidget(grid);
     auto *body = new QHBoxLayout;
-    body->setSpacing(Theme::metric("spaceSm"));
+    body->setSpacing(0);
     body->addWidget(pages, 1);
     routineDetails->setObjectName("calendarRoutineDetails");
     routineDetails->setFrameShape(QFrame::NoFrame);
@@ -622,16 +618,24 @@ CalendarView::CalendarView(ApiClient &client, QWidget *parent)
     )"));
     routineDetails->setWidgetResizable(true);
     routineDetails->setFixedWidth(280);
-    body->addWidget(routineDetails);
+    auto *detailsContent = new QWidget(this);
+    auto *detailsLayout = new QHBoxLayout(detailsContent);
+    detailsLayout->setContentsMargins(Theme::metric("spaceSm"), 0, 0, 0);
+    detailsLayout->addWidget(routineDetails);
+    auto *detailsPanel = new CollapsiblePanel(*detailsContent, *detailsButton, {
+        .side = CollapsiblePanel::Side::Right,
+        .openLabel = "Details einblenden",
+        .closeLabel = "Details ausblenden",
+        .expanded = true,
+    }, this);
+    body->addWidget(detailsPanel);
     layout->addLayout(body, 1);
 
     connect(manageRoutines, &QToolButton::clicked, this, [this] {
         showRoutineManagementDialog(this, apiClient);
     });
-    connect(detailsButton, &QToolButton::toggled, this, [this, detailsButton](const bool shown) {
-        detailsButton->setToolTip(shown ? "Details ausblenden" : "Details einblenden");
-        routineDetails->setVisible(shown);
-        renderRoutineDetails();
+    connect(detailsPanel, &CollapsiblePanel::expandedChanged, this, [this](const bool shown) {
+        if (shown) renderRoutineDetails();
     });
 
     connect(previous, &QToolButton::clicked, this, [this] { navigate(-1); });
@@ -775,7 +779,7 @@ void CalendarView::renderCalendar() {
 }
 
 void CalendarView::renderRoutineDetails() {
-    if (routineDetails->isHidden()) {
+    if (!routineDetails->isVisibleTo(this)) {
         return;
     }
 

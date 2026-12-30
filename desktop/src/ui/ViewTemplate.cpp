@@ -1,5 +1,6 @@
 #include "ViewTemplate.h"
 
+#include "CollapsiblePanel.h"
 #include "ContextMenuStyle.h"
 #include "ListUi.h"
 #include "SidebarNavigation.h"
@@ -46,12 +47,11 @@ public:
     QSize minimumSizeHint() const override { return sizeHint(); }
 };
 
-QToolButton *toolbarButton(QWidget *parent, const Icons::Resource &icon, const QString &label) {
+QToolButton *toolbarButton(QWidget *parent, const QString &label) {
     auto *button = new QToolButton(parent);
     const int size = Theme::metric("compactFieldHeight");
     button->setFixedSize(size, size);
     button->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    button->setIcon(Icons::get(icon, Theme::color("textSecondary")));
     button->setIconSize(Theme::iconSize("iconStandard"));
     button->setToolTip(label);
     button->setAccessibleName(label);
@@ -109,7 +109,8 @@ QHBoxLayout &ViewTemplate::ensureToolbar() {
 void ViewTemplate::addToolbarAction(QAction &action) {
     if (!actionsMenu) {
         auto &layout = ensureToolbar();
-        auto *button = toolbarButton(layout.parentWidget(), Icons::Options, "Weitere Aktionen");
+        auto *button = toolbarButton(layout.parentWidget(), "Weitere Aktionen");
+        button->setIcon(Icons::get(Icons::Options, Theme::color("textSecondary")));
         button->setPopupMode(QToolButton::InstantPopup);
         actionsMenu = new QMenu(button);
         button->setMenu(actionsMenu);
@@ -137,24 +138,6 @@ void ViewTemplate::addViewSelector(QStackedWidget &pages, std::initializer_list<
     layout.insertWidget(sidebar.button ? 1 : 0, viewSelector);
 }
 
-ViewTemplate::Panel ViewTemplate::addPanelToggle(QWidget *widget, const Icons::Resource &icon, const QString &showLabel,
-                                                const QString &hideLabel, const bool expanded,
-                                                const bool keepVisibleWhenCollapsed) {
-    auto &layout = ensureToolbar();
-    auto *button = toolbarButton(layout.parentWidget(), icon, expanded ? hideLabel : showLabel);
-    button->setCheckable(true);
-    button->setChecked(expanded);
-    widget->setVisible(expanded || keepVisibleWhenCollapsed);
-    connect(button, &QToolButton::toggled, widget,
-            [button, widget, showLabel, hideLabel, keepVisibleWhenCollapsed](const bool open) {
-        widget->setVisible(!button->isHidden() && (open || keepVisibleWhenCollapsed));
-        const QString &label = open ? hideLabel : showLabel;
-        button->setToolTip(label);
-        button->setAccessibleName(label);
-    });
-    return {widget, button, keepVisibleWhenCollapsed};
-}
-
 WorkspaceSplitter &ViewTemplate::ensureContentSplitter() {
     if (!contentSplitter) {
         contentSplitter = new WorkspaceSplitter(Qt::Horizontal, this);
@@ -169,75 +152,79 @@ WorkspaceSplitter &ViewTemplate::ensureContentSplitter() {
 }
 
 void ViewTemplate::addSidebar(QWidget *widget, const int initialWidth) {
-    auto *panel = new QFrame(this);
-    panel->setObjectName(initialWidth > 0 ? "viewTemplateResizableSidebar" : "viewTemplateSidebar");
-    panel->setStyleSheet(Theme::style(Theme::viewSidePanels));
-    auto *layout = new QVBoxLayout(panel);
+    auto *container = new QFrame(this);
+    container->setObjectName(initialWidth > 0 ? "viewTemplateResizableSidebar" : "viewTemplateSidebar");
+    container->setStyleSheet(Theme::style(Theme::viewSidePanels));
+    auto *layout = new QVBoxLayout(container);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(widget);
+
+    auto *navigation = qobject_cast<SidebarNavigation *>(widget);
+    auto &toolbar = ensureToolbar();
+    auto *button = toolbarButton(toolbar.parentWidget(), "Sidebar einklappen");
+    auto *panel = new CollapsiblePanel(*container, *button, {
+        .side = CollapsiblePanel::Side::Left,
+        .openLabel = "Sidebar ausklappen",
+        .closeLabel = "Sidebar einklappen",
+        .expanded = true,
+        .expandedWidth = initialWidth,
+        .collapsedWidth = navigation ? Theme::metric("compactNavigationWidth") + Theme::metric("borderWidth") : 0,
+    }, this);
     if (initialWidth > 0) {
         auto &splitter = ensureContentSplitter();
         const int position = splitter.indexOf(contentArea);
-        auto sizes = splitter.sizes();
-        sizes[position] = qMax(initialWidth, sizes[position] - initialWidth);
-        sizes.insert(position, initialWidth);
         splitter.insertWidget(position, panel);
-        splitter.setSizes(sizes);
+        panel->attachToSplitter(splitter, *contentArea);
     } else {
-        panel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
         bodyLayout->insertWidget(0, panel);
     }
-
-    auto *navigation = qobject_cast<SidebarNavigation *>(widget);
-    sidebar = addPanelToggle(panel, Icons::Sidebar, "Sidebar ausklappen", "Sidebar einklappen", true,
-                             navigation != nullptr);
     if (navigation) {
-        connect(sidebar.button, &QToolButton::toggled, navigation, [navigation](const bool open) {
-            navigation->setCompact(!open);
-        });
+        connect(panel, &CollapsiblePanel::compactChanged, navigation, &SidebarNavigation::setCompact);
     }
-    toolbarLayout->insertWidget(0, sidebar.button);
+    sidebar = {panel, button};
+    toolbar.insertWidget(0, button);
 }
 
 void ViewTemplate::addDetailPanel(QWidget *widget, const int initialDetailPercent) {
+    auto &toolbar = ensureToolbar();
+    auto *button = toolbarButton(toolbar.parentWidget(), "Details ausklappen");
+    auto *panel = new CollapsiblePanel(*widget, *button, {
+        .side = CollapsiblePanel::Side::Right,
+        .openLabel = "Details ausklappen",
+        .closeLabel = "Details einklappen",
+        .initialWidthPercent = initialDetailPercent,
+    }, this);
     auto &splitter = ensureContentSplitter();
-    splitter.addWidget(widget);
-    splitter.setStretchFactor(splitter.indexOf(widget), 1);
-
-    detailPanel = addPanelToggle(widget, Icons::Sidebar, "Details ausklappen", "Details einklappen", false);
-    const int buttonPosition = filterPanel.button ? toolbarLayout->indexOf(filterPanel.button) : toolbarLayout->count();
-    toolbarLayout->insertWidget(buttonPosition, detailPanel.button);
-    if (initialDetailPercent > 0) {
-        connect(detailPanel.button, &QToolButton::toggled, &splitter, [this, widget, initialDetailPercent] {
-            const int contentIndex = contentSplitter->indexOf(contentArea);
-            const int detailIndex = contentSplitter->indexOf(widget);
-            auto sizes = contentSplitter->sizes();
-            const int width = sizes[contentIndex] + sizes[detailIndex];
-            const int detailWidth = width * initialDetailPercent / 100;
-            sizes[contentIndex] = width - detailWidth;
-            sizes[detailIndex] = detailWidth;
-            contentSplitter->setSizes(sizes);
-        }, Qt::SingleShotConnection);
-    }
-    connect(detailPanel.button, &QToolButton::toggled, this, &ViewTemplate::detailPanelToggled);
+    splitter.addWidget(panel);
+    splitter.setStretchFactor(splitter.indexOf(panel), 1);
+    panel->attachToSplitter(splitter, *contentArea);
+    detailPanel = {panel, button};
+    const int buttonPosition = filterPanel.button ? toolbar.indexOf(filterPanel.button) : toolbar.count();
+    toolbar.insertWidget(buttonPosition, button);
+    connect(panel, &CollapsiblePanel::expandedChanged, this, &ViewTemplate::detailPanelToggled);
 }
 
 void ViewTemplate::addFilterPanel(QWidget *widget) {
-    auto *panel = new QFrame(this);
-    panel->setObjectName("viewTemplateFilterPanel");
-    panel->setAccessibleName("Filter");
-    panel->setStyleSheet(Theme::style(Theme::viewSidePanels));
-    panel->setMinimumWidth(224);
-    panel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
-    auto *panelLayout = new QVBoxLayout(panel);
+    auto *container = new QFrame(this);
+    container->setObjectName("viewTemplateFilterPanel");
+    container->setAccessibleName("Filter");
+    container->setStyleSheet(Theme::style(Theme::viewSidePanels));
+    container->setMinimumWidth(224);
+    auto *panelLayout = new QVBoxLayout(container);
     const int padding = Theme::metric("spaceMd");
     panelLayout->setContentsMargins(padding, padding, padding, padding);
     const bool expandsVertically = widget->sizePolicy().expandingDirections().testFlag(Qt::Vertical);
     panelLayout->addWidget(widget, 0, expandsVertically ? Qt::Alignment{} : Qt::Alignment(Qt::AlignTop));
+    auto &toolbar = ensureToolbar();
+    auto *button = toolbarButton(toolbar.parentWidget(), "Filter anzeigen");
+    auto *panel = new CollapsiblePanel(*container, *button, {
+        .side = CollapsiblePanel::Side::Right,
+        .openLabel = "Filter anzeigen",
+        .closeLabel = "Filter ausblenden",
+    }, this);
     bodyLayout->addWidget(panel);
-
-    filterPanel = addPanelToggle(panel, Icons::Filter, "Filter anzeigen", "Filter ausblenden", false);
-    toolbarLayout->addWidget(filterPanel.button);
+    filterPanel = {panel, button};
+    toolbar.addWidget(button);
 }
 
 void ViewTemplate::addContentWidget(QWidget *widget) {
@@ -266,10 +253,7 @@ void ViewTemplate::setSearchVisible(const bool visible) {
 }
 
 void ViewTemplate::setPanelAvailable(const Panel &panel, const bool available) {
-    if (panel.button) {
-        panel.button->setVisible(available);
-        panel.widget->setVisible(available && (panel.button->isChecked() || panel.keepVisibleWhenCollapsed));
-    }
+    if (panel.widget) panel.widget->setAvailable(available);
 }
 
 void ViewTemplate::setSidebarAvailable(const bool available) {
@@ -290,6 +274,10 @@ void ViewTemplate::setDetailPanelExpanded(const bool expanded) {
     if (detailPanel.button) {
         detailPanel.button->setChecked(expanded);
     }
+}
+
+bool ViewTemplate::isDetailPanelExpanded() const {
+    return detailPanel.button && !detailPanel.button->isHidden() && detailPanel.button->isChecked();
 }
 
 void ViewTemplate::setFilterPanelAvailable(const bool available) {
