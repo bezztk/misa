@@ -25,10 +25,12 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMediaMetaData>
 #include <QMessageBox>
 #include <QNetworkReply>
 #include <QPainter>
@@ -77,9 +79,7 @@ protected:
             blurredCover = blurredMediaPixmap(cover, mediaImageCrop(cover, size()), size(), scale, 12);
         }
         painter.drawPixmap(rect(), blurredCover);
-        auto scrim = Theme::color("mediaScrim");
-        scrim.setAlpha(176);
-        painter.fillRect(rect(), scrim);
+        painter.fillRect(rect(), Theme::color("mediaScrim"));
     }
 
 private:
@@ -215,14 +215,6 @@ public:
         const int tagsOffset = title.isEmpty() ? 0 : titleMetrics.horizontalAdvance(title) + titleGap;
         ChipStyle::paint(*painter, tags, detailMetrics, titleRow.adjusted(tagsOffset, 0, 0, 0));
         paintTrackMetadata(*painter, index, titleRow.translated(0, lineOffset), detailMetrics);
-
-        if (index.row() + 1 < index.model()->rowCount()) {
-            auto divider = Theme::color("borderSubtle");
-            divider.setAlpha(112);
-            const int thickness = Theme::metric("borderWidth");
-            painter->fillRect(option.rect.left(), option.rect.bottom() + 1 - thickness,
-                              option.rect.width(), thickness, divider);
-        }
         painter->restore();
     }
 };
@@ -507,6 +499,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     connect(&player, &QMediaPlayer::positionChanged, this, &MusicView::updateTimeline);
     connect(&player, &QMediaPlayer::durationChanged, this, &MusicView::updateTimeline);
     connect(&player, &QMediaPlayer::seekableChanged, this, &MusicView::updateTimeline);
+    connect(&player, &QMediaPlayer::metaDataChanged, this, &MusicView::updateActiveTrackAppearance);
     connect(&player, &QMediaPlayer::errorOccurred, this, [this] {
         finishPlaybackSession(false);
         updateTimeline();
@@ -557,7 +550,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
 QWidget *MusicView::createPlayerBar() {
     auto *bar = new QFrame(libraryContent);
     bar->setObjectName("musicPlayerBar");
-    auto background = Theme::color("surfaceRaised");
+    auto background = Theme::color("surfaceBase");
     background.setAlpha(160);
     bar->setStyleSheet(Theme::style(R"(
         QFrame#musicPlayerBar {
@@ -910,8 +903,9 @@ void MusicView::updateActiveTrackAppearance() {
     if (auto *item = visibleTracks.value(currentTrackId)) {
         item->setData(TrackActiveRole, hasPlaybackSession);
     }
-    const auto track = tracks.constFind(currentTrackId);
-    libraryContent->setCover(hasPlaybackSession && track != tracks.cend() ? track->thumbnail : QPixmap{});
+    const QImage cover = hasPlaybackSession && player.sourceDevice() == &audioBuffer
+        ? player.metaData().value(QMediaMetaData::CoverArtImage).value<QImage>() : QImage{};
+    libraryContent->setCover(QPixmap::fromImage(cover));
 }
 
 void MusicView::updatePlayerControls() {
@@ -1102,7 +1096,6 @@ void MusicView::refresh() {
             trackTitle->setToolTip(playing->title);
         }
         renderTracks();
-        updateActiveTrackAppearance();
     });
 }
 
