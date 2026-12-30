@@ -12,6 +12,7 @@
 #include <QComboBox>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QSignalBlocker>
@@ -63,13 +64,19 @@ QToolButton *toolbarButton(QWidget *parent, const QString &label) {
 
 ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<ToolbarAction> actions, QWidget *parent)
     : QWidget(parent), viewLayout(new QVBoxLayout(this)),
-      bodyLayout(new QHBoxLayout), contentArea(new QWidget(this)), contentLayout(new QVBoxLayout(contentArea)) {
+      bodyLayout(new QHBoxLayout), contentArea(new QWidget(this)), contentLayout(new QVBoxLayout(contentArea)),
+      statusLabel(new QLabel(contentArea)) {
     viewLayout->setContentsMargins(0, 0, 0, 0);
     viewLayout->setSpacing(0);
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->setSpacing(0);
     contentLayout->setContentsMargins(0, 0, 0, 0);
     contentLayout->setSpacing(0);
+    statusLabel->setTextFormat(Qt::PlainText);
+    statusLabel->setStyleSheet(Theme::style(
+        "color: ${textSecondary}; font-size: ${fontCaption}px; padding: ${spaceXs}px ${spaceSm}px;"));
+    statusLabel->hide();
+    contentLayout->addWidget(statusLabel, 0, Qt::AlignRight);
     bodyLayout->addWidget(contentArea, 1);
     viewLayout->addLayout(bodyLayout, 1);
 
@@ -233,7 +240,12 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
 }
 
 void ViewTemplate::addContentWidget(QWidget *widget) {
-    contentLayout->addWidget(widget, 1);
+    contentLayout->insertWidget(contentLayout->indexOf(statusLabel), widget, 1);
+}
+
+void ViewTemplate::setStatusText(const QString &text) {
+    statusLabel->setText(text);
+    statusLabel->setVisible(!text.isEmpty());
 }
 
 void ViewTemplate::clearSearch() {

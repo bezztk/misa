@@ -53,7 +53,6 @@ private:
     QComboBox *statusFilter;
     QComboBox *sortOrder;
     QListWidget *list;
-    QLabel *bookCount;
     QLabel *emptyLabel;
     QList<Book> books;
     int listRequest = 0;

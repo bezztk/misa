@@ -12,6 +12,7 @@ class QAction;
 class CollapsiblePanel;
 class QComboBox;
 class QHBoxLayout;
+class QLabel;
 class QLineEdit;
 class QMenu;
 class QStackedWidget;
@@ -51,6 +52,7 @@ protected:
     QComboBox &addViewSelector(std::initializer_list<ViewOption> options);
     void addToolbarAction(QAction &action);
     void addToolbarAction(const ToolbarAction &action);
+    void setStatusText(const QString &text);
     void clearSearch();
     void restoreSearch(const QString &label, const QString &text);
     void setSearchVisible(bool visible);
@@ -75,6 +77,7 @@ private:
     QHBoxLayout *bodyLayout;
     QWidget *contentArea;
     QVBoxLayout *contentLayout;
+    QLabel *statusLabel;
     WorkspaceSplitter *contentSplitter = nullptr;
     QHBoxLayout *toolbarLayout = nullptr;
     QComboBox *viewSelector = nullptr;

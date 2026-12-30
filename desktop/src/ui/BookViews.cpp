@@ -497,10 +497,6 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     const int padding = Theme::metric("spaceLg");
     layout->setContentsMargins(padding, padding, padding, padding);
     layout->setSpacing(0);
-    bookCount = new QLabel(libraryContent);
-    bookCount->setStyleSheet(Theme::style("color: ${textSecondary}; font-size: ${fontCaption}px;"));
-    layout->addWidget(bookCount);
-    layout->addSpacing(Theme::metric("spaceLg"));
 
     emptyLabel = new QLabel(libraryContent);
     emptyLabel->hide();
@@ -631,9 +627,9 @@ void BooksView::renderBooks() {
     const auto &locale = germanUiLocale();
     if (!query.isEmpty() || filter != BookStatus::All) {
         const QString pattern = books.size() == 1 ? "%1 von %2 Buch" : "%1 von %2 Büchern";
-        bookCount->setText(pattern.arg(locale.toString(visible.size()), locale.toString(books.size())));
+        setStatusText(pattern.arg(locale.toString(visible.size()), locale.toString(books.size())));
     } else {
-        bookCount->setText(books.size() == 1 ? QStringLiteral("1 Buch")
+        setStatusText(books.size() == 1 ? QStringLiteral("1 Buch")
             : QString("%1 Bücher").arg(locale.toString(books.size())));
     }
     emptyLabel->setText(books.isEmpty() ? "Noch keine Bücher importiert." : "Keine passenden Bücher gefunden.");
