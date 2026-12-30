@@ -71,7 +71,7 @@ protected:
     }
 
     QSize minimumTabSizeHint(const int index) const override {
-        return {minimumTabWidth, tabSizeHint(index).height()};
+        return tabSizeHint(index);
     }
 
     bool event(QEvent *event) override {
