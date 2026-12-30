@@ -1,25 +1,24 @@
 #ifndef DESKTOP_LANGUAGEVIEW_H
 #define DESKTOP_LANGUAGEVIEW_H
 
+#include "ViewTemplate.h"
 #include "../models/Language.h"
 
 #include <QList>
-#include <QWidget>
 
 class ApiClient;
 class QComboBox;
 class QLabel;
-class QLineEdit;
 class QScrollArea;
 class QVBoxLayout;
 
-class LanguageView final : public QWidget {
+class LanguageView final : public ViewTemplate {
 public:
     explicit LanguageView(ApiClient &apiClient, QWidget *parent = nullptr);
-    void createExpression();
-    void createContext();
 
 private:
+    void createExpression();
+    void createContext();
     void refresh();
     void renderExpressions();
     void addExpressionRows(QVBoxLayout &layout, const QList<const Expression *> &entries);
@@ -33,7 +32,6 @@ private:
     void editExpression(Expression expression);
 
     ApiClient &apiClient;
-    QLineEdit *search;
     QComboBox *usageGoalFilter;
     QLabel *listMessage;
     QScrollArea *expressionScroll;

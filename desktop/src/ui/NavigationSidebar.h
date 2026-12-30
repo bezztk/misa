@@ -94,8 +94,6 @@ signals:
     void openCalendarRequested();
     void openJournalRequested();
     void openLanguagesRequested();
-    void createExpressionRequested();
-    void createLanguageContextRequested();
     void openLearningRequested();
     void openRssRequested();
     void openSourcesRequested();

@@ -268,14 +268,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"nutrition", nutritionSection}
     };
 
-    const auto showLanguagesMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        menu.addAction(Icons::get(Icons::Add), "Ausdruck erstellen", this,
-                       &NavigationSidebar::createExpressionRequested);
-        menu.addAction(Icons::get(Icons::Add), "Kontext erstellen", this,
-                       &NavigationSidebar::createLanguageContextRequested);
-        menu.exec(position);
-    };
     for (const auto &[key, section, startsNewGroup] : mainSections) {
         if (startsNewGroup) {
             auto *separator = new QFrame(cardContainer);
@@ -303,7 +295,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openCalendarRequested);
     connect(journalSection, &NavigationCard::clicked, this, &NavigationSidebar::openJournalRequested);
     connect(languagesSection, &NavigationCard::clicked, this, &NavigationSidebar::openLanguagesRequested);
-    connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
     connect(learningSection, &LearningNavigationSection::openRequested,
             this, &NavigationSidebar::openLearningRequested);
     connect(rssSection, &RssNavigationSection::openRequested,

@@ -220,10 +220,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, &MainWindow::openCalendar);
     connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
     connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
-    connect(navigation, &NavigationSidebar::createExpressionRequested, this,
-            [this] { openLanguages()->createExpression(); });
-    connect(navigation, &NavigationSidebar::createLanguageContextRequested, this,
-            [this] { openLanguages()->createContext(); });
     connect(navigation, &NavigationSidebar::openLearningRequested,
             this, &MainWindow::openLearning);
     connect(navigation, &NavigationSidebar::openRssRequested,

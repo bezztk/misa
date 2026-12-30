@@ -220,7 +220,11 @@ void addHeadingMenu(QFrame &heading, const QString &label, std::function<void(co
 }
 
 LanguageView::LanguageView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client) {
+    : ViewTemplate("Kontexte, Bedeutungen und Ausdrücke suchen", {
+          {"Ausdruck erstellen", [this] { createExpression(); }, Icons::get(Icons::Add)},
+          {"Kontext erstellen", [this] { createContext(); }, Icons::get(Icons::Add)},
+      }, parent),
+      apiClient(client) {
     setStyleSheet(Theme::style(R"(
         QFrame#languageContextBar { background: ${surfaceRaised}; }
         QFrame#languageMeaningCard {
@@ -232,42 +236,35 @@ LanguageView::LanguageView(ApiClient &client, QWidget *parent)
     )"));
 
     const int inset = Theme::metric("spaceMd");
-    auto *layout = new QVBoxLayout(this);
+    auto *content = new QWidget(this);
+    auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(inset, Theme::metric("spaceSm"), inset, 0);
     layout->setSpacing(Theme::metric("spaceSm"));
 
-    auto *toolbar = new QHBoxLayout;
-    search = addSearchField(*toolbar, "Kontexte, Bedeutungen und Ausdrücke suchen");
-    search->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    search->setMinimumWidth(100);
-    usageGoalFilter = addFilterComboBox(*toolbar, "Ziel");
+    auto *filters = new QWidget(this);
+    auto *controls = new QVBoxLayout(filters);
+    controls->setContentsMargins(0, 0, 0, 0);
+    controls->setSpacing(Theme::metric("spaceXs"));
+    auto *goalLabel = new QLabel("Ziel", filters);
+    controls->addWidget(goalLabel);
+    usageGoalFilter = addFilterComboBox(*controls, "Ziel");
+    usageGoalFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    goalLabel->setBuddy(usageGoalFilter);
     updateFilter(*usageGoalFilter, "Alle Ziele", {});
+    addFilterPanel(filters);
 
-    auto *createButton = new QToolButton(this);
-    createButton->setText("Erstellen");
-    createButton->setIcon(Icons::get(Icons::Add));
-    createButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    createButton->setFixedHeight(Theme::metric("formFieldHeight"));
-    createButton->setAutoRaise(true);
-    createButton->setPopupMode(QToolButton::InstantPopup);
-    auto *createMenu = new QMenu(createButton);
-    createMenu->addAction(Icons::get(Icons::Add), "Ausdruck erstellen", this, &LanguageView::createExpression);
-    createMenu->addAction(Icons::get(Icons::Add), "Kontext erstellen", this, &LanguageView::createContext);
-    createButton->setMenu(createMenu);
-    toolbar->addWidget(createButton);
-    layout->addLayout(toolbar);
-
-    listMessage = languageLabel("Sprachbereich wird geladen …", this, "fontCaption", "textSecondary");
+    listMessage = languageLabel("Sprachbereich wird geladen …", content, "fontCaption", "textSecondary");
     layout->addWidget(listMessage);
 
-    expressionScroll = new QScrollArea(this);
+    expressionScroll = new QScrollArea(content);
     expressionScroll->setAccessibleName("Kontexte, Bedeutungen und Ausdrücke");
     expressionScroll->setWidgetResizable(true);
     expressionScroll->setFrameShape(QFrame::NoFrame);
     expressionScroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
     layout->addWidget(expressionScroll, 1);
+    addContentWidget(content);
 
-    connect(search, &QLineEdit::textChanged, this, &LanguageView::renderExpressions);
+    connect(this, &ViewTemplate::searchTextChanged, this, &LanguageView::renderExpressions);
     connect(usageGoalFilter, &QComboBox::currentIndexChanged, this, &LanguageView::renderExpressions);
     connect(&apiClient, &ApiClient::expressionsChanged, this, &LanguageView::refresh);
     refresh();
@@ -329,7 +326,7 @@ void LanguageView::renderExpressions() {
     if (!loaded) {
         return;
     }
-    const auto query = search->text().trimmed();
+    const auto query = searchText().trimmed();
     const int goal = usageGoalFilter->currentData().toInt();
     const auto matchesQuery = [&query](const QString &text) {
         return query.isEmpty() || text.contains(query, Qt::CaseInsensitive);
