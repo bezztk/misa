@@ -19,11 +19,11 @@ public:
         const QModelIndex &index
     ) const override {
         const QRect row(0, option.rect.top(), painter->viewport().width(), option.rect.height());
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
         painter->save();
-        paintListItemState(*painter, row, option);
-        if (!option.state.testFlag(QStyle::State_Selected)) {
-            painter->fillRect(row, index.data(Qt::BackgroundRole).value<QBrush>());
-        }
+        painter->fillRect(row, index.data(Qt::BackgroundRole).value<QBrush>());
+        paintListItemFocus(*painter, row, option);
 
         const int inset = Theme::metric("spaceLg");
         const int gap = Theme::metric("spaceMd");
@@ -50,7 +50,7 @@ public:
 
         textRect.setRight(countRect.left() - gap);
         painter->setFont(option.font);
-        painter->setPen(option.palette.text().color());
+        painter->setPen(Theme::color(selected ? "sidebarHighlightText" : hovered ? "textPrimary" : "textSecondary"));
         painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
             option.fontMetrics.elidedText(index.data().toString(), Qt::ElideRight, textRect.width()));
         painter->restore();

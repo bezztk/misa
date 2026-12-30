@@ -477,6 +477,7 @@ void SettingsView::editTag(TagListItem tag) {
     auto *name = new QLineEdit(tag.name, &dialog);
     form->addRow("Name", name);
     auto *parentSearch = new QLineEdit(&dialog);
+    parentSearch->setStyleSheet(Theme::style(Theme::searchField));
     parentSearch->setPlaceholderText("Nach Tags oder Gruppen suchen");
     form->addRow("Suche", parentSearch);
     auto *parentChoice = new QComboBox(&dialog);

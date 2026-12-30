@@ -2,6 +2,7 @@
 
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
+#include "Theme.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -26,6 +27,7 @@ std::optional<int> selectTask(ApiClient &apiClient, QWidget *parent) {
     form->addRow("Entity-Typ", type);
 
     auto *search = new QLineEdit(&dialog);
+    search->setStyleSheet(Theme::style(Theme::searchField));
     search->setPlaceholderText("Aufgaben suchen");
     search->setAccessibleName("Aufgaben suchen");
     search->setEnabled(false);

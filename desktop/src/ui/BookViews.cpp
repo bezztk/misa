@@ -396,11 +396,9 @@ public:
             return;
         }
         if (highlighted >= 0) {
-            chapterItems[highlighted]->setData({}, Qt::BackgroundRole);
             chapterItems[highlighted]->setData({}, Qt::ForegroundRole);
         }
-        chapterItems[row]->setBackground(Theme::color("stateSelected"));
-        chapterItems[row]->setForeground(Theme::color("textPrimary"));
+        chapterItems[row]->setForeground(Theme::color("sidebarHighlightText"));
         highlighted = row;
     }
 

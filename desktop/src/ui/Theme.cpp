@@ -10,22 +10,25 @@ const QHash<QString, QString> &tokens() {
     static const QHash<QString, QString> values{
         {"surfaceBase", "#1B1C22"},
         {"surfaceChrome", "#1B1C22"},
-        {"surfacePanel", "#222329"},
+        {"surfacePanel", "#23242A"},
         {"surfaceWorkspace", "#292A31"},
         {"surfaceRaised", "#23242A"},
         {"surfaceInput", "#2A2B31"},
-        {"surfaceSeparator", "#24252C"},
+        {"surfaceSeparator", "#303138"},
         {"textPrimary", "#F3F4F9"},
         {"textSecondary", "#B9BAC0"},
+        {"textInactiveTab", "#AEB0B9"},
         {"textDisabled", "#95969C"},
         {"textOnAction", "#1B1C22"},
         {"borderSubtle", "#404148"},
         {"borderControl", "#5D5E65"},
+        {"borderSearch", "#41424B"},
         {"borderFocus", "#B7B8BF"},
         {"stateHoverChrome", "#25262D"},
         {"stateHover", "#35363E"},
         {"statePressed", "#3E3F48"},
         {"stateSelected", "#474951"},
+        {"stateNavigationSelected", "#30323A"},
         {"sidebarHighlightText", "#C2D3E7"},
         {"sidebarCountBackground", "#39475A"},
         {"primaryAction", "#D1D2D9"},
@@ -284,11 +287,13 @@ const char bookReader[] = R"(
         padding: ${spaceXl}px;
     }
     QWidget#bookReaderToolbar {
-        background: ${surfaceWorkspace};
+        background: ${surfacePanel};
         border-bottom: ${borderWidth}px solid ${surfaceSeparator};
     }
     QTreeView#bookChapters {
         background: ${surfacePanel};
+        selection-background-color: ${surfacePanel};
+        selection-color: ${sidebarHighlightText};
         color: ${textSecondary};
         border: none;
         border-right: ${borderWidth}px solid ${surfaceSeparator};
@@ -297,13 +302,13 @@ const char bookReader[] = R"(
     QTreeView#bookChapters::item {
         padding: ${spaceSm}px ${spaceMd}px;
     }
-    QTreeView#bookChapters::item:hover {
-        background: ${stateHover};
+    QTreeView#bookChapters::item:hover:!selected {
+        background: ${surfacePanel};
         color: ${textPrimary};
     }
     QTreeView#bookChapters::item:selected {
-        background: ${stateSelected};
-        color: ${textPrimary};
+        background: ${surfacePanel};
+        color: ${sidebarHighlightText};
     }
     QToolButton#bookReaderButton {
         background: transparent;
@@ -493,13 +498,12 @@ const char documentPanel[] = R"(
         background: palette(base);
         border: none;
     }
-    QWidget#documentToolbar, QWidget#documentMetadataBar {
-        background: ${surfaceWorkspace};
-    }
     QWidget#documentToolbar {
-        border-bottom: ${borderWidth}px solid transparent;
+        background: ${surfacePanel};
+        border-bottom: ${borderWidth}px solid ${surfaceSeparator};
     }
     QWidget#documentMetadataBar {
+        background: ${surfaceWorkspace};
         border-top: ${borderWidth}px solid ${surfaceSeparator};
     }
     QPushButton#documentEditMode {
@@ -769,7 +773,7 @@ const char mainNavigation[] = R"(
     NavigationSidebar {
         background: ${surfaceChrome};
         border: none;
-        border-right: ${borderWidth}px solid transparent;
+        border-right: ${borderWidth}px solid ${surfaceSeparator};
     }
     QScrollArea#navigationScrollArea,
     QWidget#navigationCardContainer {
@@ -787,10 +791,10 @@ const char mainNavigation[] = R"(
         border-color: ${borderFocus};
     }
     QAbstractButton#navigationCard:hover {
-        background: ${stateHover};
+        background: ${stateHoverChrome};
     }
     QAbstractButton#navigationCard[active="true"] {
-        background: ${stateSelected};
+        background: ${stateNavigationSelected};
     }
     QWidget#navigationCardText,
     QLabel#navigationCardIcon,
@@ -911,7 +915,6 @@ const char navigationList[] = R"(
     QListWidget {
         background: transparent;
         border: 0;
-        border-right: ${borderWidth}px solid ${surfaceSeparator};
         outline: 0;
         padding: ${spaceSm}px 0;
     }
@@ -939,11 +942,12 @@ const char searchField[] = R"(
     QLineEdit {
         background: ${surfaceInput};
         color: ${textPrimary};
-        border: ${borderWidth}px solid ${borderControl};
+        border: ${borderWidth}px solid ${borderSearch};
         border-radius: 0;
         padding: 0 ${spaceSm}px;
         font-size: ${fontBody}px;
     }
+    QLineEdit:disabled { color: ${textDisabled}; }
     QLineEdit:focus { border-color: ${borderFocus}; }
 )";
 
@@ -958,9 +962,9 @@ const char viewSidePanels[] = R"(
 
 const char viewToolbar[] = R"(
     QFrame#viewTemplateToolbar {
-        background: ${surfaceWorkspace};
+        background: ${surfacePanel};
         border: none;
-        border-bottom: ${borderWidth}px solid transparent;
+        border-bottom: ${borderWidth}px solid ${surfaceSeparator};
         border-radius: 0;
     }
     QFrame#viewTemplateToolbar > QToolButton {
@@ -977,7 +981,7 @@ const char viewToolbar[] = R"(
     QFrame#viewTemplateToolbar > QLineEdit {
         background: ${surfaceInput};
         color: ${textPrimary};
-        border: ${borderWidth}px solid ${borderControl};
+        border: ${borderWidth}px solid ${borderSearch};
         border-radius: 0;
         padding: 0 ${spaceXs}px;
         font-size: ${fontBody}px;
@@ -1035,6 +1039,9 @@ const char sectionTabs[] = R"(
 const char shoppingCatalog[] = R"(
     QTreeWidget#productCategories, QTreeWidget#decisionNavigation {
         background: ${surfacePanel};
+        selection-background-color: ${surfacePanel};
+        selection-color: ${sidebarHighlightText};
+        color: ${textSecondary};
         border: none;
         outline: none;
     }
@@ -1047,9 +1054,13 @@ const char shoppingCatalog[] = R"(
     QTreeWidget#decisionNavigation::item {
         padding: ${spaceSm}px ${spaceMd}px;
     }
-    QTreeWidget#productCategories::item:hover, QTreeWidget#decisionNavigation::item:hover { background: ${stateHover}; }
+    QTreeWidget#productCategories::item:hover:!selected, QTreeWidget#decisionNavigation::item:hover:!selected {
+        background: ${surfacePanel};
+        color: ${textPrimary};
+    }
     QTreeWidget#productCategories::item:selected, QTreeWidget#decisionNavigation::item:selected {
-        background: ${stateSelected};
+        background: ${surfacePanel};
+        color: ${sidebarHighlightText};
     }
     QWidget#catalogProductRow:hover, QWidget#shoppingItemRow:hover { background: ${stateHover}; }
     QWidget#catalogProductRow:focus, QWidget#shoppingItemRow:focus, QWidget#decisionCandidate:focus {
@@ -1248,7 +1259,7 @@ const char workspaceTabs[] = R"(
         height: ${tabHeight}px;
         margin: 0;
         padding: 0 ${spaceSm}px 0 ${spaceMd}px;
-        color: ${textSecondary};
+        color: ${textInactiveTab};
         background: ${surfaceChrome};
         border: none;
         border-radius: 0;
@@ -1259,7 +1270,8 @@ const char workspaceTabs[] = R"(
     }
     QTabBar#workspaceTabBar::tab:selected {
         color: ${textPrimary};
-        background: ${surfaceWorkspace};
+        background: ${surfacePanel};
+        font-weight: ${fontWeightEmphasis};
     }
     QTabBar#workspaceTabBar > QToolButton {
         color: ${textPrimary};

@@ -2001,6 +2001,7 @@ void DomainView::addSource(const int nodeId) {
     dialog.setWindowTitle("Quelle hinzufügen");
     auto *layout = new QVBoxLayout(&dialog);
     auto *search = new SourceSearchField(&dialog);
+    search->setStyleSheet(Theme::style(Theme::searchField));
     search->setPlaceholderText("Nach Titel suchen");
     layout->addWidget(search);
 

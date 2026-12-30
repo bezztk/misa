@@ -25,6 +25,7 @@ private:
 };
 
 void prepareNavigationList(QListWidget &list);
+void paintListItemFocus(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option);
 void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option,
                         bool showSelectedFocusBorder = true);
 QLineEdit *addSearchField(QHBoxLayout &layout, const QString &label);

@@ -50,11 +50,13 @@ public:
 
         const bool selected = option.state.testFlag(QStyle::State_Selected);
         const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+        const bool highlighted = selected || hovered;
         const QColor highlightText = Theme::color("sidebarHighlightText");
-        const QColor labelColor = selected ? highlightText : Theme::color("textPrimary");
-        paintListItemState(*painter, row, option, false);
+        const QColor labelColor = highlighted ? highlightText : Theme::color("textPrimary");
         if (selected) {
             painter->fillRect(row.left(), row.top(), Theme::metric("accentBorderWidth"), row.height(), highlightText);
+        } else {
+            paintListItemFocus(*painter, row, option);
         }
 
         const bool compact = navigation.isCompact();
@@ -68,7 +70,7 @@ public:
             painter->setPen(labelColor);
             painter->setFont(option.font);
             painter->drawText(iconRect, Qt::AlignCenter, index.data(initialRole).toString());
-        } else if (selected) {
+        } else if (highlighted) {
             const auto pixmap = icon.pixmap(iconRect.size(), painter->device()->devicePixelRatioF());
             Icons::tinted(pixmap, labelColor).paint(painter, iconRect);
         } else {
@@ -88,7 +90,7 @@ public:
                 const QRect countRect(labelRect.right() + 1 - width, row.top() + (row.height() - height) / 2,
                                       width, height);
                 painter->setFont(countFont);
-                if (selected || hovered) {
+                if (highlighted) {
                     const ChipStyle::Chips chips{{count, highlightText, Theme::color("sidebarCountBackground"), {}}};
                     ChipStyle::paint(*painter, chips, countMetrics, countRect);
                 } else {

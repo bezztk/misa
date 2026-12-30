@@ -41,6 +41,17 @@ void prepareNavigationList(QListWidget &list) {
     list.setStyleSheet(Theme::style(Theme::navigationList));
 }
 
+void paintListItemFocus(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option) {
+    if (!option.state.testFlag(QStyle::State_HasFocus)) {
+        return;
+    }
+    painter.save();
+    painter.setPen(QPen(Theme::color("borderFocus"), Theme::metric("borderWidth")));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(bounds.adjusted(0, 0, -1, -1));
+    painter.restore();
+}
+
 void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOptionViewItem &option,
                         const bool showSelectedFocusBorder) {
     const bool selected = option.state.testFlag(QStyle::State_Selected);
@@ -50,12 +61,8 @@ void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOpti
         painter.fillRect(bounds, Theme::color("stateHover"));
     }
 
-    if (option.state.testFlag(QStyle::State_HasFocus) && (!selected || showSelectedFocusBorder)) {
-        painter.save();
-        painter.setPen(QPen(Theme::color("borderFocus"), Theme::metric("borderWidth")));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawRect(bounds.adjusted(0, 0, -1, -1));
-        painter.restore();
+    if (!selected || showSelectedFocusBorder) {
+        paintListItemFocus(painter, bounds, option);
     }
 }
 

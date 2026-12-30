@@ -5,6 +5,7 @@
 #include "EntryLink.h"
 #include "RelationLink.h"
 #include "TaskRelationRow.h"
+#include "Theme.h"
 #include "resources/Icons.h"
 
 #include <QComboBox>
@@ -57,6 +58,7 @@ public:
         form->addRow("Beziehung", type);
         form->setRowVisible(type, source == RelationSource::Task);
         search = new QLineEdit(this);
+        search->setStyleSheet(Theme::style(Theme::searchField));
         search->setPlaceholderText("Aufgaben suchen");
         form->addRow("Suche", search);
         target = new QComboBox(this);
