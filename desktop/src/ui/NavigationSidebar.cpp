@@ -222,19 +222,6 @@ RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent
             });
 }
 
-MediaNavigationSection::MediaNavigationSection(QWidget *parent)
-    : NavigationCard("Filmwerke",
-                     Icons::get(Icons::Media), parent) {
-    connect(this, &NavigationCard::clicked, this, &MediaNavigationSection::openRequested);
-    connect(this, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
-        QMenu menu(this);
-        QAction *importAction = menu.addAction("Film oder Serie importieren");
-        if (menu.exec(position) == importAction) {
-            emit importRequested();
-        }
-    });
-}
-
 NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     : QWidget(parent) {
     setAttribute(Qt::WA_StyledBackground);
@@ -282,7 +269,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         "Quellen", Icons::get(Icons::Bookmark), cardContainer
     );
 
-    auto *mediaSection = new MediaNavigationSection(cardContainer);
+    auto *mediaSection = new NavigationCard("Filmwerke", Icons::get(Icons::Media), cardContainer);
     auto *musicSection = new NavigationCard("Musik", Icons::get(Icons::Music), cardContainer);
     auto *gallerySection = new NavigationCard("Galerie", Icons::get(Icons::Gallery), cardContainer);
     auto *danceSection = new NavigationCard("Tanz", Icons::get(Icons::Dance), cardContainer);
@@ -410,10 +397,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openTextEntriesRequested);
     connect(booksSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openBooksRequested);
-    connect(mediaSection, &MediaNavigationSection::openRequested,
-            this, &NavigationSidebar::openMediaRequested);
-    connect(mediaSection, &MediaNavigationSection::importRequested,
-            this, &NavigationSidebar::importMediaRequested);
+    connect(mediaSection, &NavigationCard::clicked, this, &NavigationSidebar::openMediaRequested);
     connect(gallerySection, &NavigationCard::clicked, this, &NavigationSidebar::openGalleryRequested);
     connect(danceSection, &NavigationCard::clicked, this, &NavigationSidebar::openDanceRequested);
     connect(fitnessSection, &NavigationCard::clicked, this, &NavigationSidebar::openFitnessRequested);

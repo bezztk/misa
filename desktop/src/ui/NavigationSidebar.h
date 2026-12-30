@@ -85,17 +85,6 @@ signals:
     void refreshAllRequested();
 };
 
-class MediaNavigationSection final : public NavigationCard {
-    Q_OBJECT
-
-public:
-    explicit MediaNavigationSection(QWidget *parent = nullptr);
-
-signals:
-    void openRequested();
-    void importRequested();
-};
-
 class NavigationSidebar final : public QWidget {
     Q_OBJECT
 
@@ -126,7 +115,6 @@ signals:
     void openTextEntriesRequested();
     void openBooksRequested();
     void openMediaRequested();
-    void importMediaRequested();
     void openGalleryRequested();
     void openDanceRequested();
     void openFitnessRequested();

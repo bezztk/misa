@@ -9,15 +9,14 @@
 #include "MediaImportDialog.h"
 #include "MediaUi.h"
 #include "UiLocale.h"
+#include "ViewTemplate.h"
 #include "resources/Icons.h"
 
 #include <QActionGroup>
 #include <QCache>
 #include <QComboBox>
-#include <QHBoxLayout>
 #include <QImageReader>
 #include <QLabel>
-#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
@@ -144,49 +143,60 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     pages = new QStackedWidget(this);
     pageLayout->addWidget(pages);
 
-    overview = new QWidget(pages);
+    overview = new ViewTemplate("Medienbestand durchsuchen", {
+        {"Film oder Serie importieren", [this] { openImportDialog(); }, Icons::get(Icons::Add)},
+    }, pages);
     pages->addWidget(overview);
-    auto *layout = new QVBoxLayout(overview);
+
+    auto *library = new QWidget(overview);
+    auto *layout = new QVBoxLayout(library);
     layout->setContentsMargins(Theme::metric("spaceLg"), Theme::metric("spaceLg"), Theme::metric("spaceXs"), 0);
     layout->setSpacing(Theme::metric("spaceLg"));
     const QMargins margins = layout->contentsMargins();
-    setMinimumWidth(mediaCardLayout.gridSize().width()
-                    + margins.left() + margins.right()
-                    + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+    library->setMinimumWidth(mediaCardLayout.gridSize().width()
+                            + margins.left() + margins.right()
+                            + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
 
-    auto *libraryControls = new QVBoxLayout();
-    libraryControls->setSpacing(Theme::metric("spaceSm"));
-    layout->addLayout(libraryControls);
-    auto *toolbar = new QHBoxLayout;
-    libraryControls->addLayout(toolbar);
-    toolbar->setContentsMargins(0, 0, Theme::metric("spaceLg"), 0);
-    toolbar->setSpacing(Theme::metric("spaceSm"));
-    search = addSearchField(*toolbar, "Medienbestand durchsuchen");
+    auto *filters = new QWidget(overview);
+    auto *controls = new QVBoxLayout(filters);
+    controls->setContentsMargins(0, 0, 0, 0);
+    const int spacing = Theme::metric("spaceXs");
+    controls->setSpacing(spacing);
 
-    typeFilter = addFilterComboBox(*toolbar, "Medientyp");
+    auto *typeLabel = new QLabel("Medientyp", filters);
+    controls->addWidget(typeLabel);
+    typeFilter = addFilterComboBox(*controls, "Medientyp");
+    typeLabel->setBuddy(typeFilter);
     typeFilter->setObjectName("mediaFilter");
     typeFilter->addItem("Alle Filmwerke", QString());
     typeFilter->addItem("Filme", "movie");
     typeFilter->addItem("Serien", "tv");
-    typeFilter->setMinimumWidth(100);
 
-    watchStatusFilter = addFilterComboBox(*toolbar, "Sichtungsstatus");
+    controls->addSpacing(spacing);
+    auto *watchStatusLabel = new QLabel("Sichtungsstatus", filters);
+    controls->addWidget(watchStatusLabel);
+    watchStatusFilter = addFilterComboBox(*controls, "Sichtungsstatus");
+    watchStatusLabel->setBuddy(watchStatusFilter);
     watchStatusFilter->setObjectName("mediaWatchStatusFilter");
     watchStatusFilter->addItem("Alle Status", 0);
     addMediaWatchStatuses(*watchStatusFilter);
 
-    genreFilter = addFilterComboBox(*toolbar, "Genres");
+    controls->addSpacing(spacing);
+    auto *genreLabel = new QLabel("Genre", filters);
+    controls->addWidget(genreLabel);
+    genreFilter = addFilterComboBox(*controls, "Genre");
+    genreLabel->setBuddy(genreFilter);
     genreFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     genreFilter->setMinimumContentsLength(12);
     genreFilter->addItem("Alle Genres", QString());
+    overview->addFilterPanel(filters);
 
-    visibleCount = new QLabel(overview);
+    visibleCount = new QLabel(library);
     visibleCount->setObjectName("mediaVisibleCount");
     visibleCount->hide();
-    libraryControls->addWidget(visibleCount);
-    setMinimumWidth(qMax(minimumWidth(), layout->minimumSize().width()));
+    layout->addWidget(visibleCount);
 
-    content = new QStackedWidget(overview);
+    content = new QStackedWidget(library);
     notice = new QLabel("Medien werden geladen …", content);
     notice->setObjectName("mediaNotice");
     notice->setAlignment(Qt::AlignCenter);
@@ -212,6 +222,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     grid->viewport()->installEventFilter(this);
     content->addWidget(grid);
     layout->addWidget(content, 1);
+    overview->addContentWidget(library);
 
     detail = new MediaDetailView(apiClient, pages);
     pages->addWidget(detail);
@@ -219,7 +230,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     connect(grid, &QListWidget::itemClicked, this, [this](const QListWidgetItem *item) {
         showDetails(item->data(EntityIdRole).toInt());
     });
-    connect(search, &QLineEdit::textChanged, this, &MediaView::applyFilters);
+    connect(overview, &ViewTemplate::searchTextChanged, this, &MediaView::applyFilters);
     connect(typeFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
     connect(watchStatusFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
     connect(genreFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
@@ -234,7 +245,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     connect(&apiClient, &ApiClient::mediaLoadFailed, this, [this](const int id) {
         if (id == requestId) {
             notice->setText("Der Medienbestand konnte nicht geladen werden.");
-                    visibleCount->hide();
+            visibleCount->hide();
             content->setCurrentWidget(notice);
         }
     });
@@ -389,7 +400,7 @@ void MediaView::applyFilters() {
     if (!mediaLoaded) {
         return;
     }
-    const QString term = search->text().trimmed();
+    const QString term = overview->searchText().trimmed();
     const QString mediaType = typeFilter->currentData().toString();
     const int watchStatusId = watchStatusFilter->currentData().toInt();
     const QString genre = genreFilter->currentData().toString();

@@ -26,16 +26,16 @@ public:
 
     explicit ViewTemplate(const QString &searchLabel = {},
                           std::initializer_list<ToolbarAction> actions = {}, QWidget *parent = nullptr);
+    void addContentWidget(QWidget *widget);
+    void addFilterPanel(QWidget *widget);
+    QString searchText() const;
 
 signals:
     void searchTextChanged(const QString &text);
 
 protected:
-    void addContentWidget(QWidget *widget);
     void addToolbarAction(QAction &action);
-    void addFilterPanel(QWidget *widget);
     void clearSearch();
-    QString searchText() const;
 
 private:
     QHBoxLayout &ensureToolbar();

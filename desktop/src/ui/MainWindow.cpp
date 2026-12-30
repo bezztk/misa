@@ -272,8 +272,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             [this] { openBooks()->importBook(*bookImportAction); }, Qt::QueuedConnection);
     connect(navigation, &NavigationSidebar::openMediaRequested,
             this, &MainWindow::openMedia);
-    connect(navigation, &NavigationSidebar::importMediaRequested,
-            this, [this] { openMedia()->openImportDialog(); });
     connect(navigation, &NavigationSidebar::openGalleryRequested, this, &MainWindow::openGallery);
     connect(navigation, &NavigationSidebar::openDanceRequested, this, &MainWindow::openDance);
     connect(navigation, &NavigationSidebar::openFitnessRequested, this, [this] { openFitness(); });
