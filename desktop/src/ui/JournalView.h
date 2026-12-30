@@ -1,9 +1,8 @@
 #ifndef DESKTOP_JOURNALVIEW_H
 #define DESKTOP_JOURNALVIEW_H
 
+#include "ViewTemplate.h"
 #include "../models/Journal.h"
-
-#include <QWidget>
 
 #include <array>
 
@@ -16,7 +15,7 @@ class QScrollArea;
 class QToolButton;
 class QVBoxLayout;
 
-class JournalView final : public QWidget {
+class JournalView final : public ViewTemplate {
 public:
     explicit JournalView(ApiClient &apiClient, QWidget *parent = nullptr);
 

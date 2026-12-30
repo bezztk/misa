@@ -254,23 +254,17 @@ private:
 }
 
 JournalView::JournalView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client), selectedDate(QDate::currentDate()),
+    : ViewTemplate({}, {}, parent), apiClient(client), selectedDate(QDate::currentDate()),
       visibleMonth(periodStart(JournalPeriodType::Monthly, selectedDate)),
       overview(new QScrollArea(this)), scroll(new QScrollArea(this)) {
-    setObjectName("journalView");
-    setAttribute(Qt::WA_StyledBackground);
-    setStyleSheet(Theme::style(R"(
-        QWidget#journalView { background: ${surfaceWorkspace}; }
-        QWidget#journalCalendar, QWidget#journalOverview { background: ${surfacePanel}; }
-    )"));
-
-    auto *layout = new QVBoxLayout(this);
+    auto *content = new QWidget(this);
+    auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    auto *calendarBand = new QWidget(this);
-    calendarBand->setObjectName("journalCalendar");
-    calendarBand->setAttribute(Qt::WA_StyledBackground);
+    auto *calendarBand = new QWidget(content);
+    calendarBand->setPalette(Theme::surfacePalette("surfacePanel"));
+    calendarBand->setAutoFillBackground(true);
     auto *calendarBandLayout = new QHBoxLayout(calendarBand);
     const int inset = Theme::metric("spaceMd");
     calendarBandLayout->setContentsMargins(inset, inset, inset, inset);
@@ -384,27 +378,16 @@ JournalView::JournalView(ApiClient &client, QWidget *parent)
     }
     calendarLayout->addLayout(grid);
     layout->addWidget(calendarBand);
-    layout->addWidget(journalDivider(this, Qt::Horizontal));
-
-    auto *body = new QHBoxLayout;
-    body->setSpacing(0);
-    layout->addLayout(body, 1);
+    layout->addWidget(journalDivider(content, Qt::Horizontal));
     prepareScroll(*scroll);
-    body->addWidget(scroll, 3);
-    body->addWidget(journalDivider(this, Qt::Vertical));
+    layout->addWidget(scroll, 1);
+    addContentWidget(content);
 
-    auto *overviewPanel = new QWidget(this);
-    overviewPanel->setObjectName("journalOverview");
-    overviewPanel->setAttribute(Qt::WA_StyledBackground);
-    overviewPanel->setMaximumWidth(overviewWidth);
-    auto *overviewLayout = new QVBoxLayout(overviewPanel);
-    const int sidebarInset = Theme::metric("spaceLg");
-    overviewLayout->setContentsMargins(sidebarInset, sidebarInset, inset, 0);
-    overviewLayout->setSpacing(inset);
-    overviewLayout->addWidget(journalLabel("Reflexionsverlauf", Theme::metric("fontTitle"), QFont::DemiBold, overviewPanel));
     prepareScroll(*overview);
-    overviewLayout->addWidget(overview, 1);
-    body->addWidget(overviewPanel, 1);
+    overview->setAccessibleName("Reflexionsverlauf");
+    overview->setMaximumWidth(overviewWidth);
+    addDetailPanel(overview, 25);
+    setDetailPanelExpanded(true);
 
     updateCalendar();
     renderOverview();
@@ -418,7 +401,7 @@ QString JournalView::Progress::text() const {
 }
 
 void JournalView::showEvent(QShowEvent *event) {
-    QWidget::showEvent(event);
+    ViewTemplate::showEvent(event);
     if (!WorkspaceManager::isTransferringView(this)) {
         updateCalendar();
         refresh();
@@ -573,7 +556,8 @@ void JournalView::updateCalendar() {
 void JournalView::renderOverview() {
     auto *content = new QWidget;
     auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(0, 0, Theme::metric("spaceSm"), Theme::metric("spaceLg"));
+    const int inset = Theme::metric("spaceLg");
+    layout->setContentsMargins(inset, inset, inset, inset);
     layout->setSpacing(Theme::metric("spaceTight"));
 
     if (monthData) {
