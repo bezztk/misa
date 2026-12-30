@@ -5,11 +5,14 @@
 
 #include "CalendarEntryDialog.h"
 #include "CalendarEntryLink.h"
+#include "ChipStyle.h"
 #include "CommentUi.h"
 #include "ContextLink.h"
 #include "ContextMenuStyle.h"
+#include "DialogUtils.h"
 #include "DomainNodeLink.h"
 #include "EntryLink.h"
+#include "IdeaEditDialog.h"
 #include "ListUi.h"
 #include "PersonLink.h"
 #include "RoutineDialog.h"
@@ -22,13 +25,19 @@
 
 #include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QHelpEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QPainter>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QStyledItemDelegate>
@@ -54,6 +63,8 @@ constexpr int routineChildRole = Qt::UserRole + 9;
 constexpr int TASK_PERSON_NAMES_ROLE = Qt::UserRole + 10;
 constexpr int TASK_BREADCRUMB_ROLE = Qt::UserRole + 11;
 constexpr int TASK_DUE_AT_ROLE = Qt::UserRole + 12;
+constexpr int ideaRowRole = Qt::UserRole + 13;
+constexpr int ideaPhaseRole = Qt::UserRole + 14;
 
 constexpr int taskCardInset = 24;
 constexpr int taskCardMinHeight = 56;
@@ -174,7 +185,7 @@ struct TaskCardLine {
         const bool hasBreadcrumb = index.data(TASK_BREADCRUMB_ROLE).toBool();
         const int lineTop = cardTop + (hasBreadcrumb ? taskLineHeight : 0);
         const int indent = index.data(routineChildRole).toBool() ? routineTaskIndent : 0;
-        const int iconSpace = isRoutineHeader ? 24 : 0;
+        const int iconSpace = 24;
         bounds = QRect(option.rect.left() + taskCardInset + indent + iconSpace, lineTop,
             qMax(0, option.rect.width() - 2 * taskCardInset - indent - iconSpace), taskLineHeight);
         const int bodyLeft = bounds.left();
@@ -216,10 +227,19 @@ struct TaskCardLine {
         const int nameInset = 2 * personCardPadding + indicatorIconSize + indicatorIconGap;
         const int firstCardSpace = names.isEmpty() ? 0
             : qMin(indicatorGap + nameInset + detailMetrics.horizontalAdvance(names.front()), titleAndPeopleWidth / 2);
-        const int titleWidth = titleAndPeopleWidth - firstCardSpace;
+        const auto phase = index.data(ideaPhaseRole).toString();
+        const int phaseGap = Theme::metric("spaceSm");
+        int titleWidth = titleAndPeopleWidth - firstCardSpace;
+        if (!phase.isEmpty()) {
+            phaseChips.append(ChipStyle::tag(phase));
+            titleWidth -= qMin(titleWidth / 2, ChipStyle::preferredWidth(phaseChips, detailMetrics) + phaseGap);
+        }
         title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, titleWidth);
         titleRect = QRect(bodyLeft, lineTop, titleWidth, taskLineHeight);
         int indicatorsLeft = bodyLeft + titleMetrics.horizontalAdvance(title);
+        if (!phaseChips.isEmpty()) {
+            phaseRect = content.adjusted(indicatorsLeft - bodyLeft + (title.isEmpty() ? 0 : phaseGap), 1, 0, -1);
+        }
         if (!names.isEmpty() && bodyWidth > nameInset) {
             int x = indicatorsLeft + indicatorGap;
             int personRight = bodyLeft + titleAndPeopleWidth;
@@ -252,12 +272,14 @@ struct TaskCardLine {
     QString status;
     DueDisplay due;
     QString title;
+    ChipStyle::Chips phaseChips;
     QRect bounds;
     QRect content;
     QRect breadcrumbRect;
     QRect dueRect;
     QRect statusRect;
     QRect titleRect;
+    QRect phaseRect;
     QRect commentRect;
     QRect planningRect;
     int extraPersonLines = 0;
@@ -327,9 +349,9 @@ public:
         const QColor textColor = option.palette.text().color();
         const QColor detailColor = Theme::color("textSecondary");
         const TaskCardLine line(option, index);
-        if (index.data(routineHeaderRole).toBool()) {
-            Icons::get(Icons::Routine).paint(painter, QRect(line.bounds.left() - 24, line.bounds.top() + 2, 18, 18));
-        }
+        const auto &icon = index.data(routineHeaderRole).toBool() ? Icons::Routine
+            : index.data(ideaRowRole).toBool() ? Icons::Thoughts : Icons::Checklist;
+        Icons::get(icon).paint(painter, QRect(line.bounds.left() - 24, line.bounds.top() + 2, 18, 18));
         const QFontMetrics detailMetrics(line.detailFont);
         if (!line.statusRect.isEmpty()) {
             painter->setFont(line.detailFont);
@@ -360,6 +382,8 @@ public:
         painter->setFont(line.titleFont);
         painter->setPen(textColor);
         painter->drawText(line.titleRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, line.title);
+        painter->setFont(line.detailFont);
+        ChipStyle::paint(*painter, line.phaseChips, detailMetrics, line.phaseRect);
 
         painter->restore();
 
@@ -456,6 +480,8 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
                 const Routine selected = *routine;
                 showRoutineEditDialog(this, apiClient, selected);
             }
+        } else if (item->data(ideaRowRole).toBool()) {
+            showIdeaEditDialog(this, apiClient, ideaById(item->data(Qt::UserRole).toInt()));
         } else {
             showTaskEditDialog(this, apiClient, taskById(item->data(Qt::UserRole).toInt()));
         }
@@ -466,10 +492,18 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
                 tasks = received;
                 updateContextCounts();
                 renderTasks();
-                if (taskToShow) {
-                    QMetaObject::invokeMethod(this, [this, id = *taskToShow] { showTask(id); }, Qt::QueuedConnection);
+                if (entryToShow && std::ranges::contains(tasks, *entryToShow, &Task::id)) {
+                    QMetaObject::invokeMethod(this, [this, id = *entryToShow] {
+                        if (entryToShow == id) {
+                            showEntry(id);
+                        }
+                    }, Qt::QueuedConnection);
                 }
             });
+    connect(&apiClient, &ApiClient::ideasReceived, this, [this](const std::vector<Idea> &received) {
+        ideas = received;
+        renderTasks();
+    });
     connect(&apiClient, &ApiClient::routinesReceived, this, [this](const std::vector<Routine> &received) {
         routines = received;
         renderTasks();
@@ -501,6 +535,7 @@ TaskView::TaskView(ApiClient &client, QWidget *parent)
     renderContextFilter();
     renderFilters();
     renderTasks();
+    apiClient.getIdeas();
 }
 
 int TaskView::selectedContextId() const {
@@ -572,7 +607,7 @@ void TaskView::renderTasks() {
     const auto &metadata = apiClient.metadata();
     const auto *currentItem = taskList->currentItem();
     const int selectedRoutine = currentItem ? currentItem->data(routineHeaderRole).toInt() : 0;
-    const std::optional<int> selectedId = taskToShow ? taskToShow
+    const std::optional<int> selectedId = entryToShow ? entryToShow
         : currentItem ? std::optional(currentItem->data(Qt::UserRole).toInt()) : std::nullopt;
     QListWidgetItem *selectedItem = nullptr;
     taskList->clear();
@@ -830,7 +865,7 @@ void TaskView::renderTasks() {
         item->setData(routineHeaderRole, routine.id);
         item->setData(TASK_DETAILS_ROLE, details);
         item->setData(Qt::AccessibleDescriptionRole, details.join(" · "));
-        if (!taskToShow && selectedRoutine == routine.id) {
+        if (!entryToShow && selectedRoutine == routine.id) {
             selectedItem = item;
         }
         std::ranges::sort(current, {}, [](const Task *task) { return task->id; });
@@ -840,13 +875,39 @@ void TaskView::renderTasks() {
             }
         }
     }
+    const int count = taskList->count();
+    if (statusId == ALL_FILTER_VALUES) {
+        for (const Idea &idea : ideas) {
+            const bool matchesContext = contextId == ALL_TASKS || idea.contextId.value_or(WITHOUT_CONTEXT) == contextId;
+            const bool matchesSearch = idea.title.contains(query, Qt::CaseInsensitive)
+                || idea.content.contains(query, Qt::CaseInsensitive);
+            if (!matchesContext || !matchesSearch) {
+                continue;
+            }
+            auto *item = new QListWidgetItem(idea.title, taskList);
+            item->setData(Qt::UserRole, idea.id);
+            item->setData(ideaRowRole, true);
+            QStringList description{QStringLiteral("Gedanke")};
+            const auto phase = std::ranges::find(metadata.ideaPhases, idea.phaseId, &MetadataItem::id);
+            if (phase != metadata.ideaPhases.end()) {
+                item->setData(ideaPhaseRole, phase->name);
+                description.append(phase->name);
+            }
+            item->setData(Qt::AccessibleDescriptionRole, description.join(" · "));
+            description.prepend(idea.title);
+            description.append(idea.content);
+            item->setToolTip(description.join(u'\n'));
+            if (selectedId == idea.id) {
+                selectedItem = item;
+            }
+        }
+    }
     if (selectedItem) {
         taskList->setCurrentItem(selectedItem);
         taskList->scrollToItem(selectedItem);
-        taskToShow.reset();
+        entryToShow.reset();
     }
 
-    const int count = taskList->count();
     taskCount->setText(count == 0 ? QStringLiteral("Keine Aufgaben in der Liste")
         : count == 1 ? QStringLiteral("1 Aufgabe in der Liste")
         : QString("%1 Aufgaben in der Liste").arg(count));
@@ -856,24 +917,48 @@ const Task &TaskView::taskById(const int id) const {
     return *std::ranges::find(tasks, id, &Task::id);
 }
 
+const Idea &TaskView::ideaById(const int id) const {
+    return *std::ranges::find(ideas, id, &Idea::id);
+}
+
 void TaskView::openCreateDialog() {
     showTaskCreateDialog(this, apiClient, selectedContextId());
 }
 
-void TaskView::showTask(const int id) {
+void TaskView::openCreateIdeaDialog() {
+    QDialog dialog(this);
+    dialog.setWindowTitle("Neuen Gedanken erstellen");
+    auto *form = new QFormLayout(&dialog);
+    auto *title = new QLineEdit(&dialog);
+    auto *content = new QPlainTextEdit(&dialog);
+    content->setMinimumHeight(180);
+    form->addRow("Titel", title);
+    form->addRow("Beschreibung", content);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Save)->setText("Erstellen");
+    buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    prepareFormDialog(dialog, *buttons, 600);
+    if (execDialog(dialog) == QDialog::Accepted && !title->text().trimmed().isEmpty()) {
+        apiClient.createIdea({.title = title->text().trimmed(), .content = content->toPlainText()});
+    }
+}
+
+void TaskView::showEntry(const int id) {
     const QSignalBlocker searchBlocker(search);
     const QSignalBlocker contextBlocker(contextFilter);
     const QSignalBlocker statusBlocker(statusFilter);
     search->clear();
     contextFilter->setCurrentIndex(0);
     statusFilter->setCurrentIndex(0);
-    taskToShow = id;
+    entryToShow = id;
     renderTasks();
     taskList->setFocus();
-    if (taskToShow) {
+    if (entryToShow) {
         const auto task = std::ranges::find(tasks, id, &Task::id);
         if (task != tasks.end()) {
-            taskToShow.reset();
+            entryToShow.reset();
             showTaskEditDialog(this, apiClient, *task);
         }
     }
@@ -884,13 +969,33 @@ void TaskView::showTaskMenu(const QPoint &position) {
     if (!item) {
         return;
     }
+    const auto globalPosition = taskList->viewport()->mapToGlobal(position);
     if (const int id = item->data(routineHeaderRole).toInt()) {
         const auto routine = std::ranges::find(routines, id, &Routine::id);
         if (routine != routines.end()) {
-            showRoutineMenu(this, apiClient, *routine, taskList->viewport()->mapToGlobal(position));
+            showRoutineMenu(this, apiClient, *routine, globalPosition);
         }
         return;
     }
-    TaskLink::showMenu(this, apiClient, taskById(item->data(Qt::UserRole).toInt()),
-                       taskList->viewport()->mapToGlobal(position));
+    const int id = item->data(Qt::UserRole).toInt();
+    if (item->data(ideaRowRole).toBool()) {
+        const Idea idea = ideaById(id);
+        QMenu menu(this);
+        const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
+        const auto *comments = menu.addAction(Icons::get(Icons::Comments), "Kommentare anzeigen");
+        menu.addSeparator();
+        const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
+        const auto *selected = menu.exec(globalPosition);
+        if (selected == edit) {
+            showIdeaEditDialog(this, apiClient, idea);
+        } else if (selected == comments) {
+            apiClient.getEntityComments(id, *this, [this, id, title = idea.title](std::vector<Comment> entries) {
+                showCommentsDialog(this, apiClient, id, "Kommentare – " + title, entries);
+            });
+        } else if (selected == remove) {
+            apiClient.deleteIdea(id);
+        }
+        return;
+    }
+    TaskLink::showMenu(this, apiClient, taskById(id), globalPosition);
 }

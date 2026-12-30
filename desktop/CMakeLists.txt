@@ -156,8 +156,6 @@ add_executable(desktop
         src/ui/ContextView.h
         src/ui/SettingsView.cpp
         src/ui/SettingsView.h
-        src/ui/IdeaView.cpp
-        src/ui/IdeaView.h
         src/ui/JournalView.cpp
         src/ui/JournalView.h
         src/ui/LanguageView.cpp

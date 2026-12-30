@@ -123,13 +123,11 @@ TasksNavigationSection::TasksNavigationSection(
     connect(this, &NavigationCard::contextMenuRequested, this,
             [this](const QPoint &position) {
                 QMenu menu(this);
-                QAction *createAction = menu.addAction(
-                    Icons::get(Icons::Add),
-                    "Neue Aufgabe erstellen"
-                );
-                if (menu.exec(position) == createAction) {
-                    emit createRequested();
-                }
+                menu.addAction(Icons::get(Icons::Add), "Neue Aufgabe erstellen",
+                               this, &TasksNavigationSection::createRequested);
+                menu.addAction(Icons::get(Icons::Thoughts), "Neuen Gedanken erstellen",
+                               this, &TasksNavigationSection::createIdeaRequested);
+                menu.exec(position);
             });
 }
 
@@ -150,35 +148,6 @@ CalendarNavigationSection::CalendarNavigationSection(QWidget *parent)
                     emit createRequested();
                 } else if (selectedAction == refreshAction) {
                     emit refreshRequested();
-                }
-            });
-}
-
-IdeasNavigationSection::IdeasNavigationSection(
-    ApiClient &apiClient,
-    QWidget *parent
-) : NavigationCard(
-        "Gedanken", Icons::get(Icons::Thoughts), parent
-    ) {
-    connect(&apiClient, &ApiClient::ideasReceived, this,
-            [this](const std::vector<Idea> &ideas) {
-                const int count = static_cast<int>(std::count_if(
-                    ideas.begin(), ideas.end(),
-                    [](const Idea &idea) { return idea.stateId == 1; }
-                ));
-                setSubtext(count > 0 ? QString::number(count) + " aktive Gedanken" : QString{});
-            });
-    connect(this, &NavigationCard::clicked,
-            this, &IdeasNavigationSection::openRequested);
-    connect(this, &NavigationCard::contextMenuRequested, this,
-            [this](const QPoint &position) {
-                QMenu menu(this);
-                QAction *createAction = menu.addAction(
-                    Icons::get(Icons::Add),
-                    "Neuen Gedanken erstellen"
-                );
-                if (menu.exec(position) == createAction) {
-                    emit createRequested();
                 }
             });
 }
@@ -294,7 +263,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     );
     auto *tasksSection = new TasksNavigationSection(apiClient, cardContainer);
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
-    auto *ideasSection = new IdeasNavigationSection(apiClient, cardContainer);
     auto *shoppingSection = new NavigationCard("Einkauf", Icons::get(Icons::ShoppingCart), cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
@@ -329,7 +297,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"contexts", contextsSection},
         {"tasks", tasksSection},
         {"calendar", calendarSection},
-        {"ideas", ideasSection},
         {"shopping", shoppingSection},
         {"rss", rssSection},
         {"persons", personsSection},
@@ -447,8 +414,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(journalSection, &NavigationCard::clicked, this, &NavigationSidebar::openJournalRequested);
     connect(languagesSection, &NavigationCard::clicked, this, &NavigationSidebar::openLanguagesRequested);
     connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
-    connect(ideasSection, &IdeasNavigationSection::openRequested,
-            this, &NavigationSidebar::openIdeasRequested);
     connect(learningSection, &LearningNavigationSection::openRequested,
             this, &NavigationSidebar::openLearningRequested);
     connect(learningSection, &LearningNavigationSection::createFlashcardRequested,
@@ -510,7 +475,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::createCalendarEntryRequested);
     connect(calendarSection, &CalendarNavigationSection::refreshRequested,
             this, &NavigationSidebar::refreshCalendarRequested);
-    connect(ideasSection, &IdeasNavigationSection::createRequested,
+    connect(tasksSection, &TasksNavigationSection::createIdeaRequested,
             this, &NavigationSidebar::createIdeaRequested);
     connect(learningSection, &LearningNavigationSection::refreshRequested,
             this, &NavigationSidebar::refreshLearningRequested);

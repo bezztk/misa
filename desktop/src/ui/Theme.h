@@ -50,7 +50,6 @@ extern const char domainView[];
 extern const char flatList[];
 extern const char flatToolButton[];
 extern const char formDialog[];
-extern const char ideaPhases[];
 extern const char learningAnswer[];
 extern const char learningCountdown[];
 extern const char learningHint[];

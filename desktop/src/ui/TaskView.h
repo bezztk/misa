@@ -3,6 +3,7 @@
 
 #include "../models/CalendarEntry.h"
 #include "../models/Context.h"
+#include "../models/Idea.h"
 #include "../models/Routine.h"
 #include "../models/Task.h"
 
@@ -19,7 +20,8 @@ class TaskView : public QWidget {
 public:
     explicit TaskView(ApiClient &apiClient, QWidget *parent = nullptr);
     void openCreateDialog();
-    void showTask(int id);
+    void openCreateIdeaDialog();
+    void showEntry(int id);
 
 private:
     void renderContextFilter();
@@ -28,6 +30,7 @@ private:
     void renderTasks();
     int selectedContextId() const;
     const Task &taskById(int id) const;
+    const Idea &ideaById(int id) const;
     void showTaskMenu(const QPoint &position);
 
     ApiClient &apiClient;
@@ -39,8 +42,9 @@ private:
     QHash<int, std::vector<CalendarEntry>> taskPlannings;
     std::vector<Context> contexts;
     std::vector<Task> tasks;
+    std::vector<Idea> ideas;
     std::vector<Routine> routines;
-    std::optional<int> taskToShow;
+    std::optional<int> entryToShow;
 };
 
 #endif // DESKTOP_TASKVIEW_H

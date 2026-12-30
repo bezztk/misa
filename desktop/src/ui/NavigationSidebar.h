@@ -46,6 +46,7 @@ public:
 signals:
     void openRequested();
     void createRequested();
+    void createIdeaRequested();
 };
 
 class CalendarNavigationSection final : public NavigationCard {
@@ -58,17 +59,6 @@ signals:
     void openRequested();
     void createRequested();
     void refreshRequested();
-};
-
-class IdeasNavigationSection final : public NavigationCard {
-    Q_OBJECT
-
-public:
-    explicit IdeasNavigationSection(ApiClient &apiClient, QWidget *parent = nullptr);
-
-signals:
-    void openRequested();
-    void createRequested();
 };
 
 class LearningNavigationSection final : public NavigationCard {
@@ -130,7 +120,6 @@ signals:
     void openLanguagesRequested();
     void createExpressionRequested();
     void createLanguageContextRequested();
-    void openIdeasRequested();
     void openLearningRequested();
     void createFlashcardRequested();
     void createLearningSetRequested();

@@ -10,7 +10,6 @@
 #include "DialogUtils.h"
 #include "DomainView.h"
 #include "FlashcardListView.h"
-#include "IdeaView.h"
 #include "LearningView.h"
 #include "MediaView.h"
 #include "MusicView.h"
@@ -246,8 +245,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             [this] { openLanguages()->createExpression(); });
     connect(navigation, &NavigationSidebar::createLanguageContextRequested, this,
             [this] { openLanguages()->createContext(); });
-    connect(navigation, &NavigationSidebar::openIdeasRequested,
-            this, &MainWindow::openIdeas);
     connect(navigation, &NavigationSidebar::openLearningRequested,
             this, &MainWindow::openLearning);
     connect(navigation, &NavigationSidebar::createFlashcardRequested,
@@ -307,7 +304,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::refreshCalendarRequested,
             this, [this] { openCalendar()->refresh(); });
     connect(navigation, &NavigationSidebar::createIdeaRequested,
-            this, [this] { openIdeas()->openCreateDialog(); });
+            this, [this] { openTasks()->openCreateIdeaDialog(); });
     connect(navigation, &NavigationSidebar::refreshLearningRequested,
             this, [this] { openLearning()->refreshLongTerm(); });
     connect(navigation, &NavigationSidebar::openDomainNotesRequested,
@@ -328,11 +325,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     });
 
     connect(&apiClient, &ApiClient::taskOpenRequested, this,
-            [this](const int id) { openTasks()->showTask(id); }, Qt::QueuedConnection);
+            [this](const int id) { openTasks()->showEntry(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::calendarEntryOpenRequested, this,
             [this](const int id) { openCalendar()->showEntry(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::ideaOpenRequested, this,
-            [this](const int id) { openIdeas()->showIdea(id); }, Qt::QueuedConnection);
+            [this](const int id) { openTasks()->showEntry(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::personOpenRequested, this,
             [this](const int id) { openPersons()->showPerson(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::contextOpenRequested, this,
@@ -363,7 +360,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(&apiClient, &ApiClient::routinesChanged, this, refreshCalendarEntries);
     connect(&apiClient, &ApiClient::routineFeatureRequested, this, [this](const QString &key, const int workoutPlanId) {
         if (key == "rss") openRss();
-        else if (key == "ideas") openIdeas();
+        else if (key == "ideas") openTasks();
         else if (key == "learning") openLearning();
         else if (key == "media") openMedia();
         else if (key == "gallery") openGallery();
@@ -592,24 +589,6 @@ LanguageView *MainWindow::openLanguages() {
     return static_cast<LanguageView *>(workspaceManager->openView(
         "languages", "Sprachen", Icons::get(Icons::Language), [this] { return new LanguageView(apiClient); }
     ));
-}
-
-IdeaView *MainWindow::openIdeas() {
-    bool created = false;
-    auto *view = static_cast<IdeaView *>(workspaceManager->openView(
-        "ideas", "Gedanken", Icons::get(Icons::Thoughts), [this, &created] {
-            created = true;
-            auto *view = new IdeaView(apiClient);
-            connect(&apiClient, &ApiClient::metadataReceived,
-                    view, &IdeaView::refreshMetadata);
-            view->refreshMetadata();
-            return view;
-        }
-    ));
-    if (created) {
-        apiClient.getIdeas();
-    }
-    return view;
 }
 
 LearningArea *MainWindow::openLearning() {
