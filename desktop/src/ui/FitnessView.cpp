@@ -218,7 +218,8 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent)
     connect(workoutPlans, &WorkoutPlanView::exerciseRequested, this, &FitnessView::openExercise);
 
     bodyParts = new SidebarNavigation("Körperbereiche", this);
-    bodyParts->setEntries({{0, "Alle Körperbereiche"}});
+    const SidebarNavigation::Entry allBodyParts{0, "Alle Körperbereiche", Icons::get(Icons::Fitness)};
+    bodyParts->setEntries({allBodyParts});
     addSidebar(bodyParts);
 
     auto *filters = new QScrollArea(this);
@@ -331,7 +332,7 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent)
     connect(cards, &QListWidget::itemActivated, this, openCatalogExercise);
     cards->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(cards, &QListWidget::customContextMenuRequested, this, &FitnessView::showExerciseMenu);
-    apiClient.getFitnessCatalog(*this, [this, filterLayout](std::optional<FitnessCatalog> loaded) {
+    apiClient.getFitnessCatalog(*this, [this, filterLayout, allBodyParts](std::optional<FitnessCatalog> loaded) {
         if (!loaded) {
             cardsNotice->setText("Fitnessübungen konnten nicht geladen werden.");
             return;
@@ -344,9 +345,9 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent)
         for (const auto &exercise : catalog.exercises) {
             ++counts[exercise.bodyPartId];
         }
-        std::vector<SidebarNavigation::Entry> entries{
-            {0, "Alle Körperbereiche", {}, static_cast<qint64>(catalog.exercises.size())}
-        };
+        auto all = allBodyParts;
+        all.count = static_cast<qint64>(catalog.exercises.size());
+        std::vector<SidebarNavigation::Entry> entries{all};
         for (const int id : orderedIds(catalog.bodyParts)) {
             entries.push_back({id, catalog.bodyParts.value(id), {}, counts.value(id)});
         }

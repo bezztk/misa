@@ -14,7 +14,6 @@ class QTimer;
 class ChromeBar;
 class StartupView;
 class WorkspaceManager;
-class TaskView;
 class PersonView;
 class ShoppingView;
 class BooksView;
@@ -51,7 +50,6 @@ private:
     void finishStartupRequest(int step, bool loaded);
     void showToast(const QString &message);
     void positionToast();
-    TaskView *openTasks();
     PersonView *openPersons();
     ShoppingView *openShopping();
     ContextView *openContexts();

@@ -36,14 +36,9 @@ private:
     QLabel *subtextLabel;
 };
 
-class TasksNavigationSection final : public NavigationCard {
-    Q_OBJECT
-
+class ContextsNavigationSection final : public NavigationCard {
 public:
-    explicit TasksNavigationSection(ApiClient &apiClient, QWidget *parent = nullptr);
-
-signals:
-    void openRequested();
+    explicit ContextsNavigationSection(ApiClient &apiClient, QWidget *parent = nullptr);
 };
 
 class CalendarNavigationSection final : public NavigationCard {
@@ -87,7 +82,6 @@ public:
     void setActiveView(const QString &key);
 
 signals:
-    void openTasksRequested();
     void openPersonsRequested();
     void openShoppingRequested();
     void openContextsRequested();

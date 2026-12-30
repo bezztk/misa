@@ -29,7 +29,6 @@
 #include "DanceView.h"
 #include "FitnessView.h"
 #include "NutritionView.h"
-#include "TaskView.h"
 #include "PersonView.h"
 #include "VideoPlayer.h"
 #include "ViewTemplate.h"
@@ -210,8 +209,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
 
     connect(workspaceManager, &WorkspaceManager::activeViewChanged,
             navigation, &NavigationSidebar::setActiveView);
-    connect(navigation, &NavigationSidebar::openTasksRequested,
-            this, &MainWindow::openTasks);
     connect(navigation, &NavigationSidebar::openPersonsRequested, this, &MainWindow::openPersons);
     connect(navigation, &NavigationSidebar::openShoppingRequested, this, &MainWindow::openShopping);
     connect(navigation, &NavigationSidebar::openContextsRequested,
@@ -263,11 +260,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     });
 
     connect(&apiClient, &ApiClient::taskOpenRequested, this,
-            [this](const int id) { openTasks()->showEntry(id); }, Qt::QueuedConnection);
+            [this](const int id) { openContexts()->showEntry(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::calendarEntryOpenRequested, this,
             [this](const int id) { openCalendar()->showEntry(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::ideaOpenRequested, this,
-            [this](const int id) { openTasks()->showEntry(id); }, Qt::QueuedConnection);
+            [this](const int id) { openContexts()->showEntry(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::personOpenRequested, this,
             [this](const int id) { openPersons()->showPerson(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::contextOpenRequested, this,
@@ -298,7 +295,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(&apiClient, &ApiClient::routinesChanged, this, refreshCalendarEntries);
     connect(&apiClient, &ApiClient::routineFeatureRequested, this, [this](const QString &key, const int workoutPlanId) {
         if (key == "rss") openRss();
-        else if (key == "ideas") openTasks();
+        else if (key == "ideas") openContexts();
         else if (key == "learning") openLearning();
         else if (key == "media") openMedia();
         else if (key == "gallery") openGallery();
@@ -390,7 +387,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(&apiClient, &ApiClient::documentCreated, this,
             [this](const Document &) { showToast("Aufschrieb erstellt"); });
 
-    openTasks();
+    openContexts();
     QTimer::singleShot(0, this, [this] {
         startupView->start();
         startStartup();
@@ -464,23 +461,6 @@ void MainWindow::finishStartupRequest(const int step, const bool loaded) {
     });
 }
 
-TaskView *MainWindow::openTasks() {
-    bool created = false;
-    auto *view = static_cast<TaskView *>(workspaceManager->openView(
-        "tasks", "Aufgaben", Icons::get(Icons::Checklist), [this, &created] {
-            created = true;
-            return new TaskView(apiClient);
-        }
-    ));
-    if (created && startupComplete) {
-        apiClient.getContexts();
-        apiClient.getTasks();
-        apiClient.getCalendarEntries();
-        apiClient.getRoutines();
-    }
-    return view;
-}
-
 PersonView *MainWindow::openPersons() {
     return static_cast<PersonView *>(workspaceManager->openView(
         "persons", "Personen", Icons::get(Icons::Persons), [this] { return new PersonView(apiClient); }
@@ -498,10 +478,21 @@ ShoppingView *MainWindow::openShopping() {
 }
 
 ContextView *MainWindow::openContexts() {
-    return static_cast<ContextView *>(workspaceManager->openView(
-        "contexts", "Kontexte", Icons::get(Icons::Category),
-        [this] { return new ContextView(apiClient); }
+    bool created = false;
+    auto *view = static_cast<ContextView *>(workspaceManager->openView(
+        "contexts", "Kontexte", Icons::get(Icons::Category), [this, &created] {
+            created = true;
+            return new ContextView(apiClient);
+        }
     ));
+    if (created && startupComplete) {
+        apiClient.getContexts();
+        apiClient.getTasks();
+        apiClient.getIdeas();
+        apiClient.getCalendarEntries();
+        apiClient.getRoutines();
+    }
+    return view;
 }
 
 CalendarView *MainWindow::openCalendar() {

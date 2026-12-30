@@ -280,7 +280,8 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     overviewLayout->setSpacing(inset);
 
     genres = new SidebarNavigation("Tanzstile", this);
-    genres->setEntries({{0, "Alle Tanzstile"}});
+    const SidebarNavigation::Entry allStyles{0, "Alle Tanzstile", Icons::get(Icons::Dance)};
+    genres->setEntries({allStyles});
     addSidebar(genres);
 
     auto *controls = new QWidget(this);
@@ -450,13 +451,13 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     });
     connect(this, &ViewTemplate::searchTextChanged, this, &DanceView::refreshCards);
 
-    apiClient.getDanceGenres(*this, [this](std::optional<std::vector<DanceGenre>> result) {
+    apiClient.getDanceGenres(*this, [this, allStyles](std::optional<std::vector<DanceGenre>> result) {
         if (!result) {
             genreNotice->setText("Tanzstile konnten nicht geladen werden.");
             genreNotice->show();
             return;
         }
-        std::vector<SidebarNavigation::Entry> entries{{0, "Alle Tanzstile"}};
+        std::vector<SidebarNavigation::Entry> entries{allStyles};
         for (const auto &genre : *result) {
             genreNames.insert(genre.id, genre.name);
             entries.push_back({genre.id, genre.name});

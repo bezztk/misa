@@ -148,8 +148,6 @@ add_executable(desktop
         src/ui/VersionHistoryDialog.h
         src/ui/CommentUi.cpp
         src/ui/CommentUi.h
-        src/ui/TaskView.cpp
-        src/ui/TaskView.h
         src/ui/PersonView.cpp
         src/ui/PersonView.h
         src/ui/PersonLink.cpp
@@ -439,6 +437,7 @@ qt_add_resources(desktop "icons"
         assets/icons/actions/filter.png
         assets/icons/actions/link.png
         assets/icons/actions/mic.png
+        assets/icons/actions/octagon.svg
         assets/icons/actions/open.png
         assets/icons/actions/option.png
         assets/icons/actions/send.png

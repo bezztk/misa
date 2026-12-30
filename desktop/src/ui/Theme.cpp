@@ -430,24 +430,6 @@ const char comments[] = R"(
     }
 )";
 
-const char contextSections[] = R"(
-    QFrame#contextHeader, QFrame#contextGoalHeader {
-        background: ${surfaceRaised};
-        border-radius: 0;
-    }
-    QLabel#contextGoalDescription { color: ${textSecondary}; }
-    QLabel#contextGoalDeadline { color: ${destructiveIcon}; }
-    QLabel#contextHeaderDetail { color: ${textSecondary}; }
-    QToolButton {
-        background: transparent;
-        border: ${borderWidth}px solid transparent;
-        border-radius: 0;
-    }
-    QToolButton:hover { background: ${stateHover}; }
-    QToolButton:focus { border-color: ${borderFocus}; }
-    QToolButton::menu-indicator { image: none; }
-)";
-
 const char datePicker[] = R"(
     QCalendarWidget QWidget#qt_calendar_navigationbar {
         background: ${surfaceRaised};

@@ -420,6 +420,7 @@ void ShoppingView::renderCategoryTree(const int expandedParent) {
 
     categoryTree->clear();
     auto *all = new QTreeWidgetItem(categoryTree, {"Alle Produkte"});
+    all->setIcon(0, Icons::get(Icons::ShoppingCart));
     QHash<int, QTreeWidgetItem *> items;
     const auto categoryPaths = productCategoryPaths(categories);
     auto countFont = categoryTree->font();

@@ -390,7 +390,7 @@ void GalleryView::renderNavigation() {
     addFilter(MediaAssetFilter::DanceVideos, "Tänze", Icons::Dance);
     addFilter(MediaAssetFilter::BodyProgress, "Körperentwicklung", Icons::Fitness);
     if (favoriteAvailable) addFilter(MediaAssetFilter::Favorites, "Favoriten", Icons::Favorite);
-    addFilter(MediaAssetFilter::Unassigned, "Nicht zugeordnet", Icons::Inbox);
+    addFilter(MediaAssetFilter::Unassigned, "Nicht zugeordnet", Icons::Octagon);
 
     for (const bool isSystem : {true, false}) {
         bool startsGroup = true;

@@ -111,6 +111,7 @@ namespace Icons {
     inline constexpr Resource Link{.path = ":/assets/icons/actions/link.png"};
     inline constexpr Resource Dictate{.path = ":/assets/icons/actions/mic.png"};
     inline constexpr Resource Open{.path = ":/assets/icons/actions/open.png"};
+    inline constexpr Resource Octagon{.path = ":/assets/icons/actions/octagon.svg"};
     inline constexpr Resource Options{.path = ":/assets/icons/actions/option.png"};
     inline constexpr Resource Send{.path = ":/assets/icons/actions/send.png"};
     inline constexpr Resource Comments{.path = ":/assets/icons/actions/speech-bubble.png"};

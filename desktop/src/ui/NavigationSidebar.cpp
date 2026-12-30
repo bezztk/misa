@@ -95,11 +95,11 @@ void NavigationCard::contextMenuEvent(QContextMenuEvent *event) {
     event->accept();
 }
 
-TasksNavigationSection::TasksNavigationSection(
+ContextsNavigationSection::ContextsNavigationSection(
     ApiClient &apiClient,
     QWidget *parent
 )
-    : NavigationCard("Aufgaben", Icons::get(Icons::Checklist), parent) {
+    : NavigationCard("Kontexte", Icons::get(Icons::Category), parent) {
     connect(&apiClient, &ApiClient::taskReceived, this,
             [this](const std::vector<Task> &tasks) {
                 const auto now = QDateTime::currentDateTimeUtc();
@@ -118,8 +118,6 @@ TasksNavigationSection::TasksNavigationSection(
             });
     connect(&apiClient, &ApiClient::tasksLoadFailed, this,
             [this] { setSubtext({}); });
-    connect(this, &NavigationCard::clicked,
-            this, &TasksNavigationSection::openRequested);
 }
 
 CalendarNavigationSection::CalendarNavigationSection(QWidget *parent)
@@ -209,10 +207,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     cardLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceLg"));
     cardLayout->setSpacing(0);
 
-    auto *contextsSection = new NavigationCard(
-        "Kontexte", Icons::get(Icons::Category), cardContainer
-    );
-    auto *tasksSection = new TasksNavigationSection(apiClient, cardContainer);
+    auto *contextsSection = new ContextsNavigationSection(apiClient, cardContainer);
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
     auto *shoppingSection = new NavigationCard("Einkauf", Icons::get(Icons::ShoppingCart), cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
@@ -245,7 +240,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         bool startsNewGroup = false;
     } mainSections[] = {
         {"contexts", contextsSection},
-        {"tasks", tasksSection},
         {"calendar", calendarSection},
         {"shopping", shoppingSection},
         {"rss", rssSection},
@@ -285,8 +279,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     scrollArea->setWidget(cardContainer);
     setExpanded(false);
 
-    connect(tasksSection, &TasksNavigationSection::openRequested,
-            this, &NavigationSidebar::openTasksRequested);
     connect(personsSection, &NavigationCard::clicked, this, &NavigationSidebar::openPersonsRequested);
     connect(shoppingSection, &NavigationCard::clicked, this, &NavigationSidebar::openShoppingRequested);
     connect(contextsSection, &NavigationCard::clicked,
