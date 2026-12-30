@@ -31,8 +31,8 @@
 #include <memory>
 #include <utility>
 
-namespace {
-QPixmap blurredPreview(const QPixmap &image, const QRect &source, const QSize &size, const qreal scale) {
+QPixmap blurredMediaPixmap(const QPixmap &image, const QRect &source, const QSize &size,
+                           const qreal scale, const qreal radius) {
     QPixmap preview(size * scale);
     preview.setDevicePixelRatio(scale);
     preview.fill(Qt::transparent);
@@ -41,13 +41,12 @@ QPixmap blurredPreview(const QPixmap &image, const QRect &source, const QSize &s
     auto *item = scene.addPixmap(image);
     item->setTransformationMode(Qt::SmoothTransformation);
     auto *blur = new QGraphicsBlurEffect;
-    blur->setBlurRadius(3 * scale);
+    blur->setBlurRadius(radius * scale);
     item->setGraphicsEffect(blur);
 
     QPainter painter(&preview);
     scene.render(&painter, QRectF(QPointF(), size), source, Qt::IgnoreAspectRatio);
     return preview;
-}
 }
 
 QString mediaImagePath(const Media &media, const QString &name, const QString &tmdbPath) {
@@ -212,7 +211,7 @@ void ImageExpandHover::paint(QPainter &painter, const QPixmap &image, const QRec
     }
 
     if (blurredImage.size() != target.size() * scale || blurredImage.devicePixelRatio() != scale) {
-        blurredImage = blurredPreview(image, source, target.size(), scale);
+        blurredImage = blurredMediaPixmap(image, source, target.size(), scale, 3);
     }
     painter.save();
     painter.setOpacity(progress);

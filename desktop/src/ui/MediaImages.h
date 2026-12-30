@@ -23,6 +23,8 @@ void showMediaAssetImage(QWidget *parent, ApiClient &apiClient, int id, bool ani
                          const QString &caption = {});
 
 QRect mediaImageCrop(const QPixmap &image, const QSize &target);
+QPixmap blurredMediaPixmap(const QPixmap &image, const QRect &source, const QSize &size,
+                           qreal scale, qreal radius);
 
 class ImageExpandHover {
 public:

@@ -31,6 +31,7 @@ public:
     void prepareToClose();
 
 private:
+    class LibraryContent;
     enum class QueueAction { PlayNext, MoveUp, MoveDown, Remove };
 
     void openImportDialog();
@@ -53,6 +54,7 @@ private:
     void togglePlayback();
     void playAdjacentTrack(int offset);
     int activeTrackId() const;
+    void updateActiveTrackAppearance();
     void updatePlayerControls();
     void updateTimeline();
     void showTime(qint64 position);
@@ -61,6 +63,7 @@ private:
     QComboBox *ratingFilter;
     QComboBox *genreFilter;
     QPushButton *classificationFilter;
+    LibraryContent *libraryContent;
     QLabel *trackCount;
     QListWidget *list;
     QLabel *trackTitle;

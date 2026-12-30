@@ -7,6 +7,7 @@
 #include "EntityContextMenu.h"
 #include "GenreChipStyle.h"
 #include "ListUi.h"
+#include "MediaImages.h"
 #include "Theme.h"
 #include "TrackInformationDialog.h"
 #include "TrackResearchUi.h"
@@ -50,6 +51,42 @@
 #include <algorithm>
 #include <utility>
 
+class MusicView::LibraryContent final : public QWidget {
+public:
+    using QWidget::QWidget;
+
+    void setCover(const QPixmap &pixmap) {
+        if (cover.cacheKey() == pixmap.cacheKey()) {
+            return;
+        }
+        cover = pixmap;
+        blurredCover = {};
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.fillRect(rect(), Theme::color("surfaceBase"));
+        if (cover.isNull() || size().isEmpty()) {
+            return;
+        }
+
+        const qreal scale = devicePixelRatioF();
+        if (blurredCover.size() != size() * scale || blurredCover.devicePixelRatio() != scale) {
+            blurredCover = blurredMediaPixmap(cover, mediaImageCrop(cover, size()), size(), scale, 12);
+        }
+        painter.drawPixmap(rect(), blurredCover);
+        auto scrim = Theme::color("mediaScrim");
+        scrim.setAlpha(176);
+        painter.fillRect(rect(), scrim);
+    }
+
+private:
+    QPixmap cover;
+    QPixmap blurredCover;
+};
+
 namespace {
 constexpr int trackIdRole = Qt::UserRole;
 constexpr int trackEntityTypeId = 14;
@@ -65,6 +102,7 @@ enum TrackRole {
     TrackDurationRole,
     TrackRatingIdRole,
     TrackTagsRole,
+    TrackActiveRole,
 };
 
 QString formatPlaybackTime(const qint64 milliseconds) {
@@ -125,7 +163,14 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         painter->save();
         painter->setClipRect(option.rect);
-        paintListItemState(*painter, option.rect, option, false);
+        auto rowState = option;
+        if (index.data(TrackActiveRole).toBool()) {
+            auto background = Theme::color("stateSelected").lighter(125);
+            background.setAlpha(220);
+            painter->fillRect(option.rect, background);
+            rowState.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver);
+        }
+        paintListItemState(*painter, option.rect, rowState, false);
 
         const QRect bounds = trackRowBounds(option.rect);
         const QRect thumbnailRect(bounds.topLeft(), QSize(trackThumbnailSize, trackThumbnailSize));
@@ -403,24 +448,25 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     controls->addWidget(classificationFilter);
     addFilterPanel(filters);
 
-    auto *content = new QWidget(this);
-    auto *layout = new QVBoxLayout(content);
+    libraryContent = new LibraryContent(this);
+    auto *layout = new QVBoxLayout(libraryContent);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     const int horizontal = Theme::metric("spaceXl");
     const int vertical = Theme::metric("spaceSm");
-    trackCount = new QLabel("0 Tracks", content);
+    trackCount = new QLabel("0 Tracks", libraryContent);
     trackCount->setContentsMargins(horizontal, 0, horizontal, vertical);
     trackCount->setFont(trackDetailFont(trackCount->font()));
     trackCount->setStyleSheet(Theme::style("color: ${textSecondary};"));
     layout->addWidget(trackCount);
 
-    list = new QListWidget(content);
+    list = new QListWidget(libraryContent);
     list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     list->setFrameShape(QFrame::NoFrame);
     list->setStyleSheet(Theme::style(Theme::flatList));
     list->setAccessibleName("Musiktitel");
     list->setMouseTracking(true);
+    list->viewport()->setAutoFillBackground(false);
     list->viewport()->setAttribute(Qt::WA_Hover);
     list->setResizeMode(QListView::Adjust);
     list->setItemDelegate(new TrackRowDelegate(list));
@@ -429,9 +475,9 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     layout->addWidget(list, 1);
     auto *playerBar = createPlayerBar();
     layout->addWidget(playerBar);
-    addContentWidget(content);
+    addContentWidget(libraryContent);
 
-    auto *playerAnimation = new AnimationOverlay(*content, *playerBar, {
+    auto *playerAnimation = new AnimationOverlay(*libraryContent, *playerBar, {
         .files = Animations::cheerleader,
         .maximumSize = QSize(180, 160),
         .placement = [](const QRect &bar, const QRect &) {
@@ -509,11 +555,13 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
 }
 
 QWidget *MusicView::createPlayerBar() {
-    auto *bar = new QFrame(this);
+    auto *bar = new QFrame(libraryContent);
     bar->setObjectName("musicPlayerBar");
+    auto background = Theme::color("surfaceRaised");
+    background.setAlpha(160);
     bar->setStyleSheet(Theme::style(R"(
         QFrame#musicPlayerBar {
-            background: ${surfaceRaised};
+            background: %1;
             border-top: ${borderWidth}px solid ${borderSubtle};
         }
         QFrame#musicPlayerBar QToolButton {
@@ -537,7 +585,7 @@ QWidget *MusicView::createPlayerBar() {
             border-radius: 4px;
         }
         QSlider#musicPositionSlider::handle:horizontal:disabled { background: ${borderControl}; }
-    )"));
+    )").arg(background.name(QColor::HexArgb)));
     auto *layout = new QVBoxLayout(bar);
     const int horizontalPadding = Theme::metric("spaceXl");
     const int verticalPadding = Theme::metric("spaceLg");
@@ -698,6 +746,7 @@ QString MusicView::playbackTimestamp() const {
 
 void MusicView::startPlaybackSession() {
     hasPlaybackSession = true;
+    updateActiveTrackAppearance();
     apiClient.logPlayback({
         {"event", "session_started"},
         {"track_id", currentTrackId},
@@ -751,6 +800,7 @@ void MusicView::finishPlaybackSession(const bool isCompleted) {
         {"is_completed", isCompleted},
     });
     hasPlaybackSession = false;
+    updateActiveTrackAppearance();
 }
 
 void MusicView::showTrackMenu(const QPoint &position) {
@@ -856,6 +906,14 @@ int MusicView::activeTrackId() const {
     return audioRequest || player.playbackState() != QMediaPlayer::StoppedState ? currentTrackId : 0;
 }
 
+void MusicView::updateActiveTrackAppearance() {
+    if (auto *item = visibleTracks.value(currentTrackId)) {
+        item->setData(TrackActiveRole, hasPlaybackSession);
+    }
+    const auto track = tracks.constFind(currentTrackId);
+    libraryContent->setCover(hasPlaybackSession && track != tracks.cend() ? track->thumbnail : QPixmap{});
+}
+
 void MusicView::updatePlayerControls() {
     const auto index = playbackOrder.indexOf(currentTrackId);
     previousButton->setEnabled(index > 0);
@@ -928,6 +986,7 @@ void MusicView::renderPlaybackOrder() {
         item->setData(TrackChannelRole, track.channelName);
         item->setData(TrackDurationRole, formatPlaybackTime(qint64(track.durationSeconds) * 1000));
         item->setData(TrackRatingIdRole, track.ratingId.value_or(0));
+        item->setData(TrackActiveRole, hasPlaybackSession && id == currentTrackId);
 
         ChipStyle::Chips tags;
         QStringList labels;
@@ -1043,6 +1102,7 @@ void MusicView::refresh() {
             trackTitle->setToolTip(playing->title);
         }
         renderTracks();
+        updateActiveTrackAppearance();
     });
 }
 
