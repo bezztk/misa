@@ -21,7 +21,8 @@ VALUES (1, 'domain_node'),
        (19, 'fitness_exercise'),
        (20, 'workout_plan'),
        (29, 'media_asset'),
-       (30, 'source');
+       (30, 'source'),
+       (31, 'text_entry');
 
 CREATE TABLE importance_levels
 (
@@ -1645,12 +1646,6 @@ CREATE TABLE domain_node_sources
 );
 --endregion Sources
 
-CREATE TABLE text_categories
-(
-    id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name text NOT NULL
-);
-
 CREATE TABLE books
 (
     id               INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -1669,31 +1664,16 @@ CREATE TABLE books
     last_read_at     timestamptz
 );
 
-CREATE TABLE text_entry_kinds
-(
-    name         text PRIMARY KEY,
-    display_name text NOT NULL
-);
-
-INSERT INTO text_entry_kinds (name, display_name)
-VALUES ('highlight', 'Markierung'),
-       ('quote', 'Zitat'),
-       ('poem', 'Gedicht');
-
 CREATE TABLE text_entries
 (
-    id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    kind          text        NOT NULL REFERENCES text_entry_kinds (name),
-    category_id   integer     REFERENCES text_categories (id) ON DELETE SET NULL,
+    entity_id     INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     title         text,
-    content       text        NOT NULL,
+    content       text NOT NULL,
     author        text,
     book_id       INT         REFERENCES books (id) ON DELETE SET NULL,
     chapter_index integer CHECK (chapter_index >= 0),
     start_offset  integer CHECK (start_offset >= 0),
     end_offset    integer CHECK (end_offset > start_offset),
-    created_at    timestamptz NOT NULL DEFAULT now(),
-    updated_at    timestamptz NOT NULL DEFAULT now(),
     CHECK (author IS NULL OR (book_id IS NULL AND chapter_index IS NULL)),
     CHECK ((start_offset IS NULL AND end_offset IS NULL)
         OR (chapter_index IS NOT NULL AND start_offset IS NOT NULL AND end_offset IS NOT NULL)),

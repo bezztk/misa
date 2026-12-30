@@ -266,15 +266,6 @@ int formatChapter(QTextDocument &document, const QString &title, const QColor &t
     return textStart;
 }
 
-const char *textEntryColor(const TextEntryKind kind) {
-    switch (kind) {
-        case TextEntryKind::Highlight: return "bookHighlight";
-        case TextEntryKind::Quote: return "bookQuoteHighlight";
-        case TextEntryKind::Poem: return "bookPoemHighlight";
-    }
-    Q_UNREACHABLE();
-}
-
 QToolButton *readerButton(QWidget *parent, const QIcon &icon, const QString &label) {
     auto *button = new QToolButton(parent);
     button->setObjectName("bookReaderButton");
@@ -1168,7 +1159,7 @@ void BookReader::revealTextEntry() {
 
 void BookReader::renderTextEntries() {
     QList<QTextEdit::ExtraSelection> highlights;
-    QList<QTextEdit::ExtraSelection> quotesAndPoems;
+    const QColor color = Theme::color("bookHighlight");
     for (const auto &entry : std::as_const(textEntries)) {
         if (!entry.position) {
             continue;
@@ -1176,11 +1167,10 @@ void BookReader::renderTextEntries() {
         QTextEdit::ExtraSelection highlight;
         highlight.cursor = cursorForPosition(*entry.position);
         if (!highlight.cursor.isNull()) {
-            highlight.format.setBackground(Theme::color(textEntryColor(entry.kind)));
-            (entry.kind == TextEntryKind::Highlight ? highlights : quotesAndPoems).append(std::move(highlight));
+            highlight.format.setBackground(color);
+            highlights.append(std::move(highlight));
         }
     }
-    highlights.append(quotesAndPoems);
     browser->setExtraSelections(highlights);
 }
 
@@ -1235,7 +1225,7 @@ void BookReader::extendReaderMenu(QMenu &menu, const int clickedPosition) {
             .position = TextPosition{startOffset, endOffset}
         };
         menu.addAction(exactMatch ? "Texteintrag bearbeiten" : "Text markieren", this, [this, entry] {
-            if (const auto edited = showTextEntryDialog(this, apiClient, entry)) {
+            if (const auto edited = showTextEntryDialog(this, entry)) {
                 apiClient.saveTextEntry(*edited);
                 if (entry.chapterIndex == currentChapter) {
                     clearTextSelection();
@@ -1249,11 +1239,10 @@ void BookReader::extendReaderMenu(QMenu &menu, const int clickedPosition) {
         QString label = "Texteintrag löschen";
         if (removalMenu != &menu) {
             const QString excerpt = entry.content.simplified();
-            label = textEntryKindName(entry.kind) + " · "
-                + (excerpt.size() > 48 ? excerpt.left(48) + "…" : excerpt);
+            label = excerpt.size() > 48 ? excerpt.left(48) + "…" : excerpt;
         }
-        removalMenu->addAction(label, this, [this, id = entry.id] {
-            apiClient.deleteTextEntry(id);
+        removalMenu->addAction(label, this, [this, entityId = entry.entityId] {
+            apiClient.deleteTextEntry(entityId);
             clearTextSelection();
         });
     }

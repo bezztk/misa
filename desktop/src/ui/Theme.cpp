@@ -35,8 +35,6 @@ const QHash<QString, QString> &tokens() {
         {"bookText", "#30382E"},
         {"bookSelection", "#D9D0C3"},
         {"bookHighlight", "#F0DDA0"},
-        {"bookQuoteHighlight", "#C8DEEF"},
-        {"bookPoemHighlight", "#CDE5C8"},
 
         {"fontFamily", "Segoe UI"},
         {"fontCaption", "12"},

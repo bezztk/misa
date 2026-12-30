@@ -113,9 +113,16 @@ pub async fn delete(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
         return Ok(false);
     };
     sqlx::query(
-        "UPDATE text_entries SET book_id = NULL, chapter_index = NULL, start_offset = NULL,
-                                 end_offset = NULL, author = NULLIF($2, ''), updated_at = now()
-         WHERE book_id = $1",
+        "WITH changed_entities AS (
+             UPDATE entities SET updated_at = now()
+             WHERE id IN (SELECT entity_id FROM text_entries WHERE book_id = $1)
+             RETURNING id
+         )
+         UPDATE text_entries AS entry
+         SET book_id = NULL, chapter_index = NULL, start_offset = NULL,
+             end_offset = NULL, author = NULLIF($2, '')
+         FROM changed_entities
+         WHERE entry.entity_id = changed_entities.id",
     )
     .bind(id)
     .bind(author)

@@ -124,14 +124,6 @@ pub fn create_router(pool: PgPool) -> Router {
             "/text-entries/{id}",
             put(text_entry_handler::update_entry).delete(text_entry_handler::delete_entry),
         )
-        .route(
-            "/text-categories",
-            get(text_entry_handler::get_categories).post(text_entry_handler::create_category),
-        )
-        .route(
-            "/text-categories/{id}",
-            put(text_entry_handler::update_category).delete(text_entry_handler::delete_category),
-        )
         .route("/journal", get(journal_handler::get_journal))
         .route(
             "/journal/prompts/{id}/appearance",

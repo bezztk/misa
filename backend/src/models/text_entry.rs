@@ -1,12 +1,9 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 #[derive(FromRow, Serialize)]
 pub struct TextEntry {
-    pub id: i32,
-    pub kind: String,
-    pub category_id: Option<i32>,
+    pub entity_id: i32,
     pub title: Option<String>,
     pub content: String,
     pub author: Option<String>,
@@ -15,23 +12,14 @@ pub struct TextEntry {
     pub chapter_index: Option<i32>,
     pub start_offset: Option<i32>,
     pub end_offset: Option<i32>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
-#[derive(Serialize)]
-pub struct TextCollection {
-    pub entries: Vec<TextEntry>,
-    pub categories: Vec<TextCategory>,
+    pub tags: Vec<String>,
 }
 
 #[derive(Deserialize)]
 pub struct SaveTextEntry {
-    pub kind: String,
     pub content: Option<String>,
     pub title: Option<String>,
     pub author: Option<String>,
-    pub category_id: Option<i32>,
 }
 
 impl SaveTextEntry {
@@ -39,7 +27,6 @@ impl SaveTextEntry {
         self.content
             .as_deref()
             .is_none_or(|content| !content.trim().is_empty())
-            && matches!(self.kind.as_str(), "highlight" | "quote" | "poem")
     }
 }
 
@@ -69,15 +56,4 @@ impl CreateTextEntry {
                 _ => false,
             }
     }
-}
-
-#[derive(FromRow, Serialize)]
-pub struct TextCategory {
-    pub id: i32,
-    pub name: String,
-}
-
-#[derive(Deserialize)]
-pub struct SaveTextCategory {
-    pub name: String,
 }

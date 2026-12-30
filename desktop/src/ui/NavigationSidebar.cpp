@@ -478,8 +478,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             [this](const QPoint &position) {
                 QMenu menu(this);
                 menu.addAction("Texteintrag erstellen", this, &NavigationSidebar::createTextEntryRequested);
-                menu.addSeparator();
-                menu.addAction("Kategorien verwalten", this, &NavigationSidebar::manageTextCategoriesRequested);
                 menu.exec(position);
             });
     connect(mediaSection, &MediaNavigationSection::openRequested,

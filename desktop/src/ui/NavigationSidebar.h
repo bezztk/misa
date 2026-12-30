@@ -142,7 +142,6 @@ signals:
     void openBooksRequested();
     void importBookRequested(QAction &action);
     void createTextEntryRequested();
-    void manageTextCategoriesRequested();
     void openMediaRequested();
     void importMediaRequested();
     void openGalleryRequested();

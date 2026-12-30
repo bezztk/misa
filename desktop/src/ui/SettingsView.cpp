@@ -41,7 +41,7 @@ QString entityTypeLabel(const TagTypeOption &type) {
         {"routine", "Routinen"}, {"goal", "Ziele"}, {"person", "Personen"}, {"track", "Musik"},
         {"journal_entry", "Tagebucheinträge"}, {"product", "Produkte"}, {"dance", "Tanz"},
         {"fitness_exercise", "Fitnessübungen"}, {"workout_plan", "Trainingspläne"},
-        {"media_asset", "Galerie-Medien"}, {"source", "Quellen"}
+        {"media_asset", "Galerie-Medien"}, {"source", "Quellen"}, {"text_entry", "Texteinträge"}
     };
     return labels.value(type.name, type.name);
 }

@@ -270,8 +270,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             [this](QAction &action) { openBooks()->importBook(action); });
     connect(navigation, &NavigationSidebar::createTextEntryRequested, this,
             [this] { openTextEntries()->openCreateDialog(); });
-    connect(navigation, &NavigationSidebar::manageTextCategoriesRequested, this,
-            [this] { openTextEntries()->openCategoriesDialog(); });
     connect(navigation, &NavigationSidebar::openMediaRequested,
             this, &MainWindow::openMedia);
     connect(navigation, &NavigationSidebar::importMediaRequested,
@@ -488,14 +486,15 @@ void MainWindow::loadStartupData() {
     if (!startupQuoteRequested) {
         startupQuoteRequested = true;
         apiClient.getTextEntries([this](const std::vector<TextEntry> &entries) {
-            std::vector<const TextEntry *> quotes;
+            std::vector<const TextEntry *> candidates;
             for (const auto &entry : entries) {
-                if (entry.kind == TextEntryKind::Quote && !entry.content.trimmed().isEmpty()) {
-                    quotes.push_back(&entry);
+                if (!entry.content.trimmed().isEmpty()) {
+                    candidates.push_back(&entry);
                 }
             }
-            if (!quotes.empty()) {
-                const auto &entry = *quotes[QRandomGenerator::global()->bounded(static_cast<int>(quotes.size()))];
+            if (!candidates.empty()) {
+                const int index = QRandomGenerator::global()->bounded(static_cast<int>(candidates.size()));
+                const auto &entry = *candidates[index];
                 startupView->setQuote(entry.content.trimmed(), entry.author.trimmed());
             }
         });

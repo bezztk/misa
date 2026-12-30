@@ -1,48 +1,34 @@
 #include "TextCollectionView.h"
-#include "resources/Icons.h"
 
 #include "../api/ApiClient.h"
+#include "ChipStyle.h"
 #include "DialogUtils.h"
+#include "EntityContextMenu.h"
 #include "ListUi.h"
 #include "Theme.h"
 #include "UiLocale.h"
 
-#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
-#include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QSignalBlocker>
+#include <QScrollBar>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <utility>
 
-QString textEntryKindName(const TextEntryKind kind) {
-    switch (kind) {
-        case TextEntryKind::Highlight: return "Markierung";
-        case TextEntryKind::Quote: return "Zitat";
-        case TextEntryKind::Poem: return "Gedicht";
-    }
-    Q_UNREACHABLE();
-}
-
 namespace {
-void addTextEntryKinds(QComboBox &combo) {
-    for (const auto kind : {TextEntryKind::Highlight, TextEntryKind::Quote, TextEntryKind::Poem}) {
-        combo.addItem(textEntryKindName(kind), static_cast<int>(kind));
-    }
-}
+
+constexpr int textEntryEntityTypeId = 31;
 
 QLabel *entryLabel(QWidget *parent, const int fontSize, const QFont::Weight weight = QFont::Normal) {
     auto *label = new QLabel(parent);
@@ -59,16 +45,43 @@ QLabel *entryLabel(QWidget *parent, const int fontSize, const QFont::Weight weig
     return label;
 }
 
-void populateCategoryCombo(QComboBox &combo, const std::vector<TextCategory> &categories,
-                           const QString &firstLabel, const int selectedId) {
-    const QSignalBlocker blocker(combo);
-    combo.clear();
-    combo.addItem(firstLabel, 0);
-    for (const auto &category : categories) {
-        combo.addItem(category.name, category.id);
+class EntryTags final : public QWidget {
+public:
+    explicit EntryTags(const QStringList &names, QWidget *parent) : QWidget(parent) {
+        auto detailFont = font();
+        detailFont.setPixelSize(Theme::metric("fontCaption"));
+        setFont(detailFont);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        setContextMenuPolicy(Qt::NoContextMenu);
+
+        QStringList labels;
+        for (const auto &name : names) {
+            auto chip = ChipStyle::tag(name);
+            labels.append(chip.label);
+            chips.append(std::move(chip));
+        }
+        setAccessibleName(labels.join(" · "));
+        auto tooltip = labels.join(u'\n').toHtmlEscaped();
+        tooltip.replace(u'\n', QStringLiteral("<br>"));
+        setToolTip(QStringLiteral("<qt>%1</qt>").arg(tooltip));
     }
-    combo.setCurrentIndex(qMax(0, combo.findData(selectedId)));
-}
+
+    QSize sizeHint() const override {
+        const auto metrics = fontMetrics();
+        return {ChipStyle::preferredWidth(chips, metrics), metrics.height() + Theme::metric("spaceXs")};
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.setFont(font());
+        ChipStyle::paint(painter, chips, fontMetrics(), rect());
+    }
+
+private:
+    ChipStyle::Chips chips;
+};
+
 }
 
 TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
@@ -84,11 +97,6 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     toolbar->setContentsMargins(horizontal, vertical, horizontal, 0);
     toolbar->setSpacing(vertical);
     search = addSearchField(*toolbar, "Texteinträge suchen");
-    kindFilter = addFilterComboBox(*toolbar, "Typ");
-    kindFilter->addItem("Alle Typen", -1);
-    addTextEntryKinds(*kindFilter);
-    categoryFilter = addFilterComboBox(*toolbar, "Kategorie");
-    categoryFilter->addItem("Alle Kategorien", 0);
 
     entryCount = new QLabel(this);
     entryCount->setContentsMargins(horizontal, 0, horizontal, 0);
@@ -104,27 +112,25 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     layout->addWidget(scroll);
 
     connect(search, &QLineEdit::textChanged, this, &TextCollectionView::renderCards);
-    connect(kindFilter, &QComboBox::currentIndexChanged, this, &TextCollectionView::renderCards);
-    connect(categoryFilter, &QComboBox::currentIndexChanged, this, &TextCollectionView::renderCards);
     connect(&apiClient, &ApiClient::textEntriesReceived, this,
-            [this](const std::vector<TextEntry> &receivedEntries,
-                   const std::vector<TextCategory> &receivedCategories) {
+            [this](const std::vector<TextEntry> &receivedEntries) {
                 entries = receivedEntries;
-                categories = receivedCategories;
-                populateCategoryCombo(*categoryFilter, categories, "Alle Kategorien",
-                                      categoryFilter->currentData().toInt());
                 renderCards();
             });
-    connect(&apiClient, &ApiClient::textEntriesChanged, this, [this] {
-        this->apiClient.getTextEntries();
+    const auto reload = [this] { this->apiClient.getTextEntries(); };
+    connect(&apiClient, &ApiClient::textEntriesChanged, this, reload);
+    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, reload);
+    connect(&apiClient, &ApiClient::entityTagsChanged, this, [this, reload](const int entityId) {
+        if (std::ranges::contains(entries, entityId, &TextEntry::entityId)) {
+            reload();
+        }
     });
-    apiClient.getTextEntries();
+    reload();
 }
 
 void TextCollectionView::renderCards() {
     const QString query = search->text().trimmed();
-    const int categoryId = categoryFilter->currentData().toInt();
-    const int kind = kindFilter->currentData().toInt();
+    const int scrollPosition = scroll->verticalScrollBar()->value();
     auto *cards = new QWidget;
     cards->setStyleSheet(Theme::style("QWidget#textEntry:hover { background: ${stateHover}; }"));
     auto *list = new QVBoxLayout(cards);
@@ -135,10 +141,6 @@ void TextCollectionView::renderCards() {
     const auto detailStyle = Theme::style("color: ${textSecondary};");
     int visibleEntries = 0;
     for (const auto &entry : entries) {
-        if ((categoryId != 0 && entry.categoryId != categoryId)
-            || (kind != -1 && static_cast<int>(entry.kind) != kind)) {
-            continue;
-        }
         if (!entry.content.contains(query, Qt::CaseInsensitive)
             && !entry.title.contains(query, Qt::CaseInsensitive)
             && !entry.author.contains(query, Qt::CaseInsensitive)
@@ -152,74 +154,51 @@ void TextCollectionView::renderCards() {
             list->addWidget(separator);
         }
 
-        const auto category = std::ranges::find(categories, entry.categoryId.value_or(0), &TextCategory::id);
-        const bool hasCategory = category != categories.end() && !category->name.isEmpty();
-        const int columns = hasCategory ? 2 : 1;
-        const bool hasTitle = !entry.title.isEmpty();
-
         auto *card = new QWidget(cards);
         card->setObjectName("textEntry");
         card->setAttribute(Qt::WA_Hover);
         card->setAttribute(Qt::WA_StyledBackground);
-        auto *cardLayout = new QGridLayout(card);
+        auto *cardLayout = new QVBoxLayout(card);
         const int horizontal = Theme::metric("spaceXl");
         const int vertical = Theme::metric("spaceLg");
         cardLayout->setContentsMargins(horizontal, vertical, horizontal, vertical);
-        cardLayout->setVerticalSpacing(Theme::metric("spaceXs"));
-        cardLayout->setHorizontalSpacing(Theme::metric("spaceMd"));
-        cardLayout->setColumnStretch(0, 1);
+        cardLayout->setSpacing(Theme::metric("spaceXs"));
+
+        QHBoxLayout *heading = nullptr;
+        if (!entry.tags.isEmpty()) {
+            heading = new QHBoxLayout;
+            heading->setSpacing(Theme::metric("spaceSm"));
+            cardLayout->addLayout(heading);
+        }
+        if (!entry.title.isEmpty()) {
+            auto *title = entryLabel(card, 17, Theme::fontWeight("fontWeightEmphasis"));
+            title->setText(entry.title);
+            if (heading) {
+                auto policy = title->sizePolicy();
+                policy.setHorizontalPolicy(QSizePolicy::Preferred);
+                title->setSizePolicy(policy);
+                heading->addWidget(title, 0, Qt::AlignTop);
+            } else {
+                cardLayout->addWidget(title);
+            }
+        }
+        if (heading) {
+            heading->addWidget(new EntryTags(entry.tags, card), 0, Qt::AlignTop);
+            heading->addStretch();
+        }
 
         auto *content = entryLabel(card, 15);
         content->setAlignment(Qt::AlignLeft | Qt::AlignTop);
         content->setTextFormat(Qt::RichText);
         content->setText(QStringLiteral("<p style=\"margin: 0; white-space: pre-wrap; line-height: 135%;\">%1</p>")
                              .arg(entry.content.toHtmlEscaped()));
+        cardLayout->addWidget(content);
 
-        auto *firstLine = content;
-        if (hasTitle) {
-            auto *title = entryLabel(card, 17, Theme::fontWeight("fontWeightEmphasis"));
-            title->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-            title->setText(entry.title);
-            cardLayout->addWidget(title, 0, 0);
-            firstLine = title;
-        }
-        const int contentRow = hasTitle ? 1 : 0;
-        cardLayout->addWidget(content, contentRow, 0, 1, hasTitle ? columns : 1);
-
-        if (hasCategory) {
-            auto *label = entryLabel(card, detailFontSize);
-            label->setText(category->name);
-            label->setStyleSheet(detailStyle);
-            label->setAlignment(Qt::AlignRight | Qt::AlignTop);
-            auto policy = label->sizePolicy();
-            policy.setHorizontalPolicy(QSizePolicy::Preferred);
-            label->setSizePolicy(policy);
-            label->setMaximumWidth(180);
-            label->setContentsMargins(0, firstLine->fontMetrics().ascent() - label->fontMetrics().ascent(), 0, 0);
-            cardLayout->addWidget(label, 0, 1, Qt::AlignTop);
-        }
-        auto *details = entryLabel(card, detailFontSize);
-        QString detailText = textEntryKindName(entry.kind);
         if (!entry.author.isEmpty()) {
-            detailText += " · " + entry.author;
-        }
-        details->setText(detailText);
-        details->setStyleSheet(detailStyle);
-        if (entry.kind == TextEntryKind::Quote) {
-            auto *detailRow = new QHBoxLayout;
-            detailRow->setSpacing(cardLayout->horizontalSpacing());
-            details->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-            detailRow->addWidget(details, 1);
-
-            auto *date = new QLabel(entry.createdAt.date().toString("dd.MM.yyyy"), card);
-            date->setFont(details->font());
-            date->setStyleSheet(detailStyle);
-            date->setAlignment(Qt::AlignRight | Qt::AlignTop);
-            date->setAttribute(Qt::WA_TransparentForMouseEvents);
-            detailRow->addWidget(date);
-            cardLayout->addLayout(detailRow, contentRow + 1, 0, 1, columns);
-        } else {
-            cardLayout->addWidget(details, contentRow + 1, 0, 1, columns);
+            auto *author = entryLabel(card, detailFontSize);
+            author->setText(entry.author);
+            author->setStyleSheet(detailStyle);
+            cardLayout->addWidget(author);
         }
 
         if (entry.bookId) {
@@ -237,7 +216,7 @@ void TextCollectionView::renderCards() {
             } else {
                 book->setText(entry.bookTitle);
             }
-            cardLayout->addWidget(book, contentRow + 2, 0, 1, columns);
+            cardLayout->addWidget(book);
         }
 
         card->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -251,48 +230,38 @@ void TextCollectionView::renderCards() {
         : QStringLiteral("%1 Einträge").arg(germanUiLocale().toString(visibleEntries)));
     scroll->setWidget(cards);
     cards->setAutoFillBackground(false);
+    scroll->verticalScrollBar()->setValue(scrollPosition);
 }
 
 void TextCollectionView::showEntryMenu(TextEntry entry, const QPoint &position) {
-    QMenu menu(this);
-    const auto *edit = menu.addAction(Icons::get(Icons::Edit), "Bearbeiten");
-    menu.addSeparator();
-    const QString label = textEntryKindName(entry.kind) + " löschen";
-    const auto *remove = menu.addAction(Icons::get(Icons::Delete), label);
-    const auto *selected = menu.exec(position);
-    if (selected == edit) {
-        openEntryDialog(entry);
-    } else if (selected == remove && QMessageBox::question(
-                   this, label, "Diesen Eintrag löschen?",
-                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
-        apiClient.deleteTextEntry(entry.id);
-    }
+    const int entityId = entry.entityId;
+    EntityContextMenu::popup(*this, apiClient, textEntryEntityTypeId, entityId, position, {
+        .edit = [this, entry = std::move(entry)] { openEntryDialog(entry); },
+        .remove = [this, entityId] {
+            if (QMessageBox::question(this, "Texteintrag löschen", "Diesen Eintrag löschen?",
+                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+                apiClient.deleteTextEntry(entityId);
+            }
+        }
+    });
 }
 
 void TextCollectionView::openCreateDialog() {
-    openEntryDialog({.kind = TextEntryKind::Quote});
+    openEntryDialog({});
 }
 
 void TextCollectionView::openEntryDialog(TextEntry entry) {
-    if (const auto edited = showTextEntryDialog(this, apiClient, std::move(entry), &categories)) {
+    if (const auto edited = showTextEntryDialog(this, std::move(entry))) {
         apiClient.saveTextEntry(*edited);
     }
 }
 
-std::optional<TextEntry> showTextEntryDialog(
-    QWidget *parent, ApiClient &apiClient, TextEntry entry,
-    const std::vector<TextCategory> *categories
-) {
-    const bool creating = entry.id == 0;
+std::optional<TextEntry> showTextEntryDialog(QWidget *parent, TextEntry entry) {
+    const bool creating = entry.entityId == 0;
     const bool bookEntry = entry.isFromBook();
     QDialog dialog(parent);
     dialog.setWindowTitle(creating ? "Texteintrag erstellen" : "Texteintrag bearbeiten");
     auto *form = new QFormLayout(&dialog);
-    auto *kindEdit = new QComboBox(&dialog);
-    kindEdit->setMinimumHeight(Theme::metric("formFieldHeight"));
-    addTextEntryKinds(*kindEdit);
-    kindEdit->setCurrentIndex(kindEdit->findData(static_cast<int>(entry.kind)));
-    form->addRow("Typ", kindEdit);
     auto *title = new QLineEdit(entry.title, &dialog);
     form->addRow("Titel (optional)", title);
     auto *content = new QPlainTextEdit(entry.content, &dialog);
@@ -309,27 +278,6 @@ std::optional<TextEntry> showTextEntryDialog(
         form->addRow("Autor", bookAuthor);
     }
 
-    auto *categoryEdit = new QComboBox(&dialog);
-    categoryEdit->setMinimumHeight(Theme::metric("formFieldHeight"));
-    form->addRow("Kategorie", categoryEdit);
-    const int selectedCategory = entry.categoryId.value_or(0);
-    const auto updateCategories = [categoryEdit](const std::vector<TextCategory> &available) {
-        populateCategoryCombo(*categoryEdit, available, "Keine Kategorie", categoryEdit->currentData().toInt());
-    };
-    if (categories) {
-        populateCategoryCombo(*categoryEdit, *categories, "Keine Kategorie", selectedCategory);
-    } else {
-        categoryEdit->setEnabled(false);
-        apiClient.getTextCategories(dialog, [categoryEdit, selectedCategory](const std::vector<TextCategory> &available) {
-            populateCategoryCombo(*categoryEdit, available, "Keine Kategorie", selectedCategory);
-            categoryEdit->setEnabled(true);
-        });
-    }
-    QObject::connect(&apiClient, &ApiClient::textEntriesReceived, &dialog,
-        [updateCategories](const std::vector<TextEntry> &, const std::vector<TextCategory> &available) {
-            updateCategories(available);
-        });
-
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     auto *save = buttons->button(QDialogButtonBox::Ok);
     save->setText(creating ? "Erstellen" : "Speichern");
@@ -340,88 +288,18 @@ std::optional<TextEntry> showTextEntryDialog(
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     prepareFormDialog(dialog, *buttons);
-    (bookEntry ? static_cast<QWidget *>(kindEdit) : content)->setFocus();
+    if (bookEntry) {
+        title->setFocus();
+    } else {
+        content->setFocus();
+    }
     if (dialog.exec() != QDialog::Accepted) {
         return std::nullopt;
     }
-    entry.kind = static_cast<TextEntryKind>(kindEdit->currentData().toInt());
     entry.title = title->text();
     if (author) {
         entry.author = author->text();
         entry.content = content->toPlainText();
     }
-    if (categoryEdit->isEnabled()) {
-        const int categoryId = categoryEdit->currentData().toInt();
-        entry.categoryId = categoryId != 0 ? std::optional{categoryId} : std::nullopt;
-    }
     return entry;
-}
-
-void TextCollectionView::openCategoriesDialog() {
-    QDialog dialog(this);
-    dialog.setWindowTitle("Kategorien verwalten");
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *list = new QListWidget(&dialog);
-    list->setAccessibleName("Kategorien");
-    list->setStyleSheet(Theme::style(Theme::flatList));
-    layout->addWidget(list);
-
-    auto *actions = new QHBoxLayout;
-    auto *add = new QPushButton("Erstellen", &dialog);
-    auto *rename = new QPushButton("Umbenennen", &dialog);
-    auto *remove = new QPushButton("Löschen", &dialog);
-    actions->addWidget(add);
-    actions->addWidget(rename);
-    actions->addWidget(remove);
-    actions->addStretch();
-    layout->addLayout(actions);
-
-    const auto populateCategories = [list, rename, remove](const std::vector<TextCategory> &available) {
-        list->clear();
-        rename->setEnabled(false);
-        remove->setEnabled(false);
-        for (const auto &category : available) {
-            auto *item = new QListWidgetItem(category.name, list);
-            item->setData(Qt::UserRole, category.id);
-        }
-    };
-    connect(list, &QListWidget::currentItemChanged, &dialog, [rename, remove](const QListWidgetItem *item) {
-        rename->setEnabled(item != nullptr);
-        remove->setEnabled(item != nullptr);
-    });
-    populateCategories(categories);
-    connect(&apiClient, &ApiClient::textEntriesReceived, &dialog,
-            [populateCategories](const std::vector<TextEntry> &,
-                                 const std::vector<TextCategory> &available) {
-                populateCategories(available);
-            });
-    connect(add, &QPushButton::clicked, &dialog, [this, &dialog] {
-        const auto name = showTextInputDialog(&dialog, "Kategorie erstellen", "Name");
-        if (name && !name->trimmed().isEmpty()) {
-            apiClient.saveTextCategory(0, *name);
-        }
-    });
-    connect(rename, &QPushButton::clicked, &dialog, [this, &dialog, list] {
-        const auto *selected = list->currentItem();
-        const int id = selected->data(Qt::UserRole).toInt();
-        const auto name = showTextInputDialog(&dialog, "Kategorie umbenennen", "Name", "Speichern", selected->text());
-        if (name && !name->trimmed().isEmpty()) {
-            apiClient.saveTextCategory(id, *name);
-        }
-    });
-    connect(remove, &QPushButton::clicked, &dialog, [this, &dialog, list] {
-        const auto *selected = list->currentItem();
-        const int id = selected->data(Qt::UserRole).toInt();
-        if (QMessageBox::question(&dialog, "Kategorie löschen",
-                QString("Kategorie „%1“ und ihre Zuordnungen löschen?").arg(selected->text()),
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
-            apiClient.deleteTextCategory(id);
-        }
-    });
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-    buttons->button(QDialogButtonBox::Close)->setText("Schließen");
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    prepareFormDialog(dialog, *buttons);
-    dialog.exec();
 }

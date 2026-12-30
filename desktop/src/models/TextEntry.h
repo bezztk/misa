@@ -1,12 +1,10 @@
 #ifndef DESKTOP_TEXTENTRY_H
 #define DESKTOP_TEXTENTRY_H
 
-#include <QDateTime>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
-
-enum class TextEntryKind { Highlight, Quote, Poem };
 
 struct TextPosition {
     int startOffset;
@@ -14,25 +12,17 @@ struct TextPosition {
 };
 
 struct TextEntry {
-    int id = 0;
-    TextEntryKind kind = TextEntryKind::Highlight;
+    int entityId = 0;
     QString content;
     QString title;
     QString author;
-    QDateTime createdAt;
-    QDateTime updatedAt;
-    std::optional<int> categoryId;
     std::optional<int> bookId;
     QString bookTitle;
     std::optional<int> chapterIndex;
     std::optional<TextPosition> position;
+    QStringList tags;
 
     bool isFromBook() const { return bookId.has_value() || chapterIndex.has_value(); }
-};
-
-struct TextCategory {
-    int id;
-    QString name;
 };
 
 #endif // DESKTOP_TEXTENTRY_H
