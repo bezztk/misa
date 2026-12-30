@@ -469,17 +469,6 @@ ContextView::ContextView(ApiClient &client, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    const int horizontal = Theme::metric("spaceXl");
-    taskCount = new QLabel(content);
-    taskCount->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    taskCount->setContentsMargins(horizontal, 0, horizontal, 0);
-    taskCount->setForegroundRole(QPalette::PlaceholderText);
-    auto countFont = taskCount->font();
-    countFont.setPixelSize(Theme::metric("fontCaption"));
-    taskCount->setFont(countFont);
-    layout->addWidget(taskCount);
-    layout->addSpacing(Theme::metric("spaceXs"));
-
     taskList = new QListWidget(content);
     taskList->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     taskList->setFrameShape(QFrame::NoFrame);
@@ -935,7 +924,6 @@ void ContextView::renderTasks() {
             }
         }
     }
-    const int count = taskList->count();
     for (const Idea &idea : ideas) {
         const bool matchesContext = contextId == ALL_CONTEXTS || idea.contextId.value_or(WITHOUT_CONTEXT) == contextId;
         const bool matchesSearch = idea.title.contains(query, Qt::CaseInsensitive)
@@ -967,9 +955,7 @@ void ContextView::renderTasks() {
         entryToShow.reset();
     }
 
-    taskCount->setText(count == 0 ? QStringLiteral("Keine Aufgaben in der Liste")
-        : count == 1 ? QStringLiteral("1 Aufgabe in der Liste")
-        : QString("%1 Aufgaben in der Liste").arg(count));
+    setStatusCount(taskList->count(), "Eintrag", "Einträge");
 }
 
 const Task &ContextView::taskById(const int id) const {

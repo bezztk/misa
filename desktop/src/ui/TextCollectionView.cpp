@@ -125,6 +125,7 @@ void TextCollectionView::renderCards() {
     list->setAlignment(Qt::AlignTop);
     const int detailFontSize = Theme::metric("fontCaption");
     const auto detailStyle = Theme::style("color: ${textSecondary};");
+    int shown = 0;
     for (const auto &entry : entries) {
         if (!entry.content.contains(query, Qt::CaseInsensitive)
             && !entry.title.contains(query, Qt::CaseInsensitive)
@@ -209,7 +210,9 @@ void TextCollectionView::renderCards() {
             showEntryMenu(entry, card->mapToGlobal(position));
         });
         list->addWidget(card);
+        ++shown;
     }
+    setStatusCount(shown, "Text", "Texte");
     scroll->setWidget(cards);
     cards->setAutoFillBackground(false);
     scroll->verticalScrollBar()->setValue(scrollPosition);

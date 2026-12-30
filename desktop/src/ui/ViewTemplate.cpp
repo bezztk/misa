@@ -5,6 +5,7 @@
 #include "ListUi.h"
 #include "SidebarNavigation.h"
 #include "Theme.h"
+#include "UiLocale.h"
 #include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
 
@@ -259,6 +260,10 @@ void ViewTemplate::addContentWidget(QWidget *widget) {
 void ViewTemplate::setStatusText(const QString &text) {
     statusLabel->setText(text);
     statusLabel->setVisible(!text.isEmpty());
+}
+
+void ViewTemplate::setStatusCount(const qint64 count, const QString &singular, const QString &plural) {
+    setStatusText(QStringLiteral("%1 %2").arg(germanUiLocale().toString(count), count == 1 ? singular : plural));
 }
 
 void ViewTemplate::clearSearch() {

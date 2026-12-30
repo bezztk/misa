@@ -8,7 +8,6 @@
 #include "MediaImages.h"
 #include "MediaImportDialog.h"
 #include "MediaUi.h"
-#include "UiLocale.h"
 #include "ViewTemplate.h"
 #include "resources/Icons.h"
 
@@ -191,11 +190,6 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     genreFilter->addItem("Alle Genres", QString());
     overview->addFilterPanel(filters);
 
-    visibleCount = new QLabel(library);
-    visibleCount->setObjectName("mediaVisibleCount");
-    visibleCount->hide();
-    layout->addWidget(visibleCount);
-
     content = new QStackedWidget(library);
     notice = new QLabel("Medien werden geladen …", content);
     notice->setObjectName("mediaNotice");
@@ -245,7 +239,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     connect(&apiClient, &ApiClient::mediaLoadFailed, this, [this](const int id) {
         if (id == requestId) {
             notice->setText("Der Medienbestand konnte nicht geladen werden.");
-            visibleCount->hide();
+            overview->setStatusText({});
             content->setCurrentWidget(notice);
         }
     });
@@ -419,9 +413,7 @@ void MediaView::applyFilters() {
         item->setHidden(!visible);
         matches += visible;
     }
-    visibleCount->setText(matches == 1 ? QStringLiteral("1 Medium")
-        : QString("%1 Medien").arg(germanUiLocale().toString(matches)));
-    visibleCount->show();
+    overview->setStatusCount(matches, "Medium", "Medien");
     if (matches > 0) {
         content->setCurrentWidget(grid);
     } else {

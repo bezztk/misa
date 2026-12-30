@@ -97,13 +97,22 @@ public:
         setSearchVisible(false);
         setFilterPanelAvailable(false);
 
-        connect(pages, &QStackedWidget::currentChanged, this, [this, cards] {
+        const auto updateCardStatus = [this, cards] {
+            if (pages->currentWidget() == cards) {
+                setStatusCount(cards->visibleCardCount(), "Lernkarte", "Lernkarten");
+            } else {
+                setStatusText({});
+            }
+        };
+        connect(pages, &QStackedWidget::currentChanged, this, [this, cards, updateCardStatus] {
             const auto *selected = pages->currentWidget();
             setDetailPanelAvailable(selected == longTerm);
             setSearchVisible(selected == cards);
             setFilterPanelAvailable(selected == cards);
+            updateCardStatus();
         });
         connect(this, &ViewTemplate::searchTextChanged, cards, &FlashcardListView::setSearchText);
+        connect(cards, &FlashcardListView::visibleCardCountChanged, this, updateCardStatus);
 
         connect(&apiClient, &ApiClient::metadataReceived, longTerm, &LearningView::refreshMetadata);
         longTerm->refreshMetadata();

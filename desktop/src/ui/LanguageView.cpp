@@ -4,6 +4,7 @@
 #include "DialogUtils.h"
 #include "ListUi.h"
 #include "Theme.h"
+#include "UiLocale.h"
 #include "resources/Icons.h"
 
 #include <QApplication>
@@ -377,6 +378,8 @@ void LanguageView::renderExpressions() {
 
     const QString unassignedTitle = "Nicht zugeordnet";
     const auto unassigned = visibleExpressions(0, matchesQuery(unassignedTitle));
+    qsizetype expressionCount = unassigned.size();
+    int contextCount = 0;
     if (!unassigned.isEmpty()) {
         addExpressionRows(*addSection(unassignedTitle).first, unassigned);
     }
@@ -397,6 +400,7 @@ void LanguageView::renderExpressions() {
         }
 
         auto [section, bar] = addSection(context.name);
+        ++contextCount;
         addHeadingMenu(*bar, "Kontext verwalten", [this, context](const QPoint &position) {
             showContextMenu(context, position);
         });
@@ -422,6 +426,7 @@ void LanguageView::renderExpressions() {
             });
             layout->addWidget(heading);
             addExpressionRows(*layout, entries);
+            expressionCount += entries.size();
 
             card->ensurePolished();
             const int height = layout->hasHeightForWidth()
@@ -442,6 +447,10 @@ void LanguageView::renderExpressions() {
         ? "Noch keine Kontexte oder Ausdrücke vorhanden." : "Keine Treffer.");
     listMessage->setVisible(empty);
     expressionScroll->setWidget(content);
+    const auto &locale = germanUiLocale();
+    setStatusText(QStringLiteral("%1 %2 · %3 %4").arg(
+        locale.toString(contextCount), contextCount == 1 ? QStringLiteral("Kontext") : QStringLiteral("Kontexte"),
+        locale.toString(expressionCount), expressionCount == 1 ? QStringLiteral("Ausdruck") : QStringLiteral("Ausdrücke")));
 }
 
 void LanguageView::addExpressionRows(QVBoxLayout &layout, const QList<const Expression *> &entries) {

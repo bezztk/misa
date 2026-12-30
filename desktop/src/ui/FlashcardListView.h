@@ -11,10 +11,16 @@ class QListWidget;
 class QShowEvent;
 
 class FlashcardListView final : public QWidget {
+    Q_OBJECT
+
 public:
     explicit FlashcardListView(ApiClient &apiClient, QWidget *parent = nullptr);
     QWidget &filterWidget() const;
     void setSearchText(const QString &text);
+    int visibleCardCount() const { return shownCards; }
+
+signals:
+    void visibleCardCountChanged();
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -32,6 +38,7 @@ private:
     QString searchQuery;
     QListWidget *list;
     std::vector<Flashcard> cards;
+    int shownCards = 0;
     quint64 loadSequence = 0;
 };
 

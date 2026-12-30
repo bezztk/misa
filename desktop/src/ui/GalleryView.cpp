@@ -484,6 +484,7 @@ void GalleryView::resetMedia() {
     tiles->setHovered({});
     grid->clear();
     assets.clear();
+    setStatusText({});
     grid->hide();
     notice->setText("Medien werden geladen …");
     notice->show();
@@ -512,6 +513,7 @@ void GalleryView::loadPage() {
                 assets.push_back(std::move(asset));
                 grid->addItem(row);
             }
+            setStatusCount(grid->count(), "Medium geladen", "Medien geladen");
             loading = false;
             if (assets.empty()) {
                 notice->setText(searching ? "Keine Treffer" : activeFilter == MediaAssetFilter::Artworks

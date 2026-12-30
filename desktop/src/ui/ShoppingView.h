@@ -85,6 +85,7 @@ private:
     int productRequest = 0;
     int categoryRequest = 0;
     int decisionRequest = 0;
+    bool showingProducts = false;
     bool productsReady = false;
     bool openingEditor = false;
     bool addingToShopping = false;

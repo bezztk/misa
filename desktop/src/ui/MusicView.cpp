@@ -450,13 +450,6 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     auto *layout = new QVBoxLayout(libraryContent);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    const int horizontal = Theme::metric("spaceXl");
-    const int vertical = Theme::metric("spaceSm");
-    trackCount = new QLabel("0 Tracks", libraryContent);
-    trackCount->setContentsMargins(horizontal, 0, horizontal, vertical);
-    trackCount->setFont(trackDetailFont(trackCount->font()));
-    trackCount->setStyleSheet(Theme::style("color: ${textSecondary};"));
-    layout->addWidget(trackCount);
 
     list = new QListWidget(libraryContent);
     list->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
@@ -1048,7 +1041,7 @@ void MusicView::renderPlaybackOrder() {
         visibleTracks.insert(track.id, item);
     }
     const int count = list->count();
-    trackCount->setText(count == 1 ? QStringLiteral("1 Track") : QString("%1 Tracks").arg(count));
+    setStatusCount(count, "Track", "Tracks");
     if (auto *item = visibleTracks.value(selectedId)) {
         list->setCurrentItem(item);
     }

@@ -147,6 +147,7 @@ void PersonView::renderPersons() {
             }
         }
     }
+    setStatusCount(list->count(), "Person", "Personen");
 }
 
 void PersonView::showPerson(const int id) {

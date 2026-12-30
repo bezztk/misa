@@ -489,6 +489,7 @@ void RssView::renderArticles() {
     articleList->clear();
 
     QString currentGroup;
+    int shown = 0;
     for (const RssEntry &entry : entries) {
         if ((feedId != allFeedsId && entry.feedId != feedId)
             || (filter == ArticleFilter::Unread && entry.isRead)
@@ -536,6 +537,7 @@ void RssView::renderArticles() {
         }
 
         auto *item = new QListWidgetItem(title, articleList);
+        ++shown;
         item->setData(EntryIdRole, entry.id);
         item->setData(GroupRole, group);
         item->setData(SourceRole, source);
@@ -556,6 +558,7 @@ void RssView::renderArticles() {
 
     articleList->doItemsLayout();
     articleList->verticalScrollBar()->setValue(scrollPosition);
+    setStatusCount(shown, "Beitrag", "Beiträge");
 }
 
 void RssView::toggleArticle(QListWidgetItem *item) {

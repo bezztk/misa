@@ -4,7 +4,6 @@
 #include "ViewTemplate.h"
 
 class ApiClient;
-class QLabel;
 class QListWidget;
 class QScrollArea;
 class QStackedWidget;
@@ -18,12 +17,12 @@ public:
 private:
     struct Catalog {
         QListWidget *list;
-        QLabel *count;
         QString query;
     };
 
     void createRecipe();
     Catalog createCatalog(QWidget &page, const QString &name);
+    void setFoodStatus(const QString &text);
     void switchCatalog();
     void loadFoods();
     void loadRecipes();
@@ -41,6 +40,7 @@ private:
     ApiClient &apiClient;
     Catalog foods;
     Catalog recipes;
+    QString foodStatus;
     QStackedWidget *pages;
     QWidget *recipePage;
     QScrollArea *detail;

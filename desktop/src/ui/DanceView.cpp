@@ -521,6 +521,7 @@ void DanceView::refreshCards() {
     const qint64 styleTotal = genreId == 0 ? total : counts.value(genreId);
     cardsNotice->setText(styleTotal == 0 ? "Keine Tänze vorhanden." : "Keine passenden Tanzbewegungen.");
     cardsNotice->setVisible(matches.empty());
+    setStatusCount(static_cast<qint64>(matches.size()), "Tanzbewegung", "Tanzbewegungen");
 
     const int scroll = cardScroll->verticalScrollBar()->value();
     bool activeVisible = false;

@@ -240,11 +240,6 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent)
     overviewLayout->setContentsMargins(gap, gap, gap, gap);
     overviewLayout->setSpacing(Theme::metric("spaceXs"));
 
-    exerciseCount = label(catalogPage, "fontCaption");
-    exerciseCount->setStyleSheet(Theme::style("color: ${textSecondary};"));
-    exerciseCount->hide();
-    overviewLayout->addWidget(exerciseCount);
-
     cardsNotice = label(catalogPage);
     cardsNotice->setText("Fitnessübungen werden geladen …");
     overviewLayout->addWidget(cardsNotice);
@@ -312,6 +307,7 @@ FitnessView::FitnessView(ApiClient &client, QWidget *parent)
         setSidebarAvailable(showingCatalog);
         setSearchVisible(showingCatalog);
         setFilterPanelAvailable(showingCatalog);
+        setStatusText(showingCatalog ? catalogStatus : QString{});
     });
     connect(this, &ViewTemplate::detailPanelToggled, this, [this](const bool expanded) {
         if (animationPreview->isHidden()) return;
@@ -512,10 +508,10 @@ void FitnessView::updateFilters() {
     else if (activeExerciseId != 0 && pages->currentWidget() == catalogPage) closeExercise();
     const int shown = cards->count();
     const auto &locale = germanUiLocale();
-    exerciseCount->setText(shown == total
+    catalogStatus = shown == total
         ? (shown == 1 ? QStringLiteral("1 Übung") : QStringLiteral("%1 Übungen").arg(locale.toString(shown)))
-        : QStringLiteral("%1 von %2 Übungen").arg(locale.toString(shown), locale.toString(total)));
-    exerciseCount->show();
+        : QStringLiteral("%1 von %2 Übungen").arg(locale.toString(shown), locale.toString(total));
+    if (pages->currentWidget() == catalogPage) setStatusText(catalogStatus);
     cardsNotice->setText("Keine passenden Fitnessübungen.");
     cardsNotice->setVisible(shown == 0);
 }

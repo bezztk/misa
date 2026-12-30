@@ -56,7 +56,7 @@ private:
     TagGroup secondaryMuscles;
     SidebarNavigation *bodyParts;
     CatalogGrid *cards;
-    QLabel *exerciseCount;
+    QString catalogStatus;
     QLabel *cardsNotice;
     QScrollArea *detail;
     QLabel *detailName;

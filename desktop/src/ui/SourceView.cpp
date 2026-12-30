@@ -284,12 +284,15 @@ void SourceView::rebuildList() {
 
 void SourceView::applySearch(const QString &text) {
     const QString query = text.trimmed();
+    int shown = 0;
     for (int row = 0; row < sourceList->count(); ++row) {
         auto *item = sourceList->item(row);
         const bool matches = item->text().contains(query, Qt::CaseInsensitive)
             || item->data(subtitleRole).toString().contains(query, Qt::CaseInsensitive);
         item->setHidden(!matches);
+        shown += matches;
     }
+    setStatusCount(shown, "Quelle", "Quellen");
 }
 
 void SourceView::showContextMenu(const QPoint &position) {

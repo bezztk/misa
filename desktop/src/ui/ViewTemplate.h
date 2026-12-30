@@ -43,6 +43,8 @@ public:
     void addDetailPanel(QWidget *widget, int initialDetailPercent = 0);
     void addFilterPanel(QWidget *widget);
     QString searchText() const;
+    void setStatusText(const QString &text);
+    void setStatusCount(qint64 count, const QString &singular, const QString &plural);
 
 signals:
     void searchTextChanged(const QString &text);
@@ -52,7 +54,6 @@ protected:
     QComboBox &addViewSelector(std::initializer_list<ViewOption> options);
     void addToolbarAction(QAction &action);
     void addToolbarAction(const ToolbarAction &action);
-    void setStatusText(const QString &text);
     void clearSearch();
     void restoreSearch(const QString &label, const QString &text);
     void setSearchVisible(bool visible);

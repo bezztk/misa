@@ -355,10 +355,12 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     setSidebarAvailable(false);
     setSearchVisible(false);
     connect(pages, &QStackedWidget::currentChanged, this, [this, sidebarPages](const int index) {
-        const bool showingProducts = index == ProductsPage;
+        showingProducts = index == ProductsPage;
         sidebarPages->setCurrentWidget(showingProducts ? categoryTree : decisionNav);
         setSidebarAvailable(index != ShoppingListPage);
         setSearchVisible(showingProducts);
+        if (showingProducts) filterProducts();
+        else setStatusText({});
     });
 
     loadProducts();
@@ -666,20 +668,21 @@ void ShoppingView::renderProducts() {
 void ShoppingView::filterProducts() {
     const auto query = searchText().trimmed();
     const int categoryId = treeCategoryId(categoryTree->currentItem());
-    bool hasMatch = false;
+    int shown = 0;
     for (int index = 0; index < productRows->count(); ++index) {
         auto *row = static_cast<ListRow *>(productRows->itemAt(index)->widget());
         const auto &product = products[index].product;
         const bool matches = (!categoryId || product.categoryId == categoryId) && matchesProduct(product, query);
         row->setVisible(matches);
-        hasMatch |= matches;
+        shown += matches;
     }
     if (!query.isEmpty()) {
         productEmpty->setText("Keine passenden Produkte gefunden.");
     } else {
         productEmpty->setText(categoryId ? "Keine Produkte in dieser Kategorie." : "Noch keine Produkte vorhanden.");
     }
-    productEmpty->setVisible(productsReady && !hasMatch);
+    productEmpty->setVisible(productsReady && shown == 0);
+    if (showingProducts && productsReady) setStatusCount(shown, "Produkt", "Produkte");
 }
 
 void ShoppingView::renderShoppingList() {

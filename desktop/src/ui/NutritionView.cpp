@@ -393,12 +393,6 @@ NutritionView::Catalog NutritionView::createCatalog(QWidget &page, const QString
     auto *layout = new QVBoxLayout(&page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    const int horizontal = Theme::metric("spaceXl");
-    const int vertical = Theme::metric("spaceSm");
-
-    auto *count = new QLabel(&page);
-    count->setContentsMargins(horizontal, 0, horizontal, vertical);
-    layout->addWidget(count);
 
     auto *list = new QListWidget(&page);
     list->setAccessibleName(name);
@@ -410,7 +404,12 @@ NutritionView::Catalog NutritionView::createCatalog(QWidget &page, const QString
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setItemDelegate(new NutritionListDelegate(list));
     layout->addWidget(list, 1);
-    return {list, count, {}};
+    return {list, {}};
+}
+
+void NutritionView::setFoodStatus(const QString &text) {
+    foodStatus = text;
+    if (pages->currentWidget() != recipePage) setStatusText(text);
 }
 
 void NutritionView::switchCatalog() {
@@ -423,41 +422,41 @@ void NutritionView::switchCatalog() {
     } else {
         detail->setAccessibleName("Lebensmitteldetails");
         restoreSearch("Lebensmittel suchen", foods.query);
+        setStatusText(foodStatus);
         if (selectedFoodId) selectFood(selectedFoodId);
     }
 }
 
 void NutritionView::loadFoods() {
     foods.list->clear();
-    foods.count->setText("0 Lebensmittel");
+    setFoodStatus("Lebensmittel werden geladen …");
     apiClient.getFoods(foods.query.trimmed(), *this, [this, request = ++foodListRequestId](auto entries) {
         if (request != foodListRequestId) return;
         if (!entries) {
-            foods.count->setText("0 Lebensmittel · Laden fehlgeschlagen");
+            setFoodStatus("Lebensmittel konnten nicht geladen werden.");
             return;
         }
-        foods.count->setText(QStringLiteral("%1 Lebensmittel").arg(entries->size()));
         for (const auto &food : *entries) {
             addListEntry(*foods.list, food.id, food.name, macroSummary(food), selectedFoodId);
         }
+        setFoodStatus(QStringLiteral("%1 Lebensmittel geladen").arg(germanUiLocale().toString(foods.list->count())));
     });
 }
 
 void NutritionView::loadRecipes() {
     recipes.list->clear();
-    recipes.count->setText("Rezepte werden geladen …");
+    if (pages->currentWidget() == recipePage) setStatusText("Rezepte werden geladen …");
     apiClient.getRecipes(recipes.query.trimmed(), *this, [this, request = ++recipeListRequestId](auto entries) {
         if (request != recipeListRequestId) return;
         if (!entries) {
-            recipes.count->setText("Rezepte konnten nicht geladen werden.");
+            if (pages->currentWidget() == recipePage) setStatusText("Rezepte konnten nicht geladen werden.");
             return;
         }
-        recipes.count->setText(entries->size() == 1 ? QStringLiteral("1 Rezept")
-            : QStringLiteral("%1 Rezepte").arg(entries->size()));
         for (const auto &recipe : *entries) {
             addListEntry(*recipes.list, recipe.id, recipe.name, macroSummary(recipe), selectedRecipeId,
                          servingCount(recipe.servings));
         }
+        if (pages->currentWidget() == recipePage) setStatusCount(recipes.list->count(), "Rezept", "Rezepte");
     });
 }
 

@@ -15,7 +15,6 @@
 
 class ApiClient;
 class QComboBox;
-class QLabel;
 class QListWidget;
 class QPoint;
 class SidebarNavigation;
@@ -46,7 +45,6 @@ private:
     SidebarNavigation *navigation;
     QComboBox *statusFilter;
     QComboBox *phaseFilter;
-    QLabel *taskCount;
     QListWidget *taskList;
     QHash<int, std::vector<CalendarEntry>> taskPlannings;
     std::vector<Task> tasks;

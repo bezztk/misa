@@ -163,11 +163,18 @@ void FlashcardListView::renderCards() {
 
 void FlashcardListView::applyFilters() {
     const QVariant retentionClassId = retentionFilter->currentData();
+    int shown = 0;
     for (int row = 0; row < list->count(); ++row) {
         const auto &card = cards[row];
         const bool matchesRetention = !retentionClassId.isValid() || card.retentionClassId == retentionClassId.toInt();
         const bool matchesText = card.front.contains(searchQuery, Qt::CaseInsensitive);
-        list->item(row)->setHidden(!matchesRetention || !matchesText);
+        const bool visible = matchesRetention && matchesText;
+        list->item(row)->setHidden(!visible);
+        shown += visible;
+    }
+    if (shown != shownCards) {
+        shownCards = shown;
+        emit visibleCardCountChanged();
     }
 }
 

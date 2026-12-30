@@ -64,7 +64,6 @@ private:
     QComboBox *genreFilter;
     QPushButton *classificationFilter;
     LibraryContent *libraryContent;
-    QLabel *trackCount;
     QListWidget *list;
     QLabel *trackTitle;
     QLabel *trackTime;

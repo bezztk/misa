@@ -41,7 +41,6 @@ private:
     QStackedWidget *content;
     QListWidget *grid;
     QLabel *notice;
-    QLabel *visibleCount;
     std::vector<Media> media;
     int requestId = 0;
     bool mediaLoaded = false;
