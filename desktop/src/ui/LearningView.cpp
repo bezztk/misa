@@ -15,6 +15,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QFont>
 #include <QFormLayout>
 #include <QFrame>
@@ -238,13 +239,14 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
     : QWidget(parent), apiClient(client) {
     setStyleSheet(Theme::style(Theme::learningSession));
 
-    auto *outerLayout = new QHBoxLayout(this);
+    auto *outerLayout = new QVBoxLayout(this);
     outerLayout->setContentsMargins(0, 0, 0, 0);
     outerLayout->setSpacing(0);
     screens = new QStackedWidget(this);
     outerLayout->addWidget(screens, 1);
     queuePanel = createQueuePanel();
-    outerLayout->addWidget(queuePanel);
+    queuePanel->setStyleSheet(Theme::style(Theme::learningSession));
+    queuePanel->installEventFilter(this);
 
     startScreen = createStartScreen();
     sessionScreen = createSessionScreen();
@@ -294,9 +296,19 @@ LearningView::LearningView(ApiClient &client, QWidget *parent)
     reloadFlashcards();
 }
 
-void LearningView::setQueueExpanded(const bool expanded) {
-    queuePanel->setVisible(expanded);
-    updateUpcomingRefresh();
+QWidget &LearningView::queueWidget() const {
+    return *queuePanel;
+}
+
+bool LearningView::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == queuePanel) {
+        if (event->type() == QEvent::Show) {
+            updateUpcomingRefresh();
+        } else if (event->type() == QEvent::Hide) {
+            upcomingRefreshTimer.stop();
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 QWidget *LearningView::createQueuePanel() {
@@ -751,9 +763,11 @@ void LearningView::updateQueuePanel(const bool hasCurrentCard) {
 }
 
 void LearningView::updateUpcomingRefresh() {
-    if (isVisible() && !queuePanel->isHidden()) {
-        upcomingRefreshTimer.start();
-        reloadUpcomingFlashcards();
+    if (isVisible() && queuePanel->isVisible()) {
+        if (!upcomingRefreshTimer.isActive()) {
+            upcomingRefreshTimer.start();
+            reloadUpcomingFlashcards();
+        }
     } else {
         upcomingRefreshTimer.stop();
     }

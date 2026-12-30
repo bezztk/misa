@@ -16,6 +16,7 @@ class QMenu;
 class QStackedWidget;
 class QToolButton;
 class QVBoxLayout;
+class WorkspaceSplitter;
 
 class ViewTemplate : public QWidget {
     Q_OBJECT
@@ -36,7 +37,7 @@ public:
                           std::initializer_list<ToolbarAction> actions = {}, QWidget *parent = nullptr);
     void addContentWidget(QWidget *widget);
     void addViewSelector(QStackedWidget &pages, std::initializer_list<ViewOption> options);
-    void addSidebar(QWidget *widget);
+    void addSidebar(QWidget *widget, int initialWidth = 0);
     void addDetailPanel(QWidget *widget, int initialDetailPercent = 0);
     void addFilterPanel(QWidget *widget);
     QString searchText() const;
@@ -64,6 +65,7 @@ private:
     };
 
     QHBoxLayout &ensureToolbar();
+    WorkspaceSplitter &ensureContentSplitter();
     Panel addPanelToggle(QWidget *widget, const QIcon &icon, const QString &showLabel,
                          const QString &hideLabel, bool expanded);
     static void setPanelAvailable(const Panel &panel, bool available);
@@ -72,6 +74,7 @@ private:
     QHBoxLayout *bodyLayout;
     QWidget *contentArea;
     QVBoxLayout *contentLayout;
+    WorkspaceSplitter *contentSplitter = nullptr;
     QHBoxLayout *toolbarLayout = nullptr;
     QComboBox *viewSelector = nullptr;
     QMenu *actionsMenu = nullptr;

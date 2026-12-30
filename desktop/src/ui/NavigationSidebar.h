@@ -66,9 +66,6 @@ public:
 
 signals:
     void openRequested();
-    void createFlashcardRequested();
-    void createSetRequested();
-    void refreshRequested();
 };
 
 class RssNavigationSection final : public NavigationCard {
@@ -93,9 +90,6 @@ signals:
     void openTasksRequested();
     void openPersonsRequested();
     void openShoppingRequested();
-    void addShoppingFoodRequested();
-    void createProductCategoryRequested();
-    void createPurchaseDecisionRequested();
     void openContextsRequested();
     void openCalendarRequested();
     void openJournalRequested();
@@ -103,8 +97,6 @@ signals:
     void createExpressionRequested();
     void createLanguageContextRequested();
     void openLearningRequested();
-    void createFlashcardRequested();
-    void createLearningSetRequested();
     void openRssRequested();
     void openSourcesRequested();
     void openTextEntriesRequested();
@@ -117,7 +109,6 @@ signals:
     void openMusicRequested();
     void createCalendarEntryRequested();
     void refreshCalendarRequested();
-    void refreshLearningRequested();
     void openDomainNotesRequested();
 
 private:

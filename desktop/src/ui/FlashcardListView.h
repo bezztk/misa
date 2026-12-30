@@ -7,13 +7,14 @@
 
 class ApiClient;
 class QComboBox;
-class QLineEdit;
 class QListWidget;
 class QShowEvent;
 
 class FlashcardListView final : public QWidget {
 public:
     explicit FlashcardListView(ApiClient &apiClient, QWidget *parent = nullptr);
+    QWidget &filterWidget() const;
+    void setSearchText(const QString &text);
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -26,8 +27,9 @@ private:
     void showCardMenu(const QPoint &position);
 
     ApiClient &apiClient;
-    QLineEdit *search;
+    QWidget *filters;
     QComboBox *retentionFilter;
+    QString searchQuery;
     QListWidget *list;
     std::vector<Flashcard> cards;
     quint64 loadSequence = 0;

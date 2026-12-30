@@ -8,14 +8,12 @@
 #include "ListUi.h"
 #include "Theme.h"
 #include "VideoPlayer.h"
-#include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
 
 #include <QComboBox>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
@@ -277,30 +275,24 @@ private:
 }
 
 DanceView::DanceView(ApiClient &client, QWidget *parent)
-    : QWidget(parent), apiClient(client) {
+    : ViewTemplate("Tanzbewegungen suchen", {}, parent), apiClient(client) {
     const int gap = Theme::metric("spaceMd");
     const int inset = Theme::metric("spaceSm");
-    auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
-    splitter = new WorkspaceSplitter(Qt::Horizontal, this);
-    splitter->setOpaqueResize(true);
-    layout->addWidget(splitter, 1);
-    auto *overview = new QWidget(splitter);
+    auto *overview = new QWidget(this);
     auto *overviewLayout = new QVBoxLayout(overview);
     overviewLayout->setContentsMargins(0, 0, 0, gap);
     overviewLayout->setSpacing(inset);
 
-    auto *controls = new QWidget(overview);
+    auto *controls = new QWidget(this);
     auto *controlsLayout = new QVBoxLayout(controls);
-    controlsLayout->setContentsMargins(gap, inset, gap, 0);
+    controlsLayout->setContentsMargins(0, 0, 0, 0);
     controlsLayout->setSpacing(inset);
-    auto *searchRow = new QHBoxLayout;
-    searchRow->setSpacing(inset);
-    controlsLayout->addLayout(searchRow);
-    search = addSearchField(*searchRow, "Tanzbewegungen suchen");
-    genreFilter = addFilterComboBox(*searchRow, "Tanzstile");
+    auto *genreLabel = new QLabel("Tanzstile", controls);
+    controlsLayout->addWidget(genreLabel);
+    genreFilter = addFilterComboBox(*controlsLayout, "Tanzstile");
+    genreFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    genreFilter->setMinimumContentsLength(12);
+    genreLabel->setBuddy(genreFilter);
     genreFilter->addItem("Alle Tanzstile", 0);
 
     auto *filters = new FlowLayout;
@@ -314,9 +306,11 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
         connect(filter, &QToolButton::toggled, this, &DanceView::refreshCards);
     }
     controlsLayout->addLayout(filters);
-    genreNotice = notice(controls);
-    controlsLayout->addWidget(genreNotice);
-    overviewLayout->addWidget(controls);
+    addFilterPanel(controls);
+
+    genreNotice = notice(overview);
+    genreNotice->setContentsMargins(gap, 0, gap, 0);
+    overviewLayout->addWidget(genreNotice);
 
     cardsNotice = notice(overview);
     cardsNotice->setContentsMargins(gap, 0, gap, 0);
@@ -366,9 +360,9 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     cardLayout->addStretch();
     cardScroll->setWidget(cardContent);
     overviewLayout->addWidget(cardScroll, 1);
-    splitter->addWidget(overview);
+    addContentWidget(overview);
 
-    detail = new QScrollArea(splitter);
+    detail = new QScrollArea(this);
     detail->setAccessibleName("Tanzdetails");
     detail->setMinimumWidth(280);
     detail->setWidgetResizable(true);
@@ -447,10 +441,8 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
     addCamera(sideCamera, "Seitenansicht – Kamera 2");
     detailLayout->addStretch();
     detail->setWidget(content);
-    splitter->addWidget(detail);
-    splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 1);
-    detail->hide();
+    addDetailPanel(detail, 50);
+    setDetailPanelEnabled(false);
 
     connect(tempoSelector, &QComboBox::currentIndexChanged, this, &DanceView::showTempo);
     connect(cameraLayoutToggle, &QToolButton::toggled, this, [this](const bool sideBySide) {
@@ -464,7 +456,7 @@ DanceView::DanceView(ApiClient &client, QWidget *parent)
         cardScroll->verticalScrollBar()->setValue(0);
         refreshCards();
     });
-    connect(search, &QLineEdit::textChanged, this, &DanceView::refreshCards);
+    connect(this, &ViewTemplate::searchTextChanged, this, &DanceView::refreshCards);
 
     apiClient.getDanceGenres(*this, [this](std::optional<std::vector<DanceGenre>> result) {
         if (!result) {
@@ -508,7 +500,7 @@ void DanceView::refreshCards() {
 
     QHash<int, int> counts;
     std::vector<const DanceCard *> matches;
-    const QString query = search->text().trimmed();
+    const QString query = searchText().trimmed();
     for (const auto &card : *catalog) {
         ++counts[card.genreId];
         const auto &fields = card.fields;
@@ -620,7 +612,10 @@ void DanceView::openDetails(const QListWidgetItem &item) {
         if (group.grid != item.listWidget()) group.grid->clearSelection();
     }
     const int entityId = card.entityId;
-    if (activeDanceEntityId == entityId) return;
+    if (activeDanceEntityId == entityId) {
+        setDetailPanelExpanded(true);
+        return;
+    }
     activeDanceEntityId = entityId;
     showTempo(-1);
     tempos.clear();
@@ -634,11 +629,8 @@ void DanceView::openDetails(const QListWidgetItem &item) {
     danceStyle->setVisible(!danceStyle->text().isEmpty());
     detailNotice->setText("Tanzdetails werden geladen …");
     detailNotice->show();
-    if (detail->isHidden()) {
-        detail->show();
-        const int width = detailWidth > 0 ? detailWidth : splitter->width() / 2;
-        splitter->setSizes({splitter->width() - width, width});
-    }
+    setDetailPanelEnabled(true);
+    setDetailPanelExpanded(true);
     detail->verticalScrollBar()->setValue(0);
     apiClient.getDanceDetails(entityId, *this,
         [this, revision = ++detailRevision](std::optional<DanceDetails> result) {
@@ -672,8 +664,8 @@ void DanceView::closeDetails() {
     activeDanceEntityId = 0;
     showTempo(-1);
     tempos.clear();
-    if (!detail->isHidden()) detailWidth = splitter->sizes().at(1);
-    detail->hide();
+    setDetailPanelExpanded(false);
+    setDetailPanelEnabled(false);
 }
 
 void DanceView::showTempo(const int index) {

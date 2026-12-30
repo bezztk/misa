@@ -10,6 +10,7 @@
 
 #include "../api/ApiClient.h"
 
+class QEvent;
 class QHideEvent;
 class QLabel;
 class QListWidget;
@@ -27,9 +28,10 @@ public:
     void refreshMetadata();
     void openCreateFlashcardDialog();
     void reloadFlashcards();
-    void setQueueExpanded(bool expanded);
+    QWidget &queueWidget() const;
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent* event) override;
 

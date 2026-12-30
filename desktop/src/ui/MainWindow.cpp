@@ -31,6 +31,7 @@
 #include "TaskView.h"
 #include "PersonView.h"
 #include "VideoPlayer.h"
+#include "ViewTemplate.h"
 #include "WorkspaceManager.h"
 
 #include <QAction>
@@ -44,7 +45,6 @@
 #include <QResizeEvent>
 #include <QStackedLayout>
 #include <QStackedWidget>
-#include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -71,86 +71,63 @@ constexpr std::array startupRequests{
 static_assert(startupRequests.size() + 1 == StartupView::stepCount);
 }
 
-class LearningArea final : public QWidget {
+class LearningArea final : public ViewTemplate {
 public:
-    explicit LearningArea(ApiClient &apiClient) {
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(0);
-
-        const int gap = Theme::metric("spaceMd");
-        auto *navigation = new QHBoxLayout;
-        navigation->setContentsMargins(gap, 0, gap, 0);
-        tabs = new QTabBar(this);
-        tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
-        tabs->setAccessibleName("Lernkarten");
-        tabs->setDrawBase(false);
-        tabs->setExpanding(false);
-        tabs->addTab("Langzeitlernen");
-        tabs->addTab("Kurzzeitlernen");
-        tabs->addTab("Langzeitlernkarten");
-        navigation->addWidget(tabs, 0, Qt::AlignLeft);
-        navigation->addStretch(1);
-
-        auto *queueToggle = new QToolButton(this);
-        queueToggle->setIcon(Icons::get(Icons::Sidebar));
-        queueToggle->setIconSize(Theme::iconSize("iconStandard"));
-        queueToggle->setAccessibleName("Lernkarten-Warteschlange umschalten");
-        queueToggle->setToolTip("Warteschlange einklappen");
-        const int toggleSize = Theme::metric("chromeBarHeight");
-        queueToggle->setFixedSize(toggleSize, toggleSize);
-        queueToggle->setAutoRaise(true);
-        queueToggle->setFocusPolicy(Qt::TabFocus);
-        queueToggle->setCheckable(true);
-        queueToggle->setChecked(true);
-        navigation->addWidget(queueToggle, 0, Qt::AlignVCenter);
-        layout->addLayout(navigation);
-
-        auto *divider = new QWidget(this);
-        divider->setFixedHeight(Theme::metric("borderWidth"));
-        divider->setStyleSheet(Theme::style("background: ${borderSubtle};"));
-        layout->addWidget(divider);
-
-        auto *pages = new QStackedWidget(this);
+    explicit LearningArea(ApiClient &apiClient)
+        : ViewTemplate("Lernkarten durchsuchen", {
+              {"Lernkarte erstellen", [this] { createLongTermFlashcard(); }, Icons::get(Icons::Add)},
+              {"Lernsatz erstellen", [this] { createShortTermSet(); }, Icons::get(Icons::Add)},
+              {"Aktualisieren", [this] { refreshLongTerm(); }},
+          }) {
+        pages = new QStackedWidget(this);
         longTerm = new LearningView(apiClient, pages);
         shortTerm = new ShortTermLearningView(apiClient, pages);
+        auto *cards = new FlashcardListView(apiClient, pages);
         pages->addWidget(longTerm);
         pages->addWidget(shortTerm);
-        pages->addWidget(new FlashcardListView(apiClient, pages));
-        layout->addWidget(pages, 1);
+        pages->addWidget(cards);
+        addContentWidget(pages);
+        addViewSelector(*pages, {
+            {"Langzeitlernen", Icons::get(Icons::Brain)},
+            {"Kurzzeitlernen", Icons::get(Icons::Clock)},
+            {"Langzeitlernkarten", Icons::get(Icons::Layers)},
+        });
+        addDetailPanel(&longTerm->queueWidget());
+        setDetailPanelAvailable(true);
+        setDetailPanelExpanded(true);
+        addFilterPanel(&cards->filterWidget());
+        setSearchVisible(false);
+        setFilterPanelAvailable(false);
 
-        connect(tabs, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
-        connect(tabs, &QTabBar::currentChanged, queueToggle, [queueToggle](const int index) {
-            queueToggle->setVisible(index == LongTerm);
+        connect(pages, &QStackedWidget::currentChanged, this, [this, cards] {
+            const auto *selected = pages->currentWidget();
+            setDetailPanelAvailable(selected == longTerm);
+            setSearchVisible(selected == cards);
+            setFilterPanelAvailable(selected == cards);
         });
-        connect(queueToggle, &QToolButton::toggled, longTerm, &LearningView::setQueueExpanded);
-        connect(queueToggle, &QToolButton::toggled, queueToggle, [queueToggle](const bool expanded) {
-            queueToggle->setToolTip(expanded ? "Warteschlange einklappen" : "Warteschlange ausklappen");
-        });
+        connect(this, &ViewTemplate::searchTextChanged, cards, &FlashcardListView::setSearchText);
 
         connect(&apiClient, &ApiClient::metadataReceived, longTerm, &LearningView::refreshMetadata);
         longTerm->refreshMetadata();
     }
 
+private:
     void refreshLongTerm() {
-        tabs->setCurrentIndex(LongTerm);
+        pages->setCurrentWidget(longTerm);
         longTerm->reloadFlashcards();
     }
 
     void createLongTermFlashcard() {
-        tabs->setCurrentIndex(LongTerm);
+        pages->setCurrentWidget(longTerm);
         longTerm->openCreateFlashcardDialog();
     }
 
     void createShortTermSet() {
-        tabs->setCurrentIndex(ShortTerm);
+        pages->setCurrentWidget(shortTerm);
         shortTerm->openCreateSetDialog();
     }
 
-private:
-    enum Tab { LongTerm, ShortTerm };
-
-    QTabBar *tabs;
+    QStackedWidget *pages;
     LearningView *longTerm;
     ShortTermLearningView *shortTerm;
 };
@@ -237,12 +214,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, &MainWindow::openTasks);
     connect(navigation, &NavigationSidebar::openPersonsRequested, this, &MainWindow::openPersons);
     connect(navigation, &NavigationSidebar::openShoppingRequested, this, &MainWindow::openShopping);
-    connect(navigation, &NavigationSidebar::addShoppingFoodRequested, this,
-            [this] { openShopping()->addFood(); });
-    connect(navigation, &NavigationSidebar::createProductCategoryRequested, this,
-            [this] { openShopping()->createCategory(); });
-    connect(navigation, &NavigationSidebar::createPurchaseDecisionRequested, this,
-            [this] { openShopping()->createDecision(); });
     connect(navigation, &NavigationSidebar::openContextsRequested,
             this, &MainWindow::openContexts);
     connect(navigation, &NavigationSidebar::openCalendarRequested,
@@ -255,10 +226,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             [this] { openLanguages()->createContext(); });
     connect(navigation, &NavigationSidebar::openLearningRequested,
             this, &MainWindow::openLearning);
-    connect(navigation, &NavigationSidebar::createFlashcardRequested,
-            this, [this] { openLearning()->createLongTermFlashcard(); });
-    connect(navigation, &NavigationSidebar::createLearningSetRequested,
-            this, [this] { openLearning()->createShortTermSet(); });
     connect(navigation, &NavigationSidebar::openRssRequested,
             this, &MainWindow::openRss);
     connect(navigation, &NavigationSidebar::openSourcesRequested,
@@ -282,8 +249,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             this, [this] { openCalendar()->openCreateDialog(); });
     connect(navigation, &NavigationSidebar::refreshCalendarRequested,
             this, [this] { openCalendar()->refresh(); });
-    connect(navigation, &NavigationSidebar::refreshLearningRequested,
-            this, [this] { openLearning()->refreshLongTerm(); });
     connect(navigation, &NavigationSidebar::openDomainNotesRequested,
             this, &MainWindow::openDomainNotes);
 

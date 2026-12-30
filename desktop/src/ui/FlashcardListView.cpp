@@ -6,8 +6,7 @@
 #include "resources/Icons.h"
 
 #include <QComboBox>
-#include <QHBoxLayout>
-#include <QLineEdit>
+#include <QLabel>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
@@ -68,14 +67,15 @@ FlashcardListView::FlashcardListView(ApiClient &apiClient, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    const int gap = Theme::metric("spaceMd");
-    auto *filters = new QHBoxLayout;
-    filters->setContentsMargins(gap, gap, gap, gap);
-    filters->setSpacing(Theme::metric("spaceSm"));
-    search = addSearchField(*filters, "Lernkarten durchsuchen");
-    retentionFilter = addFilterComboBox(*filters, "Erinnerungswahrscheinlichkeit");
+    filters = new QWidget(this);
+    auto *controls = new QVBoxLayout(filters);
+    controls->setContentsMargins(0, 0, 0, 0);
+    controls->setSpacing(Theme::metric("spaceXs"));
+    auto *retentionLabel = new QLabel("Erinnerungswahrscheinlichkeit", filters);
+    controls->addWidget(retentionLabel);
+    retentionFilter = addFilterComboBox(*controls, "Erinnerungswahrscheinlichkeit");
+    retentionLabel->setBuddy(retentionFilter);
     refreshRetentionFilter();
-    layout->addLayout(filters);
 
     list = new QListWidget(this);
     list->setAccessibleName("Langzeitlernkarten");
@@ -90,7 +90,6 @@ FlashcardListView::FlashcardListView(ApiClient &apiClient, QWidget *parent)
 
     list->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(list, &QListWidget::customContextMenuRequested, this, &FlashcardListView::showCardMenu);
-    connect(search, &QLineEdit::textChanged, this, &FlashcardListView::applyFilters);
     connect(retentionFilter, &QComboBox::currentIndexChanged, this, &FlashcardListView::applyFilters);
     const auto reloadIfVisible = [this] {
         if (isVisible()) reload();
@@ -100,6 +99,15 @@ FlashcardListView::FlashcardListView(ApiClient &apiClient, QWidget *parent)
         refreshRetentionFilter();
         renderCards();
     });
+}
+
+QWidget &FlashcardListView::filterWidget() const {
+    return *filters;
+}
+
+void FlashcardListView::setSearchText(const QString &text) {
+    searchQuery = text.trimmed();
+    applyFilters();
 }
 
 void FlashcardListView::showEvent(QShowEvent *event) {
@@ -154,12 +162,11 @@ void FlashcardListView::renderCards() {
 }
 
 void FlashcardListView::applyFilters() {
-    const QString query = search->text().trimmed();
     const QVariant retentionClassId = retentionFilter->currentData();
     for (int row = 0; row < list->count(); ++row) {
         const auto &card = cards[row];
         const bool matchesRetention = !retentionClassId.isValid() || card.retentionClassId == retentionClassId.toInt();
-        const bool matchesText = card.front.contains(query, Qt::CaseInsensitive);
+        const bool matchesText = card.front.contains(searchQuery, Qt::CaseInsensitive);
         list->item(row)->setHidden(!matchesRetention || !matchesText);
     }
 }

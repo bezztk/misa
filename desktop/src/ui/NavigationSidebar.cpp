@@ -164,21 +164,6 @@ LearningNavigationSection::LearningNavigationSection(
             [this] { setSubtext({}); });
     connect(this, &NavigationCard::clicked,
             this, &LearningNavigationSection::openRequested);
-    connect(this, &NavigationCard::contextMenuRequested, this,
-            [this](const QPoint &position) {
-                QMenu menu(this);
-                QAction *createFlashcardAction = menu.addAction("Lernkarte erstellen");
-                QAction *createSetAction = menu.addAction("Lernsatz erstellen");
-                QAction *refreshAction = menu.addAction("Aktualisieren");
-                QAction *selected = menu.exec(position);
-                if (selected == createFlashcardAction) {
-                    emit createFlashcardRequested();
-                } else if (selected == createSetAction) {
-                    emit createSetRequested();
-                } else if (selected == refreshAction) {
-                    emit refreshRequested();
-                }
-            });
 }
 
 RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent)
@@ -291,16 +276,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
                        &NavigationSidebar::createLanguageContextRequested);
         menu.exec(position);
     };
-    const auto showShoppingMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        menu.addAction(Icons::get(Icons::Sprout), "Lebensmittel hinzufügen …", this,
-                       &NavigationSidebar::addShoppingFoodRequested);
-        menu.addAction(Icons::get(Icons::Category), "Kategorie erstellen", this,
-                       &NavigationSidebar::createProductCategoryRequested);
-        menu.addAction(Icons::get(Icons::Add), "Kaufentscheidung erstellen", this,
-                       &NavigationSidebar::createPurchaseDecisionRequested);
-        menu.exec(position);
-    };
     for (const auto &[key, section, startsNewGroup] : mainSections) {
         if (startsNewGroup) {
             auto *separator = new QFrame(cardContainer);
@@ -322,7 +297,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::openTasksRequested);
     connect(personsSection, &NavigationCard::clicked, this, &NavigationSidebar::openPersonsRequested);
     connect(shoppingSection, &NavigationCard::clicked, this, &NavigationSidebar::openShoppingRequested);
-    connect(shoppingSection, &NavigationCard::contextMenuRequested, this, showShoppingMenu);
     connect(contextsSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openContextsRequested);
     connect(calendarSection, &CalendarNavigationSection::openRequested,
@@ -332,10 +306,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(languagesSection, &NavigationCard::contextMenuRequested, this, showLanguagesMenu);
     connect(learningSection, &LearningNavigationSection::openRequested,
             this, &NavigationSidebar::openLearningRequested);
-    connect(learningSection, &LearningNavigationSection::createFlashcardRequested,
-            this, &NavigationSidebar::createFlashcardRequested);
-    connect(learningSection, &LearningNavigationSection::createSetRequested,
-            this, &NavigationSidebar::createLearningSetRequested);
     connect(rssSection, &RssNavigationSection::openRequested,
             this, &NavigationSidebar::openRssRequested);
     connect(sourcesSection, &NavigationCard::clicked,
@@ -354,8 +324,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             this, &NavigationSidebar::createCalendarEntryRequested);
     connect(calendarSection, &CalendarNavigationSection::refreshRequested,
             this, &NavigationSidebar::refreshCalendarRequested);
-    connect(learningSection, &LearningNavigationSection::refreshRequested,
-            this, &NavigationSidebar::refreshLearningRequested);
     connect(domainNotesSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openDomainNotesRequested);
 }

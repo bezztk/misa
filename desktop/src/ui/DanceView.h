@@ -1,13 +1,13 @@
 #ifndef DESKTOP_DANCEVIEW_H
 #define DESKTOP_DANCEVIEW_H
 
+#include "ViewTemplate.h"
 #include "../models/Dance.h"
 
 #include <QCache>
 #include <QHash>
 #include <QPixmap>
 #include <QSet>
-#include <QWidget>
 
 #include <array>
 
@@ -16,15 +16,13 @@ class DanceGrid;
 class QBoxLayout;
 class QComboBox;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QScrollArea;
 class QToolButton;
 class VideoPlayer;
-class WorkspaceSplitter;
 
-class DanceView final : public QWidget {
+class DanceView final : public ViewTemplate {
     Q_OBJECT
 
 public:
@@ -58,7 +56,6 @@ private:
     ApiClient &apiClient;
     QComboBox *genreFilter;
     QLabel *genreNotice;
-    QLineEdit *search;
     QToolButton *favoritesOnly;
     QToolButton *withTarget;
     QToolButton *openTarget;
@@ -71,7 +68,6 @@ private:
     std::optional<std::vector<DanceMasteryLevel>> masteryLevels;
     QHash<int, QString> genreNames;
     QHash<int, QString> levelNames;
-    WorkspaceSplitter *splitter;
     QScrollArea *detail;
     QComboBox *tempoSelector;
     QLabel *danceName;
@@ -88,7 +84,6 @@ private:
     QSet<int> assetThumbnailRequests;
     quint64 detailRevision = 0;
     int activeDanceEntityId = 0;
-    int detailWidth = 0;
     bool openingEditor = false;
 };
 

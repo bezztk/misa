@@ -714,7 +714,7 @@ const char learningSession[] = R"(
     QLabel#learningDueCount { font-size: ${fontStudyCount}px; font-weight: ${fontWeightEmphasis}; }
     QLabel#learningDueCaption { font-size: ${fontTitle}px; color: ${textSecondary}; }
     QLabel#learningMutedText { color: ${textSecondary}; }
-    QFrame#learningQueuePanel { background: ${surfaceRaised}; border-left: ${borderWidth}px solid ${borderSubtle}; }
+    QFrame#learningQueuePanel { background: ${surfaceRaised}; }
     QLabel[learningPanelHeading="true"] { font-size: ${fontSection}px; font-weight: ${fontWeightEmphasis}; }
     QListWidget#learningQueue, QTreeWidget#learningUpcoming { background: transparent; outline: 0; }
     QListWidget#learningQueue::item, QTreeWidget#learningUpcoming::item { padding: ${spaceXs}px ${spaceSm}px; }
@@ -979,7 +979,7 @@ const char searchField[] = R"(
 )";
 
 const char viewSidePanels[] = R"(
-    QFrame#viewTemplateSidebar, QFrame#viewTemplateFilterPanel {
+    QFrame#viewTemplateSidebar, QFrame#viewTemplateResizableSidebar, QFrame#viewTemplateFilterPanel {
         background: ${surfaceRaised};
         border: none;
     }

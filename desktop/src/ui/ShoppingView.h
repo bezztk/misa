@@ -1,32 +1,30 @@
 #pragma once
 
+#include "ViewTemplate.h"
 #include "../models/Product.h"
 
 #include <QSet>
-#include <QWidget>
 
 #include <vector>
 
 class ApiClient;
 class QLabel;
-class QLineEdit;
 class QTreeWidget;
 class QVBoxLayout;
 
-class ShoppingView final : public QWidget {
+class ShoppingView final : public ViewTemplate {
     Q_OBJECT
 
 public:
     explicit ShoppingView(ApiClient &apiClient, QWidget *parent = nullptr);
 
-    void addFood();
-    void createCategory();
-    void createDecision();
-
 signals:
     void toastRequested(const QString &message);
 
 private:
+    void addFood();
+    void createCategory();
+    void createDecision();
     void loadProducts();
     void loadCategories(int expandedParent = 0);
     void loadShoppingList();
@@ -73,7 +71,6 @@ private:
     QVBoxLayout *shoppingRows;
     QVBoxLayout *decisionRows;
     QTreeWidget *decisionNav;
-    QLineEdit *search;
     QTreeWidget *categoryTree;
     QLabel *productStatus;
     QLabel *shoppingStatus;

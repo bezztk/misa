@@ -132,39 +132,61 @@ ViewTemplate::Panel ViewTemplate::addPanelToggle(QWidget *widget, const QIcon &i
     return {widget, button};
 }
 
-void ViewTemplate::addSidebar(QWidget *widget) {
+WorkspaceSplitter &ViewTemplate::ensureContentSplitter() {
+    if (!contentSplitter) {
+        contentSplitter = new WorkspaceSplitter(Qt::Horizontal, this);
+        contentSplitter->setOpaqueResize(true);
+        const int position = bodyLayout->indexOf(contentArea);
+        bodyLayout->removeWidget(contentArea);
+        bodyLayout->insertWidget(position, contentSplitter, 1);
+        contentSplitter->addWidget(contentArea);
+        contentSplitter->setStretchFactor(0, 1);
+    }
+    return *contentSplitter;
+}
+
+void ViewTemplate::addSidebar(QWidget *widget, const int initialWidth) {
     auto *panel = new QFrame(this);
-    panel->setObjectName("viewTemplateSidebar");
+    panel->setObjectName(initialWidth > 0 ? "viewTemplateResizableSidebar" : "viewTemplateSidebar");
     panel->setStyleSheet(Theme::style(Theme::viewSidePanels));
-    panel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     auto *layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(widget);
-    bodyLayout->insertWidget(0, panel);
+    if (initialWidth > 0) {
+        auto &splitter = ensureContentSplitter();
+        const int position = splitter.indexOf(contentArea);
+        auto sizes = splitter.sizes();
+        sizes[position] = qMax(initialWidth, sizes[position] - initialWidth);
+        sizes.insert(position, initialWidth);
+        splitter.insertWidget(position, panel);
+        splitter.setSizes(sizes);
+    } else {
+        panel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+        bodyLayout->insertWidget(0, panel);
+    }
 
     sidebar = addPanelToggle(panel, Icons::get(Icons::Sidebar), "Sidebar ausklappen", "Sidebar einklappen", true);
     toolbarLayout->insertWidget(0, sidebar.button);
 }
 
 void ViewTemplate::addDetailPanel(QWidget *widget, const int initialDetailPercent) {
-    auto *splitter = new WorkspaceSplitter(Qt::Horizontal, this);
-    splitter->setOpaqueResize(true);
-    const int position = bodyLayout->indexOf(contentArea);
-    bodyLayout->removeWidget(contentArea);
-    bodyLayout->insertWidget(position, splitter, 1);
-    splitter->addWidget(contentArea);
-    splitter->addWidget(widget);
-    splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 1);
+    auto &splitter = ensureContentSplitter();
+    splitter.addWidget(widget);
+    splitter.setStretchFactor(splitter.indexOf(widget), 1);
 
     detailPanel = addPanelToggle(widget, Icons::get(Icons::Sidebar), "Details ausklappen", "Details einklappen", false);
     const int buttonPosition = filterPanel.button ? toolbarLayout->indexOf(filterPanel.button) : toolbarLayout->count();
     toolbarLayout->insertWidget(buttonPosition, detailPanel.button);
     if (initialDetailPercent > 0) {
-        connect(detailPanel.button, &QToolButton::toggled, splitter, [splitter, initialDetailPercent] {
-            const int width = splitter->width();
+        connect(detailPanel.button, &QToolButton::toggled, &splitter, [this, widget, initialDetailPercent] {
+            const int contentIndex = contentSplitter->indexOf(contentArea);
+            const int detailIndex = contentSplitter->indexOf(widget);
+            auto sizes = contentSplitter->sizes();
+            const int width = sizes[contentIndex] + sizes[detailIndex];
             const int detailWidth = width * initialDetailPercent / 100;
-            splitter->setSizes({width - detailWidth, detailWidth});
+            sizes[contentIndex] = width - detailWidth;
+            sizes[detailIndex] = detailWidth;
+            contentSplitter->setSizes(sizes);
         }, Qt::SingleShotConnection);
     }
     connect(detailPanel.button, &QToolButton::toggled, this, &ViewTemplate::detailPanelToggled);

@@ -8,7 +8,6 @@
 #include "ProductEditDialog.h"
 #include "ProductSourcesDialog.h"
 #include "UiLocale.h"
-#include "WorkspaceSplitter.h"
 #include "../api/ApiClient.h"
 #include "resources/Icons.h"
 
@@ -33,7 +32,6 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyle>
-#include <QTabBar>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
@@ -249,49 +247,35 @@ bool confirmDelete(QWidget *parent, const QString &title, const QString &name) {
 }
 
 ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
-    : QWidget(parent), apiClient(apiClient) {
+    : ViewTemplate("Produkte suchen", {
+          {"Lebensmittel hinzufügen …", [this] { addFood(); }, Icons::get(Icons::Sprout)},
+          {"Kategorie erstellen", [this] { createCategory(); }, Icons::get(Icons::Category)},
+          {"Kaufentscheidung erstellen", [this] { createDecision(); }, Icons::get(Icons::Add)},
+      }, parent),
+      apiClient(apiClient) {
     setStyleSheet(Theme::style(Theme::shoppingCatalog));
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(Theme::metric("spaceSm"));
-    auto *tabHeader = new QVBoxLayout;
-    tabHeader->setSpacing(0);
-    auto *navigation = new QHBoxLayout;
     const int inset = Theme::metric("spaceMd");
-    navigation->setContentsMargins(inset, 0, inset, 0);
-    auto *tabs = new QTabBar(this);
-    tabs->setStyleSheet(Theme::style(Theme::sectionTabs));
-    tabs->setAccessibleName("Einkauf");
-    tabs->setDrawBase(false);
-    tabs->setExpanding(false);
-    tabs->setUsesScrollButtons(true);
-    tabs->setIconSize(Theme::iconSize("iconStandard"));
-    navigation->addWidget(tabs);
-    tabHeader->addLayout(navigation);
-    auto *divider = new QWidget(this);
-    divider->setFixedHeight(Theme::metric("borderWidth"));
-    divider->setStyleSheet(Theme::style("background: ${borderSubtle};"));
-    tabHeader->addWidget(divider);
-    layout->addLayout(tabHeader);
-
+    enum Page { ShoppingListPage, ProductsPage, DecisionsPage };
     auto *pages = new QStackedWidget(this);
     const std::array names{"Einkaufsliste", "Produkte", "Kaufentscheidungen"};
-    const std::array icons{Icons::ShoppingList, Icons::BoxProduct, Icons::Favorite};
     for (int index = 0; index < static_cast<int>(names.size()); ++index) {
-        tabs->addTab(Icons::get(icons[index]), names[index]);
         auto *page = new QWidget(pages);
         auto *body = new QVBoxLayout(page);
         body->setContentsMargins(0, 0, 0, 0);
         body->setSpacing(Theme::metric("spaceXs"));
         pages->addWidget(page);
     }
-    connect(tabs, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
-    layout->addWidget(pages, 1);
+    addContentWidget(pages);
+    addViewSelector(*pages, {
+        {names[ShoppingListPage], Icons::get(Icons::ShoppingList)},
+        {names[ProductsPage], Icons::get(Icons::BoxProduct)},
+        {names[DecisionsPage], Icons::get(Icons::Favorite)},
+    });
 
-    auto &shopping = *static_cast<QVBoxLayout *>(pages->widget(0)->layout());
+    auto &shopping = *static_cast<QVBoxLayout *>(pages->widget(ShoppingListPage)->layout());
     shoppingStatus = messageLabel(shopping);
     shoppingEmpty = messageLabel(shopping, "Die Einkaufsliste ist leer.");
-    shoppingRows = addRows(shopping, names[0]);
+    shoppingRows = addRows(shopping, names[ShoppingListPage]);
     shoppingFooter = new QWidget(shopping.parentWidget());
     shoppingFooter->setObjectName("shoppingFooter");
     shoppingFooter->setAttribute(Qt::WA_StyledBackground);
@@ -309,9 +293,8 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     shoppingFooter->hide();
     shopping.addWidget(shoppingFooter);
 
-    auto &catalog = *static_cast<QVBoxLayout *>(pages->widget(1)->layout());
-    auto *catalogSplitter = new WorkspaceSplitter(Qt::Horizontal, catalog.parentWidget());
-    categoryTree = new QTreeWidget(catalogSplitter);
+    auto *sidebarPages = new QStackedWidget(this);
+    categoryTree = new QTreeWidget(sidebarPages);
     categoryTree->setObjectName("productCategories");
     categoryTree->setAccessibleName("Produktkategorien");
     categoryTree->setColumnCount(2);
@@ -325,30 +308,20 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     categoryTree->setSelectionBehavior(QAbstractItemView::SelectRows);
     categoryTree->setContextMenuPolicy(Qt::CustomContextMenu);
     categoryTree->setMouseTracking(true);
+    sidebarPages->addWidget(categoryTree);
     connect(categoryTree, &QTreeWidget::currentItemChanged, this, &ShoppingView::filterProducts);
     connect(categoryTree, &QTreeWidget::customContextMenuRequested, this, &ShoppingView::showCategoryMenu);
 
-    auto *productPage = new QWidget(catalogSplitter);
-    auto *productLayout = new QVBoxLayout(productPage);
-    productLayout->setContentsMargins(0, 0, 0, 0);
-    productLayout->setSpacing(Theme::metric("spaceXs"));
-    auto *searchRow = new QHBoxLayout;
-    searchRow->setContentsMargins(inset, 0, inset, 0);
-    productLayout->addLayout(searchRow);
-    search = addSearchField(*searchRow, "Produkte suchen");
-    productStatus = messageLabel(*productLayout);
-    productEmpty = messageLabel(*productLayout);
-    productRows = addRows(*productLayout, names[1]);
-    connect(search, &QLineEdit::textChanged, this, &ShoppingView::filterProducts);
-    catalogSplitter->setStretchFactor(1, 1);
-    catalogSplitter->setSizes({200, 600});
-    catalog.addWidget(catalogSplitter, 1);
+    auto &catalog = *static_cast<QVBoxLayout *>(pages->widget(ProductsPage)->layout());
+    productStatus = messageLabel(catalog);
+    productEmpty = messageLabel(catalog);
+    productRows = addRows(catalog, names[ProductsPage]);
+    connect(this, &ViewTemplate::searchTextChanged, this, &ShoppingView::filterProducts);
     renderCategoryTree();
 
-    auto &purchase = *static_cast<QVBoxLayout *>(pages->widget(2)->layout());
+    auto &purchase = *static_cast<QVBoxLayout *>(pages->widget(DecisionsPage)->layout());
     decisionStatus = messageLabel(purchase);
-    auto *decisionSplitter = new WorkspaceSplitter(Qt::Horizontal, purchase.parentWidget());
-    decisionNav = new QTreeWidget(decisionSplitter);
+    decisionNav = new QTreeWidget(sidebarPages);
     decisionNav->setObjectName("decisionNavigation");
     decisionNav->setAccessibleName("Kaufentscheidungen");
     decisionNav->setColumnCount(1);
@@ -361,6 +334,7 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
     decisionNav->setMouseTracking(true);
     decisionNav->setSelectionBehavior(QAbstractItemView::SelectRows);
     decisionNav->setContextMenuPolicy(Qt::CustomContextMenu);
+    sidebarPages->addWidget(decisionNav);
     connect(decisionNav, &QTreeWidget::currentItemChanged, this, &ShoppingView::renderDecisionDetail);
     connect(decisionNav, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &position) {
         const int id = treeCategoryId(decisionNav->itemAt(position));
@@ -370,18 +344,22 @@ ShoppingView::ShoppingView(ApiClient &apiClient, QWidget *parent)
         }
     });
 
-    auto *decisionPage = new QWidget(decisionSplitter);
+    auto *decisionPage = purchase.parentWidget();
     decisionPage->setMinimumWidth(decisionImageSize.width() + 2 * inset
                                   + decisionPage->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
-    auto *detailLayout = new QVBoxLayout(decisionPage);
-    detailLayout->setContentsMargins(0, 0, 0, 0);
-    detailLayout->setSpacing(0);
-    decisionEmpty = messageLabel(*detailLayout, "Keine Kaufentscheidungen vorhanden.");
-    decisionRows = addRows(*detailLayout, names[2]);
+    decisionEmpty = messageLabel(purchase, "Keine Kaufentscheidungen vorhanden.");
+    decisionRows = addRows(purchase, names[DecisionsPage]);
     decisionRows->setAlignment(Qt::Alignment{});
-    decisionSplitter->setStretchFactor(1, 1);
-    decisionSplitter->setSizes({220, 580});
-    purchase.addWidget(decisionSplitter, 1);
+
+    addSidebar(sidebarPages, 220);
+    setSidebarAvailable(false);
+    setSearchVisible(false);
+    connect(pages, &QStackedWidget::currentChanged, this, [this, sidebarPages](const int index) {
+        const bool showingProducts = index == ProductsPage;
+        sidebarPages->setCurrentWidget(showingProducts ? categoryTree : decisionNav);
+        setSidebarAvailable(index != ShoppingListPage);
+        setSearchVisible(showingProducts);
+    });
 
     loadProducts();
     loadCategories();
@@ -685,7 +663,7 @@ void ShoppingView::renderProducts() {
 }
 
 void ShoppingView::filterProducts() {
-    const auto query = search->text().trimmed();
+    const auto query = searchText().trimmed();
     const int categoryId = treeCategoryId(categoryTree->currentItem());
     bool hasMatch = false;
     for (int index = 0; index < productRows->count(); ++index) {
