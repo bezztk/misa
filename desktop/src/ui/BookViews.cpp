@@ -5,8 +5,10 @@
 #include "../ImportDirectory.h"
 #include "../api/ApiClient.h"
 #include "../books/Epub.h"
+#include "ChipStyle.h"
 #include "CoverCard.h"
 #include "DialogUtils.h"
+#include "EntityContextMenu.h"
 #include "ListUi.h"
 #include "TextCollectionView.h"
 #include "MediaImages.h"
@@ -67,15 +69,20 @@
 #include <utility>
 
 namespace {
+constexpr int bookEntityTypeId = 32;
 constexpr int bookAuthorRole = Qt::UserRole + 1;
 constexpr int bookProgressRole = Qt::UserRole + 2;
 constexpr int bookStatusRole = Qt::UserRole + 3;
 constexpr int bookYearRole = Qt::UserRole + 4;
 constexpr int bookWordCountRole = Qt::UserRole + 5;
 constexpr int bookLastReadRole = Qt::UserRole + 6;
+constexpr int bookTagsRole = Qt::UserRole + 7;
 constexpr int maxBookColumns = 6;
+constexpr int bookTagRowHeight = 20;
+constexpr int bookTagRowGap = 4;
 constexpr CoverCardLayout bookCardLayout{
-    .imageSize = {200, 300}, .textHeight = 93, .twoLineTitle = true, .hoverOutline = true
+    .imageSize = {200, 300}, .textHeight = 93 + bookTagRowGap + bookTagRowHeight,
+    .twoLineTitle = true, .hoverOutline = true
 };
 
 enum class BookStatus { All, Unread, Reading, Read };
@@ -182,6 +189,8 @@ public:
         if (!lastRead.isEmpty()) {
             painter->drawText(metadataRow, Qt::AlignVCenter | Qt::AlignRight | Qt::TextSingleLine, lastRead);
         }
+        const QRect tagsRow(area.left(), metadataRow.bottom() + 1 + bookTagRowGap, area.width(), bookTagRowHeight);
+        ChipStyle::paint(*painter, index.data(bookTagsRole).value<ChipStyle::Chips>(), metrics, tagsRow);
         painter->restore();
     }
 
@@ -519,6 +528,12 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
     connect(sortOrder, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
     connect(&apiClient, &ApiClient::booksChanged, this, &BooksView::refresh);
+    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, &BooksView::refresh);
+    connect(&apiClient, &ApiClient::entityTagsChanged, this, [this](const int entityId) {
+        if (std::ranges::contains(books, entityId, &Book::entityId)) {
+            refresh();
+        }
+    });
     refresh();
 }
 
@@ -591,7 +606,7 @@ void BooksView::renderBooks() {
         if (const int order = collator.compare(first->author, second->author); order != 0) {
             return order < 0;
         }
-        return first->id < second->id;
+        return first->entityId < second->entityId;
     });
 
     const int scroll = list->verticalScrollBar()->value();
@@ -609,7 +624,7 @@ void BooksView::renderBooks() {
     const QDir directory = booksDirectory();
     for (const Book *book : visible) {
         auto *item = new QListWidgetItem(book->title, list);
-        item->setData(Qt::UserRole, book->id);
+        item->setData(Qt::UserRole, book->entityId);
         item->setData(bookAuthorRole, book->author);
         item->setData(bookProgressRole, book->progressPercent());
         item->setData(bookStatusRole, int(bookStatus(*book)));
@@ -626,8 +641,19 @@ void BooksView::renderBooks() {
             item->setData(bookLastReadRole, date);
             details += "\nZuletzt gelesen am " + date;
         }
-        item->setToolTip(book->author.isEmpty() ? book->title + '\n' + details
-                                              : book->title + '\n' + book->author + '\n' + details);
+        if (!book->tags.isEmpty()) {
+            ChipStyle::Chips tags;
+            for (const auto &name : book->tags) {
+                auto chip = ChipStyle::tag(name);
+                details += u'\n' + chip.label;
+                tags.append(std::move(chip));
+            }
+            item->setData(bookTagsRole, QVariant::fromValue(tags));
+        }
+        const QString heading = book->author.isEmpty() ? book->title : book->title + u'\n' + book->author;
+        auto tooltip = (heading + u'\n' + details).toHtmlEscaped();
+        tooltip.replace(u'\n', QStringLiteral("<br>"));
+        item->setToolTip(QStringLiteral("<qt>%1</qt>").arg(tooltip));
         item->setData(Qt::AccessibleDescriptionRole, details);
         if (!book->coverFilePath.isEmpty()) {
             loadMediaPixmap(*this, directory.filePath(book->coverFilePath), bookCardLayout.imageSize,
@@ -649,25 +675,27 @@ void BooksView::showBookMenu(const QPoint &position) {
     if (!item) {
         return;
     }
-    const auto found = std::ranges::find(std::as_const(books), item->data(Qt::UserRole).toInt(), &Book::id);
+    const auto found = std::ranges::find(std::as_const(books), item->data(Qt::UserRole).toInt(), &Book::entityId);
     if (found == books.cend()) {
         return;
     }
     const Book book = *found;
-    QMenu menu(this);
-    menu.addAction(Icons::get(Icons::Edit), "Metadaten bearbeiten …", this, [this, book] { editMetadata(book); });
-    menu.addAction("Cover ändern …", this, [this, book] { changeCover(book); });
-    auto *markRead = menu.addAction("Als gelesen markieren", this, [this, id = book.id] {
-        apiClient.markBookRead(id, [view = QPointer(this)](const bool success) {
+    const auto markRead = [this, entityId = book.entityId] {
+        apiClient.markBookRead(entityId, [view = QPointer(this)](const bool success) {
             if (!success && view) {
                 QMessageBox::warning(view, "Buchverwaltung", "Das Buch konnte nicht als gelesen markiert werden.");
             }
         });
+    };
+    EntityContextMenu::popup(*this, apiClient, bookEntityTypeId, book.entityId,
+                             list->viewport()->mapToGlobal(position), {
+        .edit = [this, book] { editMetadata(book); },
+        .remove = [this, book] { deleteBook(book); },
+        .extra = {
+            {{}, "Cover ändern …", [this, book] { changeCover(book); }},
+            {{}, "Als gelesen markieren", markRead, !book.isRead}
+        }
     });
-    markRead->setEnabled(!book.isRead);
-    menu.addSeparator();
-    menu.addAction(Icons::get(Icons::Delete), "Buch löschen …", this, [this, book] { deleteBook(book); });
-    menu.exec(list->viewport()->mapToGlobal(position));
 }
 
 void BooksView::editMetadata(const Book &book) {
@@ -748,7 +776,7 @@ void BooksView::changeCover(const Book &book) {
         renderBooks();
         return;
     }
-    apiClient.registerBookCover(book.id, [view = QPointer(this)](const bool success) {
+    apiClient.registerBookCover(book.entityId, [view = QPointer(this)](const bool success) {
         if (!success && view) {
             QMessageBox::warning(view, "Buchcover ändern", "Das Cover konnte dem Buch nicht zugeordnet werden.");
         }
@@ -763,10 +791,10 @@ void BooksView::deleteBook(const Book &book) {
         return;
     }
 
-    const QString key = QString("books:%1").arg(book.id);
+    const QString key = QString("books:%1").arg(book.entityId);
     const QString epub = booksDirectory().filePath(book.epubFilePath);
     const QString cover = QDir(QFileInfo(epub).absolutePath()).filePath("cover.png");
-    workspaceManager.prepareView(key, [view = QPointer(this), key, id = book.id, epub, cover] {
+    workspaceManager.prepareView(key, [view = QPointer(this), key, id = book.entityId, epub, cover] {
         if (!view) return;
         view->apiClient.deleteBook(id,
             [view, workspace = QPointer(&view->workspaceManager), client = &view->apiClient, key, epub, cover]

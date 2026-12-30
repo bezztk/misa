@@ -25,7 +25,7 @@ pub async fn get_entries(
                 ) AS tags
          FROM text_entries entry
          JOIN entities entity ON entity.id = entry.entity_id
-         LEFT JOIN books book ON book.id = entry.book_id
+         LEFT JOIN books book ON book.entity_id = entry.book_id
          WHERE $1::int IS NULL OR (entry.book_id = $1 AND entry.chapter_index = $2)
          ORDER BY entity.created_at DESC, entry.entity_id DESC",
     )

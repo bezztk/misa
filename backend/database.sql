@@ -22,7 +22,8 @@ VALUES (1, 'domain_node'),
        (20, 'workout_plan'),
        (29, 'media_asset'),
        (30, 'source'),
-       (31, 'text_entry');
+       (31, 'text_entry'),
+       (32, 'book');
 
 CREATE TABLE importance_levels
 (
@@ -1636,7 +1637,7 @@ CREATE TABLE domain_node_sources
 
 CREATE TABLE books
 (
-    id               INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    entity_id        INT         PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
     title            text        NOT NULL,
     author           text        NOT NULL,
     epub_file_path   text        NOT NULL UNIQUE,
@@ -1658,7 +1659,7 @@ CREATE TABLE text_entries
     title         text,
     content       text NOT NULL,
     author        text,
-    book_id       INT         REFERENCES books (id) ON DELETE SET NULL,
+    book_id       INT         REFERENCES books (entity_id) ON DELETE SET NULL,
     chapter_index integer CHECK (chapter_index >= 0),
     start_offset  integer CHECK (start_offset >= 0),
     end_offset    integer CHECK (end_offset > start_offset),

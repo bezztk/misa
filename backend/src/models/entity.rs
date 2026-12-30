@@ -43,6 +43,7 @@ pub enum EntityType {
     MediaAsset = 29,
     Source = 30,
     TextEntry = 31,
+    Book = 32,
 }
 
 #[repr(i32)]

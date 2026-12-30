@@ -3,9 +3,10 @@
 
 #include <QDateTime>
 #include <QString>
+#include <QStringList>
 
 struct Book {
-    int id = 0;
+    int entityId = 0;
     QString title;
     QString author;
     QString epubFilePath;
@@ -19,6 +20,7 @@ struct Book {
     bool isRead = false;
     QDateTime addedAt;
     QDateTime lastReadAt;
+    QStringList tags;
 
     double progress() const {
         return wordCount > 0 ? double(progressWords) / wordCount : 0.0;

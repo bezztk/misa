@@ -10,8 +10,12 @@
 
 namespace {
 Book bookFromJson(const QJsonObject &book) {
+    QStringList tags;
+    for (const auto &tag : book["tags"].toArray()) {
+        tags.append(tag.toString());
+    }
     return {
-        book["id"].toInt(),
+        book["entity_id"].toInt(),
         book["title"].toString(),
         book["author"].toString(),
         book["epub_file_path"].toString(),
@@ -24,7 +28,8 @@ Book bookFromJson(const QJsonObject &book) {
         book["progress_words"].toInt(),
         book["is_read"].toBool(),
         QDateTime::fromString(book["added_at"].toString(), Qt::ISODate),
-        QDateTime::fromString(book["last_read_at"].toString(), Qt::ISODate)
+        QDateTime::fromString(book["last_read_at"].toString(), Qt::ISODate),
+        std::move(tags)
     };
 }
 
@@ -92,8 +97,8 @@ void ApiClient::saveBookMetadata(const Book &book, LoadFinished finished) {
         {"description", book.description}, {"language", book.language},
         {"publication_year", publicationYear(book.publicationYear)}
     };
-    sendChange(QString("%1/%2").arg(PATH_BOOKS).arg(book.id), "PATCH", body, &ApiClient::booksChanged,
-        [this, id = book.id, title = book.title, author = book.author, finished = std::move(finished)](bool success) {
+    sendChange(QString("%1/%2").arg(PATH_BOOKS).arg(book.entityId), "PATCH", body, &ApiClient::booksChanged,
+        [this, id = book.entityId, title = book.title, author = book.author, finished = std::move(finished)](bool success) {
             if (success) {
                 emit bookMetadataChanged(id, title, author);
                 emit textEntriesChanged();

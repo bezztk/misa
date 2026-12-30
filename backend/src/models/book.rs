@@ -4,7 +4,7 @@ use sqlx::FromRow;
 
 #[derive(FromRow, Serialize)]
 pub struct Book {
-    pub id: i32,
+    pub entity_id: i32,
     pub title: String,
     pub author: String,
     pub epub_file_path: String,
@@ -18,6 +18,7 @@ pub struct Book {
     pub is_read: bool,
     pub added_at: DateTime<Utc>,
     pub last_read_at: Option<DateTime<Utc>>,
+    pub tags: Vec<String>,
 }
 
 #[derive(Deserialize)]
