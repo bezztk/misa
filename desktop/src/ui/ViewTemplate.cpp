@@ -1,15 +1,19 @@
 #include "ViewTemplate.h"
 
+#include "ContextMenuStyle.h"
 #include "ListUi.h"
 #include "Theme.h"
+#include "WorkspaceSplitter.h"
 #include "resources/Icons.h"
 
 #include <QAction>
+#include <QComboBox>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QMenu>
 #include <QSizePolicy>
+#include <QStackedWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -32,14 +36,14 @@ QToolButton *toolbarButton(QWidget *parent, const QIcon &icon, const QString &la
 
 ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<ToolbarAction> actions, QWidget *parent)
     : QWidget(parent), viewLayout(new QVBoxLayout(this)),
-      bodyLayout(new QHBoxLayout), contentLayout(new QVBoxLayout) {
+      bodyLayout(new QHBoxLayout), contentArea(new QWidget(this)), contentLayout(new QVBoxLayout(contentArea)) {
     viewLayout->setContentsMargins(0, 0, 0, 0);
     viewLayout->setSpacing(0);
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->setSpacing(0);
     contentLayout->setContentsMargins(0, 0, 0, 0);
     contentLayout->setSpacing(0);
-    bodyLayout->addLayout(contentLayout, 1);
+    bodyLayout->addWidget(contentArea, 1);
     viewLayout->addLayout(bodyLayout, 1);
 
     for (const auto &action : actions) {
@@ -84,35 +88,92 @@ void ViewTemplate::addToolbarAction(QAction &action) {
         button->setPopupMode(QToolButton::InstantPopup);
         actionsMenu = new QMenu(button);
         button->setMenu(actionsMenu);
-        layout.insertWidget(0, button);
+        const int position = (sidebar.button ? 1 : 0) + (viewSelector ? 1 : 0);
+        layout.insertWidget(position, button);
     }
     actionsMenu->addAction(&action);
+}
+
+void ViewTemplate::addViewSelector(QStackedWidget &pages, std::initializer_list<ViewOption> options) {
+    auto &layout = ensureToolbar();
+    viewSelector = new QComboBox(layout.parentWidget());
+    viewSelector->setAccessibleName("Ansicht auswählen");
+    viewSelector->setProperty(compactComboBoxProperty, true);
+    viewSelector->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    viewSelector->setFixedHeight(Theme::metric("compactFieldHeight"));
+    viewSelector->setIconSize(Theme::iconSize("iconStandard"));
+    for (const auto &option : options) {
+        viewSelector->addItem(option.icon, option.label);
+    }
+    viewSelector->setCurrentIndex(pages.currentIndex());
+    connect(viewSelector, &QComboBox::currentIndexChanged, &pages, &QStackedWidget::setCurrentIndex);
+    connect(&pages, &QStackedWidget::currentChanged, viewSelector, &QComboBox::setCurrentIndex);
+    layout.insertWidget(sidebar.button ? 1 : 0, viewSelector);
+}
+
+ViewTemplate::Panel ViewTemplate::addPanelToggle(QWidget *widget, const QIcon &icon, const QString &showLabel,
+                                                const QString &hideLabel, const bool expanded) {
+    auto &layout = ensureToolbar();
+    auto *button = toolbarButton(layout.parentWidget(), icon, expanded ? hideLabel : showLabel);
+    button->setCheckable(true);
+    button->setChecked(expanded);
+    widget->setVisible(expanded);
+    connect(button, &QToolButton::toggled, widget, [button, widget, showLabel, hideLabel](const bool open) {
+        widget->setVisible(open && !button->isHidden());
+        const QString &label = open ? hideLabel : showLabel;
+        button->setToolTip(label);
+        button->setAccessibleName(label);
+    });
+    return {widget, button};
+}
+
+void ViewTemplate::addSidebar(QWidget *widget) {
+    auto *panel = new QFrame(this);
+    panel->setObjectName("viewTemplateSidebar");
+    panel->setStyleSheet(Theme::style(Theme::viewSidePanels));
+    panel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    auto *layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(widget);
+    bodyLayout->insertWidget(0, panel);
+
+    sidebar = addPanelToggle(panel, Icons::get(Icons::Sidebar), "Sidebar ausklappen", "Sidebar einklappen", true);
+    toolbarLayout->insertWidget(0, sidebar.button);
+}
+
+void ViewTemplate::addDetailPanel(QWidget *widget) {
+    auto *splitter = new WorkspaceSplitter(Qt::Horizontal, this);
+    splitter->setOpaqueResize(true);
+    const int position = bodyLayout->indexOf(contentArea);
+    bodyLayout->removeWidget(contentArea);
+    bodyLayout->insertWidget(position, splitter, 1);
+    splitter->addWidget(contentArea);
+    splitter->addWidget(widget);
+    splitter->setStretchFactor(0, 1);
+    splitter->setStretchFactor(1, 1);
+
+    detailPanel = addPanelToggle(widget, Icons::get(Icons::Sidebar), "Details ausklappen", "Details einklappen", false);
+    const int buttonPosition = filterPanel.button ? toolbarLayout->indexOf(filterPanel.button) : toolbarLayout->count();
+    toolbarLayout->insertWidget(buttonPosition, detailPanel.button);
+    connect(detailPanel.button, &QToolButton::toggled, this, &ViewTemplate::detailPanelToggled);
 }
 
 void ViewTemplate::addFilterPanel(QWidget *widget) {
     auto *panel = new QFrame(this);
     panel->setObjectName("viewTemplateFilterPanel");
     panel->setAccessibleName("Filter");
-    panel->setStyleSheet(Theme::style(Theme::viewFilterPanel));
+    panel->setStyleSheet(Theme::style(Theme::viewSidePanels));
     panel->setMinimumWidth(224);
     panel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     auto *panelLayout = new QVBoxLayout(panel);
     const int padding = Theme::metric("spaceMd");
     panelLayout->setContentsMargins(padding, padding, padding, padding);
-    panelLayout->addWidget(widget, 0, Qt::AlignTop);
-    panel->hide();
+    const bool expandsVertically = widget->sizePolicy().expandingDirections().testFlag(Qt::Vertical);
+    panelLayout->addWidget(widget, 0, expandsVertically ? Qt::Alignment{} : Qt::Alignment(Qt::AlignTop));
     bodyLayout->addWidget(panel);
 
-    auto &layout = ensureToolbar();
-    auto *button = toolbarButton(layout.parentWidget(), Icons::get(Icons::Filter), "Filter anzeigen");
-    button->setCheckable(true);
-    layout.addWidget(button);
-    connect(button, &QToolButton::toggled, panel, [button, panel](const bool open) {
-        panel->setVisible(open);
-        const QString label = open ? "Filter ausblenden" : "Filter anzeigen";
-        button->setToolTip(label);
-        button->setAccessibleName(label);
-    });
+    filterPanel = addPanelToggle(panel, Icons::get(Icons::Filter), "Filter anzeigen", "Filter ausblenden", false);
+    toolbarLayout->addWidget(filterPanel.button);
 }
 
 void ViewTemplate::addContentWidget(QWidget *widget) {
@@ -123,6 +184,43 @@ void ViewTemplate::clearSearch() {
     if (searchField) {
         searchField->clear();
     }
+}
+
+void ViewTemplate::setSearchVisible(const bool visible) {
+    if (searchField) {
+        searchField->setVisible(visible);
+    }
+}
+
+void ViewTemplate::setPanelAvailable(const Panel &panel, const bool available) {
+    if (panel.button) {
+        panel.button->setVisible(available);
+        panel.widget->setVisible(available && panel.button->isChecked());
+    }
+}
+
+void ViewTemplate::setSidebarAvailable(const bool available) {
+    setPanelAvailable(sidebar, available);
+}
+
+void ViewTemplate::setDetailPanelAvailable(const bool available) {
+    setPanelAvailable(detailPanel, available);
+}
+
+void ViewTemplate::setDetailPanelEnabled(const bool enabled) {
+    if (detailPanel.button) {
+        detailPanel.button->setEnabled(enabled);
+    }
+}
+
+void ViewTemplate::setDetailPanelExpanded(const bool expanded) {
+    if (detailPanel.button) {
+        detailPanel.button->setChecked(expanded);
+    }
+}
+
+void ViewTemplate::setFilterPanelAvailable(const bool available) {
+    setPanelAvailable(filterPanel, available);
 }
 
 QString ViewTemplate::searchText() const {

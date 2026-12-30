@@ -81,7 +81,7 @@ extern const char achievementNotification[];
 extern const char toolButtonWithoutMenuIndicator[];
 extern const char transparentListBackground[];
 extern const char transparentScrollArea[];
-extern const char viewFilterPanel[];
+extern const char viewSidePanels[];
 extern const char viewToolbar[];
 extern const char workspaceTabs[];
 }

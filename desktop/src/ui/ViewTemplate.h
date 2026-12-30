@@ -9,9 +9,12 @@
 #include <initializer_list>
 
 class QAction;
+class QComboBox;
 class QHBoxLayout;
 class QLineEdit;
 class QMenu;
+class QStackedWidget;
+class QToolButton;
 class QVBoxLayout;
 
 class ViewTemplate : public QWidget {
@@ -24,28 +27,56 @@ public:
         QIcon icon = {};
     };
 
+    struct ViewOption {
+        QString label;
+        QIcon icon;
+    };
+
     explicit ViewTemplate(const QString &searchLabel = {},
                           std::initializer_list<ToolbarAction> actions = {}, QWidget *parent = nullptr);
     void addContentWidget(QWidget *widget);
+    void addViewSelector(QStackedWidget &pages, std::initializer_list<ViewOption> options);
+    void addSidebar(QWidget *widget);
+    void addDetailPanel(QWidget *widget);
     void addFilterPanel(QWidget *widget);
     QString searchText() const;
 
 signals:
     void searchTextChanged(const QString &text);
+    void detailPanelToggled(bool expanded);
 
 protected:
     void addToolbarAction(QAction &action);
     void clearSearch();
+    void setSearchVisible(bool visible);
+    void setSidebarAvailable(bool available);
+    void setDetailPanelAvailable(bool available);
+    void setDetailPanelEnabled(bool enabled);
+    void setDetailPanelExpanded(bool expanded);
+    void setFilterPanelAvailable(bool available);
 
 private:
+    struct Panel {
+        QWidget *widget = nullptr;
+        QToolButton *button = nullptr;
+    };
+
     QHBoxLayout &ensureToolbar();
+    Panel addPanelToggle(QWidget *widget, const QIcon &icon, const QString &showLabel,
+                         const QString &hideLabel, bool expanded);
+    static void setPanelAvailable(const Panel &panel, bool available);
 
     QVBoxLayout *viewLayout;
     QHBoxLayout *bodyLayout;
+    QWidget *contentArea;
     QVBoxLayout *contentLayout;
     QHBoxLayout *toolbarLayout = nullptr;
+    QComboBox *viewSelector = nullptr;
     QMenu *actionsMenu = nullptr;
     QLineEdit *searchField = nullptr;
+    Panel sidebar;
+    Panel detailPanel;
+    Panel filterPanel;
 };
 
 #endif // DESKTOP_VIEWTEMPLATE_H

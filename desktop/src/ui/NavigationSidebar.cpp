@@ -323,12 +323,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
             emit createMusicGenreRequested();
         }
     };
-    const auto showFitnessMenu = [this](const QPoint &position) {
-        QMenu menu(this);
-        menu.addAction(Icons::get(Icons::Add), "Trainingsplan erstellen", this,
-                       &NavigationSidebar::createWorkoutPlanRequested);
-        menu.exec(position);
-    };
     const auto showNutritionMenu = [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Neues Rezept", this, &NavigationSidebar::createRecipeRequested);
@@ -403,7 +397,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(fitnessSection, &NavigationCard::clicked, this, &NavigationSidebar::openFitnessRequested);
     connect(nutritionSection, &NavigationCard::clicked, this, &NavigationSidebar::openNutritionRequested);
     connect(nutritionSection, &NavigationCard::contextMenuRequested, this, showNutritionMenu);
-    connect(fitnessSection, &NavigationCard::contextMenuRequested, this, showFitnessMenu);
     connect(gallerySection, &NavigationCard::contextMenuRequested, this, [this](const QPoint &position) {
         QMenu menu(this);
         menu.addAction(Icons::get(Icons::Add), "Medium hinzufügen", this, &NavigationSidebar::importGalleryMediaRequested);

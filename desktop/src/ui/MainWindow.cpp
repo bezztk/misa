@@ -277,10 +277,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openFitnessRequested, this, [this] { openFitness(); });
     connect(navigation, &NavigationSidebar::openNutritionRequested, this, [this] { openNutrition(); });
     connect(navigation, &NavigationSidebar::createRecipeRequested, this, [this] { openNutrition()->createRecipe(); });
-    connect(navigation, &NavigationSidebar::createWorkoutPlanRequested, this, [this] {
-        const auto name = showTextInputDialog(this, "Trainingsplan erstellen", "Name");
-        if (name && !name->trimmed().isEmpty()) apiClient.createWorkoutPlan(name->trimmed());
-    });
     connect(&apiClient, &ApiClient::workoutPlanCreated, this, &MainWindow::openFitness);
     connect(navigation, &NavigationSidebar::importGalleryMediaRequested, this, [this] { openGallery()->importMedia(); });
     connect(navigation, &NavigationSidebar::addArtworkRequested, this, [this] { openGallery()->addArtwork(); });

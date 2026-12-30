@@ -979,12 +979,13 @@ const char searchField[] = R"(
     QLineEdit:focus { border-color: ${borderFocus}; }
 )";
 
-const char viewFilterPanel[] = R"(
-    QFrame#viewTemplateFilterPanel {
+const char viewSidePanels[] = R"(
+    QFrame#viewTemplateSidebar, QFrame#viewTemplateFilterPanel {
         background: ${surfaceRaised};
         border: none;
-        border-left: ${borderWidth}px solid ${borderSubtle};
     }
+    QFrame#viewTemplateSidebar { border-right: ${borderWidth}px solid ${borderSubtle}; }
+    QFrame#viewTemplateFilterPanel { border-left: ${borderWidth}px solid ${borderSubtle}; }
 )";
 
 const char viewToolbar[] = R"(

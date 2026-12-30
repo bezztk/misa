@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ViewTemplate.h"
 #include "../models/Fitness.h"
 
 #include <QBuffer>
@@ -7,20 +8,18 @@
 #include <QMovie>
 #include <QPixmap>
 #include <QSet>
-#include <QWidget>
 
 class ApiClient;
 class CatalogGrid;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QScrollArea;
-class QTabBar;
+class QStackedWidget;
 class WorkoutPlanView;
 class QVBoxLayout;
 
-class FitnessView final : public QWidget {
+class FitnessView final : public ViewTemplate {
     Q_OBJECT
 
 public:
@@ -38,8 +37,9 @@ private:
         QSet<int> selected;
     };
 
+    void createWorkoutPlan();
     void showExerciseMenu(const QPoint &position);
-    void addTags(QVBoxLayout &sidebar, TagGroup &group, const QString &title, const QHash<int, QString> &values);
+    void addTags(QVBoxLayout &filters, TagGroup &group, const QString &title, const QHash<int, QString> &values);
     static void updateTags(const TagGroup &group, const QSet<int> &available);
     void updateFilters();
     void openExercise(int exerciseId, const QString &name);
@@ -48,14 +48,14 @@ private:
 
     ApiClient &apiClient;
     FitnessCatalog catalog;
-    QTabBar *tabs;
+    QStackedWidget *pages;
+    QWidget *catalogPage;
     WorkoutPlanView *workoutPlans;
     TagGroup equipment;
     TagGroup targets;
     TagGroup secondaryMuscles;
     QListWidget *bodyParts;
     CatalogGrid *cards;
-    QLineEdit *search;
     QLabel *exerciseCount;
     QLabel *cardsNotice;
     QScrollArea *detail;
