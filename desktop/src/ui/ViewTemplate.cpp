@@ -113,10 +113,11 @@ ViewTemplate::ViewTemplate(const QString &searchLabel, std::initializer_list<Too
     if (!searchLabel.isEmpty()) {
         auto &layout = ensureToolbar();
         searchField = addSearchField(layout, searchLabel);
+        searchField->setProperty(toolbarSearchProperty, true);
         searchField->setStyleSheet({});
         searchField->setFixedHeight(Theme::metric("compactFieldHeight"));
         searchField->setMaximumWidth(280);
-        searchField->addAction(Icons::get(Icons::Search, Theme::color("textSecondary")), QLineEdit::LeadingPosition);
+        searchField->addAction(Icons::get(Icons::Search, Theme::color("textDisabled")), QLineEdit::LeadingPosition);
         layout.setStretchFactor(searchField, 2);
         connect(searchField, &QLineEdit::textChanged, this, &ViewTemplate::searchTextChanged);
     }

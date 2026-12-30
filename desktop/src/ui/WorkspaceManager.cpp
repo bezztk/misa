@@ -113,6 +113,7 @@ QWidget *WorkspaceManager::openView(
         .closeHandler = std::move(closeHandler)
     });
     group->addView(view, title, icon);
+    view->setFocus(Qt::OtherFocusReason);
     return view;
 }
 

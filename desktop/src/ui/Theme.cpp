@@ -973,24 +973,24 @@ const char viewToolbar[] = R"(
     }
     QFrame#viewTemplateToolbar > QToolButton {
         background: transparent;
-        border: ${borderWidth}px solid transparent;
+        border: none;
+        outline: none;
         border-radius: 0;
         padding: 0;
     }
     QFrame#viewTemplateToolbar > QToolButton:enabled:hover { background: ${stateHover}; }
     QFrame#viewTemplateToolbar > QToolButton:enabled:pressed { background: ${statePressed}; }
     QFrame#viewTemplateToolbar > QToolButton:checked { background: ${stateSelected}; }
-    QFrame#viewTemplateToolbar > QToolButton:focus { border-color: ${borderFocus}; }
     QFrame#viewTemplateToolbar > QToolButton::menu-indicator { image: none; width: 0; }
     QFrame#viewTemplateToolbar > QLineEdit {
-        background: ${surfaceInput};
+        background: ${surfaceBase};
         color: ${textPrimary};
-        border: ${borderWidth}px solid ${borderSearch};
-        border-radius: 0;
+        border: none;
+        outline: none;
+        border-radius: ${radiusMd}px;
         padding: 0 ${spaceXs}px;
         font-size: ${fontBody}px;
     }
-    QFrame#viewTemplateToolbar > QLineEdit:focus { border-color: ${borderFocus}; }
 )";
 
 const char selfImage[] = R"(

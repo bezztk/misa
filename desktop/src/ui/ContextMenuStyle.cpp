@@ -135,6 +135,9 @@ public:
     }
 
     int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override {
+        if (metric == PM_LineEditIconSize && widget && widget->property(toolbarSearchProperty).toBool()) {
+            return Theme::metric("iconSmall");
+        }
         if (isActionMenu(widget)) {
             switch (metric) {
                 case PM_MenuPanelWidth: return Theme::metric("borderWidth");
@@ -279,11 +282,6 @@ public:
         if (navigation) {
             if (open || hovered) {
                 painter->fillRect(rect, Theme::color(open ? "stateSelected" : "statePressed"));
-            }
-            if (focused && option->state.testFlag(State_KeyboardFocusChange)) {
-                painter->setPen(Theme::color("borderFocus"));
-                painter->setBrush(Qt::NoBrush);
-                painter->drawRect(rect.adjusted(0, 0, -1, -1));
             }
         } else {
             const char *surface = compact ? "surfaceRaised" : "surfaceInput";
