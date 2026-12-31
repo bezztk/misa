@@ -43,7 +43,6 @@ pub struct AssetQuery {
     album_id: Option<i32>,
     before: Option<i32>,
     title: Option<String>,
-    person_id: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -145,9 +144,7 @@ pub async fn list(
         Filter::DanceVideos => AssetFilter::DanceVideos,
         Filter::Album => AssetFilter::Album(query.album_id.ok_or(ApiError::BadRequest)?),
         Filter::Icons => AssetFilter::Icons,
-        Filter::Artworks => AssetFilter::Artworks {
-            person_id: query.person_id,
-        },
+        Filter::Artworks => AssetFilter::Artworks,
     };
     let icons = matches!(filter, AssetFilter::Icons);
     let title = query

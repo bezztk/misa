@@ -33,7 +33,6 @@ pub enum EntityType {
     Media = 10,
     Routine = 11,
     Goal = 12,
-    Person = 13,
     Track = 14,
     JournalEntry = 15,
     Dance = 18,

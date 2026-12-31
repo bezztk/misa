@@ -45,7 +45,7 @@ QString entityTypeLabel(const QString &type) {
     static const QHash<QString, QString> labels{
         {"domain_node", "Aufschriebe"}, {"systemtask", "Aufgaben"}, {"flashcard", "Karteikarten"},
         {"calendar_entry", "Kalendereinträge"}, {"ideas", "Ideen"}, {"media", "Medien"},
-        {"routine", "Routinen"}, {"goal", "Ziele"}, {"person", "Personen"}, {"track", "Musik"},
+        {"routine", "Routinen"}, {"goal", "Ziele"}, {"track", "Musik"},
         {"journal_entry", "Tagebucheinträge"}, {"dance", "Tanz"},
         {"fitness_exercise", "Fitnessübungen"}, {"workout_plan", "Trainingspläne"},
         {"media_asset", "Galerie-Medien"}, {"source", "Quellen"}, {"text_entry", "Texteinträge"},

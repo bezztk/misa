@@ -19,7 +19,6 @@ pub mod media_asset_repository;
 pub mod media_repository;
 pub mod metadata_repository;
 pub mod music_repository;
-pub mod person_repository;
 pub mod playback_repository;
 pub mod recipe_repository;
 pub mod routine_repository;

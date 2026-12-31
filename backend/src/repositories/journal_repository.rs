@@ -142,11 +142,7 @@ pub async fn get_entry_relations(
 ) -> Result<Vec<JournalRelation>, sqlx::Error> {
     sqlx::query_as(
         "SELECT relation.id, entry.id AS entry_id, other.id AS target_id,
-                COALESCE(task.name, node.name, idea.title, calendar.name,
-                         NULLIF(BTRIM(person.display_name), ''),
-                         NULLIF(BTRIM(CONCAT_WS(' ', NULLIF(BTRIM(person.first_name), ''),
-                                                    NULLIF(BTRIM(person.last_name), ''))), ''),
-                         'Unbenannte Person') AS target_name,
+                COALESCE(task.name, node.name, idea.title, calendar.name) AS target_name,
                 other.type_id AS target_kind, relation.relation_type_id
          FROM journal_entries entry
          JOIN entity_relations relation
@@ -156,12 +152,11 @@ pub async fn get_entry_relations(
              ELSE relation.source_entity_id
          END
          LEFT JOIN systemtasks task ON task.entity_id = other.id
-         LEFT JOIN persons person ON person.entity_id = other.id
          LEFT JOIN knowledge_nodes node ON node.entity_id = other.id
          LEFT JOIN ideas idea ON idea.id = other.id
          LEFT JOIN calendar_entries calendar ON calendar.entity_id = other.id
          WHERE entry.id = ANY($1) AND relation.relation_type_id = $2
-           AND COALESCE(task.entity_id, person.entity_id, node.entity_id, idea.id, calendar.entity_id) IS NOT NULL
+           AND COALESCE(task.entity_id, node.entity_id, idea.id, calendar.entity_id) IS NOT NULL
          ORDER BY entry.id, target_name, other.id",
     )
     .bind(entry_ids)

@@ -4,7 +4,7 @@
 #include <QString>
 
 enum class RelationSource { Task, JournalEntry };
-enum class RelationTargetKind { Task, Person, DomainNode, Idea, CalendarEntry };
+enum class RelationTargetKind { Task, DomainNode, Idea, CalendarEntry };
 
 enum class TaskRelationType {
     Contains = 1,

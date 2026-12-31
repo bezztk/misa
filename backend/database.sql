@@ -13,7 +13,6 @@ VALUES (1, 'domain_node'),
        (10, 'media'),
        (11, 'routine'),
        (12, 'goal'),
-       (13, 'person'),
        (14, 'track'),
        (15, 'journal_entry'),
        (18, 'dance'),
@@ -127,6 +126,7 @@ CREATE TABLE tags
 (
     id           INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name         text NOT NULL,
+    description  text,
     color        varchar(7),
     icon_id      INT,
     sort_order   INT  NOT NULL DEFAULT 0,
@@ -214,27 +214,9 @@ VALUES (1, 1, 1, 'name'),
        (32, 1, 9, 'pursuit_flashcard_status_id'),
        (33, 1, 10, 'pursuit_verification_status_id'),
        (34, 1, 11, 'pursuit_verification_level_id'),
-       (35, 13, 1, 'first_name'),
-       (36, 13, 2, 'last_name'),
-       (37, 13, 3, 'display_name'),
-       (38, 13, 4, 'birth_date'),
-       (39, 13, 5, 'death_date'),
-       (40, 13, 6, 'gender'),
-       (41, 13, 7, 'birthplace'),
-       (42, 13, 8, 'nationality'),
-       (43, 13, 9, 'description'),
-       (44, 13, 10, 'email'),
-       (45, 13, 11, 'phone_number'),
-       (46, 13, 12, 'residence'),
-       (47, 13, 13, 'address'),
-       (48, 13, 14, 'website'),
-       (50, 13, 16, 'social_accounts'),
        (51, 11, 9, 'flexible_period'),
        (52, 11, 10, 'occurrences_per_period'),
        (53, 11, 11, 'expiration_policy'),
-       (66, 13, 17, 'birth_date_text'),
-       (67, 13, 18, 'death_date_text'),
-       (68, 13, 19, 'deathplace'),
        (69, 18, 1, 'name'),
        (70, 18, 2, 'is_favorite'),
        (71, 18, 3, 'current_level_id'),
@@ -264,40 +246,6 @@ CREATE TABLE comments
     updated_at timestamptz NOT NULL DEFAULT NOW()
 );
 CREATE INDEX idx_comments_entity_id ON comments (entity_id);
---endregion
-
---region Personen
-CREATE TABLE persons
-(
-    entity_id    INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    first_name   text,
-    last_name    text,
-    display_name text,
-    birth_date   date,
-    death_date   date,
-    birth_date_text text CHECK (birth_date IS NULL OR birth_date_text IS NULL),
-    death_date_text text CHECK (death_date IS NULL OR death_date_text IS NULL),
-    gender       text,
-    birthplace   text,
-    deathplace   text,
-    nationality  text,
-    description  text,
-    email        text,
-    phone_number text,
-    residence    text,
-    address      text,
-    website      text
-);
-
-CREATE TABLE person_social_accounts
-(
-    id        integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    person_id integer NOT NULL REFERENCES persons (entity_id) ON DELETE CASCADE,
-    platform  text    NOT NULL,
-    username  text,
-    url       text
-);
-CREATE INDEX idx_person_social_accounts_person_id ON person_social_accounts (person_id);
 --endregion
 
 --region Ideen
@@ -854,7 +802,6 @@ CREATE INDEX idx_media_assets_album_id ON media_assets (album_id, entity_id DESC
 CREATE TABLE artworks
 (
     media_asset_id     INT PRIMARY KEY REFERENCES media_assets (entity_id) ON DELETE CASCADE,
-    person_id          INT REFERENCES persons (entity_id) ON DELETE SET NULL,
     title              text NOT NULL CHECK (btrim(title) <> ''),
     description        text,
     creation_date_text text,
@@ -864,7 +811,6 @@ CREATE TABLE artworks
     medium             text,
     image_rights       text
 );
-CREATE INDEX idx_artworks_person_id ON artworks (person_id) WHERE person_id IS NOT NULL;
 
 ALTER TABLE contexts ADD CONSTRAINT contexts_icon_id_fkey
     FOREIGN KEY (icon_id) REFERENCES media_assets (entity_id) ON DELETE RESTRICT;

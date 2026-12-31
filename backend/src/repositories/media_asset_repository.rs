@@ -54,13 +54,8 @@ fn push_asset_filter(query: &mut QueryBuilder<Postgres>, filter: &AssetFilter) {
                 .push_bind(ICONS_ALBUM)
                 .push(")");
         }
-        AssetFilter::Artworks { person_id } => {
+        AssetFilter::Artworks => {
             query.push("artworks.media_asset_id IS NOT NULL");
-            if let Some(person_id) = person_id {
-                query
-                    .push(" AND artworks.person_id = ")
-                    .push_bind(*person_id);
-            }
         }
     }
 }
@@ -72,7 +67,7 @@ pub async fn counts(pool: &PgPool) -> Result<MediaAssetCounts, sqlx::Error> {
         ("favorites", AssetFilter::Favorites),
         ("unassigned", AssetFilter::Unassigned),
         ("dance_videos", AssetFilter::DanceVideos),
-        ("artworks", AssetFilter::Artworks { person_id: None }),
+        ("artworks", AssetFilter::Artworks),
     ]
     .into_iter()
     .enumerate()

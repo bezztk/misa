@@ -40,16 +40,16 @@ public:
         : QDialog(parent), source(source), id(id), tasks(tasks), taskNameCounts(taskNameCounts), relations(relations) {
         setWindowTitle("Beziehung hinzufügen");
         auto *body = new QVBoxLayout(this);
-        form = new QFormLayout;
+        auto *form = new QFormLayout;
         kind = new QComboBox(this);
         kind->addItem(Icons::get(Icons::Checklist), "Aufgabe", static_cast<int>(Target::Task));
-        kind->addItem(Icons::get(Icons::Person), "Person", static_cast<int>(Target::Person));
         if (source == RelationSource::JournalEntry) {
             kind->addItem(Icons::get(Icons::QuillPen), "Knowledge Node", static_cast<int>(Target::DomainNode));
             kind->addItem(Icons::get(Icons::Thoughts), "Idee", static_cast<int>(Target::Idea));
             kind->addItem(Icons::get(Icons::Calendar), "Kalendereintrag", static_cast<int>(Target::CalendarEntry));
         }
         form->addRow("Zieltyp", kind);
+        form->setRowVisible(kind, source == RelationSource::JournalEntry);
         type = new QComboBox(this);
         type->addItem("Übergeordnete Aufgabe auswählen", static_cast<int>(Type::PartOf));
         type->addItem("Abhängigkeit hinzufügen", static_cast<int>(Type::DependsOn));
@@ -77,9 +77,7 @@ public:
         add = buttons->addButton("Hinzufügen", QDialogButtonBox::AcceptRole);
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
         connect(kind, &QComboBox::currentIndexChanged, this, [this] {
-            form->setRowVisible(type, this->source == RelationSource::Task && selectedTarget() == Target::Task);
-            search->setPlaceholderText(selectedTarget() == Target::Task ? "Aufgaben suchen"
-                : selectedTarget() == Target::Person ? "Personen suchen" : "Namen suchen");
+            search->setPlaceholderText(selectedTarget() == Target::Task ? "Aufgaben suchen" : "Namen suchen");
             target->setCurrentIndex(-1);
             renderTargets();
         });
@@ -96,14 +94,6 @@ public:
     void setTasksReady(const bool ready, const bool failed) {
         tasksReady = ready;
         taskLoadFailed = failed;
-        renderTargets();
-    }
-
-    void setPersons(std::optional<std::vector<Person>> received) {
-        personsReady = received.has_value();
-        if (received) {
-            persons = std::move(*received);
-        }
         renderTargets();
     }
 
@@ -131,7 +121,6 @@ public:
         target->clear();
         switch (selectedTarget()) {
             case Target::Task: renderTaskTargets(); break;
-            case Target::Person: renderPersonTargets(); break;
             default: renderAdditionalTargets(); break;
         }
         target->setCurrentIndex(previous.isValid() ? target->findData(previous) : -1);
@@ -144,7 +133,7 @@ private:
     }
 
     Type selectedType() const {
-        return source == RelationSource::Task && selectedTarget() == Target::Task
+        return source == RelationSource::Task
             ? static_cast<Type>(type->currentData().toInt()) : Type::RelatesTo;
     }
 
@@ -178,18 +167,6 @@ private:
         target->setPlaceholderText(target->count() > 0 ? "Aufgabe auswählen" : "Keine passenden Aufgaben");
     }
 
-    void renderPersonTargets() {
-        if (!personsReady.value_or(false)) {
-            target->setPlaceholderText(personsReady ? "Personen konnten nicht geladen werden." : "Personen werden geladen …");
-            return;
-        }
-        const QString query = search->text().trimmed();
-        addPersonChoices(*target, persons, [this, &query](const Person &person) {
-            return !alreadyLinked(person.id) && person.listName().contains(query, Qt::CaseInsensitive);
-        });
-        target->setPlaceholderText(target->count() > 0 ? "Person auswählen" : "Keine passenden Personen");
-    }
-
     void renderAdditionalTargets() {
         if (!additionalTargetsReady.value_or(false)) {
             target->setPlaceholderText(additionalTargetsReady ? "Ziele konnten nicht geladen werden."
@@ -218,7 +195,7 @@ private:
     void updateActions() {
         const auto selectedKind = selectedTarget();
         const bool canAdd = available && (selectedKind == Target::Task ? tasksReady
-            : selectedKind == Target::Person ? personsReady.value_or(false) : additionalTargetsReady.value_or(false));
+            : additionalTargetsReady.value_or(false));
         kind->setEnabled(available);
         type->setEnabled(canAdd);
         search->setEnabled(canAdd);
@@ -231,9 +208,7 @@ private:
     const std::vector<Task> &tasks;
     const QHash<QString, int> &taskNameCounts;
     const std::vector<EntityRelation> &relations;
-    std::vector<Person> persons;
     std::vector<RelationTarget> additionalTargets;
-    QFormLayout *form;
     QComboBox *kind;
     QComboBox *type;
     QLineEdit *search;
@@ -242,7 +217,6 @@ private:
     QPushButton *add;
     bool tasksReady = false;
     bool taskLoadFailed = false;
-    std::optional<bool> personsReady;
     std::optional<bool> additionalTargetsReady;
     bool available = true;
 };
@@ -317,7 +291,6 @@ private:
         connect(this, &QDialog::finished, &dialog, &QDialog::reject);
         addDialog = &dialog;
         dialog.setTasksReady(tasksReady, taskLoadFailed);
-        apiClient.getPersons(dialog, [&dialog](auto received) { dialog.setPersons(std::move(received)); });
         if (source == RelationSource::JournalEntry) {
             apiClient.getAdditionalJournalRelationTargets(dialog, [&dialog](auto received) {
                 dialog.setAdditionalTargets(std::move(received));
@@ -365,7 +338,7 @@ private:
             auto *layout = new QHBoxLayout(row);
             layout->setContentsMargins(0, 0, 0, 0);
             layout->setSpacing(Theme::metric("spaceSm"));
-            if (source == RelationSource::JournalEntry || relation.targetKind == Target::Person) {
+            if (source == RelationSource::JournalEntry) {
                 layout->addWidget(createRelationLink(apiClient, relation, row), 0, Qt::AlignVCenter);
                 layout->addStretch(1);
             } else {

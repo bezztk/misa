@@ -44,7 +44,6 @@ add_executable(desktop
         src/api/ApiClientTextEntries.cpp
         src/api/ApiClientMedia.cpp
         src/api/ApiClientMusic.cpp
-        src/api/ApiClientPersons.cpp
         src/api/ApiClientRss.cpp
         src/api/ApiClientShortTermLearning.cpp
         src/api/ApiClientSources.cpp
@@ -146,12 +145,6 @@ add_executable(desktop
         src/ui/VersionHistoryDialog.h
         src/ui/CommentUi.cpp
         src/ui/CommentUi.h
-        src/ui/PersonView.cpp
-        src/ui/PersonView.h
-        src/ui/PersonLink.cpp
-        src/ui/PersonLink.h
-        src/ui/PersonEditDialog.cpp
-        src/ui/PersonEditDialog.h
         src/ui/TaskRatingBadges.cpp
         src/ui/TaskRatingBadges.h
         src/ui/ContextView.cpp
@@ -218,7 +211,6 @@ add_executable(desktop
         src/ui/TrackResearchUi.h
         src/models/Task.h
         src/models/EntityRelation.h
-        src/models/Person.h
         src/models/Context.h
         src/models/IconAppearance.h
         src/models/Goal.h
@@ -379,7 +371,6 @@ qt_add_resources(desktop "icons"
         assets/icons/features/inbox-download.png
         assets/icons/features/journal.png
         assets/icons/features/layers.png
-        assets/icons/features/multiple-users-silhouette.png
         assets/icons/features/music-genre-electronic-waveform-path.png
         assets/icons/features/music-genre-hiphop-microphone.png
         assets/icons/features/music-genre-parentless-custom.png
@@ -393,7 +384,6 @@ qt_add_resources(desktop "icons"
         assets/icons/features/sound.png
         assets/icons/features/node.png
         assets/icons/features/pause-button.png
-        assets/icons/features/person.png
         assets/icons/features/play-button.png
         assets/icons/features/play-next.png
         assets/icons/features/play-previous.png

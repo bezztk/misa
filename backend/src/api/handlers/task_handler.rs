@@ -31,15 +31,16 @@ pub async fn create_task_relation(
     Path(id): Path<i32>,
     Json(payload): Json<CreateTaskRelationRequest>,
 ) -> ApiResult<StatusCode> {
-    let other_id = payload.target_id;
-    if id == other_id
-        || (payload.target_kind == TaskRelationTarget::Person
-            && payload.relation_type_id != TaskRelationType::RelatesTo as i32)
-    {
+    let CreateTaskRelationRequest {
+        target_id: other_id,
+        target_kind: TaskRelationTarget::Task,
+        relation_type_id,
+    } = payload;
+    if id == other_id {
         return Err(ApiError::BadRequest);
     }
 
-    let (source_id, target_id, relation_type) = match payload.relation_type_id {
+    let (source_id, target_id, relation_type) = match relation_type_id {
         kind if kind == TaskRelationType::PartOf as i32 => {
             (other_id, id, EntityRelationType::Contains)
         }
@@ -57,16 +58,7 @@ pub async fn create_task_relation(
         _ => return Err(ApiError::BadRequest),
     };
 
-    match task_repository::create_task_relation(
-        &pool,
-        id,
-        source_id,
-        target_id,
-        payload.target_kind,
-        relation_type,
-    )
-    .await?
-    {
+    match task_repository::create_task_relation(&pool, source_id, target_id, relation_type).await? {
         CreateTaskRelationResult::Created => Ok(StatusCode::CREATED),
         CreateTaskRelationResult::NotFound => Err(ApiError::NotFound),
         CreateTaskRelationResult::Duplicate => Err(ApiError::Conflict),

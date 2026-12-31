@@ -78,8 +78,6 @@ namespace Icons {
     inline constexpr Resource GenrePop{.path = ":/assets/icons/features/music-genre-pop-sparkler.png"};
     inline constexpr Resource GenreRock{.path = ":/assets/icons/features/music-genre-rock-guitar.png"};
     inline constexpr Resource GenreStandalone{.path = ":/assets/icons/features/music-genre-parentless-custom.png"};
-    inline constexpr Resource Person{.path = ":/assets/icons/features/person.png"};
-    inline constexpr Resource Persons{.path = ":/assets/icons/features/multiple-users-silhouette.png"};
     inline constexpr Resource Node{.path = ":/assets/icons/features/node.png"};
     inline constexpr Resource Pause{.path = ":/assets/icons/features/pause-button.png"};
     inline constexpr Resource Play{.path = ":/assets/icons/features/play-button.png"};

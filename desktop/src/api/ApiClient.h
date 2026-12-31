@@ -4,7 +4,6 @@
 #include "../models/Context.h"
 #include "../models/Flashcard.h"
 #include "../models/Metadata.h"
-#include "../models/Person.h"
 #include "../models/DomainNode.h"
 #include "../models/Document.h"
 #include "../models/CalendarEntry.h"
@@ -49,8 +48,6 @@ signals:
     void requestFailed(const QString& message);
     void playbackEventsFlushed();
     void taskReceived(const std::vector<Task>& tasks);
-    void personsReceived(const std::vector<Person> &persons);
-    void personsChanged();
     void tasksLoadFailed();
     void taskCreated();
     void taskUpdated();
@@ -76,7 +73,6 @@ signals:
     void taskOpenRequested(int id);
     void calendarEntryOpenRequested(int id);
     void ideaOpenRequested(int id);
-    void personOpenRequested(int id);
     void contextOpenRequested(int id);
     void domainNodeOpenRequested(int id, const QString &title);
     void ideasReceived(const std::vector<Idea>& ideas);
@@ -174,10 +170,6 @@ public:
                         std::function<void(int)> finished);
     void getAdditionalJournalRelationTargets(QObject &context,
         std::function<void(std::optional<std::vector<RelationTarget>>)> finished);
-    void getPersons();
-    void getPersons(QObject &context, std::function<void(std::optional<std::vector<Person>>)> finished);
-    void savePerson(const Person &person, LoadFinished finished);
-    void deletePerson(int id);
     void createTask(const CreateTask& task);
     void updateTaskField(int id, TaskField field, const QJsonValue &value, LoadFinished finished = {});
     void updateTaskRatings(const Task &task, std::optional<int> importanceId, std::optional<int> urgencyId);
@@ -317,7 +309,7 @@ public:
     void deleteBook(int id, LoadFinished finished);
     void getMediaAssets(MediaAssetFilter filter, int albumId, int before, QObject &context,
                         std::function<void(std::optional<MediaAssetPage>)> received,
-                        const QString &title = {}, int personId = 0);
+                        const QString &title = {});
     void getMediaAssetCounts(QObject &context, std::function<void(MediaAssetCounts)> received);
     void getArtwork(int id, QObject &context, std::function<void(std::optional<Artwork>)> received);
     void saveArtwork(int id, const Artwork &artwork, const QString &localFile,
@@ -394,7 +386,6 @@ private:
     static constexpr int PORT = 3000;
     static constexpr auto BASE_PATH = "/api";
     static constexpr auto PATH_TASKS = "/tasks";
-    static constexpr auto PATH_PERSONS = "/persons";
     static constexpr auto PATH_CONTEXTS = "/contexts";
     static constexpr auto PATH_METADATA = "/metadata";
     static constexpr auto PATH_CALENDAR_ENTRIES = "/calendar-entries";
@@ -415,8 +406,6 @@ private:
     QNetworkReply *getData(const QString &path, bool handleErrorLocally);
     void requestTasks(QObject &context, bool handleErrorLocally,
                       std::function<void(std::optional<std::vector<Task>>)> finished);
-    void requestPersons(QObject &context, bool handleErrorLocally,
-                        std::function<void(std::optional<std::vector<Person>>)> finished);
     static std::vector<EntityRelation> parseRelations(const QJsonArray &array);
     void sendRelationChange(RelationSource source, const QString &path, const QByteArray &method,
                             const QJsonObject &body, QObject &context, std::function<void(int)> finished);

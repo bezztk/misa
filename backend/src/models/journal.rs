@@ -52,7 +52,6 @@ pub enum JournalRelationTargetKind {
     Task = EntityType::SystemTask as i32,
     CalendarEntry = EntityType::CalendarEntry as i32,
     Idea = EntityType::Idea as i32,
-    Person = EntityType::Person as i32,
 }
 
 #[derive(FromRow, Serialize)]

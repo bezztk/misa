@@ -46,13 +46,12 @@ QJsonArray assetSelection(const QList<int> &ids) {
 
 void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId, const int before,
         QObject &context, std::function<void(std::optional<MediaAssetPage>)> received,
-        const QString &title, const int personId) {
+        const QString &title) {
     QUrl url = buildUrl("/media-assets");
     QUrlQuery query;
     query.addQueryItem("filter", filterValue(filter));
     if (filter == MediaAssetFilter::Album) query.addQueryItem("album_id", QString::number(albumId));
     if (!title.isEmpty()) query.addQueryItem("title", QString::fromLatin1(QUrl::toPercentEncoding(title)));
-    if (filter == MediaAssetFilter::Artworks && personId) query.addQueryItem("person_id", QString::number(personId));
     if (before) query.addQueryItem("before", QString::number(before));
     url.setQuery(query);
     auto *reply = manager.get(QNetworkRequest(url));
@@ -121,8 +120,7 @@ void ApiClient::getArtwork(const int id, QObject &context,
         received(Artwork{
             fields["title"].toString(), fields["description"].toString(), fields["creation_date_text"].toString(),
             fields["location"].toString(), fields["collection"].toString(), fields["artwork_type"].toString(),
-            fields["medium"].toString(), fields["source_url"].toString(), fields["image_rights"].toString(),
-            fields["person_id"].toInt()
+            fields["medium"].toString(), fields["source_url"].toString(), fields["image_rights"].toString()
         });
     });
 }
@@ -137,8 +135,7 @@ void ApiClient::saveArtwork(const int id, const Artwork &artwork, const QString 
         {"creation_date_text", optionalText(artwork.creationDate)}, {"location", optionalText(artwork.location)},
         {"collection", optionalText(artwork.collection)}, {"artwork_type", optionalText(artwork.type)},
         {"medium", optionalText(artwork.medium)}, {"source_url", optionalText(artwork.sourceUrl)},
-        {"image_rights", optionalText(artwork.imageRights)},
-        {"person_id", artwork.personId ? QJsonValue(artwork.personId) : QJsonValue(QJsonValue::Null)}
+        {"image_rights", optionalText(artwork.imageRights)}
     };
     auto *multipart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
     QHttpPart metadata;

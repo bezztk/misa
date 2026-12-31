@@ -106,5 +106,5 @@ pub enum AssetFilter {
     DanceVideos,
     Album(i32),
     Icons,
-    Artworks { person_id: Option<i32> },
+    Artworks,
 }

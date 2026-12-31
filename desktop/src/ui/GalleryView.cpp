@@ -34,7 +34,6 @@
 #include <QPersistentModelIndex>
 #include <QPushButton>
 #include <QScrollBar>
-#include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QUrl>
@@ -256,18 +255,6 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     : ViewTemplate("Medien nach Namen suchen", {}, parent),
       apiClient(apiClient) {
     const int gap = Theme::metric("spaceSm");
-    auto *filters = new QWidget(this);
-    auto *filterLayout = new QVBoxLayout(filters);
-    filterLayout->setContentsMargins(0, 0, 0, 0);
-    filterLayout->setSpacing(Theme::metric("spaceXs"));
-    auto *artistLabel = new QLabel("Künstler", filters);
-    filterLayout->addWidget(artistLabel);
-    artworkArtist = addFilterComboBox(*filterLayout, "Kunstwerke nach Künstler filtern");
-    artworkArtist->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    artworkArtist->setMinimumContentsLength(12);
-    artistLabel->setBuddy(artworkArtist);
-    artworkArtist->addItem("Alle Künstler", 0);
-
     addSidebarNavigation("Galerie-Navigation");
     renderNavigation();
     connect(this, &ViewTemplate::sidebarEntryChanged, this, [this](const int id) {
@@ -283,8 +270,6 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
             showAlbumMenu(id, album->name, position);
         }
     });
-    addFilterPanel(filters);
-    setFilterPanelAvailable(false);
     addToolbarAction({"Medium hinzufügen", [this] { importMedia(); }, Icons::get(Icons::Add)});
     addToolbarAction({"Kunstwerk hinzufügen", [this] { addArtwork(); }, Icons::get(Icons::Add)});
     addToolbarAction({"Icon hinzufügen", [this] { importIcon(); }, Icons::get(Icons::Images)});
@@ -294,10 +279,6 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     searchDelay->setInterval(250);
     connect(this, &ViewTemplate::searchTextChanged, searchDelay, qOverload<>(&QTimer::start));
     connect(searchDelay, &QTimer::timeout, this, &GalleryView::resetMedia);
-    connect(artworkArtist, &QComboBox::currentIndexChanged, this, &GalleryView::resetMedia);
-    connect(&apiClient, &ApiClient::personsChanged, this, [this] {
-        if (activeFilter == MediaAssetFilter::Artworks) loadArtworkArtists();
-    });
 
     auto *content = new QWidget(this);
     auto *mediaLayout = new QVBoxLayout(content);
@@ -399,8 +380,6 @@ void GalleryView::selectFilter(const MediaAssetFilter filter, const int albumId)
     activeFilter = filter;
     activeAlbumId = albumId;
     selectSidebarEntry(albumId ? albumId : filterEntryId(filter));
-    setFilterPanelAvailable(filter == MediaAssetFilter::Artworks);
-    if (filter == MediaAssetFilter::Artworks) loadArtworkArtists();
     resetMedia();
 }
 
@@ -508,7 +487,7 @@ void GalleryView::loadPage() {
                 grid->show();
                 QTimer::singleShot(0, this, &GalleryView::loadNearEnd);
             }
-        }, title, artworkArtist->currentData().toInt());
+        }, title);
 }
 
 void GalleryView::loadNearEnd() {
@@ -681,10 +660,6 @@ void GalleryView::importAsset(const bool icon) {
 
 void GalleryView::addArtwork() {
     if (!showArtworkDialog(this, apiClient)) return;
-    {
-        const QSignalBlocker blocker(artworkArtist);
-        artworkArtist->setCurrentIndex(0);
-    }
     selectFilter(MediaAssetFilter::Artworks);
     refreshCounts();
 }
@@ -693,23 +668,6 @@ void GalleryView::editArtwork(const MediaAsset &asset) {
     apiClient.getArtwork(asset.id, *this, [this, asset](const auto &artwork) {
         if (artwork && showArtworkDialog(this, apiClient, asset.id, *artwork, asset.filename)) {
             thumbnails.remove(asset.id);
-            resetMedia();
-        }
-    });
-}
-
-void GalleryView::loadArtworkArtists() {
-    apiClient.getPersons(*this, [this](const auto &persons) {
-        if (!persons) return;
-        const int selected = artworkArtist->currentData().toInt();
-        {
-            const QSignalBlocker blocker(artworkArtist);
-            artworkArtist->clear();
-            artworkArtist->addItem("Alle Künstler", 0);
-            addPersonChoices(*artworkArtist, *persons);
-            artworkArtist->setCurrentIndex(qMax(0, artworkArtist->findData(selected)));
-        }
-        if (activeFilter == MediaAssetFilter::Artworks && artworkArtist->currentData().toInt() != selected) {
             resetMedia();
         }
     });

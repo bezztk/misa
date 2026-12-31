@@ -21,7 +21,7 @@ static QString relationsPath(const RelationSource source, const int id) {
 }
 
 static constexpr std::array relationTargetNames{
-    "task", "person", "domain_node", "idea", "calendar_entry"
+    "task", "domain_node", "idea", "calendar_entry"
 };
 
 static std::optional<RelationTarget> parseRelationTarget(const QJsonObject &object) {

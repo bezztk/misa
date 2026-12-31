@@ -20,12 +20,6 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
         "SELECT tracks.entity_id, tracks.title, track_variants.name AS variant_name,
                 tracks.duration, tracks.rating_id,
                 tracks.genre_classification_rating_id,
-                EXISTS (
-                    SELECT 1 FROM entity_relations AS relation
-                    JOIN persons ON persons.entity_id = CASE WHEN relation.source_entity_id = tracks.entity_id
-                        THEN relation.target_entity_id ELSE relation.source_entity_id END
-                    WHERE tracks.entity_id IN (relation.source_entity_id, relation.target_entity_id)
-                ) AS has_artist,
                 EXISTS (SELECT 1 FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS has_genres,
                 tracks.rating_id IS NOT NULL AS has_rating,
                 tracks.find_similar_tracks, tracks.find_original_version,
@@ -145,12 +139,6 @@ pub async fn track_edit_details(
     let track = sqlx::query_as::<_, TrackDetails>(
         "SELECT tracks.title, tracks.youtube_id, tracks.rating_id, tracks.language_id, tracks.variant_id,
                 tracks.genre_classification_rating_id,
-                EXISTS (
-                    SELECT 1 FROM entity_relations AS relation
-                    JOIN persons ON persons.entity_id = CASE WHEN relation.source_entity_id = tracks.entity_id
-                        THEN relation.target_entity_id ELSE relation.source_entity_id END
-                    WHERE tracks.entity_id IN (relation.source_entity_id, relation.target_entity_id)
-                ) AS has_artist,
                 EXISTS (SELECT 1 FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS has_genres,
                 tracks.rating_id IS NOT NULL AS has_rating,
                 tracks.parent_track_id, tracks.find_similar_tracks,
@@ -309,7 +297,7 @@ pub async fn create_track(
          RETURNING entity_id, title, rating_id, language_id, variant_id, parent_track_id,
                    youtube_id, file_path, duration, metadata, channel_id, view_count, like_count,
                    find_similar_tracks, find_original_version, explore_youtube_channel,
-                   genre_classification_rating_id, FALSE AS has_artist, FALSE AS has_genres,
+                   genre_classification_rating_id, FALSE AS has_genres,
                    rating_id IS NOT NULL AS has_rating",
     )
     .bind(entity_id)

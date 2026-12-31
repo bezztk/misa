@@ -27,7 +27,6 @@
 #include "DanceView.h"
 #include "FitnessView.h"
 #include "NutritionView.h"
-#include "PersonView.h"
 #include "VideoPlayer.h"
 #include "ViewTemplate.h"
 #include "WorkspaceManager.h"
@@ -214,7 +213,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
 
     connect(workspaceManager, &WorkspaceManager::activeViewChanged,
             navigation, &NavigationSidebar::setActiveView);
-    connect(navigation, &NavigationSidebar::openPersonsRequested, this, &MainWindow::openPersons);
     connect(navigation, &NavigationSidebar::openContextsRequested,
             this, &MainWindow::openContexts);
     connect(navigation, &NavigationSidebar::openCalendarRequested,
@@ -268,8 +266,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
             [this](const int id) { openCalendar()->showEntry(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::ideaOpenRequested, this,
             [this](const int id) { openContexts()->showEntry(id); }, Qt::QueuedConnection);
-    connect(&apiClient, &ApiClient::personOpenRequested, this,
-            [this](const int id) { openPersons()->showPerson(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::contextOpenRequested, this,
             [this](const int id) { openContexts()->showContext(id); }, Qt::QueuedConnection);
     connect(&apiClient, &ApiClient::domainNodeOpenRequested, this,
@@ -279,7 +275,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(&apiClient, &ApiClient::taskCreated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::taskUpdated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::taskDeleted, this, refreshSharedTasks);
-    connect(&apiClient, &ApiClient::personsChanged, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::calendarEntryCreated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::calendarEntryUpdated, this, refreshSharedTasks);
     connect(&apiClient, &ApiClient::calendarEntryDeleted, this, refreshSharedTasks);
@@ -462,12 +457,6 @@ void MainWindow::finishStartupRequest(const int step, const bool loaded) {
             apiClient.getRssEntries([](bool) {});
         }
     });
-}
-
-PersonView *MainWindow::openPersons() {
-    return static_cast<PersonView *>(workspaceManager->openView(
-        "persons", "Personen", Icons::get(Icons::Persons), [this] { return new PersonView(apiClient); }
-    ));
 }
 
 ContextView *MainWindow::openContexts() {

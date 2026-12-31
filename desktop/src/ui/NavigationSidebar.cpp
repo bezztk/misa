@@ -211,7 +211,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *contextsSection = new ContextsNavigationSection(apiClient, cardContainer);
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
-    auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
 
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
     auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), cardContainer);
@@ -241,7 +240,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"contexts", contextsSection},
         {"calendar", calendarSection},
         {"rss", rssSection},
-        {"persons", personsSection},
 
         {"journal", journalSection, true},
         {"books", booksSection},
@@ -276,7 +274,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     scrollArea->setWidget(cardContainer);
     setExpanded(false);
 
-    connect(personsSection, &NavigationCard::clicked, this, &NavigationSidebar::openPersonsRequested);
     connect(contextsSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openContextsRequested);
     connect(calendarSection, &CalendarNavigationSection::openRequested,

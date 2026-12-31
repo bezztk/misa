@@ -2,9 +2,9 @@ use crate::api::handlers::{
     artwork_handler, book_handler, calendar_entry_handler, comment_handler, context_handler,
     dance_handler, document_handler, domain_handler, entity_handler, fitness_exercise_handler,
     flashcard_handler, food_handler, goal_handler, idea_handler, journal_handler,
-    media_asset_handler, media_handler, metadata_handler, music_handler, person_handler,
-    recipe_handler, routine_handler, rss_handler, short_term_learning_handler, source_handler,
-    speech_handler, tag_handler, task_handler, text_entry_handler, workout_plan_handler,
+    media_asset_handler, media_handler, metadata_handler, music_handler, recipe_handler,
+    routine_handler, rss_handler, short_term_learning_handler, source_handler, speech_handler,
+    tag_handler, task_handler, text_entry_handler, workout_plan_handler,
 };
 use axum::{
     Router,
@@ -422,14 +422,6 @@ pub fn create_router(pool: PgPool) -> Router {
         .route(
             "/tag-groups/{id}/references",
             get(tag_handler::group_references),
-        )
-        .route(
-            "/persons",
-            get(person_handler::list).post(person_handler::create),
-        )
-        .route(
-            "/persons/{id}",
-            put(person_handler::update).delete(person_handler::delete),
         )
         .route(
             "/contexts",

@@ -11,5 +11,4 @@ pub struct ArtworkFields {
     pub medium: Option<String>,
     pub source_url: Option<String>,
     pub image_rights: Option<String>,
-    pub person_id: Option<i32>,
 }

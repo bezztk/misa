@@ -12,5 +12,4 @@ struct Artwork {
     QString medium;
     QString sourceUrl;
     QString imageRights;
-    int personId = 0;
 };

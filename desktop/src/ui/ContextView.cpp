@@ -15,7 +15,6 @@
 #include "IconAppearanceEditor.h"
 #include "IdeaEditDialog.h"
 #include "ListUi.h"
-#include "PersonLink.h"
 #include "RoutineDialog.h"
 #include "RoutineView.h"
 #include "SidebarNavigation.h"
@@ -65,7 +64,6 @@ constexpr int TASK_DETAILS_ROLE = Qt::UserRole + 6;
 constexpr int TASK_RELATION_COUNT_ROLE = Qt::UserRole + 7;
 constexpr int routineHeaderRole = Qt::UserRole + 8;
 constexpr int routineChildRole = Qt::UserRole + 9;
-constexpr int TASK_PERSON_NAMES_ROLE = Qt::UserRole + 10;
 constexpr int TASK_BREADCRUMB_ROLE = Qt::UserRole + 11;
 constexpr int TASK_DUE_AT_ROLE = Qt::UserRole + 12;
 constexpr int ideaRowRole = Qt::UserRole + 13;
@@ -78,12 +76,7 @@ constexpr int taskCardBottomPadding = 16;
 constexpr int routineTaskIndent = 28;
 constexpr int taskLineHeight = 22;
 constexpr int breadcrumbArrowSize = 8;
-constexpr int indicatorIconSize = 14;
-constexpr int indicatorIconGap = 4;
 constexpr int indicatorGap = 10;
-constexpr int personCardGap = 4;
-constexpr int personCardPadding = 6;
-constexpr int personCardHeight = 18;
 constexpr int reminderDueSeconds = 15 * 60;
 constexpr qint64 millisecondsPerMinute = 60'000;
 constexpr qint64 millisecondsPerHour = 60 * millisecondsPerMinute;
@@ -169,7 +162,6 @@ struct TaskCardLinks final : QWidget {
     QWidget *relationRows = nullptr;
     CalendarEntryLink *planning = nullptr;
     EntryLink *comments = nullptr;
-    std::vector<PersonLink *> people;
 };
 
 struct TaskCardLine {
@@ -226,42 +218,19 @@ struct TaskCardLine {
         const int planningWidth = chipWidth(TASK_PLANNING_TEXT_ROLE);
         const int indicatorsWidth = commentWidth + planningWidth
             + (commentWidth > 0 ? indicatorGap : 0) + (planningWidth > 0 ? indicatorGap : 0);
-        const int titleAndPeopleWidth = qMax(qMin(content.width(), titleMetrics.horizontalAdvance("…")),
+        int titleWidth = qMax(qMin(content.width(), titleMetrics.horizontalAdvance("…")),
             content.width() - indicatorsWidth);
-        const QStringList names = index.data(TASK_PERSON_NAMES_ROLE).toStringList();
-        const int nameInset = 2 * personCardPadding + indicatorIconSize + indicatorIconGap;
-        const int firstCardSpace = names.isEmpty() ? 0
-            : qMin(indicatorGap + nameInset + detailMetrics.horizontalAdvance(names.front()), titleAndPeopleWidth / 2);
         const auto phase = index.data(ideaPhaseRole).toString();
         const int phaseGap = Theme::metric("spaceSm");
-        int titleWidth = titleAndPeopleWidth - firstCardSpace;
         if (!phase.isEmpty()) {
             phaseChips.append(ChipStyle::phase(phase));
             titleWidth -= qMin(titleWidth / 2, ChipStyle::preferredWidth(phaseChips, detailMetrics) + phaseGap);
         }
         title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, titleWidth);
         titleRect = QRect(bodyLeft, lineTop, titleWidth, taskLineHeight);
-        int indicatorsLeft = bodyLeft + titleMetrics.horizontalAdvance(title);
+        const int indicatorsLeft = bodyLeft + titleMetrics.horizontalAdvance(title);
         if (!phaseChips.isEmpty()) {
             phaseRect = content.adjusted(indicatorsLeft - bodyLeft + (title.isEmpty() ? 0 : phaseGap), 1, 0, -1);
-        }
-        if (!names.isEmpty() && bodyWidth > nameInset) {
-            int x = indicatorsLeft + indicatorGap;
-            int personRight = bodyLeft + titleAndPeopleWidth;
-            for (const QString &name : names) {
-                const int width = qMin(bodyWidth, nameInset + detailMetrics.horizontalAdvance(name));
-                if (x + width > personRight) {
-                    ++extraPersonLines;
-                    x = bodyLeft;
-                    personRight = bounds.right() + 1;
-                }
-                const int y = lineTop + extraPersonLines * taskLineHeight + (taskLineHeight - personCardHeight) / 2;
-                people.emplace_back(x, y, width, personCardHeight);
-                if (extraPersonLines == 0) {
-                    indicatorsLeft = x + width;
-                }
-                x += width + personCardGap;
-            }
         }
         const int chipHeight = Theme::metric("ratingBadgeHeight");
         const int chipTop = lineTop + (taskLineHeight - chipHeight) / 2;
@@ -287,27 +256,19 @@ struct TaskCardLine {
     QRect phaseRect;
     QRect commentRect;
     QRect planningRect;
-    int extraPersonLines = 0;
-    std::vector<QRect> people;
 };
 
 class TaskCardDelegate final : public QStyledItemDelegate {
 public:
-    explicit TaskCardDelegate(QListWidget *list) : QStyledItemDelegate(list), list(*list) {}
+    using QStyledItemDelegate::QStyledItemDelegate;
 
-    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &index) const override {
         const int detailCount = static_cast<int>(index.data(TASK_DETAILS_ROLE).toStringList().size());
         const int ratingLines = index.data(TASK_RATINGS_ROLE).isValid() ? 1 : 0;
         const int relationCount = index.data(TASK_RELATION_COUNT_ROLE).toInt();
         const int breadcrumbLines = index.data(TASK_BREADCRUMB_ROLE).toBool() ? 1 : 0;
-        int personLines = 0;
-        if (!index.data(TASK_PERSON_NAMES_ROLE).toStringList().isEmpty()) {
-            auto sizingOption = option;
-            sizingOption.rect.setWidth(list.viewport()->width());
-            personLines = TaskCardLine(sizingOption, index).extraPersonLines;
-        }
         return {0, qMax(taskCardMinHeight, taskCardTopPadding + taskCardBottomPadding
-            + (1 + breadcrumbLines + personLines + ratingLines + detailCount + relationCount) * taskLineHeight)};
+            + (1 + breadcrumbLines + ratingLines + detailCount + relationCount) * taskLineHeight)};
     }
 
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option,
@@ -326,12 +287,6 @@ public:
         if (links->comments) {
             links->comments->setGeometry(line.commentRect.translated(-origin));
             links->comments->setVisible(line.commentRect.width() >= links->comments->minimumSizeHint().width());
-        }
-        for (size_t i = 0; i < links->people.size(); ++i) {
-            auto *link = links->people[i];
-            const auto rect = i < line.people.size() ? line.people[i] : QRect{};
-            link->setGeometry(rect.translated(-origin));
-            link->setVisible(rect.width() >= link->minimumSizeHint().width());
         }
         if (links->relationRows) {
             const int height = index.data(TASK_RELATION_COUNT_ROLE).toInt() * taskLineHeight;
@@ -395,7 +350,6 @@ public:
         painter->setFont(line.detailFont);
         painter->setPen(detailColor);
         QRect detailLine = line.bounds;
-        detailLine.translate(0, line.extraPersonLines * taskLineHeight);
         const auto ratings = index.data(TASK_RATINGS_ROLE).value<TaskRatingBadges>();
         if (!ratings.isEmpty()) {
             detailLine.translate(0, taskLineHeight);
@@ -426,9 +380,6 @@ public:
             .arg(tooltip.toHtmlEscaped().replace('\n', "<br>")), view->viewport(), option.rect);
         return true;
     }
-
-private:
-    const QListWidget &list;
 };
 
 QColor taskStatusColor(const QString &name) {
@@ -821,18 +772,9 @@ void ContextView::renderTasks() {
         }
         item->setData(TASK_DETAILS_ROLE, cardDetails);
         details.append(cardDetails);
-        QStringList personNames;
         QVBoxLayout *relationLayout = nullptr;
         int relationCount = 0;
         for (const EntityRelation &relation : task.relations) {
-            if (relation.targetKind == RelationTargetKind::Person) {
-                ensureLinks();
-                auto *link = new PersonLink(apiClient, relation.targetId, relation.targetName, links);
-                link->hide();
-                links->people.push_back(link);
-                personNames.append(relation.targetName);
-                continue;
-            }
             const auto *relatedTask = tasksById.value(relation.targetId);
             if (!relatedTask) {
                 continue;
@@ -853,10 +795,8 @@ void ContextView::renderTasks() {
             }
         }
         item->setData(TASK_RELATION_COUNT_ROLE, relationCount);
-        item->setData(TASK_PERSON_NAMES_ROLE, personNames);
-        details.append(personNames);
         item->setData(Qt::AccessibleDescriptionRole, details.join("  ·  "));
-        item->setToolTip((tooltip + ratingLabels + personNames).join('\n'));
+        item->setToolTip((tooltip + ratingLabels).join('\n'));
         taskList->addItem(item);
         if (links) {
             taskList->setItemWidget(item, links);

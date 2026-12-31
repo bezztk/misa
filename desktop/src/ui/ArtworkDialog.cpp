@@ -3,7 +3,6 @@
 #include "../api/ApiClient.h"
 #include "DialogUtils.h"
 
-#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileInfo>
@@ -69,26 +68,6 @@ bool showArtworkDialog(QWidget *parent, ApiClient &apiClient, const int id,
     const auto *medium = textField(*form, "Medium, Material und Technik", artwork.medium);
     const auto *source = textField(*form, "Quell-URL", artwork.sourceUrl);
     const auto *imageRights = textField(*form, "Bildrechte", artwork.imageRights);
-    auto *artist = new QComboBox(content);
-    artist->addItem("Keine Zuordnung", 0);
-    if (artwork.personId) {
-        artist->addItem("Zugeordnete Person", artwork.personId);
-        artist->setCurrentIndex(1);
-    }
-    artist->setEnabled(false);
-    form->addRow("Künstler", artist);
-    apiClient.getPersons(dialog, [artist, personId = artwork.personId](auto persons) {
-        if (!persons) {
-            artist->setToolTip("Personen konnten nicht geladen werden.");
-            artist->setEnabled(true);
-            return;
-        }
-        artist->clear();
-        artist->addItem("Keine Zuordnung", 0);
-        addPersonChoices(*artist, *persons);
-        artist->setCurrentIndex(qMax(0, artist->findData(personId)));
-        artist->setEnabled(true);
-    });
 
     auto *status = new QLabel(&dialog);
     status->setWordWrap(true);
@@ -121,8 +100,7 @@ bool showArtworkDialog(QWidget *parent, ApiClient &apiClient, const int id,
         apiClient.saveArtwork(id, Artwork{
             title->text().trimmed(), description->toPlainText().trimmed(), creationDate->text().trimmed(),
             location->text().trimmed(), collection->text().trimmed(), type->text().trimmed(),
-            medium->text().trimmed(), source->text().trimmed(), imageRights->text().trimmed(),
-            artist->currentData().toInt()
+            medium->text().trimmed(), source->text().trimmed(), imageRights->text().trimmed()
         }, localFile, dialog, [&](const bool saved) {
             dialog.saving = false;
             if (saved) {

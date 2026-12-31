@@ -14,7 +14,6 @@ class QTimer;
 class ChromeBar;
 class StartupView;
 class WorkspaceManager;
-class PersonView;
 class BooksView;
 class BookReader;
 class ContextView;
@@ -48,7 +47,6 @@ private:
     void finishStartupRequest(int step, bool loaded);
     void showToast(const QString &message);
     void positionToast();
-    PersonView *openPersons();
     ContextView *openContexts();
     CalendarView *openCalendar();
     void openJournal();

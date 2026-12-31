@@ -81,7 +81,6 @@ public:
     void setActiveView(const QString &key);
 
 signals:
-    void openPersonsRequested();
     void openContextsRequested();
     void openCalendarRequested();
     void openJournalRequested();

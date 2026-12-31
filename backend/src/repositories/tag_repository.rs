@@ -84,8 +84,6 @@ pub async fn list_references(
                     COALESCE(NULLIF(btrim(COALESCE(
                         node.name, task.name, card.front, event.name, idea.title,
                         NULLIF(media.title, ''), media.original_title, routine.name, goal.name,
-                        NULLIF(btrim(person.display_name), ''),
-                        NULLIF(btrim(concat_ws(' ', person.first_name, person.last_name)), ''),
                         track.title, to_char(journal.date, 'DD.MM.YYYY'), dance.name,
                         exercise.name, plan.name, NULLIF(asset.title, ''), artwork.title,
                         asset.filename, NULLIF(source.title, ''), source.url, source.file_path,
@@ -103,7 +101,6 @@ pub async fn list_references(
              LEFT JOIN media ON media.entity_id = entity.id
              LEFT JOIN routines routine ON routine.entity_id = entity.id
              LEFT JOIN goals goal ON goal.entity_id = entity.id
-             LEFT JOIN persons person ON person.entity_id = entity.id
              LEFT JOIN tracks track ON track.entity_id = entity.id
              LEFT JOIN journal_entries journal ON journal.id = entity.id
              LEFT JOIN dances dance ON dance.entity_id = entity.id

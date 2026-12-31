@@ -14,7 +14,6 @@
 class ApiClient;
 class CenteredCardGrid;
 class GalleryTileDelegate;
-class QComboBox;
 class QLabel;
 class QModelIndex;
 class QTimer;
@@ -55,7 +54,6 @@ private:
     void editMedia(const MediaAsset &asset);
     void editMediaTitle(const MediaAsset &asset);
     void editArtwork(const MediaAsset &asset);
-    void loadArtworkArtists();
     void renameIcon(const MediaAsset &asset);
     void openMedia(const QModelIndex &index);
     void openImage(const MediaAsset &asset);
@@ -64,7 +62,6 @@ private:
     QPixmap thumbnail(const MediaAsset &asset);
 
     ApiClient &apiClient;
-    QComboBox *artworkArtist;
     QTimer *searchDelay;
     CenteredCardGrid *grid;
     QLabel *notice;
