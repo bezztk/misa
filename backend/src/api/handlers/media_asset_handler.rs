@@ -70,11 +70,6 @@ pub struct Upload {
 }
 
 #[derive(Deserialize)]
-pub struct UploadFilename {
-    filename: String,
-}
-
-#[derive(Deserialize)]
 pub struct Favorite {
     is_favorite: bool,
 }
@@ -210,23 +205,6 @@ pub async fn upload(
     Ok((StatusCode::CREATED, Json(IdResponse { id })))
 }
 
-pub async fn upload_product_image(
-    State(pool): State<PgPool>,
-    Path(id): Path<i32>,
-    Query(query): Query<UploadFilename>,
-    body: Body,
-) -> ApiResult<StatusCode> {
-    store_upload(
-        pool,
-        query.filename,
-        body,
-        UploadTarget::Product(id),
-        ImportMetadata::default(),
-    )
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 async fn receive_file(mut body: Body, mut file: File) -> ApiResult<()> {
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(|_| ApiError::BadRequest)?;
@@ -263,7 +241,6 @@ async fn store_upload(
     let body = match target {
         UploadTarget::Gallery(_) | UploadTarget::Artwork(_) => body,
         UploadTarget::Icon => Body::new(Limited::new(body, 2 * 1024 * 1024)),
-        UploadTarget::Product(_) => Body::new(Limited::new(body, 64 * 1024 * 1024)),
     };
     let root = service::root()?;
     let staging = StagingDirectory::new(&root).map_err(ApiError::internal)?;

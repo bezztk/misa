@@ -7,13 +7,11 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::models::artwork::ArtworkFields;
 
 pub const ICONS_ALBUM: &str = "icons";
-pub const PRODUCTS_ALBUM: &str = "products";
 pub const FITNESS_EXERCISES_ALBUM: &str = "fitness_exercises";
 
 pub enum UploadTarget {
     Gallery(Option<i32>),
     Icon,
-    Product(i32),
     Artwork(ArtworkFields),
 }
 

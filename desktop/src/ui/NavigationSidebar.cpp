@@ -210,7 +210,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
 
     auto *contextsSection = new ContextsNavigationSection(apiClient, cardContainer);
     auto *calendarSection = new CalendarNavigationSection(cardContainer);
-    auto *shoppingSection = new NavigationCard("Einkauf", Icons::get(Icons::ShoppingCart), cardContainer);
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
 
@@ -242,7 +241,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     } mainSections[] = {
         {"contexts", contextsSection},
         {"calendar", calendarSection},
-        {"shopping", shoppingSection},
         {"rss", rssSection},
         {"persons", personsSection},
 
@@ -281,7 +279,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     setExpanded(false);
 
     connect(personsSection, &NavigationCard::clicked, this, &NavigationSidebar::openPersonsRequested);
-    connect(shoppingSection, &NavigationCard::clicked, this, &NavigationSidebar::openShoppingRequested);
     connect(contextsSection, &NavigationCard::clicked,
             this, &NavigationSidebar::openContextsRequested);
     connect(calendarSection, &CalendarNavigationSection::openRequested,

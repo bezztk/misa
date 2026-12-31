@@ -28,7 +28,6 @@
 #include "../models/Source.h"
 #include "../models/Tag.h"
 #include "../models/ShortTermLearning.h"
-#include "../models/Product.h"
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QNetworkAccessManager>
@@ -397,32 +396,6 @@ public:
     void getEntityComments(int entityId, QObject &context, std::function<void(std::vector<Comment>)> received);
     QNetworkReply *createComment(int entityId, const QString& content);
     QNetworkReply *updateComment(int id, const QString& content);
-
-    void getProducts(QObject &context, std::function<void(std::optional<std::vector<ProductSummary>>)> finished);
-    void getProduct(int id, QObject &context, std::function<void(std::optional<ProductDetails>)> finished);
-    void getProductCategories(QObject &context,
-                              std::function<void(std::optional<std::vector<ProductCategory>>)> finished);
-    void saveProductCategory(int id, int parentId, const QString &name, QObject &context,
-                             std::function<void(bool)> finished);
-    void deleteProductCategory(int id, QObject &context, std::function<void(int)> finished);
-    void saveProduct(const Product &product, QObject &context, std::function<void(int)> finished);
-    void saveProductSources(int id, const std::vector<ProductSource> &sourceChanges,
-                            const std::vector<int> &removedSources, QObject &context, std::function<void(int)> finished);
-    void deleteProduct(int id, QObject &context, std::function<void(int)> finished);
-    void setProductImage(int id, const QString &localFile, QObject &context, LoadFinished finished);
-    void getShoppingList(QObject &context, std::function<void(std::optional<std::vector<ShoppingListItem>>)> finished);
-    void addShoppingListItem(int id, ShoppingListSource source, QObject &context, std::function<void(int)> finished);
-    void setShoppingListQuantity(int itemId, int quantity, const QString &unit, QObject &context, LoadFinished finished);
-    void getPurchaseDecisions(QObject &context,
-                              std::function<void(std::optional<std::vector<PurchaseDecision>>)> finished);
-    void savePurchaseDecision(const PurchaseDecision &decision, QObject &context, std::function<void(int)> finished);
-    void deletePurchaseDecision(int id, QObject &context, std::function<void(bool)> finished);
-    void changePurchaseDecisionProduct(int decisionId, int productId, bool add, QObject &context,
-                                      std::function<void(bool)> finished);
-    void setPurchaseDecisionProductNote(int decisionId, int productId, const QString &note, QObject &context,
-                                       std::function<void(bool)> finished);
-    void finishShoppingListItem(int itemId, ShoppingListStatus status, QObject &context,
-                                std::function<void(int)> finished);
     void deleteComment(int id);
 
 private:
@@ -464,10 +437,6 @@ private:
     void requestDueFlashcards(bool includeFlashcards, LoadFinished finished = {});
     bool requestSucceeded(const QNetworkReply *reply) const;
     bool readJson(QNetworkReply *reply, const QString& operation, QJsonDocument& document);
-    void getShoppingData(const QString &path, QObject &context,
-                         std::function<void(int, QJsonDocument)> finished);
-    void sendShoppingChange(const QString &path, const QByteArray &method, const QJsonObject &body,
-                            QObject &context, std::function<void(int, QJsonDocument)> finished);
     void sendChange(const QString &path, const QByteArray &method,
                     const QJsonObject &body, void (ApiClient::*changed)(),
                     std::function<void(bool)> finished = {});

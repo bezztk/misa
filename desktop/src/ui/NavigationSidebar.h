@@ -82,7 +82,6 @@ public:
 
 signals:
     void openPersonsRequested();
-    void openShoppingRequested();
     void openContextsRequested();
     void openCalendarRequested();
     void openJournalRequested();

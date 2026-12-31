@@ -47,7 +47,6 @@ add_executable(desktop
         src/api/ApiClientMusic.cpp
         src/api/ApiClientPersons.cpp
         src/api/ApiClientRss.cpp
-        src/api/ApiClientShopping.cpp
         src/api/ApiClientShortTermLearning.cpp
         src/api/ApiClientSources.cpp
         src/api/ApiClientTags.cpp
@@ -165,15 +164,6 @@ add_executable(desktop
         src/ui/LanguageView.cpp
         src/ui/LanguageView.h
         src/ui/RssView.cpp
-        src/ui/ShoppingView.cpp
-        src/ui/ShoppingView.h
-        src/ui/ProductCategoryPaths.cpp
-        src/ui/ProductCategoryPaths.h
-        src/ui/ProductEditDialog.cpp
-        src/ui/ProductEditDialog.h
-        src/ui/ProductSourcesDialog.cpp
-        src/ui/ProductSourcesDialog.h
-        src/models/Product.h
         src/ui/RssView.h
         src/ui/SourceView.cpp
         src/ui/SourceView.h
@@ -373,7 +363,6 @@ qt_add_resources(desktop "icons"
         assets/icons/features/arrows-up-pursuit.png
         assets/icons/features/arm.png
         assets/icons/features/book.png
-        assets/icons/features/box-product.png
         assets/icons/features/bookmark.png
         assets/icons/features/bookmark-selected.png
         assets/icons/features/brain.png
@@ -420,8 +409,6 @@ qt_add_resources(desktop "icons"
         assets/icons/features/save.png
         assets/icons/features/search.png
         assets/icons/features/setting.png
-        assets/icons/features/shopping-cart.png
-        assets/icons/features/shopping-list.png
         assets/icons/features/shuffle.png
         assets/icons/features/star.png
         assets/icons/features/sprout.png

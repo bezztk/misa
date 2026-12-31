@@ -36,7 +36,6 @@ pub enum EntityType {
     Person = 13,
     Track = 14,
     JournalEntry = 15,
-    Product = 17,
     Dance = 18,
     FitnessExercise = 19,
     WorkoutPlan = 20,

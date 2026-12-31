@@ -3,9 +3,8 @@ use crate::api::handlers::{
     dance_handler, document_handler, domain_handler, entity_handler, fitness_exercise_handler,
     flashcard_handler, food_handler, goal_handler, idea_handler, journal_handler, language_handler,
     media_asset_handler, media_handler, metadata_handler, music_handler, person_handler,
-    product_handler, purchase_decision_handler, recipe_handler, routine_handler, rss_handler,
-    short_term_learning_handler, source_handler, speech_handler, tag_handler, task_handler,
-    text_entry_handler, workout_plan_handler,
+    recipe_handler, routine_handler, rss_handler, short_term_learning_handler, source_handler,
+    speech_handler, tag_handler, task_handler, text_entry_handler, workout_plan_handler,
 };
 use axum::{
     Router,
@@ -183,61 +182,6 @@ pub fn create_router(pool: PgPool) -> Router {
         .route(
             "/sources/{id}",
             patch(source_handler::update_source).delete(source_handler::delete_source),
-        )
-        .route(
-            "/product-categories",
-            get(product_handler::list_categories).post(product_handler::create_category),
-        )
-        .route(
-            "/product-categories/{id}",
-            put(product_handler::update_category).delete(product_handler::delete_category),
-        )
-        .route(
-            "/products",
-            get(product_handler::list_products).post(product_handler::create_product),
-        )
-        .route(
-            "/products/{id}",
-            get(product_handler::get_product)
-                .put(product_handler::update_product)
-                .delete(product_handler::delete_product),
-        )
-        .route(
-            "/products/{id}/sources",
-            patch(product_handler::update_product_sources),
-        )
-        .route(
-            "/products/{id}/image",
-            put(media_asset_handler::upload_product_image)
-                .delete(product_handler::delete_product_image),
-        )
-        .route(
-            "/shopping-list",
-            get(product_handler::list_shopping_items).post(product_handler::add_shopping_item),
-        )
-        .route(
-            "/shopping-list/{id}",
-            patch(product_handler::finish_shopping_item),
-        )
-        .route(
-            "/shopping-list/{id}/quantity",
-            put(product_handler::set_shopping_quantity),
-        )
-        .route(
-            "/purchase-decisions",
-            get(purchase_decision_handler::list).post(purchase_decision_handler::create),
-        )
-        .route(
-            "/purchase-decisions/{id}",
-            put(purchase_decision_handler::update)
-                .patch(purchase_decision_handler::finish)
-                .delete(purchase_decision_handler::delete),
-        )
-        .route(
-            "/purchase-decisions/{id}/products/{product_id}",
-            put(purchase_decision_handler::add_product)
-                .patch(purchase_decision_handler::set_product_note)
-                .delete(purchase_decision_handler::remove_product),
         )
         .route("/media", get(media_handler::get_all))
         .route("/media/import", post(media_handler::import_media))

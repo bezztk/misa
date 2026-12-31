@@ -70,7 +70,6 @@ extern const char rssSeparator[];
 extern const char selfImage[];
 extern const char searchField[];
 extern const char sectionTabs[];
-extern const char shoppingCatalog[];
 extern const char splitter[];
 extern const char startLearning[];
 extern const char tabCloseButton[];

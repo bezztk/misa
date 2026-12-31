@@ -10,11 +10,9 @@ use tokio::fs;
 
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::artwork::ArtworkFields;
-use crate::models::media_asset::{
-    ICONS_ALBUM, IconAppearance, NewMediaAsset, PRODUCTS_ALBUM, UploadTarget,
-};
+use crate::models::media_asset::{ICONS_ALBUM, IconAppearance, NewMediaAsset, UploadTarget};
+use crate::repositories::artwork_repository;
 use crate::repositories::media_asset_repository as repository;
-use crate::repositories::{artwork_repository, product_repository};
 use crate::services::file_storage::{self, StagingDirectory};
 use crate::services::image_service;
 
@@ -422,21 +420,10 @@ pub async fn publish(
             }
             UploadTarget::Artwork(_) => None,
             UploadTarget::Icon => Some(repository::system_album_id(&mut *tx, ICONS_ALBUM).await?),
-            UploadTarget::Product(_) => {
-                Some(repository::system_album_id(&mut *tx, PRODUCTS_ALBUM).await?)
-            }
         };
         let (id, storage_key) = repository::insert(&mut *tx, &asset, album_id).await?;
-        match target {
-            UploadTarget::Product(product_id) => {
-                if !product_repository::set_image(&mut *tx, product_id, Some(id)).await? {
-                    return Err(ApiError::NotFound);
-                }
-            }
-            UploadTarget::Artwork(fields) => {
-                artwork_repository::save(&mut *tx, id, &fields, true).await?;
-            }
-            _ => {}
+        if let UploadTarget::Artwork(fields) = target {
+            artwork_repository::save(&mut *tx, id, &fields, true).await?;
         }
         let destination = root.join(storage_name(
             storage_key,

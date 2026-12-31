@@ -86,7 +86,7 @@ pub async fn list_references(
                         NULLIF(media.title, ''), media.original_title, routine.name, goal.name,
                         NULLIF(btrim(person.display_name), ''),
                         NULLIF(btrim(concat_ws(' ', person.first_name, person.last_name)), ''),
-                        track.title, to_char(journal.date, 'DD.MM.YYYY'), product.name, dance.name,
+                        track.title, to_char(journal.date, 'DD.MM.YYYY'), dance.name,
                         exercise.name, plan.name, NULLIF(asset.title, ''), artwork.title,
                         asset.filename, NULLIF(source.title, ''), source.url, source.file_path,
                         NULLIF(entry.title, ''), left(entry.content, 120), book.title
@@ -106,7 +106,6 @@ pub async fn list_references(
              LEFT JOIN persons person ON person.entity_id = entity.id
              LEFT JOIN tracks track ON track.entity_id = entity.id
              LEFT JOIN journal_entries journal ON journal.id = entity.id
-             LEFT JOIN products product ON product.id = entity.id
              LEFT JOIN dances dance ON dance.entity_id = entity.id
              LEFT JOIN fitness_exercises exercise ON exercise.entity_id = entity.id
              LEFT JOIN workout_plans plan ON plan.entity_id = entity.id

@@ -17,7 +17,6 @@
 #include "NavigationSidebar.h"
 #include "RssView.h"
 #include "SettingsView.h"
-#include "ShoppingView.h"
 #include "ShortTermLearningView.h"
 #include "SoundFeedback.h"
 #include "SourceView.h"
@@ -217,7 +216,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(workspaceManager, &WorkspaceManager::activeViewChanged,
             navigation, &NavigationSidebar::setActiveView);
     connect(navigation, &NavigationSidebar::openPersonsRequested, this, &MainWindow::openPersons);
-    connect(navigation, &NavigationSidebar::openShoppingRequested, this, &MainWindow::openShopping);
     connect(navigation, &NavigationSidebar::openContextsRequested,
             this, &MainWindow::openContexts);
     connect(navigation, &NavigationSidebar::openCalendarRequested,
@@ -471,16 +469,6 @@ void MainWindow::finishStartupRequest(const int step, const bool loaded) {
 PersonView *MainWindow::openPersons() {
     return static_cast<PersonView *>(workspaceManager->openView(
         "persons", "Personen", Icons::get(Icons::Persons), [this] { return new PersonView(apiClient); }
-    ));
-}
-
-ShoppingView *MainWindow::openShopping() {
-    return static_cast<ShoppingView *>(workspaceManager->openView(
-        "shopping", "Einkauf", Icons::get(Icons::ShoppingCart), [this] {
-            auto *view = new ShoppingView(apiClient);
-            connect(view, &ShoppingView::toastRequested, this, &MainWindow::showToast);
-            return view;
-        }
     ));
 }
 

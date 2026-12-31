@@ -16,7 +16,6 @@ VALUES (1, 'domain_node'),
        (13, 'person'),
        (14, 'track'),
        (15, 'journal_entry'),
-       (17, 'product'),
        (18, 'dance'),
        (19, 'fitness_exercise'),
        (20, 'workout_plan'),
@@ -233,8 +232,6 @@ VALUES (1, 1, 1, 'name'),
        (51, 11, 9, 'flexible_period'),
        (52, 11, 10, 'occurrences_per_period'),
        (53, 11, 11, 'expiration_policy'),
-       (64, 17, 2, 'rating'),
-       (65, 17, 3, 'rating_reason'),
        (66, 13, 17, 'birth_date_text'),
        (67, 13, 18, 'death_date_text'),
        (68, 13, 19, 'deathplace'),
@@ -830,7 +827,7 @@ CREATE TABLE media_albums
 );
 
 INSERT INTO media_albums (name, is_system, system_key)
-VALUES ('Icons', TRUE, 'icons'), ('Produktbilder', TRUE, 'products'),
+VALUES ('Icons', TRUE, 'icons'),
        ('Fitnessübungen', TRUE, 'fitness_exercises');
 
 CREATE TABLE media_assets
@@ -880,78 +877,6 @@ ALTER TABLE tags ADD CONSTRAINT tags_icon_id_fkey
 CREATE INDEX idx_tags_icon_id ON tags (icon_id) WHERE icon_id IS NOT NULL;
 --endregion Media assets
 
---region Produktverwaltung
-CREATE TABLE product_categories
-(
-    id        INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    parent_id INT REFERENCES product_categories (id) ON DELETE RESTRICT,
-    name      text NOT NULL,
-    CONSTRAINT product_categories_parent_not_self CHECK (parent_id <> id)
-);
-CREATE INDEX idx_product_categories_parent_id ON product_categories (parent_id) WHERE parent_id IS NOT NULL;
-
-CREATE TABLE products
-(
-    id            INT PRIMARY KEY REFERENCES entities (id) ON DELETE CASCADE,
-    category_id   INT REFERENCES product_categories (id) ON DELETE RESTRICT,
-    name          text NOT NULL,
-    image_id      INT REFERENCES media_assets (entity_id) ON DELETE SET NULL,
-    rating        INT CHECK (rating BETWEEN 1 AND 5),
-    rating_reason text
-);
-CREATE INDEX idx_products_category_id ON products (category_id) WHERE category_id IS NOT NULL;
-CREATE INDEX idx_products_image_id ON products (image_id) WHERE image_id IS NOT NULL;
-
-CREATE TABLE product_sources
-(
-    id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    product_id INT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
-    name       text,
-    url        text,
-    price      numeric,
-    CHECK (NULLIF(btrim(name), '') IS NOT NULL OR NULLIF(btrim(url), '') IS NOT NULL)
-);
-CREATE INDEX idx_product_sources_product_id ON product_sources (product_id);
-
-CREATE TABLE shopping_list_items
-(
-    id            INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    product_id    INT REFERENCES products (id) ON DELETE RESTRICT,
-    bls_food_id   INT,
-    status        INT NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2)),
-    quantity      INT,
-    quantity_unit text,
-    CONSTRAINT shopping_list_items_reference_check CHECK (num_nonnulls(product_id, bls_food_id) = 1),
-    CONSTRAINT shopping_list_items_quantity_check CHECK (
-        (quantity IS NULL AND quantity_unit IS NULL)
-        OR (quantity IS NOT NULL AND quantity > 0 AND quantity_unit IS NOT NULL
-            AND quantity_unit IN ('piece', 'g', 'ml'))
-    )
-);
-CREATE INDEX idx_shopping_list_items_product_id ON shopping_list_items (product_id);
-CREATE INDEX idx_shopping_list_items_active ON shopping_list_items (id DESC) WHERE status = 0;
-CREATE UNIQUE INDEX idx_shopping_list_items_active_product ON shopping_list_items (product_id) WHERE status = 0;
-CREATE UNIQUE INDEX idx_shopping_list_items_active_bls_food ON shopping_list_items (bls_food_id) WHERE status = 0;
-
-CREATE TABLE purchase_decisions
-(
-    id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name        text NOT NULL,
-    description text,
-    budget      numeric(12, 2) CONSTRAINT purchase_decisions_budget_check CHECK (budget >= 0),
-    status      INT NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2))
-);
-
-CREATE TABLE purchase_decision_products
-(
-    purchase_decision_id INT NOT NULL REFERENCES purchase_decisions (id) ON DELETE CASCADE,
-    product_id           INT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
-    note                 text,
-    PRIMARY KEY (purchase_decision_id, product_id)
-);
-CREATE INDEX idx_purchase_decision_products_product_id ON purchase_decision_products (product_id);
---endregion Produktverwaltung
-
 --region Bundeslebensmittelschlüssel 4.0 (Max Rubner-Institut, 2025)
 CREATE TABLE bls_foods
 (
@@ -961,10 +886,6 @@ CREATE TABLE bls_foods
     name_en  text NOT NULL,
     note     text
 );
-
-ALTER TABLE shopping_list_items
-    ADD CONSTRAINT shopping_list_items_bls_food_id_fkey
-        FOREIGN KEY (bls_food_id) REFERENCES bls_foods (id) ON DELETE RESTRICT;
 
 CREATE TABLE bls_nutrients
 (

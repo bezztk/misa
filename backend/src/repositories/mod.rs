@@ -22,8 +22,6 @@ pub mod metadata_repository;
 pub mod music_repository;
 pub mod person_repository;
 pub mod playback_repository;
-pub mod product_repository;
-pub mod purchase_decision_repository;
 pub mod recipe_repository;
 pub mod routine_repository;
 pub mod rss_repository;

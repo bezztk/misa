@@ -46,7 +46,7 @@ QString entityTypeLabel(const QString &type) {
         {"domain_node", "Aufschriebe"}, {"systemtask", "Aufgaben"}, {"flashcard", "Karteikarten"},
         {"calendar_entry", "Kalendereinträge"}, {"ideas", "Ideen"}, {"media", "Medien"},
         {"routine", "Routinen"}, {"goal", "Ziele"}, {"person", "Personen"}, {"track", "Musik"},
-        {"journal_entry", "Tagebucheinträge"}, {"product", "Produkte"}, {"dance", "Tanz"},
+        {"journal_entry", "Tagebucheinträge"}, {"dance", "Tanz"},
         {"fitness_exercise", "Fitnessübungen"}, {"workout_plan", "Trainingspläne"},
         {"media_asset", "Galerie-Medien"}, {"source", "Quellen"}, {"text_entry", "Texteinträge"},
         {"book", "Bücher"}

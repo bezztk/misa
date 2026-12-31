@@ -40,7 +40,6 @@ namespace Icons {
 
     inline constexpr Resource Pursuit{.path = ":/assets/icons/features/arrows-up-pursuit.png"};
     inline constexpr Resource Book{.path = ":/assets/icons/features/book.png"};
-    inline constexpr Resource BoxProduct{.path = ":/assets/icons/features/box-product.png"};
     inline constexpr Resource Bookmark{.path = ":/assets/icons/features/bookmark.png"};
     inline constexpr Resource BookmarkSelected{
         .path = ":/assets/icons/features/bookmark-selected.png",
@@ -94,8 +93,6 @@ namespace Icons {
     inline constexpr Resource Save{.path = ":/assets/icons/features/save.png"};
     inline constexpr Resource Search{.path = ":/assets/icons/features/search.png"};
     inline constexpr Resource Settings{.path = ":/assets/icons/features/setting.png"};
-    inline constexpr Resource ShoppingCart{.path = ":/assets/icons/features/shopping-cart.png"};
-    inline constexpr Resource ShoppingList{.path = ":/assets/icons/features/shopping-list.png"};
     inline constexpr Resource Shuffle{.path = ":/assets/icons/features/shuffle.png"};
     inline constexpr Resource Star{.path = ":/assets/icons/features/star.png"};
     inline constexpr Resource Sprout{.path = ":/assets/icons/features/sprout.png"};
