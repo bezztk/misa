@@ -1614,42 +1614,6 @@ CREATE TABLE journal_entries
 
 CREATE INDEX journal_entries_date_idx ON journal_entries (date);
 
-CREATE TABLE usage_goals
-(
-    id   INT PRIMARY KEY,
-    name text NOT NULL UNIQUE
-);
-
-INSERT INTO usage_goals (id, name)
-VALUES (1, 'Neutral'),
-       (2, 'Häufiger verwenden'),
-       (3, 'Seltener verwenden'),
-       (4, 'Vermeiden');
-
-CREATE TABLE language_contexts
-(
-    id   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name text NOT NULL
-);
-
-CREATE TABLE meanings
-(
-    id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    context_id INT NOT NULL REFERENCES language_contexts (id) ON DELETE RESTRICT,
-    title      text NOT NULL
-);
-CREATE INDEX idx_meanings_context_id ON meanings (context_id);
-
-CREATE TABLE expressions
-(
-    id              INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    meaning_id      INT REFERENCES meanings (id) ON DELETE SET NULL,
-    content         text NOT NULL CONSTRAINT expressions_content_check CHECK (btrim(content) <> ''),
-    english_variant text CONSTRAINT expressions_english_variant_check CHECK (btrim(english_variant) <> ''),
-    usage_goal_id   INT NOT NULL DEFAULT 1 REFERENCES usage_goals (id)
-);
-CREATE INDEX idx_expressions_meaning_id ON expressions (meaning_id);
-
 -- Wissensbereiche und ihre Systemknoten
 WITH domain_seed (position, name, node_names) AS (VALUES (1, 'Mathematik', ARRAY[
     'Mengenlehre und Grundlagen der Mathematik',

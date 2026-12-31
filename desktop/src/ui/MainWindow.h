@@ -20,7 +20,6 @@ class BookReader;
 class ContextView;
 class CalendarView;
 class DomainView;
-class LanguageView;
 class LearningArea;
 class TextCollectionView;
 class MediaView;
@@ -53,7 +52,6 @@ private:
     ContextView *openContexts();
     CalendarView *openCalendar();
     void openJournal();
-    LanguageView *openLanguages();
     LearningArea *openLearning();
     RssView *openRss();
     SourceView *openSources();

@@ -85,7 +85,6 @@ signals:
     void openContextsRequested();
     void openCalendarRequested();
     void openJournalRequested();
-    void openLanguagesRequested();
     void openLearningRequested();
     void openRssRequested();
     void openSourcesRequested();

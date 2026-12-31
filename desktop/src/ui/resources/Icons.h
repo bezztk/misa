@@ -69,7 +69,6 @@ namespace Icons {
     inline constexpr Resource Hashtag{.path = ":/assets/icons/features/hashtag.png"};
     inline constexpr Resource Inbox{.path = ":/assets/icons/features/inbox-download.png"};
     inline constexpr Resource Journal{.path = ":/assets/icons/features/journal.png"};
-    inline constexpr Resource Language{.path = ":/assets/icons/features/language.png"};
     inline constexpr Resource Layers{.path = ":/assets/icons/features/layers.png"};
     inline constexpr Resource Media{.path = ":/assets/icons/features/film.png"};
     inline constexpr Resource Music{.path = ":/assets/icons/features/sound.png"};

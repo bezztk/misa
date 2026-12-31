@@ -12,7 +12,6 @@
 #include "../models/Comment.h"
 #include "../models/Idea.h"
 #include "../models/Journal.h"
-#include "../models/Language.h"
 #include "../models/Dance.h"
 #include "../models/Fitness.h"
 #include "../models/Food.h"
@@ -153,7 +152,6 @@ signals:
     void textEntriesReceived(const std::vector<TextEntry> &entries);
     void textEntriesChanged();
     void journalEntriesChanged();
-    void expressionsChanged();
     void journalPromptAppearanceChanged();
     void booksChanged();
     void bookMetadataChanged(int id, const QString &title, const QString &author);
@@ -276,7 +274,6 @@ public:
                             std::function<void(bool)> finished);
     void deleteJournalVariant(int id, const QString &language);
 
-    void getLanguageData(QObject &context, std::function<void(std::optional<LanguageData>)> received);
     void getDanceGenres(QObject &context, std::function<void(std::optional<std::vector<DanceGenre>>)> received);
     void getDanceMasteryLevels(QObject &context, std::function<void(std::optional<std::vector<DanceMasteryLevel>>)> received);
     void getDanceCards(int genreId, QObject &context, std::function<void(std::optional<std::vector<DanceCard>>)> received);
@@ -308,14 +305,6 @@ public:
     void getFitnessExercise(int entityId, QObject &context,
                             std::function<void(std::optional<FitnessExerciseDetails>)> received);
     void getMediaAssetBytes(int assetId, QObject &context, std::function<void(QByteArray)> received);
-    void saveLanguageContext(int id, const QString &name);
-    void deleteLanguageContext(int id);
-    void saveMeaning(int id, int contextId, const QString &title);
-    void deleteMeaning(int id);
-    void saveExpression(const Expression &expression, const QString &newMeaningTitle, int newMeaningContextId,
-                        std::function<void(bool)> finished);
-    void updateExpressionMeaning(int id, int meaningId);
-    void deleteExpression(int id);
     void getBooks(QObject &context, std::function<void(QList<Book>)> received);
     void getBook(int id, QObject &context,
                  std::function<void(std::optional<Book>)> received);
@@ -419,9 +408,6 @@ private:
     static constexpr auto PATH_TEXT_ENTRIES = "/text-entries";
     static constexpr auto PATH_JOURNAL = "/journal";
     static constexpr auto PATH_JOURNAL_ENTRIES = "/journal/entries";
-    static constexpr auto PATH_LANGUAGE_CONTEXTS = "/language-contexts";
-    static constexpr auto PATH_MEANINGS = "/meanings";
-    static constexpr auto PATH_EXPRESSIONS = "/expressions";
     static constexpr auto PATH_BOOKS = "/books";
 
     static QUrl buildUrl(const QString& path);

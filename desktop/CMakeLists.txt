@@ -41,7 +41,6 @@ add_executable(desktop
         src/api/ApiClientMediaAssets.cpp
         src/api/ApiClientIdeas.cpp
         src/api/ApiClientJournal.cpp
-        src/api/ApiClientLanguages.cpp
         src/api/ApiClientTextEntries.cpp
         src/api/ApiClientMedia.cpp
         src/api/ApiClientMusic.cpp
@@ -161,8 +160,6 @@ add_executable(desktop
         src/ui/SettingsView.h
         src/ui/JournalView.cpp
         src/ui/JournalView.h
-        src/ui/LanguageView.cpp
-        src/ui/LanguageView.h
         src/ui/RssView.cpp
         src/ui/RssView.h
         src/ui/SourceView.cpp
@@ -227,7 +224,6 @@ add_executable(desktop
         src/models/Goal.h
         src/models/Idea.h
         src/models/Journal.h
-        src/models/Language.h
         src/models/Dance.h
         src/models/Fitness.h
         src/models/Food.h
@@ -382,7 +378,6 @@ qt_add_resources(desktop "icons"
         assets/icons/features/hashtag.png
         assets/icons/features/inbox-download.png
         assets/icons/features/journal.png
-        assets/icons/features/language.png
         assets/icons/features/layers.png
         assets/icons/features/multiple-users-silhouette.png
         assets/icons/features/music-genre-electronic-waveform-path.png

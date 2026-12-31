@@ -23,7 +23,6 @@
 #include "StartupView.h"
 #include "TextCollectionView.h"
 #include "JournalView.h"
-#include "LanguageView.h"
 #include "GalleryView.h"
 #include "DanceView.h"
 #include "FitnessView.h"
@@ -221,7 +220,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), apiClient(this), 
     connect(navigation, &NavigationSidebar::openCalendarRequested,
             this, &MainWindow::openCalendar);
     connect(navigation, &NavigationSidebar::openJournalRequested, this, &MainWindow::openJournal);
-    connect(navigation, &NavigationSidebar::openLanguagesRequested, this, &MainWindow::openLanguages);
     connect(navigation, &NavigationSidebar::openLearningRequested,
             this, &MainWindow::openLearning);
     connect(navigation, &NavigationSidebar::openRssRequested,
@@ -507,12 +505,6 @@ void MainWindow::openJournal() {
     workspaceManager->openView(
         "journal", "Tagebuch", Icons::get(Icons::Journal), [this] { return new JournalView(apiClient); }
     );
-}
-
-LanguageView *MainWindow::openLanguages() {
-    return static_cast<LanguageView *>(workspaceManager->openView(
-        "languages", "Sprachen", Icons::get(Icons::Language), [this] { return new LanguageView(apiClient); }
-    ));
 }
 
 LearningArea *MainWindow::openLearning() {

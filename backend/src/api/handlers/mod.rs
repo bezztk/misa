@@ -13,7 +13,6 @@ pub mod food_handler;
 pub mod goal_handler;
 pub mod idea_handler;
 pub mod journal_handler;
-pub mod language_handler;
 pub mod media_asset_handler;
 pub mod media_handler;
 pub mod metadata_handler;

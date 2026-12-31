@@ -1,7 +1,7 @@
 use crate::api::handlers::{
     artwork_handler, book_handler, calendar_entry_handler, comment_handler, context_handler,
     dance_handler, document_handler, domain_handler, entity_handler, fitness_exercise_handler,
-    flashcard_handler, food_handler, goal_handler, idea_handler, journal_handler, language_handler,
+    flashcard_handler, food_handler, goal_handler, idea_handler, journal_handler,
     media_asset_handler, media_handler, metadata_handler, music_handler, person_handler,
     recipe_handler, routine_handler, rss_handler, short_term_learning_handler, source_handler,
     speech_handler, tag_handler, task_handler, text_entry_handler, workout_plan_handler,
@@ -130,34 +130,6 @@ pub fn create_router(pool: PgPool) -> Router {
             "/journal/entries/{id}/variants/{language}",
             put(journal_handler::update_entry_variant)
                 .delete(journal_handler::delete_entry_variant),
-        )
-        .route(
-            "/expressions",
-            get(language_handler::get_expressions).post(language_handler::create_expression),
-        )
-        .route("/language-contexts", post(language_handler::create_context))
-        .route(
-            "/language-contexts/{id}",
-            put(language_handler::update_context).delete(language_handler::delete_context),
-        )
-        .route("/meanings", post(language_handler::create_meaning))
-        .route(
-            "/meanings/{id}",
-            put(language_handler::update_meaning).delete(language_handler::delete_meaning),
-        )
-        .route(
-            "/expressions/{id}",
-            get(language_handler::get_expression)
-                .put(language_handler::update_expression)
-                .delete(language_handler::delete_expression),
-        )
-        .route(
-            "/expressions/{id}/meaning",
-            put(language_handler::update_expression_assignment),
-        )
-        .route(
-            "/expressions/{id}/related",
-            get(language_handler::get_related_expressions),
         )
         .route(
             "/journal/relation-targets",

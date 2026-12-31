@@ -213,7 +213,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *rssSection = new RssNavigationSection(apiClient, cardContainer);
     auto *personsSection = new NavigationCard("Personen", Icons::get(Icons::Persons), cardContainer);
 
-    auto *languagesSection = new NavigationCard("Sprachen", Icons::get(Icons::Language), cardContainer);
     auto *journalSection = new NavigationCard("Tagebuch", Icons::get(Icons::Journal), cardContainer);
     auto *booksSection = new NavigationCard("Bücher", Icons::get(Icons::Book), cardContainer);
     auto *textCollectionSection = new NavigationCard(
@@ -244,8 +243,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
         {"rss", rssSection},
         {"persons", personsSection},
 
-        {"languages", languagesSection, true},
-        {"journal", journalSection},
+        {"journal", journalSection, true},
         {"books", booksSection},
         {"text-entries", textCollectionSection},
 
@@ -284,7 +282,6 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     connect(calendarSection, &CalendarNavigationSection::openRequested,
             this, &NavigationSidebar::openCalendarRequested);
     connect(journalSection, &NavigationCard::clicked, this, &NavigationSidebar::openJournalRequested);
-    connect(languagesSection, &NavigationCard::clicked, this, &NavigationSidebar::openLanguagesRequested);
     connect(learningSection, &LearningNavigationSection::openRequested,
             this, &NavigationSidebar::openLearningRequested);
     connect(rssSection, &RssNavigationSection::openRequested,
