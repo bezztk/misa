@@ -99,6 +99,7 @@ void ApiClient::requestTasks(
 
             task.id = object["id"].toInt();
             task.name = object["name"].toString();
+            task.tags = ApiJson::toAssignedTags(object["tags"]);
             const QJsonArray contextIds = object["context_ids"].toArray();
             for (const QJsonValue &contextId : contextIds) {
                 task.contextIds.push_back(contextId.toInt());

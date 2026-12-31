@@ -97,19 +97,23 @@ pub async fn counts(pool: &PgPool) -> Result<MediaAssetCounts, sqlx::Error> {
 
 pub async fn list(
     pool: &PgPool,
-    filter: AssetFilter,
+    filter: &AssetFilter,
     before: Option<i32>,
     title: Option<&str>,
+    tag_clauses: &[Vec<i32>],
 ) -> Result<(Vec<MediaAsset>, Option<i32>), sqlx::Error> {
     let mut query = QueryBuilder::<Postgres>::new(SELECT_ASSET);
     query.push(ASSET_FROM).push(" WHERE ");
     let icons = matches!(filter, AssetFilter::Icons);
-    push_asset_filter(&mut query, &filter);
-    if let Some(title) = title {
+    push_asset_scope(&mut query, filter, title);
+    for alternatives in tag_clauses {
         query
-            .push(" AND strpos(lower(COALESCE(media_assets.title, artworks.title, media_assets.filename)), lower(")
-            .push_bind(title)
-            .push(")) > 0");
+            .push(
+                " AND EXISTS (SELECT 1 FROM entity_tags assignment
+                   WHERE assignment.entity_id = media_assets.entity_id AND assignment.tag_id = ANY(",
+            )
+            .push_bind(alternatives.as_slice())
+            .push("))");
     }
     if let Some(id) = before {
         query.push(" AND media_assets.entity_id < ").push_bind(id);
@@ -125,6 +129,32 @@ pub async fn list(
         None
     };
     Ok((assets, next))
+}
+
+pub async fn tag_entries(
+    pool: &PgPool,
+    filter: &AssetFilter,
+    title: Option<&str>,
+) -> Result<Vec<Vec<i32>>, sqlx::Error> {
+    let mut query = QueryBuilder::<Postgres>::new(
+        "SELECT array_agg(assignment.tag_id ORDER BY assignment.tag_id)",
+    );
+    query.push(ASSET_FROM).push(
+        " JOIN entity_tags assignment ON assignment.entity_id = media_assets.entity_id WHERE ",
+    );
+    push_asset_scope(&mut query, filter, title);
+    query.push(" GROUP BY media_assets.entity_id ORDER BY media_assets.entity_id");
+    query.build_query_scalar().fetch_all(pool).await
+}
+
+fn push_asset_scope(query: &mut QueryBuilder<Postgres>, filter: &AssetFilter, title: Option<&str>) {
+    push_asset_filter(query, filter);
+    if let Some(title) = title {
+        query
+            .push(" AND strpos(lower(COALESCE(media_assets.title, artworks.title, media_assets.filename)), lower(")
+            .push_bind(title)
+            .push(")) > 0");
+    }
 }
 
 pub async fn get(pool: &PgPool, id: i32) -> Result<Option<MediaAsset>, sqlx::Error> {

@@ -43,9 +43,11 @@ private:
     void refreshAlbums(bool showIcons = false);
     void refreshCounts();
     void refreshAssetFavorite(int id);
+    void refreshTagEntries();
     void editAlbum(int id, const QString &name);
     void showAlbumMenu(int id, const QString &name, const QPoint &position);
     void resetMedia();
+    void resetMediaItems();
     void importAsset(bool icon);
     void loadPage();
     void loadNearEnd();
@@ -79,6 +81,7 @@ private:
     int albumRevision = 0;
     int countRevision = 0;
     int favoriteRequestRevision = 0;
+    int tagEntryRevision = 0;
     int nextPage = 0;
     bool loading = false;
 };

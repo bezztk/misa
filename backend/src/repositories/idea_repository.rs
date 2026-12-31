@@ -3,6 +3,7 @@ use crate::models::idea::{
     ACTIVE_IDEA_STATE_ID, BOOKMARKED_IDEA_PHASE_ID, Idea, IdeaField, IdeaFieldUpdate,
 };
 use crate::repositories::context_repository::ContextAssignmentUpdate;
+use crate::repositories::tag_repository::query_with_assigned_tags;
 use crate::repositories::{
     comment_repository, context_repository, entity_repository, goal_repository,
 };
@@ -10,16 +11,16 @@ use serde_json::json;
 use sqlx::PgPool;
 
 pub async fn get_ideas(pool: &PgPool) -> Result<Vec<Idea>, sqlx::Error> {
-    let mut ideas = sqlx::query_as::<_, Idea>(
+    let query = query_with_assigned_tags(
         "SELECT idea.id, idea.title, idea.content, idea.phase_id, idea.state_id,
-                link.context_id, idea.completed_at, entity.created_at
+                link.context_id, idea.completed_at, entity.created_at, {assigned_tags}
          FROM ideas idea
          JOIN entities entity ON entity.id = idea.id
          LEFT JOIN context_entities link ON link.entity_id = idea.id
          ORDER BY entity.created_at DESC",
-    )
-    .fetch_all(pool)
-    .await?;
+        "idea.id",
+    );
+    let mut ideas = sqlx::query_as::<_, Idea>(query).fetch_all(pool).await?;
     let entity_ids = ideas.iter().map(|idea| idea.id).collect::<Vec<_>>();
     let comments = comment_repository::get_comments_for_entities(pool, &entity_ids).await?;
     for idea in &mut ideas {

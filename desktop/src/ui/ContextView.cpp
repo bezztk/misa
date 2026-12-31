@@ -51,6 +51,7 @@
 
 
 namespace {
+constexpr int taskEntityTypeId = 2;
 constexpr int ideaEntityTypeId = 9;
 constexpr int ALL_CONTEXTS = -1;
 constexpr int WITHOUT_CONTEXT = 0;
@@ -415,7 +416,7 @@ ContextView::ContextView(ApiClient &client, QWidget *parent)
     phaseFilter = addFilterComboBox(*controls, "Gedankenphase");
     phaseFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     phaseLabel->setBuddy(phaseFilter);
-    addFilterPanel(filters);
+    addTagFilters(apiClient, filters);
 
     auto *content = new QWidget(this);
     auto *layout = new QVBoxLayout(content);
@@ -442,6 +443,7 @@ ContextView::ContextView(ApiClient &client, QWidget *parent)
     });
     connect(navigation, &SidebarNavigation::entryMenuRequested, this, &ContextView::showNavigationContextMenu);
     connect(this, &ViewTemplate::searchTextChanged, this, &ContextView::renderTasks);
+    connect(this, &ViewTemplate::tagFiltersChanged, this, &ContextView::renderTasks);
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &ContextView::renderTasks);
     connect(phaseFilter, &QComboBox::currentIndexChanged, this, &ContextView::renderTasks);
     connect(taskList, &QListWidget::itemActivated, this, [this](const QListWidgetItem *item) {
@@ -461,6 +463,7 @@ ContextView::ContextView(ApiClient &client, QWidget *parent)
     connect(&apiClient, &ApiClient::taskReceived, this,
             [this](const std::vector<Task> &received) {
                 tasks = received;
+                updateTagFilterEntries();
                 updateContextCounts();
                 renderTasks();
                 if (entryToShow && std::ranges::contains(tasks, *entryToShow, &Task::id)) {
@@ -473,8 +476,16 @@ ContextView::ContextView(ApiClient &client, QWidget *parent)
             });
     connect(&apiClient, &ApiClient::ideasReceived, this, [this](const std::vector<Idea> &received) {
         ideas = received;
+        updateTagFilterEntries();
         updateContextCounts();
         renderTasks();
+    });
+    connect(&apiClient, &ApiClient::entityTagsChanged, this, [this](int, const int entityTypeId) {
+        if (entityTypeId == taskEntityTypeId) {
+            apiClient.getTasks();
+        } else if (entityTypeId == ideaEntityTypeId) {
+            apiClient.getIdeas();
+        }
     });
     connect(&apiClient, &ApiClient::routinesReceived, this, [this](const std::vector<Routine> &received) {
         routines = received;
@@ -606,6 +617,21 @@ void ContextView::updateContextCounts() {
     }
 }
 
+void ContextView::updateTagFilterEntries() {
+    std::vector<const AssignedTags *> entries;
+    entries.reserve(tasks.size() + ideas.size());
+    for (const auto &task : tasks) {
+        if (task.isOpen()) {
+            entries.push_back(&task.tags);
+        }
+    }
+    for (const auto &idea : ideas) {
+        entries.push_back(&idea.tags);
+    }
+    const QSignalBlocker blocker(this);
+    setTagFilterEntries(entries, [](const AssignedTags *tags) -> const AssignedTags & { return *tags; });
+}
+
 void ContextView::renderTasks() {
     const auto now = QDateTime::currentDateTime();
     const QString query = searchText().trimmed();
@@ -624,7 +650,8 @@ void ContextView::renderTasks() {
         const bool matchesContext = contextId == ALL_CONTEXTS
             || (contextId == WITHOUT_CONTEXT && task.contextIds.empty())
             || std::ranges::contains(task.contextIds, contextId);
-        return task.isOpen() && matchesContext && (statusId == ALL_FILTER_VALUES || task.stateId == statusId);
+        return task.isOpen() && matchesContext && (statusId == ALL_FILTER_VALUES || task.stateId == statusId)
+            && matchesTagFilters(task.tags);
     };
     QHash<int, const Task *> tasksById;
     for (const Task &task : tasks) {
@@ -824,7 +851,9 @@ void ContextView::renderTasks() {
         const bool hasMatch = std::ranges::any_of(current, [&](const Task *task) {
             return matchesTask(*task) && (titleMatches || task->name.contains(query, Qt::CaseInsensitive));
         });
-        if (!hasMatch && !(titleMatches && contextId == ALL_CONTEXTS && statusId == ALL_FILTER_VALUES)) {
+        const bool showRoutine = titleMatches && contextId == ALL_CONTEXTS
+            && statusId == ALL_FILTER_VALUES && !hasActiveTagFilters();
+        if (!hasMatch && !showRoutine) {
             continue;
         }
 
@@ -871,7 +900,7 @@ void ContextView::renderTasks() {
         const bool matchesSearch = idea.title.contains(query, Qt::CaseInsensitive)
             || idea.content.contains(query, Qt::CaseInsensitive);
         const bool matchesPhase = phaseId == ALL_FILTER_VALUES || idea.phaseId == phaseId;
-        if (!matchesContext || !matchesSearch || !matchesPhase) {
+        if (!matchesContext || !matchesSearch || !matchesPhase || !matchesTagFilters(idea.tags)) {
             continue;
         }
         auto *item = new QListWidgetItem(idea.title, taskList);
@@ -939,6 +968,10 @@ void ContextView::showEntry(const int id) {
     navigation->selectEntry(ALL_CONTEXTS);
     statusFilter->setCurrentIndex(0);
     phaseFilter->setCurrentIndex(0);
+    {
+        const QSignalBlocker blocker(this);
+        clearTagFilters();
+    }
     entryToShow = id;
     if (searchText().isEmpty()) {
         renderTasks();

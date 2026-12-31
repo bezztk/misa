@@ -51,6 +51,7 @@
 #include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedLayout>
 #include <QStandardItemModel>
@@ -483,7 +484,7 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     sortOrder->addItem("Zuletzt gelesen", int(BookSort::LastRead));
     sortOrder->addItem("Lesefortschritt", int(BookSort::Progress));
     sortOrder->addItem("Wortanzahl", int(BookSort::WordCount));
-    addFilterPanel(filters);
+    addTagFilters(apiClient, filters);
 
     auto *layout = new QVBoxLayout(libraryContent);
     const int padding = Theme::metric("spaceLg");
@@ -527,6 +528,7 @@ BooksView::BooksView(ApiClient &apiClient, WorkspaceManager &workspaceManager, Q
     connect(list, &QListWidget::itemActivated, this, openBook);
     connect(list, &QListWidget::customContextMenuRequested, this, &BooksView::showBookMenu);
     connect(this, &ViewTemplate::searchTextChanged, this, &BooksView::renderBooks);
+    connect(this, &ViewTemplate::tagFiltersChanged, this, &BooksView::renderBooks);
     connect(statusFilter, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
     connect(sortOrder, &QComboBox::currentIndexChanged, this, &BooksView::renderBooks);
     connect(&apiClient, &ApiClient::booksChanged, this, &BooksView::refresh);
@@ -544,6 +546,10 @@ void BooksView::refresh() {
     apiClient.getBooks(*this, [this, request](QList<Book> received) {
         if (request == listRequest) {
             books = std::move(received);
+            {
+                const QSignalBlocker blocker(this);
+                setTagFilterEntries(books, &Book::tags);
+            }
             renderBooks();
         }
     });
@@ -557,7 +563,8 @@ void BooksView::renderBooks() {
     QList<const Book *> visible;
     for (const Book &book : std::as_const(books)) {
         if ((filter == BookStatus::All || bookStatus(book) == filter)
-            && (book.title.contains(query, Qt::CaseInsensitive) || book.author.contains(query, Qt::CaseInsensitive))) {
+            && (book.title.contains(query, Qt::CaseInsensitive) || book.author.contains(query, Qt::CaseInsensitive))
+            && matchesTagFilters(book.tags)) {
             visible.append(&book);
         }
     }
@@ -598,7 +605,7 @@ void BooksView::renderBooks() {
     const int scroll = list->verticalScrollBar()->value();
     list->clear();
     const auto &locale = germanUiLocale();
-    if (!query.isEmpty() || filter != BookStatus::All) {
+    if (!query.isEmpty() || filter != BookStatus::All || hasActiveTagFilters()) {
         const QString pattern = books.size() == 1 ? "%1 von %2 Buch" : "%1 von %2 Büchern";
         setStatusText(pattern.arg(locale.toString(visible.size()), locale.toString(books.size())));
     } else {

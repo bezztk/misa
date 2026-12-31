@@ -34,6 +34,7 @@
 #include <QPersistentModelIndex>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QUrl>
@@ -314,6 +315,12 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     grid->setItemDelegate(tiles);
     mediaLayout->addWidget(grid, 1);
     addContentWidget(content, grid);
+    addTagFilters(apiClient);
+    connect(this, &ViewTemplate::tagFiltersChanged, this, [this] {
+        if (!searchDelay->isActive()) {
+            resetMediaItems();
+        }
+    });
 
     connect(grid, &QListWidget::customContextMenuRequested, this, &GalleryView::showMediaMenu);
     connect(grid, &QListWidget::doubleClicked, this, [this](const QModelIndex &index) {
@@ -418,12 +425,13 @@ void GalleryView::refreshCounts() {
 
 void GalleryView::refreshAssetFavorite(const int id) {
     refreshCounts();
-    if (activeFilter == MediaAssetFilter::Favorites) {
+    if (activeFilter == MediaAssetFilter::Favorites || hasActiveTagFilters()) {
         resetMedia();
         return;
     }
+    refreshTagEntries();
     if (std::ranges::find(assets, id, &MediaAsset::id) == assets.end()) {
-        if (loading) resetMedia();
+        if (loading) resetMediaItems();
         return;
     }
     const int request = ++favoriteRequestRevision;
@@ -441,6 +449,29 @@ void GalleryView::refreshAssetFavorite(const int id) {
 }
 
 void GalleryView::resetMedia() {
+    resetMediaItems();
+    refreshTagEntries();
+}
+
+void GalleryView::refreshTagEntries() {
+    const int revision = ++tagEntryRevision;
+    apiClient.getMediaAssetTagEntries(activeFilter, activeAlbumId, searchText().trimmed(), *this,
+        [this, revision](std::vector<QList<int>> entries) {
+            if (revision != tagEntryRevision || searchDelay->isActive()) {
+                return;
+            }
+            const auto previous = assignedTagFilterClauses();
+            {
+                const QSignalBlocker blocker(this);
+                setTagFilterEntries(std::move(entries));
+            }
+            if (previous != assignedTagFilterClauses()) {
+                resetMediaItems();
+            }
+        });
+}
+
+void GalleryView::resetMediaItems() {
     searchDelay->stop();
     ++mediaRevision;
     favoriteRequests.clear();
@@ -461,8 +492,9 @@ void GalleryView::loadPage() {
     loading = true;
     const int revision = mediaRevision;
     const QString title = searchText().trimmed();
+    const auto tagClauses = assignedTagFilterClauses();
     apiClient.getMediaAssets(activeFilter, activeAlbumId, nextPage, *this,
-        [this, revision, searching = !title.isEmpty()](std::optional<MediaAssetPage> page) {
+        [this, revision, filtering = !title.isEmpty() || !tagClauses.empty()](std::optional<MediaAssetPage> page) {
             if (revision != mediaRevision) return;
             if (!page) {
                 if (assets.empty()) notice->setText("Die Galerie konnte nicht geladen werden.");
@@ -480,14 +512,14 @@ void GalleryView::loadPage() {
             setStatusCount(grid->count(), "Medium geladen", "Medien geladen");
             loading = false;
             if (assets.empty()) {
-                notice->setText(searching ? "Keine Treffer" : activeFilter == MediaAssetFilter::Artworks
+                notice->setText(filtering ? "Keine Treffer" : activeFilter == MediaAssetFilter::Artworks
                     ? "Keine Kunstwerke gefunden" : "Keine Medien vorhanden");
             } else {
                 notice->hide();
                 grid->show();
                 QTimer::singleShot(0, this, &GalleryView::loadNearEnd);
             }
-        }, title);
+        }, title, tagClauses);
 }
 
 void GalleryView::loadNearEnd() {

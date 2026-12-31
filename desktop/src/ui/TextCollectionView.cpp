@@ -20,6 +20,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QStringList>
 #include <QVBoxLayout>
 
@@ -101,9 +102,15 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     connect(this, &ViewTemplate::sidebarEntryChanged, this, &TextCollectionView::renderCards);
     addPrimaryClassificationSidebar(apiClient, textEntryEntityTypeId, "Textsammlung-Navigation",
                                     "Alle Texte", Icons::get(Icons::Quotes), "Ohne Klassifikation");
+    addTagFilters(apiClient);
+    connect(this, &ViewTemplate::tagFiltersChanged, this, &TextCollectionView::renderCards);
     connect(&apiClient, &ApiClient::textEntriesReceived, this,
             [this](const std::vector<TextEntry> &receivedEntries) {
                 entries = receivedEntries;
+                {
+                    const QSignalBlocker blocker(this);
+                    setTagFilterEntries(entries, &TextEntry::tags);
+                }
                 renderCards();
             });
     const auto reload = [this] { this->apiClient.getTextEntries(); };
@@ -130,7 +137,7 @@ void TextCollectionView::renderCards() {
     const auto detailStyle = Theme::style("color: ${textSecondary};");
     int shown = 0;
     for (const auto &entry : entries) {
-        if (!matchesPrimaryClassification(entry.tags)) {
+        if (!matchesPrimaryClassification(entry.tags) || !matchesTagFilters(entry.tags)) {
             continue;
         }
         if (!entry.content.contains(query, Qt::CaseInsensitive)

@@ -179,7 +179,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
     genreFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     genreFilter->setMinimumContentsLength(12);
     genreFilter->addItem("Alle Genres", QString());
-    overview->addFilterPanel(filters);
+    overview->addTagFilters(apiClient, filters);
 
     content = new QStackedWidget(library);
     notice = new QLabel("Medien werden geladen …", content);
@@ -216,6 +216,7 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
         showDetails(item->data(EntityIdRole).toInt());
     });
     connect(overview, &ViewTemplate::searchTextChanged, this, &MediaView::applyFilters);
+    connect(overview, &ViewTemplate::tagFiltersChanged, this, &MediaView::applyFilters);
     connect(typeFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
     connect(watchStatusFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
     connect(genreFilter, &QComboBox::currentIndexChanged, this, &MediaView::applyFilters);
@@ -333,6 +334,10 @@ void MediaView::showMedia(const std::vector<Media> &entries) {
         }
         genreFilter->setCurrentIndex(qMax(0, genreFilter->findData(selectedGenre)));
     }
+    {
+        const QSignalBlocker blocker(overview);
+        overview->setTagFilterEntries(media, &Media::tags);
+    }
     applyFilters();
     grid->doItemsLayout();
     grid->verticalScrollBar()->setValue(scrollPosition);
@@ -407,7 +412,8 @@ void MediaView::applyFilters() {
             || item->text().contains(term, Qt::CaseInsensitive)
             || item->data(OriginalTitleRole).toString().contains(term, Qt::CaseInsensitive);
         const bool matchesGenre = genre.isEmpty() || item->data(GenresRole).toStringList().contains(genre);
-        const bool visible = matchesType && matchesStatus && matchesTerm && matchesGenre;
+        const bool visible = matchesType && matchesStatus && matchesTerm && matchesGenre
+            && overview->matchesTagFilters(media[row].tags);
         item->setHidden(!visible);
         matches += visible;
     }

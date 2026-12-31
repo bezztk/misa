@@ -310,7 +310,9 @@ public:
     void deleteBook(int id, LoadFinished finished);
     void getMediaAssets(MediaAssetFilter filter, int albumId, int before, QObject &context,
                         std::function<void(std::optional<MediaAssetPage>)> received,
-                        const QString &title = {});
+                        const QString &title = {}, const std::vector<QList<int>> &tagClauses = {});
+    void getMediaAssetTagEntries(MediaAssetFilter filter, int albumId, const QString &title, QObject &context,
+                                 std::function<void(std::vector<QList<int>>)> received);
     void getMediaAssetCounts(QObject &context, std::function<void(MediaAssetCounts)> received);
     void getArtwork(int id, QObject &context, std::function<void(std::optional<Artwork>)> received);
     void saveArtwork(int id, const Artwork &artwork, const QString &localFile,

@@ -8,6 +8,7 @@
 
 #include "Comment.h"
 #include "EntityRelation.h"
+#include "Tag.h"
 
 enum class TaskField {
     Name = 1,
@@ -44,6 +45,7 @@ struct Task {
     std::vector<EntityRelation> relations;
     std::optional<int> estimatedEffortMinutes;
     std::optional<RoutineTask> routine;
+    AssignedTags tags;
 
     static bool isOpenState(const int state) {
         return state == 1 || state == 2;

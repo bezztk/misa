@@ -1,9 +1,11 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::types::Json;
 
 use crate::models::comment::Comment;
 use crate::models::entity::EntityRatings;
+use crate::models::tag::AssignedTag;
 
 pub const OPEN_SYSTEM_TASK_STATE_ID: i32 = 1;
 pub const IN_PROGRESS_SYSTEM_TASK_STATE_ID: i32 = 2;
@@ -61,6 +63,7 @@ pub struct TaskListItem {
     pub comments: Vec<Comment>,
     #[sqlx(skip)]
     pub relations: Vec<TaskRelation>,
+    pub tags: Json<Vec<AssignedTag>>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -35,6 +35,7 @@ private:
     void renderNavigation();
     void renderFilters();
     void updateContextCounts();
+    void updateTagFilterEntries();
     void renderTasks();
     const Task &taskById(int id) const;
     const Idea &ideaById(int id) const;

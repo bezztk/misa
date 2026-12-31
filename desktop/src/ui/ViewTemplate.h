@@ -54,6 +54,20 @@ public:
     void addSidebar(QWidget *widget, int initialWidth = 0);
     void addDetailPanel(QWidget *widget, int initialDetailPercent = 0);
     void addFilterPanel(QWidget *widget);
+    void addTagFilters(ApiClient &apiClient, QWidget *viewFilters = nullptr);
+    template <typename Entries, typename TagProjection>
+    void setTagFilterEntries(const Entries &entries, TagProjection tagsForEntry) {
+        std::vector<QList<int>> tagIdsByEntry;
+        tagIdsByEntry.reserve(entries.size());
+        for (const auto &entry : entries) {
+            auto &ids = tagIdsByEntry.emplace_back();
+            for (const AssignedTag &tag : std::invoke(tagsForEntry, entry)) {
+                ids.append(tag.id);
+            }
+        }
+        setTagFilterEntries(std::move(tagIdsByEntry));
+    }
+    bool matchesTagFilters(const AssignedTags &tags) const;
     QString searchText() const;
     void setStatusText(const QString &text);
     void setStatusCount(qint64 count, const QString &singular, const QString &plural);
@@ -86,20 +100,10 @@ protected:
     void setSidebarEntryCount(int id, qint64 count);
     void selectSidebarEntry(int id);
     bool matchesPrimaryClassification(const AssignedTags &tags) const;
-    void addTagFilters(ApiClient &apiClient, QWidget *viewFilters = nullptr);
-    template <typename Entries, typename TagProjection>
-    void setTagFilterEntries(const Entries &entries, TagProjection tagsForEntry) {
-        std::vector<QList<int>> tagIdsByEntry;
-        tagIdsByEntry.reserve(entries.size());
-        for (const auto &entry : entries) {
-            auto &ids = tagIdsByEntry.emplace_back();
-            for (const AssignedTag &tag : std::invoke(tagsForEntry, entry)) {
-                ids.append(tag.id);
-            }
-        }
-        setTagFilterEntries(std::move(tagIdsByEntry));
-    }
-    bool matchesTagFilters(const AssignedTags &tags) const;
+    void setTagFilterEntries(std::vector<QList<int>> tagIdsByEntry);
+    bool hasActiveTagFilters() const { return !tagFilterClauses.empty(); }
+    void clearTagFilters();
+    std::vector<QList<int>> assignedTagFilterClauses() const;
     void setSidebarAvailable(bool available);
     void setSidebarExpanded(bool expanded);
     void setDetailPanelAvailable(bool available);
@@ -124,8 +128,7 @@ private:
     WorkspaceSplitter &ensureContentSplitter();
     void watchTagCatalog(ApiClient &apiClient);
     void refreshPrimaryClassification();
-    void setTagFilterEntries(std::vector<QList<int>> tagIdsByEntry);
-    void refreshTagFilters();
+    void refreshTagFilters(bool keepSelection = true);
     void updateTagFilterSelection();
     static void setPanelAvailable(const Panel &panel, bool available);
     static QRect statusScrollRect(const QAbstractScrollArea &area);

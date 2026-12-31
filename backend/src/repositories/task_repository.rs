@@ -4,6 +4,7 @@ use crate::models::system_task::{
     TaskField, TaskFieldUpdate, TaskListItem, TaskRelation, TaskRelationTarget, TaskRelationType,
 };
 use crate::repositories::context_repository::ContextAssignmentUpdate;
+use crate::repositories::tag_repository::query_with_assigned_tags;
 use crate::repositories::{
     comment_repository, context_repository, entity_relation_repository, entity_repository,
     goal_repository,
@@ -14,7 +15,7 @@ use sqlx::{PgConnection, PgPool};
 use std::collections::HashMap;
 
 pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> {
-    let mut tasks = sqlx::query_as::<_, TaskListItem>(
+    let query = query_with_assigned_tags(
         "SELECT task.entity_id AS id, task.name, task.domain_node_id, node.name AS domain_node_name,
                 task.state_id, entity.importance_id, entity.urgency_id, task.due_at,
                 COALESCE(planning.total, 0)
@@ -27,7 +28,7 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
                     SELECT context_id
                     FROM context_entities
                     WHERE entity_id = COALESCE(task.domain_node_id, task.entity_id)
-                ) AS context_ids
+                ) AS context_ids, {assigned_tags}
          FROM systemtasks task
          JOIN entities entity ON entity.id = task.entity_id
          LEFT JOIN knowledge_nodes node ON node.entity_id = task.domain_node_id
@@ -40,9 +41,11 @@ pub async fn get_tasks(pool: &PgPool) -> Result<Vec<TaskListItem>, sqlx::Error> 
              GROUP BY systemtask_id
          ) planning ON planning.task_id = task.entity_id
          ORDER BY task.entity_id DESC",
-    )
-    .fetch_all(pool)
-    .await?;
+        "task.entity_id",
+    );
+    let mut tasks = sqlx::query_as::<_, TaskListItem>(query)
+        .fetch_all(pool)
+        .await?;
     let entity_ids = tasks.iter().map(|task| task.id).collect::<Vec<_>>();
     let comments = comment_repository::get_comments_for_entities(pool, &entity_ids).await?;
     let mut relations = get_task_relations_for_tasks(pool, &entity_ids).await?;

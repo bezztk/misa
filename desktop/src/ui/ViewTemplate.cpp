@@ -423,7 +423,13 @@ void ViewTemplate::setTagFilterEntries(std::vector<QList<int>> tagIdsByEntry) {
     }
 }
 
-void ViewTemplate::refreshTagFilters() {
+void ViewTemplate::clearTagFilters() {
+    if (hasActiveTagFilters()) {
+        refreshTagFilters(false);
+    }
+}
+
+void ViewTemplate::refreshTagFilters(const bool keepSelection) {
     if (!tagFilterPicker) {
         return;
     }
@@ -476,7 +482,7 @@ void ViewTemplate::refreshTagFilters() {
                 tagFilterGroups.insert(tag.id, tag.effectiveGroupId);
             }
         }
-        tagFilterPicker->setTags(visibleTags, tagCatalog->groups, selection);
+        tagFilterPicker->setTags(visibleTags, tagCatalog->groups, keepSelection ? selection : QSet<int>{});
     }
 
     tagFilterPicker->setVisible(!visibleTags.empty());
@@ -522,6 +528,25 @@ bool ViewTemplate::matchesTagFilters(const AssignedTags &tags) const {
                 std::ranges::any_of(ancestors.value(), [&](const int id) { return alternatives.contains(id); });
         });
     });
+}
+
+std::vector<QList<int>> ViewTemplate::assignedTagFilterClauses() const {
+    std::vector<QList<int>> clauses;
+    clauses.reserve(tagFilterClauses.size());
+    for (const auto &alternatives : tagFilterClauses) {
+        auto &ids = clauses.emplace_back();
+        for (auto tag = tagFilterAncestors.cbegin(); tag != tagFilterAncestors.cend(); ++tag) {
+            if (std::ranges::any_of(tag.value(), [&](const int id) { return alternatives.contains(id); })) {
+                ids.append(tag.key());
+            }
+        }
+        std::ranges::sort(ids);
+    }
+    // The catalog and the selection use hashes, so compare requests in a stable order.
+    std::ranges::sort(clauses, [](const auto &left, const auto &right) {
+        return std::ranges::lexicographical_compare(left, right);
+    });
+    return clauses;
 }
 
 void ViewTemplate::addContentWidget(QWidget *widget, QAbstractScrollArea *statusArea) {

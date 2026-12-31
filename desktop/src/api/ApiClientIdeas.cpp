@@ -34,7 +34,8 @@ void ApiClient::getIdeas(LoadFinished finished) {
                 .createdAt = QDateTime::fromString(
                     object["created_at"].toString(), Qt::ISODate
                 ),
-                .comments = parseComments(object["comments"].toArray())
+                .comments = parseComments(object["comments"].toArray()),
+                .tags = ApiJson::toAssignedTags(object["tags"])
             };
             if (const QJsonValue contextId = object["context_id"]; !contextId.isNull()) {
                 idea.contextId = contextId.toInt();

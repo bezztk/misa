@@ -42,19 +42,34 @@ QJsonArray assetSelection(const QList<int> &ids) {
     }
     return selection;
 }
-}
 
-void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId, const int before,
-        QObject &context, std::function<void(std::optional<MediaAssetPage>)> received,
-        const QString &title) {
-    QUrl url = buildUrl("/media-assets");
+QUrl assetListUrl(QUrl url, const MediaAssetFilter filter, const int albumId, const QString &title, const int before = 0) {
     QUrlQuery query;
     query.addQueryItem("filter", filterValue(filter));
     if (filter == MediaAssetFilter::Album) query.addQueryItem("album_id", QString::number(albumId));
     if (!title.isEmpty()) query.addQueryItem("title", QString::fromLatin1(QUrl::toPercentEncoding(title)));
     if (before) query.addQueryItem("before", QString::number(before));
     url.setQuery(query);
-    auto *reply = manager.get(QNetworkRequest(url));
+    return url;
+}
+}
+
+void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId, const int before,
+        QObject &context, std::function<void(std::optional<MediaAssetPage>)> received,
+        const QString &title, const std::vector<QList<int>> &tagClauses) {
+    const auto path = tagClauses.empty() ? "/media-assets" : "/media-assets/search";
+    QNetworkRequest request(assetListUrl(buildUrl(path), filter, albumId, title, before));
+    QNetworkReply *reply;
+    if (tagClauses.empty()) {
+        reply = manager.get(request);
+    } else {
+        QJsonArray clauses;
+        for (const auto &alternatives : tagClauses) {
+            clauses.append(assetSelection(alternatives));
+        }
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        reply = manager.post(request, QJsonDocument(clauses).toJson(QJsonDocument::Compact));
+    }
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
         QJsonDocument document;
@@ -80,6 +95,29 @@ void ApiClient::getMediaAssets(const MediaAssetFilter filter, const int albumId,
                 asset["source_url"].toString()});
         }
         received(std::move(page));
+    });
+}
+
+void ApiClient::getMediaAssetTagEntries(const MediaAssetFilter filter, const int albumId, const QString &title,
+        QObject &context, std::function<void(std::vector<QList<int>>)> received) {
+    const auto url = assetListUrl(buildUrl("/media-assets/tag-entries"), filter, albumId, title);
+    auto *reply = manager.get(QNetworkRequest(url));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument document;
+        if (!readJson(reply, "Galerie-Tags laden", document) || !document.isArray()) {
+            return;
+        }
+        const auto array = document.array();
+        std::vector<QList<int>> entries;
+        entries.reserve(array.size());
+        for (const auto &entry : array) {
+            auto &ids = entries.emplace_back();
+            for (const auto &id : entry.toArray()) {
+                ids.append(id.toInt());
+            }
+        }
+        received(std::move(entries));
     });
 }
 

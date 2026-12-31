@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Comment.h"
+#include "Tag.h"
 
 enum class IdeaField {
     Title = 1,
@@ -26,6 +27,7 @@ struct Idea {
     QDateTime createdAt;
     std::optional<QDateTime> completedAt;
     std::vector<Comment> comments;
+    AssignedTags tags;
 };
 
 struct CreateIdea {

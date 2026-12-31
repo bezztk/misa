@@ -59,7 +59,7 @@ pub struct TagGroupListItem {
     pub is_rating: bool,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct AssignedTag {
     pub id: i32,
     pub name: String,
@@ -69,7 +69,7 @@ pub struct AssignedTag {
     pub appearance: TagAppearance,
 }
 
-#[derive(Debug, Deserialize, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, sqlx::FromRow)]
 pub struct TagAppearance {
     pub color: Option<String>,
     pub icon_id: Option<i32>,

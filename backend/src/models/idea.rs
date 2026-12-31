@@ -1,8 +1,10 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::types::Json;
 
 use crate::models::comment::Comment;
+use crate::models::tag::AssignedTag;
 
 pub const BOOKMARKED_IDEA_PHASE_ID: i32 = 1;
 pub const ACTIVE_IDEA_STATE_ID: i32 = 1;
@@ -33,6 +35,7 @@ pub struct Idea {
     pub created_at: DateTime<Utc>,
     #[sqlx(skip)]
     pub comments: Vec<Comment>,
+    pub tags: Json<Vec<AssignedTag>>,
 }
 
 #[derive(Debug, Deserialize)]

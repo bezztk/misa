@@ -45,6 +45,27 @@ pub struct AssetQuery {
     title: Option<String>,
 }
 
+impl AssetQuery {
+    fn asset_filter(&self) -> ApiResult<AssetFilter> {
+        Ok(match self.filter {
+            Filter::All => AssetFilter::All,
+            Filter::Favorites => AssetFilter::Favorites,
+            Filter::Unassigned => AssetFilter::Unassigned,
+            Filter::DanceVideos => AssetFilter::DanceVideos,
+            Filter::Album => AssetFilter::Album(self.album_id.ok_or(ApiError::BadRequest)?),
+            Filter::Icons => AssetFilter::Icons,
+            Filter::Artworks => AssetFilter::Artworks,
+        })
+    }
+
+    fn title(&self) -> Option<&str> {
+        self.title
+            .as_deref()
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+    }
+}
+
 #[derive(Serialize)]
 pub struct AssetPage {
     assets: Vec<MediaAsset>,
@@ -137,22 +158,35 @@ pub async fn list(
     State(pool): State<PgPool>,
     Query(query): Query<AssetQuery>,
 ) -> ApiResult<Json<AssetPage>> {
-    let filter = match query.filter {
-        Filter::All => AssetFilter::All,
-        Filter::Favorites => AssetFilter::Favorites,
-        Filter::Unassigned => AssetFilter::Unassigned,
-        Filter::DanceVideos => AssetFilter::DanceVideos,
-        Filter::Album => AssetFilter::Album(query.album_id.ok_or(ApiError::BadRequest)?),
-        Filter::Icons => AssetFilter::Icons,
-        Filter::Artworks => AssetFilter::Artworks,
-    };
+    list_page(&pool, &query, &[]).await
+}
+
+pub async fn search(
+    State(pool): State<PgPool>,
+    Query(query): Query<AssetQuery>,
+    Json(tag_clauses): Json<Vec<Vec<i32>>>,
+) -> ApiResult<Json<AssetPage>> {
+    list_page(&pool, &query, &tag_clauses).await
+}
+
+pub async fn tag_entries(
+    State(pool): State<PgPool>,
+    Query(query): Query<AssetQuery>,
+) -> ApiResult<Json<Vec<Vec<i32>>>> {
+    Ok(Json(
+        repository::tag_entries(&pool, &query.asset_filter()?, query.title()).await?,
+    ))
+}
+
+async fn list_page(
+    pool: &PgPool,
+    query: &AssetQuery,
+    tag_clauses: &[Vec<i32>],
+) -> ApiResult<Json<AssetPage>> {
+    let filter = query.asset_filter()?;
     let icons = matches!(filter, AssetFilter::Icons);
-    let title = query
-        .title
-        .as_deref()
-        .map(str::trim)
-        .filter(|title| !title.is_empty());
-    let (mut assets, next) = repository::list(&pool, filter, query.before, title).await?;
+    let (mut assets, next) =
+        repository::list(pool, &filter, query.before, query.title(), tag_clauses).await?;
     if icons {
         for asset in &mut assets {
             asset.icon = service::read_icon_file(asset.storage_key).await?;
