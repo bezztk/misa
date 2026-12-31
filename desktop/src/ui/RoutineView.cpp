@@ -161,8 +161,7 @@ void showRoutineManagementDialog(QWidget *parent, ApiClient &apiClient) {
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     buttons->button(QDialogButtonBox::Close)->setText("Schließen");
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
-    prepareDialog(dialog);
+    prepareDialog(dialog, buttons);
     list->setFocus();
     apiClient.getRoutines();
     dialog.exec();

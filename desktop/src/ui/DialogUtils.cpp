@@ -11,7 +11,6 @@
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QFormLayout>
-#include <QFrame>
 #include <QHash>
 #include <QLabel>
 #include <QLayout>
@@ -24,14 +23,160 @@
 #include <QPlainTextEdit>
 #include <QScopeGuard>
 #include <QScopedValueRollback>
+#include <QSizePolicy>
 #include <QTextEdit>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <QWindow>
 
 namespace {
 constexpr auto customBackdropProperty = "customDialogBackdrop";
+constexpr auto dialogFrameProperty = "misaDialogFrame";
 QDialog *dialogClosingOnOutsideClick = nullptr;
+
+class DialogTitleBar final : public QWidget {
+public:
+    DialogTitleBar(QDialog &dialog, QWidget *parent) : QWidget(parent), icon(new QLabel(this)) {
+        setObjectName("dialogTitleBar");
+        setAttribute(Qt::WA_StyledBackground);
+        setFixedHeight(Theme::metric("dialogTitleBarHeight"));
+
+        auto *layout = new QHBoxLayout(this);
+        const int rightInset = Theme::metric("spaceSm");
+        layout->setContentsMargins(Theme::metric("spaceXl"), 0, rightInset, Theme::metric("borderWidth"));
+        layout->setSpacing(Theme::metric("spaceSm"));
+
+        icon->setAttribute(Qt::WA_TransparentForMouseEvents);
+        icon->setFixedSize(Theme::iconSize("iconStandard"));
+        layout->addWidget(icon);
+        updateIcon(dialog);
+        dialog.installEventFilter(this);
+
+        auto *title = new QLabel(dialog.windowTitle(), this);
+        title->setObjectName("dialogTitle");
+        title->setTextFormat(Qt::PlainText);
+        title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        title->setAttribute(Qt::WA_TransparentForMouseEvents);
+        layout->addWidget(title, 1);
+        connect(&dialog, &QWidget::windowTitleChanged, title, &QLabel::setText);
+
+        auto *close = new QToolButton(this);
+        close->setObjectName("dialogCloseButton");
+        const int buttonSize = Theme::metric("dialogCloseButtonSize");
+        close->setFixedSize(buttonSize, buttonSize);
+        close->setIcon(Icons::get(Icons::Close, Theme::color("textSecondary")));
+        close->setIconSize(Theme::iconSize("iconSmall"));
+        close->setAccessibleName("Schließen");
+        close->setToolTip("Schließen");
+        close->setFocusPolicy(Qt::TabFocus);
+        layout->addWidget(close);
+        connect(close, &QToolButton::clicked, &dialog, &QWidget::close);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() == QEvent::WindowIconChange || event->type() == QEvent::DevicePixelRatioChange) {
+            updateIcon(*static_cast<QDialog *>(watched));
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override {
+        if (event->button() == Qt::LeftButton && window()->windowHandle()->startSystemMove()) {
+            event->accept();
+            return;
+        }
+        QWidget::mousePressEvent(event);
+    }
+
+private:
+    void updateIcon(const QDialog &dialog) {
+        const bool hasIcon = dialog.testAttribute(Qt::WA_SetWindowIcon);
+        if (hasIcon) {
+            icon->setPixmap(dialog.windowIcon().pixmap(icon->size(), dialog.devicePixelRatioF()));
+        }
+        icon->setVisible(hasIcon);
+    }
+
+    QLabel *icon;
+};
+
+class DialogFrame final : public QWidget {
+public:
+    explicit DialogFrame(QDialog &dialog)
+        : QWidget(&dialog), panel(new QWidget(this)), shadowInset(Theme::metric("dialogShadowInset")) {
+        setMouseTracking(true);
+        panel->setObjectName("dialogPanel");
+        panel->setAttribute(Qt::WA_StyledBackground);
+        panel->setCursor(Qt::ArrowCursor);
+        auto *layout = new QVBoxLayout(this);
+        layout->setContentsMargins(shadowInset, shadowInset, shadowInset, shadowInset);
+        layout->addWidget(panel);
+    }
+
+    QWidget *surface() const { return panel; }
+    int shadowWidth() const { return 2 * shadowInset; }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        const QRectF shadow = panel->geometry().translated(0, Theme::metric("borderWidth"));
+        const int radius = Theme::metric("radiusSm");
+        for (int spread = shadowInset; spread > 0; --spread) {
+            painter.setBrush(QColor(0, 0, 0, 4 + shadowInset - spread));
+            painter.drawRoundedRect(shadow.adjusted(-spread, -spread, spread, spread),
+                                    radius + spread, radius + spread);
+        }
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override {
+        const auto edges = resizeEdges(event->position().toPoint());
+        const bool horizontal = edges.testAnyFlags(Qt::LeftEdge | Qt::RightEdge);
+        const bool vertical = edges.testAnyFlags(Qt::TopEdge | Qt::BottomEdge);
+        if (horizontal && vertical) {
+            const bool forward = edges == (Qt::TopEdge | Qt::RightEdge)
+                || edges == (Qt::BottomEdge | Qt::LeftEdge);
+            setCursor(forward ? Qt::SizeBDiagCursor : Qt::SizeFDiagCursor);
+        } else if (horizontal) {
+            setCursor(Qt::SizeHorCursor);
+        } else if (vertical) {
+            setCursor(Qt::SizeVerCursor);
+        } else {
+            unsetCursor();
+        }
+    }
+
+    void mousePressEvent(QMouseEvent *event) override {
+        const auto edges = resizeEdges(event->position().toPoint());
+        if (event->button() == Qt::LeftButton && edges && window()->windowHandle()->startSystemResize(edges)) {
+            event->accept();
+            return;
+        }
+        QWidget::mousePressEvent(event);
+    }
+
+private:
+    Qt::Edges resizeEdges(const QPoint &position) const {
+        // Extend corner hit areas along the edges of the panel.
+        const QRect inner = panel->geometry().adjusted(shadowInset, shadowInset, -shadowInset, -shadowInset);
+        Qt::Edges edges;
+        if (window()->minimumWidth() < window()->maximumWidth()) {
+            if (position.x() < inner.left()) edges |= Qt::LeftEdge;
+            if (position.x() > inner.right()) edges |= Qt::RightEdge;
+        }
+        if (window()->minimumHeight() < window()->maximumHeight()) {
+            if (position.y() < inner.top()) edges |= Qt::TopEdge;
+            if (position.y() > inner.bottom()) edges |= Qt::BottomEdge;
+        }
+        return edges;
+    }
+
+    QWidget *panel;
+    int shadowInset;
+};
 
 class DialogBackdrop final : public QWidget {
     Q_OBJECT
@@ -41,7 +186,7 @@ public:
         return window.findChild<DialogBackdrop *>(Qt::FindDirectChildrenOnly);
     }
 
-    static DialogBackdrop *acquire(QWidget *parent) {
+    static DialogBackdrop *acquire(QWidget *parent, const bool lighter = false) {
         if (!parent) {
             return nullptr;
         }
@@ -49,35 +194,49 @@ public:
         QWidget *window = parent->window();
         if (auto *backdrop = findIn(*window)) {
             ++backdrop->dialogCount;
+            if (!lighter) {
+                ++backdrop->strongCount;
+                backdrop->update();
+            }
             return backdrop;
         }
 
-        auto *backdrop = new DialogBackdrop(window);
-        backdrop->setGeometry(window->rect());
+        auto *backdrop = new DialogBackdrop(window, lighter);
+        backdrop->fitWindow();
         backdrop->show();
         return backdrop;
     }
 
-    void release() {
+    void fitWindow() {
+        const auto *window = parentWidget();
+        const int inset = window->property(dialogFrameProperty).toBool() ? Theme::metric("dialogShadowInset") : 0;
+        setGeometry(window->rect().adjusted(inset, inset, -inset, -inset));
+    }
+
+    void release(const bool lighter = false) {
         if (--dialogCount == 0) {
             delete this;
+        } else if (!lighter) {
+            --strongCount;
+            update();
         }
     }
 
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        painter.fillRect(rect(), Theme::color("dialogBackdrop"));
+        painter.fillRect(rect(), Theme::color(strongCount > 0 ? "dialogBackdrop" : "dialogFrameBackdrop"));
     }
 
 private:
-    explicit DialogBackdrop(QWidget *window) : QWidget(window) {
+    DialogBackdrop(QWidget *window, const bool lighter) : QWidget(window), strongCount(lighter ? 0 : 1) {
         // OutsideClickFilter and Qt modality handle input for the existing dialog paths.
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setFocusPolicy(Qt::NoFocus);
     }
 
     int dialogCount = 1;
+    int strongCount;
 };
 
 class DialogBackdropFilter final : public QObject {
@@ -105,7 +264,7 @@ protected:
             }
         } else if (type == QEvent::Resize) {
             if (auto *backdrop = DialogBackdrop::findIn(*widget)) {
-                backdrop->setGeometry(widget->rect());
+                backdrop->fitWindow();
             }
         } else if (!event->spontaneous()) {
             if (type == QEvent::Show) {
@@ -163,20 +322,25 @@ private:
         if (dialog.property(customBackdropProperty).toBool() || backdrops.contains(&dialog)) {
             return;
         }
-        if (auto *backdrop = DialogBackdrop::acquire(dialog.parentWidget())) {
-            backdrops.insert(&dialog, backdrop);
+        const bool lighter = dialog.property(dialogFrameProperty).toBool();
+        if (auto *backdrop = DialogBackdrop::acquire(dialog.parentWidget(), lighter)) {
+            backdrops.insert(&dialog, {backdrop, lighter});
             connect(&dialog, &QObject::destroyed, this, &DialogBackdropFilter::removeBackdrop, Qt::UniqueConnection);
         }
     }
 
     void removeBackdrop(QObject *dialog) {
-        const auto backdrop = backdrops.take(dialog);
-        if (backdrop) {
-            backdrop->release();
+        const auto entry = backdrops.take(dialog);
+        if (entry.backdrop) {
+            entry.backdrop->release(entry.lighter);
         }
     }
 
-    QHash<QObject *, QPointer<DialogBackdrop>> backdrops;
+    struct BackdropEntry {
+        QPointer<DialogBackdrop> backdrop;
+        bool lighter = false;
+    };
+    QHash<QObject *, BackdropEntry> backdrops;
 };
 
 auto showFileDialogBackdrop(QWidget *parent) {
@@ -234,6 +398,64 @@ private:
     QDialog &dialog;
     bool acceptOnOutsideClick;
 };
+
+QWidget *wrapDialogContent(QDialog &dialog) {
+    auto *content = new QWidget(&dialog);
+    if (auto *layout = dialog.layout()) {
+        content->setLayout(layout);
+        const int margin = Theme::metric("spaceXl");
+        layout->setContentsMargins(margin, margin, margin, margin);
+        layout->setSpacing(Theme::metric("spaceLg"));
+    }
+    return content;
+}
+
+void installDialogFrame(QDialog &dialog, QWidget *content, QDialogButtonBox *buttons, const int minimumWidth) {
+    const QSize initialSize = dialog.size();
+    const bool preserveSize = dialog.testAttribute(Qt::WA_Resized);
+    dialog.setWindowFlag(Qt::FramelessWindowHint);
+    dialog.setAttribute(Qt::WA_TranslucentBackground);
+    dialog.setProperty(dialogFrameProperty, true);
+
+    auto *frame = new DialogFrame(dialog);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(frame);
+
+    auto *panel = frame->surface();
+    auto *panelLayout = new QVBoxLayout(panel);
+    const int border = Theme::metric("dialogFrameBorderWidth");
+    panelLayout->setContentsMargins(border, border, border, border);
+    panelLayout->setSpacing(0);
+    panelLayout->addWidget(content, 1);
+
+    if (buttons) {
+        auto *footer = new QWidget(panel);
+        footer->setObjectName("dialogFooter");
+        footer->setAttribute(Qt::WA_StyledBackground);
+        auto *footerLayout = new QVBoxLayout(footer);
+        const int horizontal = Theme::metric("spaceXl");
+        const int vertical = Theme::metric("spaceMd");
+        footerLayout->setContentsMargins(horizontal, vertical + Theme::metric("borderWidth"), horizontal, vertical);
+        for (auto *button : buttons->buttons()) {
+            const auto role = buttons->buttonRole(button);
+            button->setProperty("dialogPrimary",
+                role == QDialogButtonBox::AcceptRole || role == QDialogButtonBox::YesRole);
+        }
+        footerLayout->addWidget(buttons);
+        panelLayout->addWidget(footer);
+    }
+
+    auto *titleBar = new DialogTitleBar(dialog, panel);
+    panelLayout->insertWidget(0, titleBar);
+    frame->setStyleSheet(Theme::style(Theme::dialogFrame));
+
+    const int inset = frame->shadowWidth() + 2 * border;
+    dialog.setMinimumWidth(minimumWidth + inset);
+    layout->activate();
+    const QSize extra = preserveSize ? QSize(inset, inset + titleBar->height()) : QSize(0, 0);
+    dialog.resize((initialSize + extra).expandedTo(dialog.minimumSizeHint()));
+}
 }
 
 void installDialogBackdrop(QApplication &app) {
@@ -281,13 +503,8 @@ QToolButton *createRemoveButton(QWidget *parent, const QString &label) {
 }
 
 void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int minimumWidth) {
-    dialog.setMinimumWidth(minimumWidth);
-    auto *content = new QWidget(&dialog);
-    content->setLayout(dialog.layout());
-    const int margin = Theme::metric("spaceXl");
-    const int bottomMargin = Theme::metric("spaceLg");
-    content->layout()->setContentsMargins(margin, margin, margin, bottomMargin);
-    content->layout()->setSpacing(Theme::metric("spaceLg"));
+    dialog.layout()->removeWidget(&buttons);
+    auto *content = wrapDialogContent(dialog);
 
     const auto forms = content->findChildren<QFormLayout *>();
     for (auto *form : forms) {
@@ -321,58 +538,31 @@ void prepareFormDialog(QDialog &dialog, QDialogButtonBox &buttons, const int min
         button->setProperty("formAction", true);
     }
 
-    auto *layout = new QVBoxLayout(&dialog);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(content, 1);
-
-    auto *footer = new QFrame(&dialog);
-    footer->setObjectName("formDialogFooter");
-    auto *footerLayout = new QVBoxLayout(footer);
-    footerLayout->setContentsMargins(margin, Theme::metric("spaceMd"), margin, bottomMargin);
+    content->setStyleSheet(Theme::style(Theme::formDialog));
     buttons.setObjectName("formDialogActions");
-    const auto footerButtons = buttons.buttons();
-    for (auto *button : footerButtons) {
-        button->setProperty("formAction", true);
-        if (buttons.buttonRole(button) == QDialogButtonBox::AcceptRole) {
-            button->setProperty("formPrimary", true);
-        }
-    }
-    footerLayout->addWidget(&buttons);
-    layout->addWidget(footer);
-    dialog.setStyleSheet(Theme::style(Theme::formDialog));
-    layout->activate();
-    dialog.resize(dialog.size().expandedTo(dialog.minimumSizeHint()));
+    installDialogFrame(dialog, content, &buttons, minimumWidth);
 }
 
-void prepareDialog(QDialog &dialog, const int minimumWidth) {
-    dialog.setMinimumWidth(minimumWidth);
-    if (dialog.layout()) {
-        const int margin = Theme::metric("spaceXl");
-        dialog.layout()->setContentsMargins(margin, margin, margin, margin);
-        dialog.layout()->setSpacing(Theme::metric("spaceLg"));
-    }
+void prepareDialog(QDialog &dialog, QDialogButtonBox *buttons, const int minimumWidth) {
+    auto *content = wrapDialogContent(dialog);
 
-    const auto forms = dialog.findChildren<QFormLayout *>();
+    const auto forms = content->findChildren<QFormLayout *>();
     for (QFormLayout *form : forms) {
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         form->setHorizontalSpacing(Theme::metric("spaceLg"));
         form->setVerticalSpacing(Theme::metric("spaceMd"));
     }
 
-    const auto lineEdits = dialog.findChildren<QLineEdit *>();
+    const auto lineEdits = content->findChildren<QLineEdit *>();
     for (QLineEdit *edit : lineEdits) {
         edit->setMinimumHeight(28);
     }
-    const auto buttons = dialog.findChildren<QPushButton *>();
-    for (QPushButton *button : buttons) {
+    const auto contentButtons = content->findChildren<QPushButton *>();
+    for (QPushButton *button : contentButtons) {
         button->setMinimumSize(90, 30);
     }
 
-    if (dialog.layout()) {
-        dialog.layout()->activate();
-        dialog.resize(dialog.size().expandedTo(dialog.minimumSizeHint()));
-    }
+    installDialogFrame(dialog, content, buttons, minimumWidth);
 }
 
 int execDialog(QDialog &dialog, const bool acceptOnOutsideClick) {

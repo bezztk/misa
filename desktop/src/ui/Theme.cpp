@@ -39,6 +39,13 @@ const QHash<QString, QString> &tokens() {
         {"iconDefault", "#FFFFFF"},
         {"dialogBackdrop", "#B4000000"},
         {"dialogBackdropDark", "#DC000000"},
+        {"dialogFrameBackdrop", "#68000000"},
+        {"dialogSurface", "#27282B"},
+        {"dialogChromeSurface", "#202123"},
+        {"dialogFooterSurface", "#232427"},
+        {"dialogFrameBorder", "#141518"},
+        {"dialogDivider", "#343538"},
+        {"dialogActionBorder", "#A4ADBA"},
         {"textCollectionDivider", "#35363C"},
         {"knowledgeLevelLow", "#A5A6AC"},
         {"knowledgeLevelHigh", "#F05252"},
@@ -154,6 +161,11 @@ const QHash<QString, QString> &tokens() {
         {"learningProgressMinWidth", "48"},
         {"learningProgressMaxWidth", "144"},
         {"dialogMinWidth", "460"},
+        {"dialogTitleBarHeight", "44"},
+        {"dialogCloseButtonSize", "28"},
+        {"dialogFrameBorderWidth", "2"},
+        {"dialogShadowInset", "8"},
+        {"dialogFooterButtonHeight", "30"},
         {"formFieldHeight", "38"},
         {"compactFieldHeight", "32"},
         {"formActionHeight", "36"},
@@ -371,7 +383,7 @@ const char chromeBar[] = R"(
 const char comboPopup[] = "QAbstractItemView { background: ${surfaceRaised}; border: ${borderWidth}px solid ${borderControl}; border-radius: 0; }";
 
 const char comments[] = R"(
-    QDialog#commentsDialog, QWidget#commentFeed {
+    QWidget#commentFeed {
         background: ${surfaceBase};
     }
     QWidget#commentRow {
@@ -627,6 +639,69 @@ const char numberPicker[] = R"(
     QLineEdit#numberPickerInput:disabled, QWidget#numberPicker QToolButton:disabled { color: ${textDisabled}; }
 )";
 
+const char dialogFrame[] = R"(
+    QWidget#dialogPanel {
+        background: ${dialogSurface};
+        border: ${dialogFrameBorderWidth}px solid ${dialogFrameBorder};
+        border-radius: ${radiusSm}px;
+    }
+    QWidget#dialogTitleBar {
+        background: ${dialogChromeSurface};
+        border-bottom: ${borderWidth}px solid ${dialogDivider};
+    }
+    QLabel#dialogTitle {
+        color: ${textPrimary};
+        font-family: "${fontFamily}";
+        font-size: ${fontBody}px;
+        font-weight: ${fontWeightEmphasis};
+    }
+    QToolButton#dialogCloseButton {
+        background: transparent;
+        border: ${borderWidth}px solid transparent;
+        border-radius: ${radiusSm}px;
+        padding: 0;
+    }
+    QToolButton#dialogCloseButton:hover { background: ${stateHover}; }
+    QToolButton#dialogCloseButton:pressed { background: ${statePressed}; }
+    QToolButton#dialogCloseButton:focus { border-color: ${accent}; }
+    QWidget#dialogFooter {
+        background: ${dialogFooterSurface};
+        border-top: ${borderWidth}px solid ${dialogDivider};
+    }
+    QDialogButtonBox#formDialogActions { button-layout: 3; }
+    QWidget#dialogFooter > QDialogButtonBox > QPushButton {
+        min-height: ${dialogFooterButtonHeight}px;
+        min-width: ${formActionWidth}px;
+        padding: 0 ${spaceMd}px;
+        font-family: "${fontFamily}";
+        font-size: ${fontBody}px;
+        font-weight: ${fontWeightMedium};
+        color: ${textPrimary};
+        background: transparent;
+        border: ${borderWidth}px solid ${dialogActionBorder};
+        border-radius: ${radiusSm}px;
+    }
+    QWidget#dialogFooter > QDialogButtonBox > QPushButton:enabled:hover { background: ${stateHover}; }
+    QWidget#dialogFooter > QDialogButtonBox > QPushButton:enabled:pressed { background: ${statePressed}; }
+    QWidget#dialogFooter > QDialogButtonBox > QPushButton[dialogPrimary="true"] {
+        min-width: ${formPrimaryWidth}px;
+    }
+    QWidget#dialogFooter > QDialogButtonBox > QPushButton[dialogPrimary="true"]:enabled {
+        color: ${textOnAction};
+        background: ${textPrimary};
+        border-color: transparent;
+    }
+    QWidget#dialogFooter > QDialogButtonBox > QPushButton[dialogPrimary="true"]:enabled:hover { background: white; }
+    QWidget#dialogFooter > QDialogButtonBox > QPushButton[dialogPrimary="true"]:enabled:pressed {
+        background: ${primaryAction};
+    }
+    QWidget#dialogFooter > QDialogButtonBox > QPushButton:enabled:focus { border-color: ${accent}; }
+    QWidget#dialogFooter > QDialogButtonBox > QPushButton:disabled {
+        color: ${textDisabled};
+        border-color: ${dialogDivider};
+    }
+)";
+
 const char formDialog[] = R"(
     QLabel[formLabel="true"] {
         color: ${textSecondary};
@@ -648,8 +723,6 @@ const char formDialog[] = R"(
     QLineEdit[formField="true"] { padding: 0 ${spaceMd}px; }
     QLineEdit[formField="true"]:focus, QPlainTextEdit[formField="true"]:focus,
     QTextEdit[formField="true"]:focus { border-color: ${borderFocus}; }
-    QFrame#formDialogFooter { border-top: ${borderWidth}px solid ${borderSubtle}; }
-    QDialogButtonBox#formDialogActions { button-layout: 3; }
     QPushButton[formAction="true"] {
         min-height: ${formActionHeight}px;
         min-width: ${formActionWidth}px;

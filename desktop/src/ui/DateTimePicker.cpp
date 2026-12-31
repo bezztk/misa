@@ -112,7 +112,6 @@ std::optional<QDateTime> selectDateTime(
     buttons->button(QDialogButtonBox::Cancel)->setText("Abbrechen");
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
 
     if (mode == DateTimeButton::Mode::Date) {
         const auto updatePreview = [calendar, preview] {
@@ -120,7 +119,7 @@ std::optional<QDateTime> selectDateTime(
         };
         QObject::connect(calendar, &QCalendarWidget::selectionChanged, &dialog, updatePreview);
         updatePreview();
-        prepareDialog(dialog, 360);
+        prepareDialog(dialog, buttons, 360);
         calendar->setFocus();
         if (dialog.exec() == QDialog::Accepted) {
             return calendar->selectedDate().startOfDay(initial.timeZone());
@@ -242,7 +241,7 @@ std::optional<QDateTime> selectDateTime(
     );
     QObject::connect(minutes, &NumberPicker::inputChanged, &dialog, updatePreview);
     updatePreview();
-    prepareDialog(dialog, 620);
+    prepareDialog(dialog, buttons, 620);
     calendar->setFocus();
 
     if (dialog.exec() != QDialog::Accepted) {

@@ -43,6 +43,7 @@ extern const char comments[];
 extern const char datePicker[];
 extern const char dateTimeButton[];
 extern const char dateTimePreview[];
+extern const char dialogFrame[];
 extern const char documentPanel[];
 extern const char domainSidebar[];
 extern const char domainSidebarViewport[];
