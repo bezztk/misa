@@ -4,6 +4,7 @@
 #include <QString>
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 class ApiClient;
@@ -18,6 +19,7 @@ public:
         std::function<void()> run;
         bool enabled = true;
         std::vector<Action> children;
+        std::optional<bool> checked;
     };
 
     struct Actions {

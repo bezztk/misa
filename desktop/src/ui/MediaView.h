@@ -43,6 +43,7 @@ private:
     QLabel *notice;
     std::vector<Media> media;
     int requestId = 0;
+    int activeMediaId = 0;
     bool mediaLoaded = false;
 };
 

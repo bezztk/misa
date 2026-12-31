@@ -91,7 +91,6 @@ void ApiClient::getMusicTracks(QObject &context,
                 .title = track["title"].toString(),
                 .variantName = track["variant_name"].toString(),
                 .durationSeconds = track["duration"].toInt(),
-                .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
                 .genreClassificationRatingId = track["genre_classification_rating_id"].toInt(),
                 .researchTasks = parseResearchTasks(track),
                 .channelName = track["channel_name"].toString(),
@@ -101,23 +100,6 @@ void ApiClient::getMusicTracks(QObject &context,
             });
         }
         received(tracks);
-    });
-}
-
-void ApiClient::getMusicRatings(QObject &context,
-                                std::function<void(const std::vector<TrackOption> &)> received) {
-    auto *reply = getData(QString(PATH_MUSIC) + "/ratings", false);
-    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
-        QJsonDocument response;
-        if (!readJson(reply, "Musikbewertungen laden", response)) {
-            return;
-        }
-        if (!response.isArray()) {
-            emit requestFailed("Musikbewertungen laden: Unerwartetes Datenformat");
-            return;
-        }
-        received(parseOptions(response.array()));
     });
 }
 
@@ -295,7 +277,6 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
         TrackEditDetails parsed{
             .fields = {
                 .title = track["title"].toString(),
-                .ratingId = track["rating_id"].isDouble() ? std::optional{track["rating_id"].toInt()} : std::nullopt,
                 .genreClassificationRatingId = track["genre_classification_rating_id"].toInt(),
                 .languageId = languageId.isDouble() ? std::optional{languageId.toInt()} : std::nullopt,
                 .variantId = variantId.isDouble() ? std::optional{variantId.toInt()} : std::nullopt,
@@ -309,7 +290,6 @@ void ApiClient::getTrackDetails(const int id, QObject &context,
             .channelUrl = track["channel_url"].toString(),
             .playCount = track["play_count"].toInteger(),
             .listeningDurationMs = track["listening_duration_ms"].toInteger(),
-            .ratings = parseOptions(details["ratings"].toArray()),
             .genreClassificationRatings = parseOptions(details["genre_classification_ratings"].toArray()),
             .languages = parseOptions(details["languages"].toArray(), "display_name"),
             .variants = parseOptions(details["variants"].toArray()),
@@ -346,7 +326,6 @@ void ApiClient::getGenreStatistics(const int trackId, const std::vector<int> &ge
 void ApiClient::updateTrack(const int id, const TrackEditFields &fields, LoadFinished finished) {
     sendChange(QString("%1/%2").arg(PATH_MUSIC).arg(id), "PATCH", {
         {"title", fields.title},
-        {"rating_id", fields.ratingId ? QJsonValue(*fields.ratingId) : QJsonValue(QJsonValue::Null)},
         {"genre_classification_rating_id", fields.genreClassificationRatingId},
         {"language_id", fields.languageId ? QJsonValue(*fields.languageId) : QJsonValue(QJsonValue::Null)},
         {"variant_id", fields.variantId ? QJsonValue(*fields.variantId) : QJsonValue(QJsonValue::Null)},

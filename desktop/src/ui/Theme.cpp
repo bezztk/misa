@@ -115,9 +115,6 @@ const QHash<QString, QString> &tokens() {
         {"watchedSurface", "#293831"},
         {"watchedHover", "#314139"},
         {"mediaProgressFill", "#3D5672"},
-        {"ratingDisappointing", "#E8A0A0"},
-        {"ratingWorthwhile", "#A4C6EE"},
-        {"ratingOutstanding", "#DBBBFF"},
         {"trackMissingMetadata", "#E4AB7C"},
         {"trackUncertainGenre", "#DFCA81"},
         {"calendarRoutineSurface", "#344934"},
@@ -920,14 +917,14 @@ const char mediaDetail[] = R"(
     QFrame#mediaEpisode:hover { background: ${stateHover}; }
     QFrame#mediaEpisode[watched="true"] { background: ${watchedSurface}; }
     QFrame#mediaEpisode[watched="true"]:hover { background: ${watchedHover}; }
-    QPushButton#mediaTrailer, QToolButton#mediaNoteButton {
+    QPushButton#mediaTrailer, QToolButton#mediaNoteButton, QToolButton#mediaTagsButton {
         background: ${surfaceRaised};
         color: ${textPrimary};
         border: ${borderWidth}px solid ${borderControl};
         border-radius: ${radiusMd}px;
         padding: ${spaceSm}px ${spaceMd}px;
     }
-    QToolButton#mediaNoteButton { padding: 0; }
+    QToolButton#mediaNoteButton, QToolButton#mediaTagsButton { padding: 0; }
     QToolButton#mediaDetailBack, QToolButton#mediaSeasonToggle, QToolButton#mediaSeasonMarkWatched,
     QToolButton#mediaEpisodeWatchedButton {
         background: transparent;
@@ -937,11 +934,11 @@ const char mediaDetail[] = R"(
     }
     QToolButton#mediaSeasonToggle, QToolButton#mediaSeasonMarkWatched { padding: ${spaceXs}px; }
     QToolButton#mediaDetailBack { background: ${mediaScrim}; }
-    QPushButton#mediaTrailer:hover, QToolButton#mediaNoteButton:hover,
+    QPushButton#mediaTrailer:hover, QToolButton#mediaNoteButton:hover, QToolButton#mediaTagsButton:hover,
     QToolButton#mediaDetailBack:hover, QToolButton#mediaSeasonToggle:hover,
     QToolButton#mediaSeasonMarkWatched:enabled:hover,
     QToolButton#mediaEpisodeWatchedButton:hover { background: ${stateSelected}; }
-    QPushButton#mediaTrailer:focus, QToolButton#mediaNoteButton:focus,
+    QPushButton#mediaTrailer:focus, QToolButton#mediaNoteButton:focus, QToolButton#mediaTagsButton:focus,
     QToolButton#mediaDetailBack:focus, QToolButton#mediaSeasonToggle:focus,
     QToolButton#mediaSeasonMarkWatched:focus,
     QToolButton#mediaEpisodeWatchedButton:focus { border-color: ${borderFocus}; }

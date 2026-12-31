@@ -62,6 +62,7 @@ signals:
     void sidebarEntryMenuRequested(int id, const QPoint &globalPosition);
     void detailPanelToggled(bool expanded);
     void tagFiltersChanged();
+    void tagCatalogUpdated(const TagCatalog &catalog);
 
 protected:
     enum class StatusPosition { BottomRight, TopRight };

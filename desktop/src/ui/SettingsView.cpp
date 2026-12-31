@@ -530,7 +530,9 @@ void SettingsView::addGroupActions(QWidget &target, const TagGroupListItem &grou
     target.addAction(edit);
     connect(edit, &QAction::triggered, this, [this, group] { editTagGroup(group); });
     addChildTagAction(target, {.groupId = group.id});
-    addDeleteAction(target, {.groupId = group.id}, group.name);
+    if (!group.isRating) {
+        addDeleteAction(target, {.groupId = group.id}, group.name);
+    }
 }
 
 void SettingsView::addChildTagAction(QWidget &target, const TagParent parent) {
@@ -759,14 +761,18 @@ void SettingsView::editTagGroup(TagGroupListItem group) {
     classifications->addStretch();
     setTagScrollContent(*classification, typeList);
     form->addRow("Hauptklassifikation", classification);
-    const auto updateClassification = [form, mode, classification, checks] {
+    const auto updateClassification = [form, mode, classification, checks, isRating = group.isRating] {
         form->setRowVisible(classification, !mode->currentData().toBool());
         const bool hasClassification = std::ranges::any_of(checks, [](const auto &entry) {
             return entry.second->isChecked();
         });
-        mode->setEnabled(!hasClassification);
-        mode->setToolTip(hasClassification
-            ? QStringLiteral("Löse zuerst die Zuordnung zur Hauptklassifikation.") : QString());
+        mode->setEnabled(!isRating && !hasClassification);
+        if (isRating) {
+            mode->setToolTip("Pro Eintrag ist eine Bewertung möglich.");
+        } else {
+            mode->setToolTip(hasClassification
+                ? QStringLiteral("Löse zuerst die Zuordnung zur Hauptklassifikation.") : QString());
+        }
     };
     connect(mode, &QComboBox::currentIndexChanged, &dialog, updateClassification);
     for (const auto &entry : checks) {

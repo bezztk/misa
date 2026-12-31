@@ -147,7 +147,6 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
 
     auto *metadata = addForm(*columns);
     columns->setStretch(0, 1);
-    auto *rating = addOptions(*metadata, "&Bewertung", "Keine Bewertung", details.ratings, details.fields.ratingId);
     auto *language = addOptions(*metadata, "&Sprache", "Keine Sprache", details.languages, details.fields.languageId);
     auto *variant = addOptions(*metadata, "&Variante", "Keine Variante", details.variants, details.fields.variantId);
     auto *parentTrack = addOptions(*metadata, "&Parent-Track", "Kein Parent-Track",
@@ -265,7 +264,7 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
     });
     connect(buttons, &QDialogButtonBox::rejected, this, &TrackInformationDialog::reject);
     const bool wasUnclassified = details.fields.genreClassificationRatingId == unclassifiedRatingId;
-    connect(buttons, &QDialogButtonBox::accepted, this, [this, &apiClient, id, title, rating, language, variant,
+    connect(buttons, &QDialogButtonBox::accepted, this, [this, &apiClient, id, title, language, variant,
                                                        parentTrack, genres, classificationRating, classificationError,
                                                        researchChecks, wasUnclassified] {
         const auto &genreIds = genres->selectedGenreIds();
@@ -282,7 +281,6 @@ TrackInformationDialog::TrackInformationDialog(ApiClient &apiClient, const int i
         }
         const TrackEditFields fields{
             .title = title->text().trimmed(),
-            .ratingId = selectedId(*rating),
             .genreClassificationRatingId = classificationRatingId,
             .languageId = selectedId(*language),
             .variantId = selectedId(*variant),

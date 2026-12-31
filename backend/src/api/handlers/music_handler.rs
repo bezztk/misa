@@ -1,8 +1,7 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::music::{
     CreateGenreRequest, Genre, GenreOption, GenreStatisticsRequest, ImportTrackRequest,
-    PlaybackEvent, PlaybackIdKind, Rating, Track, TrackEditDetails, TrackListItem,
-    UpdateTrackRequest,
+    PlaybackEvent, PlaybackIdKind, Track, TrackEditDetails, TrackListItem, UpdateTrackRequest,
 };
 use crate::repositories::music_repository::TrackUpdate;
 use crate::repositories::{music_repository, playback_repository};
@@ -55,10 +54,6 @@ pub async fn reserve_playback_id(
 ) -> ApiResult<Json<Value>> {
     let id = playback_repository::reserve_id(&pool, kind).await?;
     Ok(Json(json!({ "id": id })))
-}
-
-pub async fn list_ratings(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Rating>>> {
-    Ok(Json(music_repository::list_ratings(&pool).await?))
 }
 
 pub async fn list_assignable_genres(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Genre>>> {

@@ -80,6 +80,8 @@ constexpr int bookYearRole = Qt::UserRole + 4;
 constexpr int bookWordCountRole = Qt::UserRole + 5;
 constexpr int bookLastReadRole = Qt::UserRole + 6;
 constexpr int bookTagsRole = Qt::UserRole + 7;
+constexpr int bookTitleColorRole = Qt::UserRole + 8;
+constexpr int bookFavoriteRole = Qt::UserRole + 9;
 constexpr int bookTagRowHeight = 20;
 constexpr int bookTagRowGap = 4;
 constexpr CoverCardLayout bookCardLayout{
@@ -140,7 +142,8 @@ public:
             }
         }
         paintCoverCard(*painter, option, cover, placeholder,
-            index.data(Qt::DisplayRole).toString(), caption, bookCardLayout);
+            index.data(Qt::DisplayRole).toString(), caption, bookCardLayout,
+            index.data(bookTitleColorRole).value<QColor>(), index.data(bookFavoriteRole).toBool());
 
         const auto status = BookStatus(index.data(bookStatusRole).toInt());
         QColor progressColor = Theme::color("statusIdle");
@@ -612,6 +615,8 @@ void BooksView::renderBooks() {
         item->setData(bookProgressRole, book->progressPercent());
         item->setData(bookStatusRole, int(bookStatus(*book)));
         item->setData(bookYearRole, book->publicationYear);
+        item->setData(bookTitleColorRole, EntityTitle::ratingColor(book->tags));
+        item->setData(bookFavoriteRole, EntityTitle::isFavorite(book->tags));
         QString details = QString("%1 % gelesen").arg(book->progressPercent());
         if (book->wordCount >= 0) {
             const QString words = book->wordCount == 1 ? QStringLiteral("1 Wort")
@@ -629,7 +634,9 @@ void BooksView::renderBooks() {
             for (const auto &tag : book->tags) {
                 auto chip = ChipStyle::tag(tag);
                 details += u'\n' + chip.label;
-                tags.append(std::move(chip));
+                if (!tag.isRating && tag.systemKey != QStringLiteral("favorite")) {
+                    tags.append(std::move(chip));
+                }
             }
             item->setData(bookTagsRole, QVariant::fromValue(tags));
         }

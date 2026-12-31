@@ -21,6 +21,7 @@ struct TagListItem {
     int tagGroupId = 0;
     QString systemKey;
     int effectiveGroupId = 0;
+    int sortOrder = 0;
     TagAppearance appearance;
 };
 
@@ -28,12 +29,15 @@ struct TagGroupListItem {
     int id = 0;
     QString name;
     bool allowMultiple = true;
+    bool isRating = false;
 };
 
 struct AssignedTag {
     int id;
     QString name;
     TagAppearance appearance;
+    QString systemKey;
+    bool isRating = false;
 };
 
 using AssignedTags = QList<AssignedTag>;

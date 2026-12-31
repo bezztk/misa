@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -6,23 +7,9 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
-#include <array>
 #include <utility>
 
 namespace {
-constexpr std::array<const char *, 4> MEDIA_RATING_KEYS{
-    "disappointing", "average", "worth_watching", "outstanding"
-};
-
-std::optional<MediaRating> parseMediaRating(const QString &key) {
-    for (std::size_t index = 0; index < MEDIA_RATING_KEYS.size(); ++index) {
-        if (key == QString::fromLatin1(MEDIA_RATING_KEYS[index])) {
-            return static_cast<MediaRating>(index + 1);
-        }
-    }
-    return std::nullopt;
-}
-
 QStringList parseMediaStrings(const QJsonValue &value) {
     QStringList strings;
     const QJsonArray items = value.toArray();
@@ -69,7 +56,6 @@ int ApiClient::getMedia() {
                     .releaseDate = QDate::fromString(object["release_date"].toString(), Qt::ISODate),
                     .posterPath = object["poster_path"].toString(),
                     .watchStatusId = object["watch_status_id"].toInt(),
-                    .personalRating = parseMediaRating(object["personal_rating"].toString()),
                     .backdropPath = object["backdrop_path"].toString(),
                     .description = object["description"].toString(),
                     .genres = parseMediaStrings(object["genres"]),
@@ -87,7 +73,8 @@ int ApiClient::getMedia() {
                     .watchCount = object["watch_count"].toInt(),
                     .completedAt = QDateTime::fromString(object["completed_at"].toString(), Qt::ISODate),
                     .lastSyncedAt = QDateTime::fromString(object["last_synced_at"].toString(), Qt::ISODate),
-                    .personalNotes = object["personal_notes"].toString()
+                    .personalNotes = object["personal_notes"].toString(),
+                    .tags = ApiJson::toAssignedTags(object["tags"])
                 });
             }
             emit mediaReceived(requestId, media);
@@ -234,16 +221,6 @@ int ApiClient::markMediaSeasonWatched(const int entityId, const int seasonId) {
             emit mediaWatchedUpdateFinished(requestId, entityId, seasonId, successful);
         });
     return requestId;
-}
-
-void ApiClient::updateMediaRating(const int entityId, const std::optional<MediaRating> rating) {
-    const QJsonValue value = rating
-        ? QJsonValue(QString::fromLatin1(MEDIA_RATING_KEYS[static_cast<std::size_t>(*rating) - 1]))
-        : QJsonValue(QJsonValue::Null);
-    patchMediaJson(QString("%1/%2").arg(PATH_MEDIA).arg(entityId), {{"personal_rating", value}},
-        [this, entityId, rating](int, const bool successful) {
-            emit mediaRatingUpdateFinished(entityId, rating, successful);
-        });
 }
 
 int ApiClient::importMedia(const QString &url) {

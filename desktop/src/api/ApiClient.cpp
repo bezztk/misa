@@ -404,7 +404,6 @@ void ApiClient::getMetadata(LoadFinished finished) {
         metadata.documentVerificationLevels = parseMetadataItems(object["document_verification_levels"].toArray());
         metadata.ideaPhases = parseMetadataItems(object["idea_phases"].toArray());
         metadata.ideaStates = parseMetadataItems(object["idea_states"].toArray());
-        metadata.mediaRatings = parseMetadataItems(object["media_ratings"].toArray());
         metadata.systemTaskStates = parseMetadataItems(object["systemtask_states"].toArray());
         metadata.importanceLevels = parseMetadataItems(object["importance_levels"].toArray());
         metadata.urgencyLevels = parseMetadataItems(object["urgency_levels"].toArray());

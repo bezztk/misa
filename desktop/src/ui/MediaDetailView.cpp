@@ -1,4 +1,6 @@
 #include "MediaDetailView.h"
+#include "EntityContextMenu.h"
+#include "EntityTitle.h"
 #include "Theme.h"
 
 #include "../api/ApiClient.h"
@@ -244,15 +246,19 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
     statusField->addWidget(statusLabel);
     statusField->addWidget(watchStatus);
     actionControls->addLayout(statusField);
-    auto *ratingField = new QVBoxLayout();
-    ratingField->setSpacing(Theme::metric("spaceXs"));
-    auto *ratingLabel = new QLabel("&Bewertung", actionBar);
-    ratingLabel->setObjectName("mediaFieldLabel");
-    rating = new QComboBox(actionBar);
-    ratingLabel->setBuddy(rating);
-    ratingField->addWidget(ratingLabel);
-    ratingField->addWidget(rating);
-    actionControls->addLayout(ratingField);
+    auto *tagButton = new QToolButton(actionBar);
+    tagButton->setObjectName("mediaTagsButton");
+    tagButton->setIcon(Icons::get(Icons::Hashtag));
+    tagButton->setIconSize(Theme::iconSize("iconStandard"));
+    tagButton->setFixedSize(38, 38);
+    tagButton->setCursor(Qt::PointingHandCursor);
+    tagButton->setAccessibleName("Tags verwalten");
+    tagButton->setToolTip("Tags verwalten");
+    actionControls->addWidget(tagButton, 0, Qt::AlignBottom | Qt::AlignLeft);
+    connect(tagButton, &QToolButton::clicked, this, [this, &apiClient, tagButton] {
+        EntityContextMenu::popup(*this, apiClient, mediaEntityTypeId, media.entityId,
+            tagButton->mapToGlobal(QPoint(0, tagButton->height())), {});
+    });
     noteButton = new QToolButton(actionBar);
     noteButton->setObjectName("mediaNoteButton");
     noteButton->setIconSize(QSize(16, 16));
@@ -338,39 +344,6 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
         }
     });
 
-    const auto updateRatingOptions = [this, &apiClient] {
-        rating->clear();
-        rating->addItem("Nicht bewertet");
-        const auto &options = apiClient.metadata().mediaRatings;
-        for (const MetadataItem &option : options) {
-            rating->addItem(option.displayName.value(), option.id);
-        }
-        setRating(savedRating);
-        rating->setEnabled(!options.empty() && ratingUpdateEntityId == 0);
-    };
-    connect(&apiClient, &ApiClient::metadataReceived, this, updateRatingOptions);
-    updateRatingOptions();
-    connect(rating, &QComboBox::activated, this, [this, &apiClient](const int index) {
-        const QVariant data = rating->itemData(index);
-        const auto value = data.isValid()
-            ? std::optional(static_cast<MediaRating>(data.toInt()))
-            : std::nullopt;
-        if (value != savedRating) {
-            ratingUpdateEntityId = media.entityId;
-            rating->setEnabled(false);
-            apiClient.updateMediaRating(media.entityId, value);
-        }
-    });
-    connect(&apiClient, &ApiClient::mediaRatingUpdateFinished, this,
-            [this](const int id, const std::optional<MediaRating> value, const bool successful) {
-                if (id == ratingUpdateEntityId) {
-                    ratingUpdateEntityId = 0;
-                    if (id == media.entityId) {
-                        setRating(successful ? value : savedRating);
-                    }
-                    rating->setEnabled(true);
-                }
-            });
     connect(watchStatus, &QComboBox::activated, this, [this, &apiClient](const int index) {
         const int status = watchStatus->itemData(index).toInt();
         if (status != media.watchStatusId) {
@@ -412,11 +385,10 @@ MediaDetailView::MediaDetailView(ApiClient &apiClient, QWidget *parent) : QScrol
 
 void MediaDetailView::setMedia(const Media &entry) {
     media = entry;
-    setRating(media.personalRating);
+    setTitleTags(entry.tags);
     const bool isSeries = media.mediaType == "tv";
-    title->setText(media.displayTitle());
     originalTitle->setText(media.originalTitle);
-    originalTitle->setVisible(!media.originalTitle.isEmpty() && media.originalTitle != title->text());
+    originalTitle->setVisible(!media.originalTitle.isEmpty() && media.originalTitle != media.displayTitle());
 
     QStringList info;
     if (media.releaseDate.isValid()) {
@@ -525,9 +497,9 @@ void MediaDetailView::updateColumnDivider() {
         && !primaryColumn->isHidden() && !detailsColumn->isHidden());
 }
 
-void MediaDetailView::setRating(const std::optional<MediaRating> value) {
-    savedRating = value;
-    rating->setCurrentIndex(value ? rating->findData(static_cast<int>(*value)) : 0);
+void MediaDetailView::setTitleTags(const AssignedTags &tags) {
+    media.tags = tags;
+    EntityTitle::setLabel(*title, media.displayTitle(), media.tags);
 }
 
 void MediaDetailView::updateNote() {

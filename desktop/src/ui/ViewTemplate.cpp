@@ -272,6 +272,7 @@ void ViewTemplate::watchTagCatalog(ApiClient &apiClient) {
             tagCatalog = std::move(catalog);
             refreshPrimaryClassification();
             refreshTagFilters();
+            emit tagCatalogUpdated(*tagCatalog);
         });
     };
     connect(&apiClient, &ApiClient::tagCatalogChanged, this, refresh);

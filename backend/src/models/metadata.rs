@@ -20,7 +20,6 @@ lookup_model!(DocumentCompletenessLevel);
 lookup_model!(DocumentFlashcardStatus);
 lookup_model!(DocumentVerificationStatus);
 lookup_model!(DocumentVerificationLevel);
-lookup_model!(MediaRatingLookup);
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize, Deserialize)]
 pub struct KnowledgeLevel {
@@ -43,7 +42,6 @@ pub struct Metadata {
     pub flashcard_review_states: Vec<FlashcardReviewState>,
     pub idea_phases: Vec<IdeaPhase>,
     pub idea_states: Vec<IdeaState>,
-    pub media_ratings: Vec<MediaRatingLookup>,
     pub systemtask_states: Vec<SystemTaskState>,
     pub systemtask_session_presets: Vec<SystemTaskSessionPreset>,
     pub systemtask_session_states: Vec<SystemTaskSessionState>,

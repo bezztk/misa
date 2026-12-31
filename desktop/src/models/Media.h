@@ -1,6 +1,8 @@
 #ifndef DESKTOP_MEDIA_H
 #define DESKTOP_MEDIA_H
 
+#include "Tag.h"
+
 #include <QDate>
 #include <QDateTime>
 #include <QString>
@@ -8,12 +10,7 @@
 
 #include <optional>
 
-enum class MediaRating {
-    Disappointing = 1,
-    Average,
-    WorthWatching,
-    Outstanding
-};
+inline constexpr int mediaEntityTypeId = 10;
 
 struct Media {
     int entityId;
@@ -28,7 +25,6 @@ struct Media {
     QDate releaseDate;
     QString posterPath;
     int watchStatusId;
-    std::optional<MediaRating> personalRating;
     QString backdropPath;
     QString description;
     QStringList genres;
@@ -47,6 +43,7 @@ struct Media {
     QDateTime completedAt;
     QDateTime lastSyncedAt;
     QString personalNotes;
+    AssignedTags tags;
 
     QString displayTitle() const {
         if (!title.isEmpty()) {

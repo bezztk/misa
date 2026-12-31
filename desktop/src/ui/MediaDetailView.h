@@ -26,13 +26,13 @@ class MediaDetailView final : public QScrollArea {
 public:
     explicit MediaDetailView(ApiClient &apiClient, QWidget *parent = nullptr);
     void setMedia(const Media &media);
+    void setTitleTags(const AssignedTags &tags);
 
 signals:
     void backRequested();
 
 private:
     void resizeEvent(QResizeEvent *event) override;
-    void setRating(std::optional<MediaRating> value);
     void updateLayout();
     void updateColumnDivider();
     void updateMetadata();
@@ -56,7 +56,6 @@ private:
     MediaDescription *description;
     QLabel *tmdbRating;
     QComboBox *watchStatus;
-    QComboBox *rating;
     QPushButton *trailer;
     QToolButton *noteButton;
     MediaSeriesView *series;
@@ -75,8 +74,6 @@ private:
     int personalRequestId = 0;
     int personalEntityId = 0;
     QString pendingNotes;
-    int ratingUpdateEntityId = 0;
-    std::optional<MediaRating> savedRating;
 };
 
 #endif // DESKTOP_MEDIADETAILVIEW_H

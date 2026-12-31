@@ -93,7 +93,6 @@ signals:
     void mediaDetailsLoadFailed(int requestId);
     void mediaPersonalDataUpdateFinished(int requestId, bool successful);
     void mediaWatchedUpdateFinished(int requestId, int entityId, int seasonId, bool successful);
-    void mediaRatingUpdateFinished(int entityId, std::optional<MediaRating> rating, bool successful);
     void flashcardsReceived(const std::vector<FlashcardReviewQueueItem>& flashcards);
     void dueFlashcardCountReceived(int count);
     void dueFlashcardsLoadFailed();
@@ -214,7 +213,6 @@ public:
     int importMedia(const QString &url);
     void deleteMedia(int entityId);
     void getMusicTracks(QObject &context, std::function<void(const std::vector<TrackListItem> &)> received);
-    void getMusicRatings(QObject &context, std::function<void(const std::vector<TrackOption> &)> received);
     void getAssignableMusicGenres(QObject &context, std::function<void(const std::vector<TrackOption> &)> received);
     void getMusicGenreParents(QObject &context, std::function<void(const std::vector<TrackOption> &)> received);
     void createMusicGenre(const QString &name, std::optional<int> parentId, LoadFinished finished);
@@ -237,7 +235,6 @@ public:
     int updateMediaEpisodeWatched(int entityId, int seasonId, int episodeId, bool isWatched);
     int markMediaSeasonWatched(int entityId, int seasonId);
     void updateMediaWatchStatus(int entityId, int watchStatusId);
-    void updateMediaRating(int entityId, std::optional<MediaRating> rating);
     void getRssFeeds(LoadFinished finished = {});
     void createRssFeed(const QString& url);
     void updateRssFeed(int id, const QString& title);

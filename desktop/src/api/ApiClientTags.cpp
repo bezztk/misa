@@ -37,6 +37,7 @@ std::vector<TagListItem> parseTags(const QJsonArray &items) {
             .tagGroupId = item.value("tag_group_id").toInt(),
             .systemKey = item.value("system_key").toString(),
             .effectiveGroupId = item.value("effective_group_id").toInt(),
+            .sortOrder = item.value("sort_order").toInt(),
             .appearance = ApiJson::toTagAppearance(item)
         });
     }
@@ -50,7 +51,8 @@ std::vector<TagGroupListItem> parseGroups(const QJsonArray &items) {
         groups.push_back({
             .id = item.value("id").toInt(),
             .name = item.value("name").toString(),
-            .allowMultiple = item.value("allow_multiple").toBool()
+            .allowMultiple = item.value("allow_multiple").toBool(),
+            .isRating = item.value("is_rating").toBool()
         });
     }
     return groups;

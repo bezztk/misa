@@ -158,7 +158,6 @@ pub fn create_router(pool: PgPool) -> Router {
         .route("/media", get(media_handler::get_all))
         .route("/media/import", post(media_handler::import_media))
         .route("/music", get(music_handler::list_tracks))
-        .route("/music/ratings", get(music_handler::list_ratings))
         .route(
             "/music/genres",
             get(music_handler::list_assignable_genres).post(music_handler::create_genre),

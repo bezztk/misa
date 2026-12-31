@@ -1,6 +1,6 @@
 use crate::models::entity::EntityType;
 use crate::models::music::{
-    Genre, GenreOption, NewTrack, Rating, Track, TrackDetails, TrackEditDetails, TrackListItem,
+    Genre, GenreOption, NewTrack, Track, TrackDetails, TrackEditDetails, TrackListItem,
     TrackOption, UpdateTrackRequest,
 };
 use crate::repositories::{entity_repository, tag_repository::query_with_assigned_tags};
@@ -18,10 +18,9 @@ pub enum TrackUpdate {
 pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Error> {
     let query = query_with_assigned_tags(
         "SELECT tracks.entity_id, tracks.title, track_variants.name AS variant_name,
-                tracks.duration, tracks.rating_id,
+                tracks.duration,
                 tracks.genre_classification_rating_id,
                 EXISTS (SELECT 1 FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS has_genres,
-                tracks.rating_id IS NOT NULL AS has_rating,
                 tracks.find_similar_tracks, tracks.find_original_version,
                 tracks.explore_youtube_channel, music_channels.name AS channel_name, tracks.thumbnail,
                 COALESCE((
@@ -41,12 +40,6 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
         "tracks.entity_id",
     );
     sqlx::query_as(query).fetch_all(pool).await
-}
-
-pub async fn list_ratings(pool: &PgPool) -> Result<Vec<Rating>, sqlx::Error> {
-    sqlx::query_as("SELECT id, name FROM music_ratings ORDER BY id")
-        .fetch_all(pool)
-        .await
 }
 
 pub async fn list_assignable_genres(pool: &PgPool) -> Result<Vec<Genre>, sqlx::Error> {
@@ -137,10 +130,9 @@ pub async fn track_edit_details(
     entity_id: i32,
 ) -> Result<Option<TrackEditDetails>, sqlx::Error> {
     let track = sqlx::query_as::<_, TrackDetails>(
-        "SELECT tracks.title, tracks.youtube_id, tracks.rating_id, tracks.language_id, tracks.variant_id,
+        "SELECT tracks.title, tracks.youtube_id, tracks.language_id, tracks.variant_id,
                 tracks.genre_classification_rating_id,
                 EXISTS (SELECT 1 FROM track_genre_assignments WHERE track_id = tracks.entity_id) AS has_genres,
-                tracks.rating_id IS NOT NULL AS has_rating,
                 tracks.parent_track_id, tracks.find_similar_tracks,
                 tracks.find_original_version, tracks.explore_youtube_channel, tracks.metadata,
                 music_channels.name AS channel_name,
@@ -160,7 +152,6 @@ pub async fn track_edit_details(
     .fetch_optional(pool)
     .await?;
     let Some(track) = track else { return Ok(None) };
-    let ratings = list_ratings(pool).await?;
     let genre_classification_ratings =
         sqlx::query_as("SELECT id, name FROM genre_classification_ratings ORDER BY id")
             .fetch_all(pool)
@@ -181,7 +172,6 @@ pub async fn track_edit_details(
     let genres = genre_options(pool, entity_id, &track.genre_ids).await?;
     Ok(Some(TrackEditDetails {
         track,
-        ratings,
         genre_classification_ratings,
         languages,
         variants,
@@ -205,14 +195,13 @@ pub async fn update_track(
     };
     let mut transaction = pool.begin().await?;
     let result = sqlx::query(
-        "UPDATE tracks SET title = $2, rating_id = $3, language_id = $4,
-                           variant_id = $5, parent_track_id = $6, genre_classification_rating_id = $7,
-                           find_similar_tracks = $8, find_original_version = $9, explore_youtube_channel = $10
+        "UPDATE tracks SET title = $2, language_id = $3,
+                           variant_id = $4, parent_track_id = $5, genre_classification_rating_id = $6,
+                           find_similar_tracks = $7, find_original_version = $8, explore_youtube_channel = $9
          WHERE entity_id = $1",
     )
     .bind(entity_id)
     .bind(fields.title.trim())
-    .bind(fields.rating_id)
     .bind(fields.language_id)
     .bind(fields.variant_id)
     .bind(fields.parent_track_id)
@@ -294,11 +283,10 @@ pub async fn create_track(
                              channel_id, view_count, like_count, thumbnail)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (youtube_id) DO NOTHING
-         RETURNING entity_id, title, rating_id, language_id, variant_id, parent_track_id,
+         RETURNING entity_id, title, language_id, variant_id, parent_track_id,
                    youtube_id, file_path, duration, metadata, channel_id, view_count, like_count,
                    find_similar_tracks, find_original_version, explore_youtube_channel,
-                   genre_classification_rating_id, FALSE AS has_genres,
-                   rating_id IS NOT NULL AS has_rating",
+                   genre_classification_rating_id, FALSE AS has_genres",
     )
     .bind(entity_id)
     .bind(track.youtube_id)

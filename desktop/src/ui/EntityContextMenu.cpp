@@ -41,6 +41,10 @@ QAction *insertAction(QMenu &menu, QWidget &owner, EntityContextMenu::Action ent
     }
     auto *action = new QAction(entry.icon, entry.label, &menu);
     action->setEnabled(entry.enabled);
+    if (entry.checked) {
+        action->setCheckable(true);
+        action->setChecked(*entry.checked);
+    }
     QObject::connect(action, &QAction::triggered, &owner, std::move(entry.run), Qt::QueuedConnection);
     menu.insertAction(before, action);
     return action;
@@ -103,8 +107,11 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     auto groups = options.groups;
     std::ranges::stable_sort(groups, ChipStyle::tagDisplayOrder);
     for (const auto &group : groups) {
-        const auto tags = tagsByGroup.constFind(group.id);
-        if (tags != tagsByGroup.cend()) {
+        const auto tags = tagsByGroup.find(group.id);
+        if (tags != tagsByGroup.end()) {
+            if (group.isRating) {
+                std::ranges::stable_sort(tags.value(), {}, [](const auto *tag) { return tag->sortOrder; });
+            }
             addChips(addTagSection(*sections, group.name), tags.value(), group.allowMultiple);
         }
     }

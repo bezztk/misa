@@ -1,5 +1,7 @@
+use crate::models::tag::AssignedTag;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
+use sqlx::types::Json;
 use std::collections::BTreeMap;
 
 pub const COMPLETED_WATCH_STATUS: i32 = 3;
@@ -20,18 +22,6 @@ impl MediaType {
             Self::Tv => "tv",
         }
     }
-}
-
-#[repr(i32)]
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, sqlx::Type,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum MediaRating {
-    Disappointing = 1,
-    Average = 2,
-    WorthWatching = 3,
-    Outstanding = 4,
 }
 
 #[derive(Debug, sqlx::FromRow, Serialize)]
@@ -60,7 +50,6 @@ pub struct Media {
     pub production_status: Option<String>,
     pub tmdb_vote_average: Option<f64>,
     pub tmdb_vote_count: Option<i32>,
-    pub personal_rating: Option<MediaRating>,
     pub personal_notes: Option<String>,
     pub watch_status_id: i32,
     pub watch_count: i32,
@@ -70,6 +59,7 @@ pub struct Media {
     pub keywords: Vec<String>,
     pub season_count: i64,
     pub episode_count: i64,
+    pub tags: Json<Vec<AssignedTag>>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -151,8 +141,6 @@ pub enum ImportMediaRequest {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateMediaRequest {
-    #[serde(default, deserialize_with = "present_value")]
-    pub personal_rating: Option<Option<MediaRating>>,
     #[serde(default, deserialize_with = "present_value")]
     pub personal_notes: Option<Option<String>>,
     #[serde(default, deserialize_with = "present_value")]

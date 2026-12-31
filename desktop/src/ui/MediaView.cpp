@@ -5,6 +5,7 @@
 #include "../api/ApiClient.h"
 #include "CatalogWidgets.h"
 #include "CoverCard.h"
+#include "EntityContextMenu.h"
 #include "MediaDetailView.h"
 #include "MediaImages.h"
 #include "MediaImportDialog.h"
@@ -12,13 +13,11 @@
 #include "ViewTemplate.h"
 #include "resources/Icons.h"
 
-#include <QActionGroup>
 #include <QCache>
 #include <QComboBox>
 #include <QImageReader>
 #include <QLabel>
 #include <QListWidget>
-#include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -31,6 +30,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 constexpr CoverCardLayout mediaCardLayout{
@@ -47,19 +47,10 @@ enum MediaRole {
     YearRole,
     PosterFileRole,
     WatchStatusRole,
-    RatingRole,
+    TitleColorRole,
+    FavoriteRole,
     GenresRole
 };
-
-QColor mediaRatingColor(const MediaRating rating) {
-    switch (rating) {
-        case MediaRating::Disappointing: return Theme::color("ratingDisappointing");
-        case MediaRating::WorthWatching: return Theme::color("ratingWorthwhile");
-        case MediaRating::Outstanding: return Theme::color("ratingOutstanding");
-        case MediaRating::Average:
-        default: return Theme::color("textSecondary");
-    }
-}
 
 class MediaCardDelegate final : public QStyledItemDelegate {
 public:
@@ -84,9 +75,10 @@ public:
         const QString year = index.data(YearRole).toString();
         const QString mediaType = index.data(MediaTypeRole).toString() == "tv" ? "Serie" : "Film";
         const QString caption = year.isEmpty() ? mediaType : QString("%1 · %2").arg(year, mediaType);
-        const auto rating = static_cast<MediaRating>(index.data(RatingRole).toInt());
+        const auto color = index.data(TitleColorRole).value<QColor>();
         paintCoverCard(*painter, option, poster, placeholder,
-            index.data(Qt::DisplayRole).toString(), caption, mediaCardLayout, mediaRatingColor(rating));
+            index.data(Qt::DisplayRole).toString(), caption, mediaCardLayout,
+            color.isValid() ? color : Theme::color("textSecondary"), index.data(FavoriteRole).toBool());
 
         const MediaWatchStatus status = mediaWatchStatus(index.data(WatchStatusRole).toInt());
         if (!status.text.isEmpty()) {
@@ -249,12 +241,12 @@ MediaView::MediaView(ApiClient &apiClient, QWidget *parent)
             refresh();
         }
     });
-    connect(&apiClient, &ApiClient::mediaRatingUpdateFinished, this,
-            [this](int, std::optional<MediaRating>, const bool successful) {
-                if (successful) {
-                    refresh();
-                }
-            });
+    connect(&apiClient, &ApiClient::tagCatalogChanged, this, &MediaView::refresh);
+    connect(&apiClient, &ApiClient::entityTagsChanged, this, [this](int, const int entityTypeId) {
+        if (entityTypeId == mediaEntityTypeId) {
+            refresh();
+        }
+    });
 }
 
 void MediaView::refresh() {
@@ -294,6 +286,12 @@ void MediaView::showMedia(const std::vector<Media> &entries) {
     const int scrollPosition = grid->verticalScrollBar()->value();
     mediaLoaded = true;
     media = entries;
+    if (pages->currentWidget() == detail) {
+        const auto active = std::ranges::find(media, activeMediaId, &Media::entityId);
+        if (active != media.end()) {
+            detail->setTitleTags(active->tags);
+        }
+    }
     static_cast<MediaCardDelegate *>(grid->itemDelegate())->clearPosters();
     grid->clear();
     QSet<QString> availableGenres;
@@ -313,8 +311,11 @@ void MediaView::showMedia(const std::vector<Media> &entries) {
         for (const QString &genre : entry.genres) {
             availableGenres.insert(genre);
         }
-        if (entry.personalRating) {
-            item->setData(RatingRole, static_cast<int>(*entry.personalRating));
+        item->setData(TitleColorRole, EntityTitle::ratingColor(entry.tags));
+        const bool favorite = EntityTitle::isFavorite(entry.tags);
+        item->setData(FavoriteRole, favorite);
+        if (favorite) {
+            item->setData(Qt::AccessibleDescriptionRole, QStringLiteral("Favorit"));
         }
         grid->addItem(item);
     }
@@ -345,6 +346,7 @@ void MediaView::showDetails(const int entityId) {
         return;
     }
 
+    activeMediaId = entityId;
     detail->setMedia(*entry);
     pages->setCurrentWidget(detail);
 }
@@ -358,35 +360,32 @@ void MediaView::showCardContextMenu(const QPoint &position) {
     const int currentStatus = item->data(WatchStatusRole).toInt();
     const QString title = item->text();
 
-    QMenu menu(this);
-    QMenu *statusMenu = menu.addMenu("Status bearbeiten");
-    auto *statuses = new QActionGroup(statusMenu);
+    EntityContextMenu::Action statusMenu{.label = "Status bearbeiten"};
     for (int statusId = 1; statusId <= 5; ++statusId) {
-        QAction *action = statusMenu->addAction(mediaWatchStatus(statusId).text);
-        statuses->addAction(action);
-        action->setData(statusId);
-        action->setCheckable(true);
-        action->setChecked(statusId == currentStatus);
+        statusMenu.children.push_back({
+            .label = mediaWatchStatus(statusId).text,
+            .run = [this, entityId, statusId, currentStatus] {
+                if (statusId != currentStatus) {
+                    apiClient.updateMediaWatchStatus(entityId, statusId);
+                }
+            },
+            .checked = statusId == currentStatus
+        });
     }
-
-    menu.addSeparator();
-    const auto *remove = menu.addAction(Icons::get(Icons::Delete), "Löschen");
-    const QAction *selected = menu.exec(grid->viewport()->mapToGlobal(position));
-    if (selected == remove) {
-        QMessageBox confirm(QMessageBox::Question, "Bibliothekseintrag löschen",
-            QString("„%1“ aus der Bibliothek löschen?").arg(title),
-            QMessageBox::Yes | QMessageBox::No, window());
-        confirm.setTextFormat(Qt::PlainText);
-        confirm.setDefaultButton(QMessageBox::No);
-        if (confirm.exec() == QMessageBox::Yes) {
-            apiClient.deleteMedia(entityId);
-        }
-    } else if (selected) {
-        const int statusId = selected->data().toInt();
-        if (statusId != currentStatus) {
-            apiClient.updateMediaWatchStatus(entityId, statusId);
-        }
-    }
+    EntityContextMenu::popup(*this, apiClient, mediaEntityTypeId, entityId,
+        grid->viewport()->mapToGlobal(position), {
+            .remove = [this, entityId, title] {
+                QMessageBox confirm(QMessageBox::Question, "Bibliothekseintrag löschen",
+                    QString("„%1“ aus der Bibliothek löschen?").arg(title),
+                    QMessageBox::Yes | QMessageBox::No, window());
+                confirm.setTextFormat(Qt::PlainText);
+                confirm.setDefaultButton(QMessageBox::No);
+                if (confirm.exec() == QMessageBox::Yes) {
+                    apiClient.deleteMedia(entityId);
+                }
+            },
+            .extra = {std::move(statusMenu)}
+        });
 }
 
 void MediaView::applyFilters() {

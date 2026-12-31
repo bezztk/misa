@@ -17,10 +17,8 @@ pub struct TrackListItem {
     pub title: String,
     pub variant_name: Option<String>,
     pub duration: i32,
-    pub rating_id: Option<i32>,
     pub genre_classification_rating_id: i32,
     pub has_genres: bool,
-    pub has_rating: bool,
     pub find_similar_tracks: bool,
     pub find_original_version: bool,
     pub explore_youtube_channel: bool,
@@ -41,10 +39,8 @@ pub struct TrackListGenre {
 pub struct Track {
     pub entity_id: i32,
     pub title: String,
-    pub rating_id: Option<i32>,
     pub genre_classification_rating_id: i32,
     pub has_genres: bool,
-    pub has_rating: bool,
     pub language_id: Option<i32>,
     pub variant_id: Option<i32>,
     pub parent_track_id: Option<i32>,
@@ -79,10 +75,8 @@ pub struct NewTrack<'a> {
 pub struct TrackDetails {
     pub title: String,
     pub youtube_id: String,
-    pub rating_id: Option<i32>,
     pub genre_classification_rating_id: i32,
     pub has_genres: bool,
-    pub has_rating: bool,
     pub language_id: Option<i32>,
     pub variant_id: Option<i32>,
     pub parent_track_id: Option<i32>,
@@ -102,7 +96,6 @@ pub struct TrackDetails {
 #[derive(Serialize)]
 pub struct TrackEditDetails {
     pub track: TrackDetails,
-    pub ratings: Vec<Rating>,
     pub genre_classification_ratings: Vec<Rating>,
     pub languages: Vec<MusicLanguage>,
     pub variants: Vec<TrackVariant>,
@@ -114,7 +107,6 @@ pub struct TrackEditDetails {
 #[serde(deny_unknown_fields)]
 pub struct UpdateTrackRequest {
     pub title: String,
-    pub rating_id: Option<i32>,
     pub genre_classification_rating_id: i32,
     pub language_id: Option<i32>,
     pub variant_id: Option<i32>,

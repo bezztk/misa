@@ -6,6 +6,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use std::collections::HashSet;
 
 const PRIMARY_CLASSIFICATION_RELATION_TYPE_ID: i32 = 1;
+const RATING_RELATION_TYPE_ID: i32 = 2;
 
 pub(super) fn query_with_assigned_tags(
     query: &'static str,
@@ -14,7 +15,15 @@ pub(super) fn query_with_assigned_tags(
     let tags_column = format!(
         "COALESCE((
              SELECT jsonb_agg(
-                 jsonb_build_object('id', tag.id, 'name', tag.name, 'color', tag.color, 'icon_id', tag.icon_id)
+                 jsonb_build_object(
+                     'id', tag.id, 'name', tag.name, 'color', tag.color, 'icon_id', tag.icon_id,
+                     'system_key', tag.system_key,
+                     'is_rating', tag.parent_id IS NULL AND EXISTS (
+                         SELECT 1 FROM tag_group_entity_type_relations scope
+                         WHERE scope.tag_group_id = tag.tag_group_id
+                           AND scope.relation_type_id = {RATING_RELATION_TYPE_ID}
+                     )
+                 )
                  ORDER BY lower(tag.name), tag.name, tag.id
              )
              FROM entity_tags AS assignment
@@ -122,26 +131,68 @@ pub async fn list_references(
 }
 
 async fn load_groups(connection: &mut PgConnection) -> Result<Vec<TagGroupListItem>, sqlx::Error> {
-    sqlx::query_as("SELECT id, name, allow_multiple FROM tag_groups ORDER BY id")
-        .fetch_all(connection)
-        .await
+    sqlx::query_as(
+        "SELECT tag_group.id, tag_group.name, tag_group.allow_multiple,
+                EXISTS (SELECT 1 FROM tag_group_entity_type_relations scope
+                        WHERE scope.tag_group_id = tag_group.id AND scope.relation_type_id = $1) AS is_rating
+         FROM tag_groups tag_group ORDER BY tag_group.id",
+    )
+    .bind(RATING_RELATION_TYPE_ID)
+    .fetch_all(connection)
+    .await
 }
 
 async fn load_tags(connection: &mut PgConnection) -> Result<Vec<TagListItem>, sqlx::Error> {
     sqlx::query_as(
         "WITH RECURSIVE tag_tree AS (
-             SELECT id, name, description, parent_id, tag_group_id, system_key, color, icon_id,
+             SELECT id, name, description, parent_id, tag_group_id, system_key, color, icon_id, sort_order,
                     tag_group_id AS effective_group_id
              FROM tags WHERE parent_id IS NULL
              UNION ALL
              SELECT child.id, child.name, child.description, child.parent_id, child.tag_group_id,
-                    child.system_key, child.color, child.icon_id, parent.effective_group_id
+                    child.system_key, child.color, child.icon_id, child.sort_order, parent.effective_group_id
              FROM tags child JOIN tag_tree parent ON child.parent_id = parent.id
          )
-         SELECT id, name, description, parent_id, tag_group_id, system_key, color, icon_id, effective_group_id
+         SELECT id, name, description, parent_id, tag_group_id, system_key, color, icon_id, sort_order,
+                CASE WHEN parent_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM tag_group_entity_type_relations scope
+                    WHERE scope.tag_group_id = tag_tree.effective_group_id AND scope.relation_type_id = $1
+                ) THEN NULL ELSE effective_group_id END AS effective_group_id
          FROM tag_tree ORDER BY id",
     )
+    .bind(RATING_RELATION_TYPE_ID)
     .fetch_all(connection)
+    .await
+}
+
+async fn unavailable_rating_groups(
+    connection: &mut PgConnection,
+    entity_type_id: i32,
+) -> Result<Vec<i32>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT scope.tag_group_id
+         FROM tag_group_entity_type_relations scope
+         WHERE scope.relation_type_id = $1 AND scope.tag_group_id IS NOT NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM tag_group_entity_type_relations allowed
+               WHERE allowed.tag_group_id = scope.tag_group_id AND allowed.relation_type_id = $1
+                 AND allowed.entity_type_id = $2
+           )",
+    )
+    .bind(RATING_RELATION_TYPE_ID)
+    .bind(entity_type_id)
+    .fetch_all(connection)
+    .await
+}
+
+async fn is_rating_group(connection: &mut PgConnection, id: i32) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM tag_group_entity_type_relations
+                        WHERE tag_group_id = $1 AND relation_type_id = $2)",
+    )
+    .bind(id)
+    .bind(RATING_RELATION_TYPE_ID)
+    .fetch_one(connection)
     .await
 }
 
@@ -168,8 +219,14 @@ pub async fn entity_tag_options(
         .fetch_optional(&mut *transaction)
         .await?
         .ok_or(SaveTagError::NotFound)?;
-    let tags = load_tags(&mut transaction).await?;
-    let groups = load_groups(&mut transaction).await?;
+    let unavailable = unavailable_rating_groups(&mut transaction, entity_type_id).await?;
+    let mut tags = load_tags(&mut transaction).await?;
+    tags.retain(|tag| {
+        !tag.effective_group_id
+            .is_some_and(|id| unavailable.contains(&id))
+    });
+    let mut groups = load_groups(&mut transaction).await?;
+    groups.retain(|group| !unavailable.contains(&group.id));
     let assigned_tag_ids = assigned_tag_ids(&mut transaction, entity_id).await?;
     transaction.commit().await?;
     Ok(EntityTagOptions {
@@ -194,17 +251,28 @@ pub async fn change_entity_tags(
     let mut transaction = pool.begin().await?;
     // Keep the catalog stable while validating changes to this entity.
     lock_tag_reads(&mut transaction).await?;
-    sqlx::query_scalar::<_, i32>("SELECT id FROM entities WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(entity_id)
-        .fetch_optional(&mut *transaction)
-        .await?
-        .ok_or(SaveTagError::NotFound)?;
+    let entity_type_id = sqlx::query_scalar::<_, i32>(
+        "SELECT type_id FROM entities WHERE id = $1 FOR NO KEY UPDATE",
+    )
+    .bind(entity_id)
+    .fetch_optional(&mut *transaction)
+    .await?
+    .ok_or(SaveTagError::NotFound)?;
     let tags = load_tags(&mut transaction).await?;
     if !added
         .iter()
         .chain(removed)
         .all(|id| tags.iter().any(|tag| tag.id == *id))
     {
+        return Err(SaveTagError::InvalidAssignment);
+    }
+    let unavailable = unavailable_rating_groups(&mut transaction, entity_type_id).await?;
+    if tags.iter().any(|tag| {
+        added.contains(&tag.id)
+            && tag
+                .effective_group_id
+                .is_some_and(|id| unavailable.contains(&id))
+    }) {
         return Err(SaveTagError::InvalidAssignment);
     }
 
@@ -312,6 +380,40 @@ pub async fn save(
         .await?
     };
 
+    if let Some(group_id) = request.tag_group_id
+        && id.is_some()
+        && is_rating_group(&mut transaction, group_id).await?
+    {
+        // Moving a tag directly into the rating group changes its existing assignments.
+        let invalid: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM entity_tags assignment
+                 JOIN entities entity ON entity.id = assignment.entity_id
+                 WHERE assignment.tag_id = $1 AND (
+                     NOT EXISTS (
+                         SELECT 1 FROM tag_group_entity_type_relations scope
+                         WHERE scope.tag_group_id = $2 AND scope.relation_type_id = $3
+                           AND scope.entity_type_id = entity.type_id
+                     )
+                     OR EXISTS (
+                         SELECT 1 FROM entity_tags other_assignment
+                         JOIN tags tag ON tag.id = other_assignment.tag_id
+                         WHERE other_assignment.entity_id = assignment.entity_id
+                           AND other_assignment.tag_id <> $1
+                           AND tag.tag_group_id = $2 AND tag.parent_id IS NULL
+                     )
+                 )
+             )",
+        )
+        .bind(tag_id)
+        .bind(group_id)
+        .bind(RATING_RELATION_TYPE_ID)
+        .fetch_one(&mut *transaction)
+        .await?;
+        if invalid {
+            return Err(SaveTagError::InvalidAssignment);
+        }
+    }
     transaction.commit().await?;
     Ok(tag_id)
 }
@@ -353,6 +455,9 @@ pub async fn save_group(
 
     let name = request.name.trim();
     let group_id: i32 = if let Some(id) = id {
+        if request.allow_multiple && is_rating_group(&mut transaction, id).await? {
+            return Err(SaveTagError::InvalidAssignment);
+        }
         sqlx::query_scalar(
             "UPDATE tag_groups SET name = $2, allow_multiple = $3 WHERE id = $1 RETURNING id",
         )
@@ -427,6 +532,9 @@ pub async fn delete(pool: &PgPool, id: i32) -> Result<(), SaveTagError> {
 pub async fn delete_group(pool: &PgPool, id: i32) -> Result<(), SaveTagError> {
     let mut transaction = pool.begin().await?;
     lock_tag_writes(&mut transaction).await?;
+    if is_rating_group(&mut transaction, id).await? {
+        return Err(SaveTagError::SystemTag);
+    }
     let has_children: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM tags WHERE tag_group_id = $1)
          FROM tag_groups WHERE id = $1",

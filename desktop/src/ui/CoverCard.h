@@ -1,7 +1,7 @@
 #ifndef DESKTOP_COVERCARD_H
 #define DESKTOP_COVERCARD_H
 
-#include "Theme.h"
+#include "EntityTitle.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -73,7 +73,8 @@ inline void paintCoverCard(
     const QString &title,
     const QString &caption,
     const CoverCardLayout &layout = {},
-    const QColor &titleColor = Theme::color("textPrimary")
+    const QColor &titleColor = Theme::color("textPrimary"),
+    const bool favorite = false
 ) {
     const QRect card(option.rect.topLeft(), layout.size());
     const QRect cover(card.topLeft(), layout.imageSize);
@@ -103,9 +104,9 @@ inline void paintCoverCard(
     titleFont.setPixelSize(Theme::metric("fontTitle"));
     titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
     painter.setFont(titleFont);
-    painter.setPen(titleColor);
-    paintCoverCardTitle(painter, QRect(textArea.left(), textArea.top() + 7, textArea.width(), coverCardTitleLineHeight),
-        title, layout.twoLineTitle);
+    painter.setPen(titleColor.isValid() ? titleColor : Theme::color("textPrimary"));
+    const QRect titleBounds(textArea.left(), textArea.top() + 7, textArea.width(), coverCardTitleLineHeight);
+    paintCoverCardTitle(painter, EntityTitle::paintFavorite(painter, titleBounds, favorite), title, layout.twoLineTitle);
 
     QFont captionFont = option.font;
     captionFont.setPixelSize(Theme::metric("fontCaption"));

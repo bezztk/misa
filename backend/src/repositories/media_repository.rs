@@ -3,7 +3,7 @@ use crate::models::media::{
     COMPLETED_WATCH_STATUS, Media, MediaEpisode, MediaIdentity, MediaMetadata, MediaSeason,
     SeasonMetadata, UpdateMediaRequest,
 };
-use crate::repositories::entity_repository;
+use crate::repositories::{entity_repository, tag_repository::query_with_assigned_tags};
 use sqlx::{PgPool, Postgres, QueryBuilder, Transaction};
 
 const SELECT_MEDIA: &str = "SELECT media.*, media_types.name AS media_type,
@@ -26,7 +26,8 @@ const SELECT_MEDIA: &str = "SELECT media.*, media_types.name AS media_type,
             AS season_count,
         (SELECT COUNT(*) FROM media_seasons season
          JOIN media_episodes episode ON episode.season_id = season.id
-         WHERE season.media_id = media.entity_id) AS episode_count
+         WHERE season.media_id = media.entity_id) AS episode_count,
+        {assigned_tags}
      FROM media
      JOIN media_types ON media_types.id = media.media_type_id
      WHERE ($1::integer IS NULL OR media.entity_id = $1)
@@ -36,7 +37,7 @@ const SELECT_MEDIA: &str = "SELECT media.*, media_types.name AS media_type,
      ORDER BY LOWER(media.title), media.entity_id";
 
 pub async fn get_all(pool: &PgPool, query: Option<&str>) -> Result<Vec<Media>, sqlx::Error> {
-    sqlx::query_as(SELECT_MEDIA)
+    sqlx::query_as(query_with_assigned_tags(SELECT_MEDIA, "media.entity_id"))
         .bind(Option::<i32>::None)
         .bind(query)
         .fetch_all(pool)
@@ -44,7 +45,7 @@ pub async fn get_all(pool: &PgPool, query: Option<&str>) -> Result<Vec<Media>, s
 }
 
 pub async fn get_media(pool: &PgPool, id: i32) -> Result<Option<Media>, sqlx::Error> {
-    sqlx::query_as(SELECT_MEDIA)
+    sqlx::query_as(query_with_assigned_tags(SELECT_MEDIA, "media.entity_id"))
         .bind(id)
         .bind(Option::<&str>::None)
         .fetch_optional(pool)
@@ -256,21 +257,18 @@ pub async fn update_media(
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "UPDATE media
-         SET personal_rating = CASE WHEN $2 THEN $3 ELSE personal_rating END,
-             personal_notes = CASE WHEN $4 THEN $5 ELSE personal_notes END,
+         SET personal_notes = CASE WHEN $2 THEN $3 ELSE personal_notes END,
              completed_at = CASE
-                 WHEN $6::integer IS NULL THEN completed_at
-                 WHEN $6 <> $8 THEN NULL
-                 WHEN watch_status_id = $8 THEN completed_at
+                 WHEN $4::integer IS NULL THEN completed_at
+                 WHEN $4 <> $6 THEN NULL
+                 WHEN watch_status_id = $6 THEN completed_at
                  ELSE NOW()
              END,
-             watch_status_id = COALESCE($6, watch_status_id),
-             watch_count = COALESCE($7, watch_count)
+             watch_status_id = COALESCE($4, watch_status_id),
+             watch_count = COALESCE($5, watch_count)
          WHERE entity_id = $1",
     )
     .bind(id)
-    .bind(update.personal_rating.is_some())
-    .bind(update.personal_rating.flatten())
     .bind(update.personal_notes.is_some())
     .bind(
         update

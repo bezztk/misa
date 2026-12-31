@@ -5,6 +5,7 @@
 #include "ChipStyle.h"
 #include "DialogUtils.h"
 #include "EntityContextMenu.h"
+#include "EntityTitle.h"
 #include "GenreChipStyle.h"
 #include "ListUi.h"
 #include "MediaImages.h"
@@ -96,7 +97,8 @@ enum TrackRole {
     TrackChannelRole = Qt::UserRole + 1,
     TrackGenresRole,
     TrackDurationRole,
-    TrackRatingIdRole,
+    TrackTitleColorRole,
+    TrackFavoriteRole,
     TrackTagsRole,
     TrackActiveRole,
 };
@@ -104,14 +106,6 @@ enum TrackRole {
 QString formatPlaybackTime(const qint64 milliseconds) {
     const qint64 seconds = milliseconds / 1000;
     return QString("%1:%2").arg(seconds / 60, 2, 10, QChar('0')).arg(seconds % 60, 2, 10, QChar('0'));
-}
-
-QColor trackRatingColor(const int ratingId) {
-    switch (ratingId) {
-        case 2: return Theme::color("ratingWorthwhile");
-        case 3: return Theme::color("ratingOutstanding");
-        default: return Theme::color("textSecondary");
-    }
 }
 
 QFont trackDetailFont(QFont font) {
@@ -207,15 +201,17 @@ public:
         titleFont.setPixelSize(Theme::metric("fontTitle"));
         titleFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
         const QFontMetrics titleMetrics(titleFont);
-        const int titleLimit = titleRow.width() - reservedForTags;
+        const QRect titleText = EntityTitle::paintFavorite(*painter, titleRow, index.data(TrackFavoriteRole).toBool());
+        const int titleLimit = qMax(0, titleText.width() - reservedForTags);
         const QString title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, titleLimit);
         painter->setFont(titleFont);
-        painter->setPen(trackRatingColor(index.data(TrackRatingIdRole).toInt()));
-        painter->drawText(titleRow, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, title);
+        const auto color = index.data(TrackTitleColorRole).value<QColor>();
+        painter->setPen(color.isValid() ? color : Theme::color("textSecondary"));
+        painter->drawText(titleText, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, title);
 
         painter->setFont(detailFont);
         const int tagsOffset = title.isEmpty() ? 0 : titleMetrics.horizontalAdvance(title) + titleGap;
-        ChipStyle::paint(*painter, tags, detailMetrics, titleRow.adjusted(tagsOffset, 0, 0, 0));
+        ChipStyle::paint(*painter, tags, detailMetrics, titleText.adjusted(tagsOffset, 0, 0, 0));
         paintTrackMetadata(*painter, index, titleRow.translated(0, lineOffset), detailMetrics);
         painter->restore();
     }
@@ -501,7 +497,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
         finishPlaybackSession(false);
         updateTimeline();
         if (audioBuffer.isOpen()) {
-            trackTitle->setText("Titel konnte nicht abgespielt werden.");
+            EntityTitle::setLabel(*trackTitle, "Titel konnte nicht abgespielt werden.");
         }
     });
     connect(&player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
@@ -535,11 +531,31 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
             refresh();
         }
     });
-    apiClient.getMusicRatings(*this, [this](const std::vector<TrackOption> &ratings) {
-        for (const auto &rating : ratings) {
-            ratingFilter->addItem(rating.title, rating.id);
+    connect(this, &ViewTemplate::tagCatalogUpdated, this, [this](const TagCatalog &catalog) {
+        const QVariant selected = ratingFilter->currentData();
+        {
+            const QSignalBlocker blocker(ratingFilter);
+            ratingFilter->clear();
+            ratingFilter->addItem("Alle Bewertungen");
+            ratingFilter->addItem("Keine Bewertung", 0);
+            const auto group = std::ranges::find_if(catalog.groups, &TagGroupListItem::isRating);
+            if (group != catalog.groups.end()) {
+                std::vector<const TagListItem *> choices;
+                for (const auto &tag : catalog.tags) {
+                    if (!tag.parentId && tag.tagGroupId == group->id) {
+                        choices.push_back(&tag);
+                    }
+                }
+                std::ranges::stable_sort(choices, {}, [](const auto *tag) { return tag->sortOrder; });
+                for (const auto *tag : choices) {
+                    ratingFilter->addItem(tag->name, tag->id);
+                }
+            }
+            ratingFilter->setCurrentIndex(qMax(0, ratingFilter->findData(selected)));
         }
-        renderTracks();
+        if (selected != ratingFilter->currentData()) {
+            renderTracks();
+        }
     });
     updatePlayerControls();
     updateTimeline();
@@ -676,7 +692,7 @@ void MusicView::playTrack(const QListWidgetItem &item) {
     currentTrackId = item.data(trackIdRole).toInt();
     startPlaybackSession();
     list->setCurrentRow(list->row(&item));
-    trackTitle->setText(item.text());
+    EntityTitle::setLabel(*trackTitle, item.text(), tracks.constFind(currentTrackId)->tags);
     trackTitle->setToolTip(item.text());
     audioRequest = apiClient.getTrackAudio(currentTrackId, *this, [this, revision](QByteArray bytes) {
         if (revision != audioRevision) {
@@ -685,7 +701,7 @@ void MusicView::playTrack(const QListWidgetItem &item) {
         audioRequest.clear();
         if (bytes.isEmpty()) {
             finishPlaybackSession(false);
-            trackTitle->setText("Titel konnte nicht geladen werden.");
+            EntityTitle::setLabel(*trackTitle, "Titel konnte nicht geladen werden.");
         } else {
             audioBuffer.buffer() = std::move(bytes);
             audioBuffer.open(QIODevice::ReadOnly);
@@ -714,7 +730,7 @@ void MusicView::clearPlayback() {
     player.setSource({});
     audioBuffer.close();
     audioBuffer.buffer().clear();
-    trackTitle->clear();
+    EntityTitle::setLabel(*trackTitle, {});
     trackTitle->setToolTip({});
     updatePlayerControls();
     updateTimeline();
@@ -942,8 +958,9 @@ void MusicView::renderTracks(const bool resetPlaybackOrder) {
     const auto &trackOrder = shuffleButton->isChecked() ? shuffledTrackIds : sortedTrackIds;
     for (const int id : trackOrder) {
         const auto &track = *tracks.constFind(id);
+        const auto *trackRating = EntityTitle::rating(track.tags);
         if (track.title.contains(query, Qt::CaseInsensitive)
-            && (!rating.isValid() || track.ratingId.value_or(0) == rating.toInt())
+            && (!rating.isValid() || (trackRating ? trackRating->id : 0) == rating.toInt())
             && (!hideCertainClassifications || track.genreClassificationRatingId != certainGenreRatingId)
             && (!genre.isValid() || std::ranges::find(track.genres, genre.toInt(), &TrackListGenre::id)
                                        != track.genres.end())
@@ -978,7 +995,9 @@ void MusicView::renderPlaybackOrder() {
         item->setData(trackIdRole, track.id);
         item->setData(TrackChannelRole, track.channelName);
         item->setData(TrackDurationRole, formatPlaybackTime(qint64(track.durationSeconds) * 1000));
-        item->setData(TrackRatingIdRole, track.ratingId.value_or(0));
+        const auto *rating = EntityTitle::rating(track.tags);
+        item->setData(TrackTitleColorRole, rating ? rating->appearance.color : QColor());
+        item->setData(TrackFavoriteRole, EntityTitle::isFavorite(track.tags));
         item->setData(TrackActiveRole, hasPlaybackSession && id == currentTrackId);
 
         ChipStyle::Chips tags;
@@ -986,7 +1005,9 @@ void MusicView::renderPlaybackOrder() {
         for (const auto &tag : track.tags) {
             auto chip = ChipStyle::tag(tag);
             labels.append(chip.label);
-            tags.append(std::move(chip));
+            if (!tag.isRating && tag.systemKey != QStringLiteral("favorite")) {
+                tags.append(std::move(chip));
+            }
         }
         if (!track.variantName.isEmpty()) {
             tags.append({track.variantName, variantForeground, variantBackground, {}});
@@ -994,9 +1015,6 @@ void MusicView::renderPlaybackOrder() {
         }
 
         ChipStyle::Chips genres;
-        if (const int ratingIndex = ratingFilter->findData(track.ratingId.value_or(0)); track.ratingId && ratingIndex >= 0) {
-            labels.append(ratingFilter->itemText(ratingIndex));
-        }
         for (const auto &genre : track.genres) {
             const int group = GenreChipStyle::groupForParent(genre.parentName);
             QColor accent(GenreChipStyle::groups[group].accent);
@@ -1020,7 +1038,7 @@ void MusicView::renderPlaybackOrder() {
         } else if (track.genreClassificationRatingId == partiallyCertainGenreRatingId) {
             addTag("Genre teilweise sicher", uncertainColor);
         }
-        if (!track.ratingId) {
+        if (!rating) {
             addTag("Bewertung fehlt", missingColor);
         }
         for (const auto &option : trackResearchTaskOptions) {
@@ -1091,7 +1109,7 @@ void MusicView::refresh() {
         }
         const auto playing = tracks.constFind(currentTrackId);
         if (playing != tracks.cend() && (audioRequest || player.error() == QMediaPlayer::NoError)) {
-            trackTitle->setText(playing->title);
+            EntityTitle::setLabel(*trackTitle, playing->title, playing->tags);
             trackTitle->setToolTip(playing->title);
         }
         {

@@ -45,6 +45,7 @@ pub struct TagListItem {
     pub tag_group_id: Option<i32>,
     pub system_key: Option<String>,
     pub effective_group_id: Option<i32>,
+    pub sort_order: i32,
     #[sqlx(flatten)]
     #[serde(flatten)]
     pub appearance: TagAppearance,
@@ -55,12 +56,15 @@ pub struct TagGroupListItem {
     pub id: i32,
     pub name: String,
     pub allow_multiple: bool,
+    pub is_rating: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct AssignedTag {
     pub id: i32,
     pub name: String,
+    pub system_key: Option<String>,
+    pub is_rating: bool,
     #[serde(flatten)]
     pub appearance: TagAppearance,
 }
