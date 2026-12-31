@@ -1,6 +1,9 @@
 #ifndef DESKTOP_VIEWTEMPLATE_H
 #define DESKTOP_VIEWTEMPLATE_H
 
+#include "../models/Tag.h"
+#include "SidebarNavigation.h"
+
 #include <QIcon>
 #include <QPointer>
 #include <QString>
@@ -8,7 +11,9 @@
 
 #include <functional>
 #include <initializer_list>
+#include <vector>
 
+class ApiClient;
 class QAbstractScrollArea;
 class QAction;
 class CollapsiblePanel;
@@ -50,6 +55,8 @@ public:
 
 signals:
     void searchTextChanged(const QString &text);
+    void sidebarEntryChanged(int id);
+    void sidebarEntryMenuRequested(int id, const QPoint &globalPosition);
     void detailPanelToggled(bool expanded);
 
 protected:
@@ -64,6 +71,13 @@ protected:
     void clearSearch();
     void restoreSearch(const QString &label, const QString &text);
     void setSearchVisible(bool visible);
+    void addSidebarNavigation(const QString &name);
+    void addPrimaryClassificationSidebar(ApiClient &apiClient, int entityTypeId, const QString &name,
+                                         const QString &allLabel, const QIcon &allIcon = {});
+    void setSidebarEntries(const std::vector<SidebarNavigation::Entry> &entries);
+    void setSidebarEntryCount(int id, qint64 count);
+    void selectSidebarEntry(int id);
+    bool matchesPrimaryClassification(const AssignedTags &tags) const;
     void setSidebarAvailable(bool available);
     void setSidebarExpanded(bool expanded);
     void setDetailPanelAvailable(bool available);
@@ -80,6 +94,8 @@ private:
 
     QHBoxLayout &ensureToolbar();
     WorkspaceSplitter &ensureContentSplitter();
+    void refreshPrimaryClassification(ApiClient &apiClient, int entityTypeId,
+                                      const SidebarNavigation::Entry &allEntry);
     static void setPanelAvailable(const Panel &panel, bool available);
     static QRect statusScrollRect(const QAbstractScrollArea &area);
     void updateStatusGeometry();
@@ -96,6 +112,8 @@ private:
     QComboBox *viewSelector = nullptr;
     QMenu *actionsMenu = nullptr;
     QLineEdit *searchField = nullptr;
+    SidebarNavigation *sidebarNavigation = nullptr;
+    int classificationRevision = 0;
     Panel sidebar;
     Panel detailPanel;
     Panel filterPanel;

@@ -157,6 +157,9 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     addContentWidget(sourceList);
 
     connect(this, &ViewTemplate::searchTextChanged, this, &SourceView::applySearch);
+    connect(this, &ViewTemplate::sidebarEntryChanged, this, [this] { applySearch(searchText()); });
+    addPrimaryClassificationSidebar(apiClient, sourceEntityTypeId, "Quellen-Navigation",
+                                    "Alle Quellen", Icons::get(Icons::Bookmark));
     connect(sourceList, &QListWidget::customContextMenuRequested, this, &SourceView::showContextMenu);
 
     connect(&apiClient, &ApiClient::sourcesReceived, this,
@@ -287,8 +290,10 @@ void SourceView::applySearch(const QString &text) {
     int shown = 0;
     for (int row = 0; row < sourceList->count(); ++row) {
         auto *item = sourceList->item(row);
-        const bool matches = item->text().contains(query, Qt::CaseInsensitive)
+        const auto &source = sources[item->data(sourceIndexRole).toInt()];
+        const bool matchesSearch = item->text().contains(query, Qt::CaseInsensitive)
             || item->data(subtitleRole).toString().contains(query, Qt::CaseInsensitive);
+        const bool matches = matchesSearch && matchesPrimaryClassification(source.tags);
         item->setHidden(!matches);
         shown += matches;
     }

@@ -268,17 +268,16 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
     artistLabel->setBuddy(artworkArtist);
     artworkArtist->addItem("Alle Künstler", 0);
 
-    navigation = new SidebarNavigation("Galerie-Navigation", this);
+    addSidebarNavigation("Galerie-Navigation");
     renderNavigation();
-    addSidebar(navigation);
-    connect(navigation, &SidebarNavigation::entryChanged, this, [this](const int id) {
+    connect(this, &ViewTemplate::sidebarEntryChanged, this, [this](const int id) {
         if (id < 0) {
             selectFilter(static_cast<MediaAssetFilter>(-1 - id));
         } else if (const auto album = std::ranges::find(albums, id, &MediaAlbum::id); album != albums.end()) {
             selectFilter(album->systemKey == "icons" ? MediaAssetFilter::Icons : MediaAssetFilter::Album, id);
         }
     });
-    connect(navigation, &SidebarNavigation::entryMenuRequested, this, [this](const int id, const QPoint &position) {
+    connect(this, &ViewTemplate::sidebarEntryMenuRequested, this, [this](const int id, const QPoint &position) {
         if (const auto album = std::ranges::find(albums, id, &MediaAlbum::id);
             album != albums.end() && !album->isSystem) {
             showAlbumMenu(id, album->name, position);
@@ -393,16 +392,13 @@ void GalleryView::renderNavigation() {
             startsGroup = false;
         }
     }
-    navigation->setEntries(entries);
+    setSidebarEntries(entries);
 }
 
 void GalleryView::selectFilter(const MediaAssetFilter filter, const int albumId) {
     activeFilter = filter;
     activeAlbumId = albumId;
-    {
-        const QSignalBlocker blocker(navigation);
-        navigation->selectEntry(albumId ? albumId : filterEntryId(filter));
-    }
+    selectSidebarEntry(albumId ? albumId : filterEntryId(filter));
     setFilterPanelAvailable(filter == MediaAssetFilter::Artworks);
     if (filter == MediaAssetFilter::Artworks) loadArtworkArtists();
     resetMedia();
@@ -433,10 +429,10 @@ void GalleryView::refreshCounts() {
         if (revision != countRevision) return;
         sidebarCounts = std::move(counts);
         for (auto it = sidebarCounts->filters.cbegin(); it != sidebarCounts->filters.cend(); ++it) {
-            navigation->setEntryCount(filterEntryId(it.key()), it.value());
+            setSidebarEntryCount(filterEntryId(it.key()), it.value());
         }
         for (const auto &album : albums) {
-            navigation->setEntryCount(album.id, sidebarCounts->albums.value(album.id));
+            setSidebarEntryCount(album.id, sidebarCounts->albums.value(album.id));
         }
     });
 }

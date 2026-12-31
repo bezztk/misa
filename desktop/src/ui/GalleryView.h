@@ -19,7 +19,6 @@ class QLabel;
 class QModelIndex;
 class QTimer;
 class QUrl;
-class SidebarNavigation;
 
 class GalleryView final : public ViewTemplate {
     Q_OBJECT
@@ -65,7 +64,6 @@ private:
     QPixmap thumbnail(const MediaAsset &asset);
 
     ApiClient &apiClient;
-    SidebarNavigation *navigation;
     QComboBox *artworkArtist;
     QTimer *searchDelay;
     CenteredCardGrid *grid;

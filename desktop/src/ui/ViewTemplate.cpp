@@ -1,5 +1,7 @@
 #include "ViewTemplate.h"
 
+#include "../api/ApiClient.h"
+#include "ChipStyle.h"
 #include "CollapsiblePanel.h"
 #include "ContextMenuStyle.h"
 #include "ListUi.h"
@@ -28,6 +30,9 @@
 #include <QStyleOptionComboBox>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <optional>
 
 namespace {
 
@@ -225,6 +230,77 @@ void ViewTemplate::addSidebar(QWidget *widget, const int initialWidth) {
     }
     sidebar = {panel, button};
     toolbar.insertWidget(0, button);
+}
+
+void ViewTemplate::addSidebarNavigation(const QString &name) {
+    sidebarNavigation = new SidebarNavigation(name, this);
+    addSidebar(sidebarNavigation);
+    connect(sidebarNavigation, &SidebarNavigation::entryChanged, this, &ViewTemplate::sidebarEntryChanged);
+    connect(sidebarNavigation, &SidebarNavigation::entryMenuRequested, this, &ViewTemplate::sidebarEntryMenuRequested);
+}
+
+void ViewTemplate::addPrimaryClassificationSidebar(ApiClient &apiClient, const int entityTypeId, const QString &name,
+                                                    const QString &allLabel, const QIcon &allIcon) {
+    addSidebarNavigation(name);
+    setSidebarAvailable(false);
+    const auto refresh = [this, &apiClient, entityTypeId, allEntry = SidebarNavigation::Entry{0, allLabel, allIcon}] {
+        refreshPrimaryClassification(apiClient, entityTypeId, allEntry);
+    };
+    connect(&apiClient, &ApiClient::tagCatalogChanged, this, refresh);
+    refresh();
+}
+
+void ViewTemplate::refreshPrimaryClassification(ApiClient &apiClient, const int entityTypeId,
+                                                 const SidebarNavigation::Entry &allEntry) {
+    const int revision = ++classificationRevision;
+    apiClient.getTagCatalog(*this, [this, revision, entityTypeId, allEntry](std::optional<TagCatalog> catalog) {
+        if (revision != classificationRevision || !catalog) {
+            return;
+        }
+
+        const auto classification = std::ranges::find(catalog->primaryClassifications, entityTypeId,
+                                                       &PrimaryTagClassification::entityTypeId);
+        std::vector<SidebarNavigation::Entry> entries;
+        if (classification != catalog->primaryClassifications.end() && classification->tagGroupId) {
+            entries.push_back(allEntry);
+            std::ranges::stable_sort(catalog->tags, ChipStyle::tagDisplayOrder);
+            for (const auto &tag : catalog->tags) {
+                if (tag.effectiveGroupId == classification->tagGroupId) {
+                    entries.push_back({tag.id, tag.name});
+                }
+            }
+        }
+
+        const int previousId = sidebarNavigation->currentId();
+        const bool wasEmpty = sidebarNavigation->count() == 0;
+        setSidebarEntries(entries);
+        if (wasEmpty && !entries.empty()) {
+            setSidebarExpanded(true);
+        }
+        const int currentId = sidebarNavigation->currentId();
+        if (previousId != currentId) {
+            emit sidebarEntryChanged(currentId);
+        }
+    });
+}
+
+void ViewTemplate::setSidebarEntries(const std::vector<SidebarNavigation::Entry> &entries) {
+    sidebarNavigation->setEntries(entries);
+    setSidebarAvailable(!entries.empty());
+}
+
+void ViewTemplate::setSidebarEntryCount(const int id, const qint64 count) {
+    sidebarNavigation->setEntryCount(id, count);
+}
+
+void ViewTemplate::selectSidebarEntry(const int id) {
+    const QSignalBlocker blocker(sidebarNavigation);
+    sidebarNavigation->selectEntry(id);
+}
+
+bool ViewTemplate::matchesPrimaryClassification(const AssignedTags &tags) const {
+    const int tagId = sidebarNavigation ? sidebarNavigation->currentId() : 0;
+    return !tagId || std::ranges::contains(tags, tagId, &AssignedTag::id);
 }
 
 void ViewTemplate::addDetailPanel(QWidget *widget, const int initialDetailPercent) {
