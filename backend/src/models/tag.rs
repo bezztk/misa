@@ -53,13 +53,23 @@ pub struct TagGroupListItem {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct AssignedTag {
+    pub id: i32,
     pub name: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct PrimaryTagClassification {
+    pub entity_type_id: i32,
+    pub entity_type: String,
+    pub tag_group_id: Option<i32>,
+    pub system_reserved: bool,
 }
 
 #[derive(Serialize)]
 pub struct TagCatalog {
     pub tags: Vec<TagListItem>,
     pub groups: Vec<TagGroupListItem>,
+    pub primary_classifications: Vec<PrimaryTagClassification>,
 }
 
 #[derive(Serialize)]
@@ -87,4 +97,5 @@ pub struct SaveTagRequest {
 pub struct SaveTagGroupRequest {
     pub name: String,
     pub allow_multiple: bool,
+    pub primary_classification_entity_type_ids: Vec<i32>,
 }

@@ -10,6 +10,7 @@
 #include "resources/Icons.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -52,6 +53,16 @@ QString entityTypeLabel(const QString &type) {
 
 QString selectionModeLabel(const bool allowMultiple) {
     return allowMultiple ? QStringLiteral("Mehrfachauswahl") : QStringLiteral("Einzelauswahl");
+}
+
+QString classificationTargetLabel(const QString &entityType) {
+    if (entityType == QStringLiteral("text_entry")) {
+        return QStringLiteral("Textsammlung");
+    }
+    if (entityType == QStringLiteral("media_asset")) {
+        return QStringLiteral("Galerie");
+    }
+    return entityTypeLabel(entityType);
 }
 
 QPushButton *createCatalogButton(const QString &label, QWidget *parent) {
@@ -664,16 +675,70 @@ void SettingsView::editTagGroup(TagGroupListItem group) {
     mode->addItem(selectionModeLabel(true), true);
     mode->setCurrentIndex(mode->findData(group.allowMultiple));
     form->addRow("Auswahlmodus", mode);
+
+    auto *classification = new QScrollArea(&dialog);
+    classification->setAccessibleName("Entitätstypen für die Hauptklassifikation");
+    classification->setFrameShape(QFrame::NoFrame);
+    classification->setWidgetResizable(true);
+    classification->setFixedHeight(Theme::metric("formFieldHeight") * 6);
+    classification->setStyleSheet(Theme::style(Theme::transparentScrollArea));
+    classification->viewport()->setAutoFillBackground(false);
+    auto *typeList = new QWidget;
+    auto *classifications = new QVBoxLayout(typeList);
+    classifications->setContentsMargins(0, 0, 0, 0);
+    classifications->setSpacing(Theme::metric("spaceXs"));
+    std::vector<std::pair<int, QCheckBox *>> checks;
+    for (const auto &target : catalog.primaryClassifications) {
+        const bool assignedHere = group.id && target.tagGroupId == group.id;
+        auto label = classificationTargetLabel(target.entityType);
+        if (target.systemReserved) {
+            label = QStringLiteral("%1 (systemseitig belegt)").arg(label);
+        } else if (target.tagGroupId && !assignedHere) {
+            const auto occupied = std::ranges::find(catalog.groups, target.tagGroupId, &TagGroupListItem::id);
+            if (occupied != catalog.groups.end()) {
+                label = QStringLiteral("%1 (belegt durch „%2“)").arg(label, occupied->name);
+            }
+        }
+        auto *check = new QCheckBox(label.replace(u'&', QStringLiteral("&&")), typeList);
+        check->setChecked(assignedHere);
+        check->setEnabled(!target.systemReserved && (!target.tagGroupId || assignedHere));
+        classifications->addWidget(check);
+        checks.emplace_back(target.entityTypeId, check);
+    }
+    classifications->addStretch();
+    setTagScrollContent(*classification, typeList);
+    form->addRow("Hauptklassifikation", classification);
+    const auto updateClassification = [form, mode, classification, checks] {
+        form->setRowVisible(classification, !mode->currentData().toBool());
+        const bool hasClassification = std::ranges::any_of(checks, [](const auto &entry) {
+            return entry.second->isChecked();
+        });
+        mode->setEnabled(!hasClassification);
+        mode->setToolTip(hasClassification
+            ? QStringLiteral("Löse zuerst die Zuordnung zur Hauptklassifikation.") : QString());
+    };
+    connect(mode, &QComboBox::currentIndexChanged, &dialog, updateClassification);
+    for (const auto &entry : checks) {
+        connect(entry.second, &QCheckBox::toggled, &dialog, updateClassification);
+    }
+    updateClassification();
+
     if (!acceptEditor(dialog, *name, group.id != 0)) {
         return;
     }
 
     group.name = name->text().trimmed();
     group.allowMultiple = mode->currentData().toBool();
+    std::vector<int> classificationEntityTypes;
+    for (const auto &[entityTypeId, check] : checks) {
+        if (check->isChecked()) {
+            classificationEntityTypes.push_back(entityTypeId);
+        }
+    }
     setCatalogEnabled(false);
     status->setText("Gruppe wird gespeichert …");
     status->show();
-    apiClient.saveTagGroup(group, *this, [this](const bool saved) {
+    apiClient.saveTagGroup(group, classificationEntityTypes, *this, [this](const bool saved) {
         finishSave(saved, "Gruppe konnte nicht gespeichert werden.");
     });
 }

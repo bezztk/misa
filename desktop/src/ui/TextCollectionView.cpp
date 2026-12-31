@@ -4,6 +4,7 @@
 #include "ChipStyle.h"
 #include "DialogUtils.h"
 #include "EntityContextMenu.h"
+#include "SidebarNavigation.h"
 #include "Theme.h"
 #include "resources/Icons.h"
 
@@ -88,7 +89,12 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     : ViewTemplate("Texteinträge suchen", {
           {"Texteintrag erstellen", [this] { openCreateDialog(); }, Icons::get(Icons::Add)},
       }, parent),
-      apiClient(apiClient) {
+      apiClient(apiClient),
+      navigation(new SidebarNavigation("Textsammlung-Navigation", this)) {
+    addSidebar(navigation);
+    setSidebarAvailable(false);
+    connect(navigation, &SidebarNavigation::entryChanged, this, &TextCollectionView::renderCards);
+
     scroll = new QScrollArea(this);
     scroll->setAccessibleName("Textsammlung");
     scroll->setWidgetResizable(true);
@@ -105,17 +111,55 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
             });
     const auto reload = [this] { this->apiClient.getTextEntries(); };
     connect(&apiClient, &ApiClient::textEntriesChanged, this, reload);
-    connect(&apiClient, &ApiClient::tagCatalogChanged, this, reload);
+    connect(&apiClient, &ApiClient::tagCatalogChanged, this, [this, reload] {
+        refreshPrimaryClassification();
+        reload();
+    });
     connect(&apiClient, &ApiClient::entityTagsChanged, this, [this, reload](const int entityId) {
         if (std::ranges::contains(entries, entityId, &TextEntry::entityId)) {
             reload();
         }
     });
+    refreshPrimaryClassification();
     reload();
+}
+
+void TextCollectionView::refreshPrimaryClassification() {
+    const int revision = ++classificationRevision;
+    apiClient.getTagCatalog(*this, [this, revision](std::optional<TagCatalog> catalog) {
+        if (revision != classificationRevision || !catalog) {
+            return;
+        }
+
+        const auto classification = std::ranges::find(catalog->primaryClassifications, textEntryEntityTypeId,
+                                                       &PrimaryTagClassification::entityTypeId);
+        std::vector<SidebarNavigation::Entry> filters;
+        if (classification != catalog->primaryClassifications.end() && classification->tagGroupId) {
+            filters.push_back({0, "Alle Texte", Icons::get(Icons::Quotes)});
+            std::ranges::stable_sort(catalog->tags, ChipStyle::tagDisplayOrder);
+            for (const auto &tag : catalog->tags) {
+                if (tag.effectiveGroupId == classification->tagGroupId) {
+                    filters.push_back({tag.id, tag.name});
+                }
+            }
+        }
+
+        const int previousFilter = navigation->currentId();
+        const bool firstClassification = navigation->count() == 0;
+        navigation->setEntries(filters);
+        setSidebarAvailable(!filters.empty());
+        if (firstClassification && !filters.empty()) {
+            setSidebarExpanded(true);
+        }
+        if (previousFilter != navigation->currentId()) {
+            renderCards();
+        }
+    });
 }
 
 void TextCollectionView::renderCards() {
     const QString query = searchText().trimmed();
+    const int classificationTagId = navigation->currentId();
     const int scrollPosition = scroll->verticalScrollBar()->value();
     auto *cards = new QWidget;
     cards->setStyleSheet(Theme::style("QWidget#textEntry:hover { background: ${stateHover}; }"));
@@ -127,6 +171,9 @@ void TextCollectionView::renderCards() {
     const auto detailStyle = Theme::style("color: ${textSecondary};");
     int shown = 0;
     for (const auto &entry : entries) {
+        if (classificationTagId && !std::ranges::contains(entry.tags, classificationTagId, &AssignedTag::id)) {
+            continue;
+        }
         if (!entry.content.contains(query, Qt::CaseInsensitive)
             && !entry.title.contains(query, Qt::CaseInsensitive)
             && !entry.author.contains(query, Qt::CaseInsensitive)

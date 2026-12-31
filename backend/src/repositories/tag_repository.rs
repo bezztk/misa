@@ -5,6 +5,8 @@ use crate::models::tag::{
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use std::collections::HashSet;
 
+const PRIMARY_CLASSIFICATION_RELATION_TYPE_ID: i32 = 1;
+
 pub(super) fn query_with_assigned_tags(
     query: &'static str,
     entity_id: &'static str,
@@ -12,7 +14,7 @@ pub(super) fn query_with_assigned_tags(
     let tags_column = format!(
         "COALESCE((
              SELECT jsonb_agg(
-                 jsonb_build_object('name', tag.name)
+                 jsonb_build_object('id', tag.id, 'name', tag.name)
                  ORDER BY lower(tag.name), tag.name, tag.id
              )
              FROM entity_tags AS assignment
@@ -46,9 +48,24 @@ pub async fn list(pool: &PgPool) -> Result<TagCatalog, sqlx::Error> {
         .await?;
     let groups = load_groups(&mut transaction).await?;
     let tags = load_tags(&mut transaction).await?;
+    let primary_classifications = sqlx::query_as(
+        "SELECT kind.id AS entity_type_id, kind.name AS entity_type, relation.tag_group_id,
+                relation.id IS NOT NULL AND relation.tag_group_id IS NULL AS system_reserved
+         FROM entity_types kind
+         LEFT JOIN tag_group_entity_type_relations relation
+             ON relation.entity_type_id = kind.id AND relation.relation_type_id = $1
+         ORDER BY kind.id",
+    )
+    .bind(PRIMARY_CLASSIFICATION_RELATION_TYPE_ID)
+    .fetch_all(&mut *transaction)
+    .await?;
     transaction.commit().await?;
 
-    Ok(TagCatalog { tags, groups })
+    Ok(TagCatalog {
+        tags,
+        groups,
+        primary_classifications,
+    })
 }
 
 pub async fn list_references(
@@ -316,6 +333,11 @@ pub async fn save_group(
     id: Option<i32>,
     request: &SaveTagGroupRequest,
 ) -> Result<i32, SaveTagError> {
+    let classification_types = request.primary_classification_entity_type_ids.as_slice();
+    if request.allow_multiple && !classification_types.is_empty() {
+        return Err(SaveTagError::InvalidAssignment);
+    }
+
     let mut transaction = pool.begin().await?;
     lock_tag_writes(&mut transaction).await?;
 
@@ -339,6 +361,28 @@ pub async fn save_group(
         .fetch_one(&mut *transaction)
         .await?
     };
+
+    sqlx::query(
+        "DELETE FROM tag_group_entity_type_relations
+         WHERE tag_group_id = $1 AND relation_type_id = $2
+           AND entity_type_id <> ALL($3::integer[])",
+    )
+    .bind(group_id)
+    .bind(PRIMARY_CLASSIFICATION_RELATION_TYPE_ID)
+    .bind(classification_types)
+    .execute(&mut *transaction)
+    .await?;
+    sqlx::query(
+        "INSERT INTO tag_group_entity_type_relations (tag_group_id, entity_type_id, relation_type_id)
+         SELECT DISTINCT $1::integer, entity_type_id, $2::integer
+         FROM unnest($3::integer[]) AS selected(entity_type_id)
+         ON CONFLICT (tag_group_id, entity_type_id, relation_type_id) DO NOTHING",
+    )
+    .bind(group_id)
+    .bind(PRIMARY_CLASSIFICATION_RELATION_TYPE_ID)
+    .bind(classification_types)
+    .execute(&mut *transaction)
+    .await?;
 
     transaction.commit().await?;
     Ok(group_id)

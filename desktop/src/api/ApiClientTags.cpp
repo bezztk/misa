@@ -67,15 +67,26 @@ void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional
         const auto catalogJson = response.object();
         const auto tags = catalogJson.value("tags");
         const auto groups = catalogJson.value("groups");
-        if (!tags.isArray() || !groups.isArray()) {
+        const auto classifications = catalogJson.value("primary_classifications");
+        if (!tags.isArray() || !groups.isArray() || !classifications.isArray()) {
             finished(std::nullopt);
             return;
         }
 
-        finished(TagCatalog{
-            .tags = parseTags(tags.toArray()),
-            .groups = parseGroups(groups.toArray())
-        });
+        TagCatalog catalog;
+        catalog.tags = parseTags(tags.toArray());
+        catalog.groups = parseGroups(groups.toArray());
+        const auto classificationItems = classifications.toArray();
+        for (const auto &value : classificationItems) {
+            const auto item = value.toObject();
+            catalog.primaryClassifications.push_back({
+                .entityTypeId = item.value("entity_type_id").toInt(),
+                .entityType = item.value("entity_type").toString(),
+                .tagGroupId = item.value("tag_group_id").toInt(),
+                .systemReserved = item.value("system_reserved").toBool()
+            });
+        }
+        finished(std::move(catalog));
     });
 }
 
@@ -154,10 +165,12 @@ void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished f
     changeTagCatalogEntry("/tags", tag.id, tag.id ? "PUT" : "POST", body, context, std::move(finished));
 }
 
-void ApiClient::saveTagGroup(const TagGroupListItem &group, QObject &context, LoadFinished finished) {
+void ApiClient::saveTagGroup(const TagGroupListItem &group, const std::vector<int> &classificationEntityTypes,
+                              QObject &context, LoadFinished finished) {
     const QJsonObject body{
         {"name", group.name},
-        {"allow_multiple", group.allowMultiple}
+        {"allow_multiple", group.allowMultiple},
+        {"primary_classification_entity_type_ids", idsJson(classificationEntityTypes)}
     };
     changeTagCatalogEntry("/tag-groups", group.id, group.id ? "PUT" : "POST", body, context, std::move(finished));
 }

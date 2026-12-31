@@ -8,6 +8,7 @@
 
 class ApiClient;
 class QScrollArea;
+class SidebarNavigation;
 
 std::optional<TextEntry> showTextEntryDialog(QWidget *parent, TextEntry entry);
 
@@ -22,13 +23,16 @@ signals:
 
 private:
     void openCreateDialog();
+    void refreshPrimaryClassification();
     void renderCards();
     void showEntryMenu(TextEntry entry, const QPoint &position);
     void openEntryDialog(TextEntry entry);
 
     ApiClient &apiClient;
+    SidebarNavigation *navigation;
     QScrollArea *scroll;
     std::vector<TextEntry> entries;
+    int classificationRevision = 0;
 };
 
 #endif // DESKTOP_TEXTCOLLECTIONVIEW_H

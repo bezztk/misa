@@ -134,6 +134,11 @@ fn save_error(error: SaveTagError) -> ApiError {
         SaveTagError::SystemTag => ApiError::Forbidden,
         SaveTagError::HasChildren => ApiError::Conflict,
         SaveTagError::Database(sqlx::Error::Database(error))
+            if error.constraint() == Some("uq_tag_group_primary_classification") =>
+        {
+            ApiError::Conflict
+        }
+        SaveTagError::Database(sqlx::Error::Database(error))
             if error.is_foreign_key_violation() =>
         {
             ApiError::BadRequest

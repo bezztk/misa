@@ -21,14 +21,23 @@ struct TagGroupListItem {
 };
 
 struct AssignedTag {
+    int id;
     QString name;
 };
 
 using AssignedTags = QList<AssignedTag>;
 
+struct PrimaryTagClassification {
+    int entityTypeId;
+    QString entityType;
+    int tagGroupId;
+    bool systemReserved;
+};
+
 struct TagCatalog {
     std::vector<TagListItem> tags;
     std::vector<TagGroupListItem> groups;
+    std::vector<PrimaryTagClassification> primaryClassifications;
 };
 
 struct TagReference {

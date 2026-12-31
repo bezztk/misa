@@ -397,6 +397,12 @@ void ViewTemplate::setSidebarAvailable(const bool available) {
     setPanelAvailable(sidebar, available);
 }
 
+void ViewTemplate::setSidebarExpanded(const bool expanded) {
+    if (sidebar.button) {
+        sidebar.button->setChecked(expanded);
+    }
+}
+
 void ViewTemplate::setDetailPanelAvailable(const bool available) {
     setPanelAvailable(detailPanel, available);
 }

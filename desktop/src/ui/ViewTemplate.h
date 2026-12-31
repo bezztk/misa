@@ -65,6 +65,7 @@ protected:
     void restoreSearch(const QString &label, const QString &text);
     void setSearchVisible(bool visible);
     void setSidebarAvailable(bool available);
+    void setSidebarExpanded(bool expanded);
     void setDetailPanelAvailable(bool available);
     void setDetailPanelEnabled(bool enabled);
     void setDetailPanelExpanded(bool expanded);
