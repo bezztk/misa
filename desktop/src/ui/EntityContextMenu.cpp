@@ -55,17 +55,20 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     auto *dialog = new QDialog(&owner);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle("Tags verwalten");
-    dialog->setPalette(Theme::surfacePalette("surfaceBase"));
     dialog->resize(480, 640);
     auto *layout = new QVBoxLayout(dialog);
     auto *scroll = createTagScrollArea(dialog);
     scroll->setAccessibleName("Tags");
+    scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
+    scroll->viewport()->setAutoFillBackground(false);
     layout->addWidget(scroll, 1);
     auto *fields = new QWidget(scroll);
     auto *sections = new QVBoxLayout(fields);
-    sections->setContentsMargins(0, 0, Theme::metric("spaceSm"), 0);
+    const int padding = Theme::metric("spaceXl");
+    sections->setContentsMargins(padding, padding, padding, padding);
     sections->setSpacing(Theme::metric("spaceSm"));
     scroll->setWidget(fields);
+    fields->setAutoFillBackground(false);
 
     QHash<int, std::vector<const TagListItem *>> tagsByGroup;
     for (const auto &tag : options.tags) {
@@ -119,6 +122,7 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
 
     auto *status = new QLabel(dialog);
     status->setWordWrap(true);
+    status->setContentsMargins(padding, 0, padding, padding);
     status->hide();
     layout->addWidget(status);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
@@ -159,6 +163,7 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
         });
     });
     prepareFormDialog(*dialog, *buttons);
+    layout->setContentsMargins(0, 0, 0, 0);
     dialog->open();
 }
 
