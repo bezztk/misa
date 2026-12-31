@@ -16,6 +16,7 @@ struct TagAppearance {
 struct TagListItem {
     int id = 0;
     QString name;
+    QString description;
     int parentId = 0;
     int tagGroupId = 0;
     QString systemKey;

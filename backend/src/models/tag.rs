@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 pub struct Tag {
     pub id: i32,
     pub name: String,
+    pub description: Option<String>,
     pub color: Option<String>,
     pub icon_id: Option<i32>,
     pub sort_order: i32,
@@ -39,6 +40,7 @@ pub struct TagReference {
 pub struct TagListItem {
     pub id: i32,
     pub name: String,
+    pub description: Option<String>,
     pub parent_id: Option<i32>,
     pub tag_group_id: Option<i32>,
     pub system_key: Option<String>,
@@ -104,6 +106,7 @@ pub struct ChangeEntityTagsRequest {
 #[derive(Deserialize)]
 pub struct SaveTagRequest {
     pub name: String,
+    pub description: Option<String>,
     pub parent_id: Option<i32>,
     pub tag_group_id: Option<i32>,
     pub color: Option<String>,

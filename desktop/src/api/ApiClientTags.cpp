@@ -32,6 +32,7 @@ std::vector<TagListItem> parseTags(const QJsonArray &items) {
         tags.push_back({
             .id = item.value("id").toInt(),
             .name = item.value("name").toString(),
+            .description = item.value("description").toString(),
             .parentId = item.value("parent_id").toInt(),
             .tagGroupId = item.value("tag_group_id").toInt(),
             .systemKey = item.value("system_key").toString(),
@@ -161,6 +162,7 @@ void ApiClient::changeEntityTags(const int entityId, const int entityTypeId, con
 void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished finished) {
     const QJsonObject body{
         {"name", tag.name},
+        {"description", tag.description},
         {"parent_id", tag.parentId ? QJsonValue(tag.parentId) : QJsonValue(QJsonValue::Null)},
         {"tag_group_id", tag.tagGroupId ? QJsonValue(tag.tagGroupId) : QJsonValue(QJsonValue::Null)},
         {"color", tag.appearance.color.isValid() ? QJsonValue(tag.appearance.color.name()) : QJsonValue(QJsonValue::Null)},

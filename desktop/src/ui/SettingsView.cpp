@@ -579,6 +579,8 @@ void SettingsView::editTag(TagListItem tag) {
 
     auto *name = new QLineEdit(tag.name, &dialog);
     form->addRow("Name", name);
+    auto *description = new QLineEdit(tag.description, &dialog);
+    form->addRow("Beschreibung", description);
 
     auto *chooseIcon = new QPushButton(&dialog);
     form->addRow("Icon", chooseIcon);
@@ -697,6 +699,7 @@ void SettingsView::editTag(TagListItem tag) {
     }
 
     tag.name = name->text().trimmed();
+    tag.description = description->text();
     const auto parent = selectedParent();
     tag.parentId = parent.tagId;
     tag.tagGroupId = parent.groupId;

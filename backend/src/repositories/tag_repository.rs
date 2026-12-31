@@ -130,15 +130,15 @@ async fn load_groups(connection: &mut PgConnection) -> Result<Vec<TagGroupListIt
 async fn load_tags(connection: &mut PgConnection) -> Result<Vec<TagListItem>, sqlx::Error> {
     sqlx::query_as(
         "WITH RECURSIVE tag_tree AS (
-             SELECT id, name, parent_id, tag_group_id, system_key, color, icon_id,
+             SELECT id, name, description, parent_id, tag_group_id, system_key, color, icon_id,
                     tag_group_id AS effective_group_id
              FROM tags WHERE parent_id IS NULL
              UNION ALL
-             SELECT child.id, child.name, child.parent_id, child.tag_group_id,
+             SELECT child.id, child.name, child.description, child.parent_id, child.tag_group_id,
                     child.system_key, child.color, child.icon_id, parent.effective_group_id
              FROM tags child JOIN tag_tree parent ON child.parent_id = parent.id
          )
-         SELECT id, name, parent_id, tag_group_id, system_key, color, icon_id, effective_group_id
+         SELECT id, name, description, parent_id, tag_group_id, system_key, color, icon_id, effective_group_id
          FROM tag_tree ORDER BY id",
     )
     .fetch_all(connection)
@@ -277,9 +277,14 @@ pub async fn save(
     }
 
     let name = request.name.trim();
+    let description = request
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
     let tag_id: i32 = if let Some(id) = id {
         sqlx::query_scalar(
-            "UPDATE tags SET name = $2, parent_id = $3, tag_group_id = $4, color = $5, icon_id = $6
+            "UPDATE tags SET name = $2, parent_id = $3, tag_group_id = $4, color = $5, icon_id = $6, description = $7
              WHERE id = $1 RETURNING id",
         )
         .bind(id)
@@ -288,19 +293,21 @@ pub async fn save(
         .bind(request.tag_group_id)
         .bind(request.color.as_deref())
         .bind(request.icon_id)
+        .bind(description)
         .fetch_optional(&mut *transaction)
         .await?
         .ok_or(SaveTagError::NotFound)?
     } else {
         sqlx::query_scalar(
-            "INSERT INTO tags (name, parent_id, tag_group_id, color, icon_id)
-             VALUES ($1, $2, $3, $4, $5) RETURNING id",
+            "INSERT INTO tags (name, parent_id, tag_group_id, color, icon_id, description)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
         )
         .bind(name)
         .bind(request.parent_id)
         .bind(request.tag_group_id)
         .bind(request.color.as_deref())
         .bind(request.icon_id)
+        .bind(description)
         .fetch_one(&mut *transaction)
         .await?
     };
