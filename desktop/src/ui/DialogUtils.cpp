@@ -223,6 +223,26 @@ public:
     }
 
 protected:
+    bool event(QEvent *event) override {
+        // The application filter handles outside clicks before they reach the backdrop.
+        switch (event->type()) {
+            case QEvent::MouseButtonPress:
+            case QEvent::MouseButtonRelease:
+            case QEvent::MouseButtonDblClick:
+            case QEvent::MouseMove:
+            case QEvent::HoverEnter:
+            case QEvent::HoverMove:
+            case QEvent::HoverLeave:
+            case QEvent::Wheel:
+            case QEvent::ContextMenu:
+            case QEvent::ToolTip:
+                event->accept();
+                return true;
+            default:
+                return QWidget::event(event);
+        }
+    }
+
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         painter.fillRect(rect(), Theme::color(strongCount > 0 ? "dialogBackdrop" : "dialogFrameBackdrop"));
@@ -230,8 +250,8 @@ protected:
 
 private:
     DialogBackdrop(QWidget *window, const bool lighter) : QWidget(window), strongCount(lighter ? 0 : 1) {
-        // OutsideClickFilter and Qt modality handle input for the existing dialog paths.
-        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_NoMousePropagation);
+        setCursor(Qt::ArrowCursor);
         setFocusPolicy(Qt::NoFocus);
     }
 
@@ -356,20 +376,33 @@ auto showFileDialogBackdrop(QWidget *parent) {
     });
 }
 
-class OutsideClickFilter final : public QObject {
+class DialogInputFilter final : public QObject {
 public:
-    OutsideClickFilter(QDialog &dialog, const bool acceptOnOutsideClick)
+    DialogInputFilter(QDialog &dialog, const bool acceptOnOutsideClick)
         : dialog(dialog), acceptOnOutsideClick(acceptOnOutsideClick) {}
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override {
-        if (event->type() != QEvent::MouseButtonPress) {
+        const auto type = event->type();
+        if (type != QEvent::MouseButtonPress && type != QEvent::FocusIn) {
             return false;
         }
 
         auto *widget = qobject_cast<QWidget *>(watched);
-        if (!widget || belongsToDialog(widget)
-            || widget->window()->windowType() == Qt::Popup) {
+        if (!widget) {
+            return false;
+        }
+
+        if (type == QEvent::FocusIn) {
+            auto *parent = dialog.parentWidget();
+            if (dialog.isVisible() && parent && widget->window() == parent->window()) {
+                dialog.activateWindow();
+                return true;
+            }
+            return false;
+        }
+
+        if (belongsToDialog(widget) || widget->window()->windowType() == Qt::Popup) {
             return false;
         }
 
@@ -566,8 +599,8 @@ void prepareDialog(QDialog &dialog, QDialogButtonBox *buttons, const int minimum
 }
 
 int execDialog(QDialog &dialog, const bool acceptOnOutsideClick) {
-    OutsideClickFilter outsideClickFilter(dialog, acceptOnOutsideClick);
-    QApplication::instance()->installEventFilter(&outsideClickFilter);
+    DialogInputFilter inputFilter(dialog, acceptOnOutsideClick);
+    QApplication::instance()->installEventFilter(&inputFilter);
 
     QEventLoop eventLoop;
     QObject::connect(&dialog, &QDialog::finished, &eventLoop, &QEventLoop::quit);
@@ -577,7 +610,7 @@ int execDialog(QDialog &dialog, const bool acceptOnOutsideClick) {
     dialog.activateWindow();
     eventLoop.exec(QEventLoop::DialogExec);
 
-    QApplication::instance()->removeEventFilter(&outsideClickFilter);
+    QApplication::instance()->removeEventFilter(&inputFilter);
     return dialog.result();
 }
 

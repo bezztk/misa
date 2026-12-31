@@ -39,7 +39,7 @@ const QHash<QString, QString> &tokens() {
         {"iconDefault", "#FFFFFF"},
         {"dialogBackdrop", "#B4000000"},
         {"dialogBackdropDark", "#DC000000"},
-        {"dialogFrameBackdrop", "#68000000"},
+        {"dialogFrameBackdrop", "#A6000000"},
         {"dialogSurface", "#27282B"},
         {"dialogChromeSurface", "#202123"},
         {"dialogFooterSurface", "#232427"},
