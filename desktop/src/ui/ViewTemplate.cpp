@@ -4,6 +4,7 @@
 #include "ChipStyle.h"
 #include "CollapsiblePanel.h"
 #include "ContextMenuStyle.h"
+#include "FlowLayout.h"
 #include "ListUi.h"
 #include "SidebarNavigation.h"
 #include "Theme.h"
@@ -22,6 +23,7 @@
 #include <QLinearGradient>
 #include <QMenu>
 #include <QPainter>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSizePolicy>
@@ -33,10 +35,29 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 namespace {
 
 constexpr int unclassifiedEntryId = -1;
+
+const QString &filterTagStates() {
+    static const QString style = Theme::style(R"(
+        QToolButton[tagChip="true"] { border: ${accentBorderWidth}px solid transparent; }
+        QToolButton[tagChip="true"]:enabled:hover { border: ${accentBorderWidth}px solid ${borderControl}; }
+        QToolButton[tagChip="true"]:focus {
+            border: ${accentBorderWidth}px dashed ${borderFocus};
+            color: %1;
+        }
+        QToolButton[tagChip="true"]:checked,
+        QToolButton[tagChip="true"]:checked:focus,
+        QToolButton[tagChip="true"]:enabled:checked:hover {
+            border: ${accentBorderWidth}px solid ${accent};
+            color: %1;
+        }
+    )");
+    return style;
+}
 
 class ViewContentArea final : public QWidget {
 public:
@@ -246,61 +267,75 @@ void ViewTemplate::addPrimaryClassificationSidebar(ApiClient &apiClient, const i
                                                     const QString &unclassifiedLabel) {
     addSidebarNavigation(name);
     setSidebarAvailable(false);
-    const auto refresh = [this, &apiClient, entityTypeId, unclassifiedLabel,
-                          allEntry = SidebarNavigation::Entry{0, allLabel, allIcon}] {
-        refreshPrimaryClassification(apiClient, entityTypeId, allEntry, unclassifiedLabel);
+    primaryClassification = PrimaryClassificationSidebar{entityTypeId, {0, allLabel, allIcon}, unclassifiedLabel};
+    watchTagCatalog(apiClient);
+    if (tagCatalog) {
+        refreshPrimaryClassification();
+        refreshTagFilters();
+    }
+}
+
+void ViewTemplate::watchTagCatalog(ApiClient &apiClient) {
+    if (tagCatalogRevision) {
+        return;
+    }
+    const auto refresh = [this, &apiClient] {
+        const int revision = ++tagCatalogRevision;
+        apiClient.getTagCatalog(*this, [this, revision](std::optional<TagCatalog> catalog) {
+            if (revision != tagCatalogRevision || !catalog) {
+                return;
+            }
+            std::ranges::stable_sort(catalog->tags, ChipStyle::tagDisplayOrder);
+            std::ranges::stable_sort(catalog->groups, ChipStyle::tagDisplayOrder);
+            tagCatalog = std::move(catalog);
+            refreshPrimaryClassification();
+            refreshTagFilters();
+        });
     };
     connect(&apiClient, &ApiClient::tagCatalogChanged, this, refresh);
     refresh();
 }
 
-void ViewTemplate::refreshPrimaryClassification(ApiClient &apiClient, const int entityTypeId,
-                                                 const SidebarNavigation::Entry &allEntry,
-                                                 const QString &unclassifiedLabel) {
-    const int revision = ++classificationRevision;
-    apiClient.getTagCatalog(*this, [this, revision, entityTypeId, allEntry, unclassifiedLabel](
-                                     std::optional<TagCatalog> catalog) {
-        if (revision != classificationRevision || !catalog) {
-            return;
+void ViewTemplate::refreshPrimaryClassification() {
+    if (!primaryClassification) {
+        return;
+    }
+    const auto &classifications = tagCatalog->primaryClassifications;
+    const auto classification = std::ranges::find(classifications, primaryClassification->entityTypeId,
+                                                   &PrimaryTagClassification::entityTypeId);
+    std::vector<SidebarNavigation::Entry> entries;
+    QSet<int> tagIds;
+    if (classification != classifications.end() && classification->tagGroupId) {
+        entries.push_back(primaryClassification->allEntry);
+        if (!primaryClassification->unclassifiedLabel.isEmpty()) {
+            entries.push_back({unclassifiedEntryId, primaryClassification->unclassifiedLabel, Icons::get(Icons::Octagon)});
         }
-
-        const auto classification = std::ranges::find(catalog->primaryClassifications, entityTypeId,
-                                                       &PrimaryTagClassification::entityTypeId);
-        std::vector<SidebarNavigation::Entry> entries;
-        QSet<int> tagIds;
-        if (classification != catalog->primaryClassifications.end() && classification->tagGroupId) {
-            entries.push_back(allEntry);
-            if (!unclassifiedLabel.isEmpty()) {
-                entries.push_back({unclassifiedEntryId, unclassifiedLabel, Icons::get(Icons::Octagon)});
-            }
-            std::ranges::stable_sort(catalog->tags, ChipStyle::tagDisplayOrder);
-            for (const auto &tag : catalog->tags) {
-                if (tag.effectiveGroupId == classification->tagGroupId) {
-                    tagIds.insert(tag.id);
-                    entries.push_back({
-                        .id = tag.id,
-                        .label = tag.name,
-                        .icon = tag.appearance.icon,
-                        .keepIconColors = true
-                    });
-                }
+        for (const auto &tag : tagCatalog->tags) {
+            if (tag.effectiveGroupId == classification->tagGroupId) {
+                tagIds.insert(tag.id);
+                entries.push_back({
+                    .id = tag.id,
+                    .label = tag.name,
+                    .icon = tag.appearance.icon,
+                    .keepIconColors = true
+                });
             }
         }
+    }
 
-        const int previousId = sidebarNavigation->currentId();
-        const bool unclassifiedFilterChanged =
-            previousId == unclassifiedEntryId && tagIds != primaryClassificationTagIds;
-        primaryClassificationTagIds.swap(tagIds);
-        const bool wasEmpty = sidebarNavigation->count() == 0;
-        setSidebarEntries(entries);
-        if (wasEmpty && !entries.empty()) {
-            setSidebarExpanded(true);
-        }
-        const int currentId = sidebarNavigation->currentId();
-        if (previousId != currentId || unclassifiedFilterChanged) {
-            emit sidebarEntryChanged(currentId);
-        }
-    });
+    const int previousId = sidebarNavigation->currentId();
+    const bool unclassifiedFilterChanged =
+        previousId == unclassifiedEntryId && tagIds != primaryClassificationTagIds;
+    primaryClassificationTagIds.swap(tagIds);
+    const bool wasEmpty = sidebarNavigation->count() == 0;
+    setSidebarEntries(entries);
+    if (wasEmpty && !entries.empty()) {
+        setSidebarExpanded(true);
+    }
+    const int currentId = sidebarNavigation->currentId();
+    if (previousId != currentId || unclassifiedFilterChanged) {
+        emit sidebarEntryChanged(currentId);
+    }
 }
 
 void ViewTemplate::setSidebarEntries(const std::vector<SidebarNavigation::Entry> &entries) {
@@ -372,6 +407,168 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
     bodyLayout->addWidget(panel);
     filterPanel = {panel, button};
     toolbar.addWidget(button);
+}
+
+void ViewTemplate::addTagFilters(ApiClient &apiClient, QWidget *viewFilters) {
+    auto *scroll = new QScrollArea(this);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setPalette(Theme::surfacePalette("surfacePanel"));
+    auto *content = new QWidget(scroll);
+    tagFilterSections = new QVBoxLayout(content);
+    tagFilterSections->setContentsMargins(0, 0, 0, 0);
+    tagFilterSections->setSpacing(Theme::metric("spaceMd"));
+    tagFilterSections->setAlignment(Qt::AlignTop);
+    if (viewFilters) {
+        tagFilterSections->addWidget(viewFilters);
+    }
+    scroll->setWidget(content);
+    addFilterPanel(scroll);
+    watchTagCatalog(apiClient);
+    refreshTagFilters();
+}
+
+void ViewTemplate::setUsedFilterTags(const QSet<int> &usedTagIds) {
+    if (usedFilterTags != usedTagIds) {
+        usedFilterTags = usedTagIds;
+        refreshTagFilters();
+    }
+}
+
+void ViewTemplate::refreshTagFilters() {
+    if (!tagFilterSections) {
+        return;
+    }
+    delete tagFilterContent;
+    tagFilterContent = nullptr;
+    tagFilterGroups.clear();
+    tagFilterRoots.clear();
+
+    if (tagCatalog) {
+        QSet<int> usedGroups;
+        QHash<int, int> parentIds;
+        for (const auto &tag : tagCatalog->tags) {
+            parentIds.insert(tag.id, tag.parentId);
+            if (tag.effectiveGroupId && usedFilterTags.contains(tag.id) && !primaryClassificationTagIds.contains(tag.id)) {
+                usedGroups.insert(tag.effectiveGroupId);
+            }
+        }
+
+        QHash<int, QList<const TagListItem *>> chipsByGroup;
+        for (const auto &tag : tagCatalog->tags) {
+            if (!tag.effectiveGroupId && usedFilterTags.contains(tag.id)) {
+                chipsByGroup[0].append(&tag);
+            } else if (usedGroups.contains(tag.effectiveGroupId)) {
+                if (!tag.parentId) {
+                    chipsByGroup[tag.effectiveGroupId].append(&tag);
+                } else {
+                    int rootId = tag.parentId;
+                    while (const int parentId = parentIds.value(rootId)) {
+                        rootId = parentId;
+                    }
+                    tagFilterRoots.insert(tag.id, rootId);
+                }
+            }
+        }
+
+        if (!chipsByGroup.isEmpty()) {
+            const auto addDivider = [](QVBoxLayout &layout) {
+                auto *line = new QFrame(layout.parentWidget());
+                line->setFixedHeight(Theme::metric("borderWidth"));
+                line->setStyleSheet(Theme::style("background: ${borderSubtle};"));
+                layout.addWidget(line);
+            };
+            tagFilterContent = new QWidget(tagFilterSections->parentWidget());
+            auto *sections = new QVBoxLayout(tagFilterContent);
+            sections->setContentsMargins(0, 0, 0, 0);
+            sections->setSpacing(Theme::metric("spaceMd"));
+            if (tagFilterSections->count()) {
+                addDivider(*sections);
+            }
+
+            const auto addChips = [&](const QList<const TagListItem *> &tags, const int groupId) {
+                auto *row = new FlowLayout;
+                for (const auto *tag : tags) {
+                    auto *chip = new QToolButton(tagFilterContent);
+                    chip->setProperty("tagChip", true);
+                    const auto &color = tag->appearance.color;
+                    chip->setStyleSheet(ChipStyle::tagButtonStyle(color)
+                        + filterTagStates().arg(ChipStyle::tagForeground(color).name()));
+                    chip->setText(ChipStyle::tagLabel(tag->name).replace(u'&', QStringLiteral("&&")));
+                    chip->setIcon(tag->appearance.icon);
+                    chip->setIconSize(Theme::iconSize("iconSmall"));
+                    chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+                    chip->setAccessibleName(tag->name);
+                    chip->setMinimumWidth(1);
+                    chip->setCheckable(true);
+                    chip->setChecked(selectedFilterTags.contains(tag->id));
+                    chip->setFocusPolicy(Qt::StrongFocus);
+                    row->addWidget(chip);
+                    tagFilterGroups.insert(tag->id, groupId);
+                    connect(chip, &QToolButton::toggled, this, [this, id = tag->id](const bool checked) {
+                        if (checked) {
+                            selectedFilterTags.insert(id);
+                        } else {
+                            selectedFilterTags.remove(id);
+                        }
+                        updateTagFilterSelection();
+                    });
+                }
+                sections->addLayout(row);
+            };
+
+            const auto loose = chipsByGroup.constFind(0);
+            if (loose != chipsByGroup.cend()) {
+                addChips(loose.value(), 0);
+                if (chipsByGroup.size() > 1) {
+                    addDivider(*sections);
+                }
+            }
+            for (const auto &group : tagCatalog->groups) {
+                const auto tags = chipsByGroup.constFind(group.id);
+                if (tags != chipsByGroup.cend()) {
+                    auto *heading = new QLabel(group.name, tagFilterContent);
+                    heading->setTextFormat(Qt::PlainText);
+                    heading->setWordWrap(true);
+                    heading->setProperty("formLabel", true);
+                    sections->addWidget(heading);
+                    addChips(tags.value(), group.id);
+                }
+            }
+            tagFilterSections->addWidget(tagFilterContent);
+        }
+    }
+
+    setFilterPanelAvailable(tagFilterSections->count() > 0);
+    if (!selectedFilterTags.isEmpty()) {
+        selectedFilterTags.removeIf([this](const int id) { return !tagFilterGroups.contains(id); });
+        updateTagFilterSelection();
+    }
+}
+
+void ViewTemplate::updateTagFilterSelection() {
+    tagFilterClauses.clear();
+    QHash<int, QSet<int>> groups;
+    for (const int tagId : selectedFilterTags) {
+        if (const int groupId = tagFilterGroups.value(tagId)) {
+            groups[groupId].insert(tagId);
+        } else {
+            tagFilterClauses.push_back({tagId});
+        }
+    }
+    for (auto &alternatives : groups) {
+        tagFilterClauses.push_back(std::move(alternatives));
+    }
+    emit tagFiltersChanged();
+}
+
+bool ViewTemplate::matchesTagFilters(const AssignedTags &tags) const {
+    return std::ranges::all_of(tagFilterClauses, [&](const QSet<int> &alternatives) {
+        return std::ranges::any_of(tags, [&](const AssignedTag &tag) {
+            return alternatives.contains(tagFilterRoots.value(tag.id, tag.id));
+        });
+    });
 }
 
 void ViewTemplate::addContentWidget(QWidget *widget, QAbstractScrollArea *statusArea) {

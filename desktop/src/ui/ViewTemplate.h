@@ -4,6 +4,7 @@
 #include "../models/Tag.h"
 #include "SidebarNavigation.h"
 
+#include <QHash>
 #include <QIcon>
 #include <QPointer>
 #include <QSet>
@@ -12,6 +13,7 @@
 
 #include <functional>
 #include <initializer_list>
+#include <optional>
 #include <vector>
 
 class ApiClient;
@@ -59,6 +61,7 @@ signals:
     void sidebarEntryChanged(int id);
     void sidebarEntryMenuRequested(int id, const QPoint &globalPosition);
     void detailPanelToggled(bool expanded);
+    void tagFiltersChanged();
 
 protected:
     enum class StatusPosition { BottomRight, TopRight };
@@ -80,6 +83,18 @@ protected:
     void setSidebarEntryCount(int id, qint64 count);
     void selectSidebarEntry(int id);
     bool matchesPrimaryClassification(const AssignedTags &tags) const;
+    void addTagFilters(ApiClient &apiClient, QWidget *viewFilters = nullptr);
+    template <typename Entries, typename TagProjection>
+    void setTagFilterEntries(const Entries &entries, TagProjection tagsForEntry) {
+        QSet<int> usedTagIds;
+        for (const auto &entry : entries) {
+            for (const AssignedTag &tag : std::invoke(tagsForEntry, entry)) {
+                usedTagIds.insert(tag.id);
+            }
+        }
+        setUsedFilterTags(usedTagIds);
+    }
+    bool matchesTagFilters(const AssignedTags &tags) const;
     void setSidebarAvailable(bool available);
     void setSidebarExpanded(bool expanded);
     void setDetailPanelAvailable(bool available);
@@ -94,10 +109,19 @@ private:
         QToolButton *button = nullptr;
     };
 
+    struct PrimaryClassificationSidebar {
+        int entityTypeId;
+        SidebarNavigation::Entry allEntry;
+        QString unclassifiedLabel;
+    };
+
     QHBoxLayout &ensureToolbar();
     WorkspaceSplitter &ensureContentSplitter();
-    void refreshPrimaryClassification(ApiClient &apiClient, int entityTypeId,
-                                      const SidebarNavigation::Entry &allEntry, const QString &unclassifiedLabel);
+    void watchTagCatalog(ApiClient &apiClient);
+    void refreshPrimaryClassification();
+    void setUsedFilterTags(const QSet<int> &usedTagIds);
+    void refreshTagFilters();
+    void updateTagFilterSelection();
     static void setPanelAvailable(const Panel &panel, bool available);
     static QRect statusScrollRect(const QAbstractScrollArea &area);
     void updateStatusGeometry();
@@ -115,8 +139,17 @@ private:
     QMenu *actionsMenu = nullptr;
     QLineEdit *searchField = nullptr;
     SidebarNavigation *sidebarNavigation = nullptr;
+    std::optional<PrimaryClassificationSidebar> primaryClassification;
     QSet<int> primaryClassificationTagIds;
-    int classificationRevision = 0;
+    std::optional<TagCatalog> tagCatalog;
+    int tagCatalogRevision = 0;
+    QVBoxLayout *tagFilterSections = nullptr;
+    QWidget *tagFilterContent = nullptr;
+    QSet<int> usedFilterTags;
+    QHash<int, int> tagFilterGroups;
+    QHash<int, int> tagFilterRoots;
+    QSet<int> selectedFilterTags;
+    std::vector<QSet<int>> tagFilterClauses;
     Panel sidebar;
     Panel detailPanel;
     Panel filterPanel;

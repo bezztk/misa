@@ -160,12 +160,15 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     connect(this, &ViewTemplate::sidebarEntryChanged, this, [this] { applySearch(searchText()); });
     addPrimaryClassificationSidebar(apiClient, sourceEntityTypeId, "Quellen-Navigation",
                                     "Alle Quellen", Icons::get(Icons::Bookmark), "Ohne Klassifikation");
+    addTagFilters(apiClient);
+    connect(this, &ViewTemplate::tagFiltersChanged, this, [this] { applySearch(searchText()); });
     connect(sourceList, &QListWidget::customContextMenuRequested, this, &SourceView::showContextMenu);
 
     connect(&apiClient, &ApiClient::sourcesReceived, this,
             [this](const std::vector<Source> &received) {
                 sources = received;
                 rebuildList();
+                setTagFilterEntries(sources, &Source::tags);
             });
     const auto reload = [this] { this->apiClient.getSources(); };
     connect(&apiClient, &ApiClient::sourcesChanged, this, reload);
@@ -293,7 +296,7 @@ void SourceView::applySearch(const QString &text) {
         const auto &source = sources[item->data(sourceIndexRole).toInt()];
         const bool matchesSearch = item->text().contains(query, Qt::CaseInsensitive)
             || item->data(subtitleRole).toString().contains(query, Qt::CaseInsensitive);
-        const bool matches = matchesSearch && matchesPrimaryClassification(source.tags);
+        const bool matches = matchesSearch && matchesPrimaryClassification(source.tags) && matchesTagFilters(source.tags);
         item->setHidden(!matches);
         shown += matches;
     }
