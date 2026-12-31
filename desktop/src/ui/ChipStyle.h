@@ -9,6 +9,8 @@
 #include <QList>
 #include <QPainter>
 
+#include <cmath>
+
 namespace ChipStyle {
 
 struct Chip {
@@ -26,9 +28,27 @@ inline QColor tagBackground() {
     return background;
 }
 
+inline QString tagLabel(const QString &name) {
+    return QStringLiteral("#") + name;
+}
+
+inline QColor tagForeground(const QColor &background) {
+    if (!background.isValid()) {
+        return Theme::color("textPrimary");
+    }
+
+    const auto linear = [](const qreal channel) {
+        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+    };
+    const qreal luminance = 0.2126 * linear(background.redF()) + 0.7152 * linear(background.greenF())
+                          + 0.0722 * linear(background.blueF());
+    return luminance >= 0.179 ? QColor(Qt::black) : QColor(Qt::white);
+}
+
 inline Chip tag(const AssignedTag &tag) {
-    static const QIcon icon = Icons::get(Icons::Hashtag);
-    return {tag.name, Theme::color("textPrimary"), tagBackground(), icon};
+    const auto &color = tag.appearance.color;
+    return {tagLabel(tag.name), tagForeground(color), color.isValid() ? color : tagBackground(),
+            tag.appearance.icon};
 }
 
 inline Chip phase(const QString &name) {
@@ -39,23 +59,41 @@ inline constexpr auto tagDisplayOrder = [](const auto &left, const auto &right) 
     return QString::localeAwareCompare(left.name.toCaseFolded(), right.name.toCaseFolded()) < 0;
 };
 
-inline const QString &tagButtonStyle() {
-    static const QColor background = tagBackground();
-    static const QString style = Theme::style(R"(
+inline QString tagButtonStyle(const QColor &color = {}) {
+    static const QString base = Theme::style(R"(
         QPushButton[tagChip="true"], QToolButton[tagChip="true"] {
-            background: rgba(%1, %2, %3, %4);
-            color: ${textPrimary};
+            background: %1;
+            color: %2;
             border: ${borderWidth}px solid transparent;
             border-radius: ${radiusMd}px;
             padding: ${spaceXs}px ${spaceSm}px;
         }
+    )");
+    if (color.isValid()) {
+        static const QString states = Theme::style(R"(
+            QPushButton[tagChip="true"]:enabled:hover, QToolButton[tagChip="true"]:enabled:hover,
+            QPushButton[tagChip="true"]:focus, QToolButton[tagChip="true"]:focus {
+                border: ${borderWidth}px dashed %1;
+            }
+            QToolButton[tagChip="true"]:checked, QToolButton[tagChip="true"]:enabled:checked:hover {
+                border: ${borderWidth}px solid %1;
+            }
+        )");
+        const auto foreground = tagForeground(color).name();
+        return base.arg(color.name(), foreground) + states.arg(foreground);
+    }
+
+    static const QColor background = tagBackground();
+    static const QString defaultFill = QStringLiteral("rgba(%1, %2, %3, %4)")
+        .arg(background.red()).arg(background.green()).arg(background.blue()).arg(background.alpha());
+    static const QString style = base.arg(defaultFill, Theme::value("textPrimary")) + Theme::style(R"(
         QPushButton[tagChip="true"]:enabled:hover, QToolButton[tagChip="true"]:enabled:hover {
             background: ${stateHover};
         }
         QToolButton[tagChip="true"]:checked,
         QToolButton[tagChip="true"]:enabled:checked:hover { background: ${stateSelected}; }
         QPushButton[tagChip="true"]:focus, QToolButton[tagChip="true"]:focus { color: ${accent}; }
-    )").arg(background.red()).arg(background.green()).arg(background.blue()).arg(background.alpha());
+    )");
     return style;
 }
 

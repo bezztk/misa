@@ -5,13 +5,21 @@ use crate::models::tag::{
     TagReference,
 };
 use crate::repositories::tag_repository::{self as repository, SaveTagError};
+use crate::services::tag_service;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use sqlx::PgPool;
 
 pub async fn list(State(pool): State<PgPool>) -> ApiResult<Json<TagCatalog>> {
-    Ok(Json(repository::list(&pool).await?))
+    let mut catalog = repository::list(&pool).await?;
+    let appearances = catalog
+        .tags
+        .iter_mut()
+        .map(|tag| &mut tag.appearance)
+        .collect();
+    tag_service::load_icons(&pool, appearances).await?;
+    Ok(Json(catalog))
 }
 
 pub async fn tag_references(
@@ -36,11 +44,16 @@ pub async fn entity_tags(
     State(pool): State<PgPool>,
     Path(id): Path<i32>,
 ) -> ApiResult<Json<EntityTagOptions>> {
-    Ok(Json(
-        repository::entity_tag_options(&pool, id)
-            .await
-            .map_err(save_error)?,
-    ))
+    let mut options = repository::entity_tag_options(&pool, id)
+        .await
+        .map_err(save_error)?;
+    let appearances = options
+        .tags
+        .iter_mut()
+        .map(|tag| &mut tag.appearance)
+        .collect();
+    tag_service::load_icons(&pool, appearances).await?;
+    Ok(Json(options))
 }
 
 pub async fn change_entity_tags(
@@ -58,10 +71,7 @@ pub async fn create(
     State(pool): State<PgPool>,
     Json(payload): Json<SaveTagRequest>,
 ) -> ApiResult<(StatusCode, Json<IdResponse>)> {
-    if payload.name.trim().is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-
+    tag_service::validate_tag(&pool, &payload).await?;
     let id = repository::save(&pool, None, &payload)
         .await
         .map_err(save_error)?;
@@ -73,10 +83,7 @@ pub async fn update(
     Path(id): Path<i32>,
     Json(payload): Json<SaveTagRequest>,
 ) -> ApiResult<StatusCode> {
-    if payload.name.trim().is_empty() {
-        return Err(ApiError::BadRequest);
-    }
-
+    tag_service::validate_tag(&pool, &payload).await?;
     repository::save(&pool, Some(id), &payload)
         .await
         .map_err(save_error)?;

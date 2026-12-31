@@ -12,13 +12,20 @@
 #include <vector>
 
 namespace ApiJson {
+inline TagAppearance toTagAppearance(const QJsonObject &object) {
+    QPixmap icon;
+    const QByteArray data = QByteArray::fromBase64(object["icon"].toString().toLatin1());
+    if (!data.isEmpty()) icon.loadFromData(data, "WEBP");
+    return {QColor(object["color"].toString()), object["icon_id"].toInt(), QIcon(icon)};
+}
+
 inline AssignedTags toAssignedTags(const QJsonValue &value) {
     const auto items = value.toArray();
     AssignedTags tags;
     tags.reserve(items.size());
     for (const auto &item : items) {
         const auto tag = item.toObject();
-        tags.append(AssignedTag{tag["id"].toInt(), tag["name"].toString()});
+        tags.append(AssignedTag{tag["id"].toInt(), tag["name"].toString(), toTagAppearance(tag)});
     }
     return tags;
 }

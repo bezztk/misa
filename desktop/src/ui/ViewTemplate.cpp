@@ -266,7 +266,12 @@ void ViewTemplate::refreshPrimaryClassification(ApiClient &apiClient, const int 
             std::ranges::stable_sort(catalog->tags, ChipStyle::tagDisplayOrder);
             for (const auto &tag : catalog->tags) {
                 if (tag.effectiveGroupId == classification->tagGroupId) {
-                    entries.push_back({tag.id, tag.name});
+                    entries.push_back({
+                        .id = tag.id,
+                        .label = tag.name,
+                        .icon = tag.appearance.icon,
+                        .keepIconColors = true
+                    });
                 }
             }
         }

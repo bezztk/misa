@@ -3,6 +3,7 @@ use crate::api::response::IdResponse;
 use crate::models::entity::EntityType;
 use crate::models::person::{Person, SavePersonRequest};
 use crate::repositories::{entity_repository, person_repository};
+use crate::services::tag_service;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -10,7 +11,14 @@ use person_repository::SavePersonOutcome;
 use sqlx::PgPool;
 
 pub async fn list(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Person>>> {
-    Ok(Json(person_repository::list(&pool).await?))
+    let mut people = person_repository::list(&pool).await?;
+    let appearances = people
+        .iter_mut()
+        .flat_map(|person| &mut person.tags.0)
+        .map(|tag| &mut tag.appearance)
+        .collect();
+    tag_service::load_icons(&pool, appearances).await?;
+    Ok(Json(people))
 }
 
 pub async fn create(

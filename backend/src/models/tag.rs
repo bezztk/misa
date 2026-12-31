@@ -5,6 +5,7 @@ pub struct Tag {
     pub id: i32,
     pub name: String,
     pub color: Option<String>,
+    pub icon_id: Option<i32>,
     pub sort_order: i32,
     pub system_key: Option<String>,
     pub tag_group_id: Option<i32>,
@@ -42,6 +43,9 @@ pub struct TagListItem {
     pub tag_group_id: Option<i32>,
     pub system_key: Option<String>,
     pub effective_group_id: Option<i32>,
+    #[sqlx(flatten)]
+    #[serde(flatten)]
+    pub appearance: TagAppearance,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -55,6 +59,17 @@ pub struct TagGroupListItem {
 pub struct AssignedTag {
     pub id: i32,
     pub name: String,
+    #[serde(flatten)]
+    pub appearance: TagAppearance,
+}
+
+#[derive(Debug, Deserialize, Serialize, sqlx::FromRow)]
+pub struct TagAppearance {
+    pub color: Option<String>,
+    pub icon_id: Option<i32>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -91,6 +106,8 @@ pub struct SaveTagRequest {
     pub name: String,
     pub parent_id: Option<i32>,
     pub tag_group_id: Option<i32>,
+    pub color: Option<String>,
+    pub icon_id: Option<i32>,
 }
 
 #[derive(Deserialize)]

@@ -129,6 +129,7 @@ CREATE TABLE tags
     id           INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name         text NOT NULL,
     color        varchar(7),
+    icon_id      INT,
     sort_order   INT  NOT NULL DEFAULT 0,
     system_key   text UNIQUE,
     tag_group_id INT REFERENCES tag_groups (id) ON DELETE RESTRICT,
@@ -874,6 +875,9 @@ CREATE INDEX idx_contexts_icon_id ON contexts (icon_id) WHERE icon_id IS NOT NUL
 ALTER TABLE knowledge_domains ADD CONSTRAINT knowledge_domains_icon_id_fkey
     FOREIGN KEY (icon_id) REFERENCES media_assets (entity_id) ON DELETE RESTRICT;
 CREATE INDEX idx_knowledge_domains_icon_id ON knowledge_domains (icon_id) WHERE icon_id IS NOT NULL;
+ALTER TABLE tags ADD CONSTRAINT tags_icon_id_fkey
+    FOREIGN KEY (icon_id) REFERENCES media_assets (entity_id) ON DELETE RESTRICT;
+CREATE INDEX idx_tags_icon_id ON tags (icon_id) WHERE icon_id IS NOT NULL;
 --endregion Media assets
 
 --region Produktverwaltung

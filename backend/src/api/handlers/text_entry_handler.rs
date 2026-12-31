@@ -1,15 +1,21 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::models::text_entry::{CreateTextEntry, SaveTextEntry, TextEntry};
 use crate::repositories::text_entry_repository;
+use crate::services::tag_service;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use sqlx::PgPool;
 
 pub async fn get_collection(State(pool): State<PgPool>) -> ApiResult<Json<Vec<TextEntry>>> {
-    Ok(Json(
-        text_entry_repository::get_entries(&pool, None, None).await?,
-    ))
+    let mut entries = text_entry_repository::get_entries(&pool, None, None).await?;
+    let appearances = entries
+        .iter_mut()
+        .flat_map(|entry| &mut entry.tags.0)
+        .map(|tag| &mut tag.appearance)
+        .collect();
+    tag_service::load_icons(&pool, appearances).await?;
+    Ok(Json(entries))
 }
 
 pub async fn get_chapter_entries(
@@ -19,9 +25,15 @@ pub async fn get_chapter_entries(
     if chapter_index < 0 {
         return Err(ApiError::BadRequest);
     }
-    Ok(Json(
-        text_entry_repository::get_entries(&pool, Some(book_id), Some(chapter_index)).await?,
-    ))
+    let mut entries =
+        text_entry_repository::get_entries(&pool, Some(book_id), Some(chapter_index)).await?;
+    let appearances = entries
+        .iter_mut()
+        .flat_map(|entry| &mut entry.tags.0)
+        .map(|tag| &mut tag.appearance)
+        .collect();
+    tag_service::load_icons(&pool, appearances).await?;
+    Ok(Json(entries))
 }
 
 pub async fn create_entry(

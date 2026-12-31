@@ -1,9 +1,17 @@
 #pragma once
 
+#include <QColor>
+#include <QIcon>
 #include <QList>
 #include <QString>
 
 #include <vector>
+
+struct TagAppearance {
+    QColor color;
+    int iconId = 0;
+    QIcon icon;
+};
 
 struct TagListItem {
     int id = 0;
@@ -12,6 +20,7 @@ struct TagListItem {
     int tagGroupId = 0;
     QString systemKey;
     int effectiveGroupId = 0;
+    TagAppearance appearance;
 };
 
 struct TagGroupListItem {
@@ -23,6 +32,7 @@ struct TagGroupListItem {
 struct AssignedTag {
     int id;
     QString name;
+    TagAppearance appearance;
 };
 
 using AssignedTags = QList<AssignedTag>;

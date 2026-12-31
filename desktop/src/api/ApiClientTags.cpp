@@ -1,4 +1,5 @@
 #include "ApiClient.h"
+#include "ApiJson.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -34,7 +35,8 @@ std::vector<TagListItem> parseTags(const QJsonArray &items) {
             .parentId = item.value("parent_id").toInt(),
             .tagGroupId = item.value("tag_group_id").toInt(),
             .systemKey = item.value("system_key").toString(),
-            .effectiveGroupId = item.value("effective_group_id").toInt()
+            .effectiveGroupId = item.value("effective_group_id").toInt(),
+            .appearance = ApiJson::toTagAppearance(item)
         });
     }
     return tags;
@@ -160,7 +162,9 @@ void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished f
     const QJsonObject body{
         {"name", tag.name},
         {"parent_id", tag.parentId ? QJsonValue(tag.parentId) : QJsonValue(QJsonValue::Null)},
-        {"tag_group_id", tag.tagGroupId ? QJsonValue(tag.tagGroupId) : QJsonValue(QJsonValue::Null)}
+        {"tag_group_id", tag.tagGroupId ? QJsonValue(tag.tagGroupId) : QJsonValue(QJsonValue::Null)},
+        {"color", tag.appearance.color.isValid() ? QJsonValue(tag.appearance.color.name()) : QJsonValue(QJsonValue::Null)},
+        {"icon_id", tag.appearance.iconId ? QJsonValue(tag.appearance.iconId) : QJsonValue(QJsonValue::Null)}
     };
     changeTagCatalogEntry("/tags", tag.id, tag.id ? "PUT" : "POST", body, context, std::move(finished));
 }

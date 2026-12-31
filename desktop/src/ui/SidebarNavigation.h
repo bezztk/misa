@@ -16,6 +16,7 @@ public:
         QIcon icon = {};
         std::optional<qint64> count = {};
         bool startsGroup = false;
+        bool keepIconColors = false;
     };
 
     explicit SidebarNavigation(const QString &name, QWidget *parent = nullptr);

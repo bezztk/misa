@@ -16,6 +16,7 @@ namespace {
 constexpr int entryIdRole = Qt::UserRole;
 constexpr int countRole = Qt::UserRole + 1;
 constexpr int initialRole = Qt::UserRole + 2;
+constexpr int keepIconColorsRole = Qt::UserRole + 3;
 
 QString firstLetter(const QString &label) {
     const QString name = label.trimmed();
@@ -70,7 +71,7 @@ public:
             painter->setPen(labelColor);
             painter->setFont(option.font);
             painter->drawText(iconRect, Qt::AlignCenter, index.data(initialRole).toString());
-        } else if (highlighted) {
+        } else if (highlighted && !index.data(keepIconColorsRole).toBool()) {
             const auto pixmap = icon.pixmap(iconRect.size(), painter->device()->devicePixelRatioF());
             Icons::tinted(pixmap, labelColor).paint(painter, iconRect);
         } else {
@@ -158,6 +159,7 @@ void SidebarNavigation::setEntries(const std::vector<Entry> &entries) {
         auto *item = new QListWidgetItem(entry.icon, entry.label, this);
         item->setData(entryIdRole, entry.id);
         item->setData(initialRole, firstLetter(entry.label));
+        item->setData(keepIconColorsRole, entry.keepIconColors);
         item->setSizeHint(QSize(0, rowHeight));
         if (entry.count) {
             setCount(*item, *entry.count);

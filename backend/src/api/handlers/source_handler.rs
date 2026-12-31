@@ -9,20 +9,32 @@ use crate::models::source::{
     UpdateSourceRequest,
 };
 use crate::repositories::source_repository;
-use crate::services::favicon_service;
+use crate::services::{favicon_service, tag_service};
 use crate::validation::parse_http_url;
 
 pub async fn get_sources(State(pool): State<PgPool>) -> ApiResult<Json<Vec<Source>>> {
-    Ok(Json(source_repository::get_sources(&pool).await?))
+    let mut sources = source_repository::get_sources(&pool).await?;
+    let appearances = sources
+        .iter_mut()
+        .flat_map(|source| &mut source.tags.0)
+        .map(|tag| &mut tag.appearance)
+        .collect();
+    tag_service::load_icons(&pool, appearances).await?;
+    Ok(Json(sources))
 }
 
 pub async fn get_node_sources(
     State(pool): State<PgPool>,
     Path(node_id): Path<i32>,
 ) -> ApiResult<Json<Vec<Source>>> {
-    Ok(Json(
-        source_repository::get_node_sources(&pool, node_id).await?,
-    ))
+    let mut sources = source_repository::get_node_sources(&pool, node_id).await?;
+    let appearances = sources
+        .iter_mut()
+        .flat_map(|source| &mut source.tags.0)
+        .map(|tag| &mut tag.appearance)
+        .collect();
+    tag_service::load_icons(&pool, appearances).await?;
+    Ok(Json(sources))
 }
 
 pub async fn link_node_source(

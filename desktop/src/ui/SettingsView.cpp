@@ -5,12 +5,14 @@
 #include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 #include "FlowLayout.h"
+#include "IconPicker.h"
 #include "ListUi.h"
 #include "Theme.h"
 #include "resources/Icons.h"
 
 #include <QAction>
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -23,6 +25,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPixmap>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -65,10 +68,10 @@ QString classificationTargetLabel(const QString &entityType) {
     return entityTypeLabel(entityType);
 }
 
-QPushButton *createCatalogButton(const QString &label, QWidget *parent) {
+QPushButton *createCatalogButton(const QString &label, QWidget *parent, const QColor &color = {}) {
     auto *button = new QPushButton(QString(label).replace('&', "&&"), parent);
     button->setProperty("tagChip", true);
-    button->setStyleSheet(ChipStyle::tagButtonStyle());
+    button->setStyleSheet(ChipStyle::tagButtonStyle(color));
     button->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     button->setIconSize(Theme::iconSize("iconSmall"));
     button->setAccessibleName(label);
@@ -488,8 +491,8 @@ void SettingsView::removeTagReference(const TagReference &reference) {
 }
 
 QPushButton *SettingsView::createTagButton(const TagListItem &tag, QWidget *parent) {
-    auto *button = createCatalogButton(tag.name, parent);
-    button->setIcon(Icons::get(Icons::Hashtag));
+    auto *button = createCatalogButton(ChipStyle::tagLabel(tag.name), parent, tag.appearance.color);
+    button->setIcon(tag.appearance.icon);
     button->setCursor(Qt::PointingHandCursor);
     if (!tag.systemKey.isEmpty()) {
         const auto description = QStringLiteral("System-Tag");
@@ -576,6 +579,51 @@ void SettingsView::editTag(TagListItem tag) {
 
     auto *name = new QLineEdit(tag.name, &dialog);
     form->addRow("Name", name);
+
+    auto *chooseIcon = new QPushButton(&dialog);
+    form->addRow("Icon", chooseIcon);
+    auto *colorField = new QWidget(&dialog);
+    auto *colorControls = new QHBoxLayout(colorField);
+    colorControls->setContentsMargins(0, 0, 0, 0);
+    auto *chooseColor = new QPushButton("Farbe wählen", colorField);
+    auto *resetColor = new QPushButton("Farbe entfernen", colorField);
+    colorControls->addWidget(chooseColor);
+    colorControls->addWidget(resetColor);
+    form->addRow("Hintergrundfarbe", colorField);
+
+    auto &appearance = tag.appearance;
+    const auto refreshAppearance = [&appearance, chooseIcon, chooseColor, resetColor] {
+        chooseIcon->setText(appearance.iconId ? "Icon ändern" : "Icon auswählen");
+        chooseIcon->setIcon(appearance.icon);
+        resetColor->setEnabled(appearance.color.isValid());
+        QPixmap swatch;
+        if (appearance.color.isValid()) {
+            swatch = QPixmap(Theme::iconSize("iconStandard"));
+            swatch.fill(appearance.color);
+        }
+        chooseColor->setIcon(QIcon(swatch));
+    };
+    connect(chooseIcon, &QPushButton::clicked, &dialog, [this, &dialog, &appearance, refreshAppearance] {
+        if (const auto selection = pickIcon(apiClient, &dialog, appearance.iconId)) {
+            appearance.iconId = selection->id;
+            appearance.icon = selection->icon;
+            refreshAppearance();
+        }
+    });
+    connect(chooseColor, &QPushButton::clicked, &dialog, [&dialog, &appearance, refreshAppearance] {
+        const auto initial = appearance.color.isValid() ? appearance.color : Theme::color("accent");
+        const auto color = QColorDialog::getColor(initial, &dialog, "Tag-Hintergrundfarbe wählen");
+        if (color.isValid()) {
+            appearance.color = color;
+            refreshAppearance();
+        }
+    });
+    connect(resetColor, &QPushButton::clicked, &dialog, [&appearance, refreshAppearance] {
+        appearance.color = QColor{};
+        refreshAppearance();
+    });
+    refreshAppearance();
+
     auto *parentSearch = new QLineEdit(&dialog);
     parentSearch->setStyleSheet(Theme::style(Theme::searchField));
     parentSearch->setPlaceholderText("Nach Tags oder Gruppen suchen");
@@ -634,7 +682,7 @@ void SettingsView::editTag(TagListItem tag) {
             if (candidate.id == selected.tagId || candidate.name.contains(query, Qt::CaseInsensitive)) {
                 const auto label = nameCounts.value(candidate.name) > 1
                     ? QStringLiteral("%1 (#%2)").arg(candidate.name).arg(candidate.id) : candidate.name;
-                parentChoice->addItem(Icons::get(Icons::Hashtag), label, candidate.id);
+                parentChoice->addItem(candidate.appearance.icon, ChipStyle::tagLabel(label), candidate.id);
             }
         }
         const int index = selected.groupId ? parentChoice->findData(selected.groupId, groupParentRole)

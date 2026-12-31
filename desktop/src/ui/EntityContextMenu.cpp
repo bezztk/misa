@@ -69,7 +69,7 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
         QScrollArea#entityTagScroll, QWidget#entityTagViewport, QWidget#entityTagFields {
             background: transparent;
         }
-    )") + ChipStyle::tagButtonStyle());
+    )"));
 
     QHash<int, std::vector<const TagListItem *>> tagsByGroup;
     for (const auto &tag : options.tags) {
@@ -83,14 +83,14 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
 
     std::vector<std::pair<int, QToolButton *>> chips;
     std::vector<std::pair<QComboBox *, int>> dropdowns;
-    const QIcon tagIcon = Icons::get(Icons::Hashtag);
     const auto addChips = [&](QVBoxLayout &section, const std::vector<const TagListItem *> &tags) {
         auto *row = new FlowLayout;
         for (const auto *tag : tags) {
             auto *chip = new QToolButton(fields);
             chip->setProperty("tagChip", true);
-            chip->setText(QString(tag->name).replace(u'&', QStringLiteral("&&")));
-            chip->setIcon(tagIcon);
+            chip->setStyleSheet(ChipStyle::tagButtonStyle(tag->appearance.color));
+            chip->setText(ChipStyle::tagLabel(tag->name).replace(u'&', QStringLiteral("&&")));
+            chip->setIcon(tag->appearance.icon);
             chip->setIconSize(Theme::iconSize("iconSmall"));
             chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
             chip->setAccessibleName(tag->name);
@@ -132,7 +132,7 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
         combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         combo->addItem("Keine Auswahl", 0);
         for (const auto *tag : tags.value()) {
-            combo->addItem(tagIcon, tag->name, tag->id);
+            combo->addItem(tag->appearance.icon, ChipStyle::tagLabel(tag->name), tag->id);
             if (combo->currentIndex() == 0 && std::ranges::contains(options.assignedTagIds, tag->id)) {
                 combo->setCurrentIndex(combo->count() - 1);
             }

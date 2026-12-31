@@ -6,7 +6,7 @@ use crate::models::music::{
 };
 use crate::repositories::music_repository::TrackUpdate;
 use crate::repositories::{music_repository, playback_repository};
-use crate::services::{file_storage, music_service};
+use crate::services::{file_storage, music_service, tag_service};
 use axum::{
     Json,
     body::Body,
@@ -20,7 +20,14 @@ use std::io::{self, ErrorKind};
 use tokio_util::io::ReaderStream;
 
 pub async fn list_tracks(State(pool): State<PgPool>) -> ApiResult<Json<Vec<TrackListItem>>> {
-    Ok(Json(music_repository::list_tracks(&pool).await?))
+    let mut tracks = music_repository::list_tracks(&pool).await?;
+    let appearances = tracks
+        .iter_mut()
+        .flat_map(|track| &mut track.tags.0)
+        .map(|tag| &mut tag.appearance)
+        .collect();
+    tag_service::load_icons(&pool, appearances).await?;
+    Ok(Json(tracks))
 }
 
 pub async fn log_playback(
