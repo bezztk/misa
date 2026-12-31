@@ -79,7 +79,7 @@ pub struct TagAppearance {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-pub struct PrimaryTagClassification {
+pub struct TagClassification {
     pub entity_type_id: i32,
     pub entity_type: String,
     pub tag_group_id: Option<i32>,
@@ -90,7 +90,8 @@ pub struct PrimaryTagClassification {
 pub struct TagCatalog {
     pub tags: Vec<TagListItem>,
     pub groups: Vec<TagGroupListItem>,
-    pub primary_classifications: Vec<PrimaryTagClassification>,
+    pub primary_classifications: Vec<TagClassification>,
+    pub rating_classifications: Vec<TagClassification>,
 }
 
 #[derive(Serialize)]
@@ -121,5 +122,18 @@ pub struct SaveTagRequest {
 pub struct SaveTagGroupRequest {
     pub name: String,
     pub allow_multiple: bool,
-    pub primary_classification_entity_type_ids: Vec<i32>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[repr(i32)]
+#[serde(rename_all = "snake_case")]
+pub enum TagClassificationRole {
+    PrimaryClassification = 1,
+    Rating = 2,
+}
+
+#[derive(Deserialize)]
+pub struct SaveTagClassificationRequest {
+    pub role: TagClassificationRole,
+    pub entity_type_ids: Vec<i32>,
 }

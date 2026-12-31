@@ -186,8 +186,9 @@ public:
     void changeEntityTags(int entityId, int entityTypeId, const std::vector<int> &added, const std::vector<int> &removed,
                           QObject &context, LoadFinished finished);
     void saveTag(const TagListItem &tag, QObject &context, LoadFinished finished);
-    void saveTagGroup(const TagGroupListItem &group, const std::vector<int> &classificationEntityTypes,
-                      QObject &context, LoadFinished finished);
+    void saveTagGroup(const TagGroupListItem &group, QObject &context, LoadFinished finished);
+    void saveTagGroupClassification(int groupId, TagClassificationRole role, const std::vector<int> &entityTypeIds,
+                                    QObject &context, LoadFinished finished);
     void deleteTag(int id, QObject &context, LoadFinished finished);
     void deleteTagGroup(int id, QObject &context, LoadFinished finished);
     void createGoal(int contextId, const QString &name, const QString &description, const QDate &deadline);

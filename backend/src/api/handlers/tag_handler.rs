@@ -1,8 +1,8 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::tag::{
-    ChangeEntityTagsRequest, EntityTagOptions, SaveTagGroupRequest, SaveTagRequest, TagCatalog,
-    TagReference,
+    ChangeEntityTagsRequest, EntityTagOptions, SaveTagClassificationRequest, SaveTagGroupRequest,
+    SaveTagRequest, TagCatalog, TagReference,
 };
 use crate::repositories::tag_repository::{self as repository, SaveTagError};
 use crate::services::tag_service;
@@ -119,6 +119,17 @@ pub async fn update_group(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn update_group_classification(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(payload): Json<SaveTagClassificationRequest>,
+) -> ApiResult<StatusCode> {
+    repository::save_group_classification(&pool, id, &payload)
+        .await
+        .map_err(save_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn delete(State(pool): State<PgPool>, Path(id): Path<i32>) -> ApiResult<StatusCode> {
     repository::delete(&pool, id).await.map_err(save_error)?;
     Ok(StatusCode::NO_CONTENT)
@@ -141,7 +152,10 @@ fn save_error(error: SaveTagError) -> ApiError {
         SaveTagError::SystemTag => ApiError::Forbidden,
         SaveTagError::HasChildren => ApiError::Conflict,
         SaveTagError::Database(sqlx::Error::Database(error))
-            if error.constraint() == Some("uq_tag_group_primary_classification") =>
+            if matches!(
+                error.constraint(),
+                Some("uq_tag_group_primary_classification" | "uq_tag_group_rating_classification")
+            ) =>
         {
             ApiError::Conflict
         }

@@ -117,6 +117,8 @@ CREATE TABLE tag_group_entity_type_relations
 );
 CREATE UNIQUE INDEX uq_tag_group_primary_classification
     ON tag_group_entity_type_relations (entity_type_id) WHERE relation_type_id = 1;
+CREATE UNIQUE INDEX uq_tag_group_rating_classification
+    ON tag_group_entity_type_relations (entity_type_id) WHERE relation_type_id = 2;
 
 -- A relation without a tag group reserves the classification for the system.
 INSERT INTO tag_group_entity_type_relations (entity_type_id, relation_type_id)

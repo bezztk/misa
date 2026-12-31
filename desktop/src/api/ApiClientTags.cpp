@@ -57,6 +57,20 @@ std::vector<TagGroupListItem> parseGroups(const QJsonArray &items) {
     }
     return groups;
 }
+
+std::vector<TagClassification> parseClassifications(const QJsonArray &items) {
+    std::vector<TagClassification> classifications;
+    for (const auto &value : items) {
+        const auto item = value.toObject();
+        classifications.push_back({
+            .entityTypeId = item.value("entity_type_id").toInt(),
+            .entityType = item.value("entity_type").toString(),
+            .tagGroupId = item.value("tag_group_id").toInt(),
+            .systemReserved = item.value("system_reserved").toBool()
+        });
+    }
+    return classifications;
+}
 }
 
 void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional<TagCatalog>)> finished) {
@@ -72,26 +86,19 @@ void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional
         const auto catalogJson = response.object();
         const auto tags = catalogJson.value("tags");
         const auto groups = catalogJson.value("groups");
-        const auto classifications = catalogJson.value("primary_classifications");
-        if (!tags.isArray() || !groups.isArray() || !classifications.isArray()) {
+        const auto primary = catalogJson.value("primary_classifications");
+        const auto ratings = catalogJson.value("rating_classifications");
+        if (!tags.isArray() || !groups.isArray() || !primary.isArray() || !ratings.isArray()) {
             finished(std::nullopt);
             return;
         }
 
-        TagCatalog catalog;
-        catalog.tags = parseTags(tags.toArray());
-        catalog.groups = parseGroups(groups.toArray());
-        const auto classificationItems = classifications.toArray();
-        for (const auto &value : classificationItems) {
-            const auto item = value.toObject();
-            catalog.primaryClassifications.push_back({
-                .entityTypeId = item.value("entity_type_id").toInt(),
-                .entityType = item.value("entity_type").toString(),
-                .tagGroupId = item.value("tag_group_id").toInt(),
-                .systemReserved = item.value("system_reserved").toBool()
-            });
-        }
-        finished(std::move(catalog));
+        finished(TagCatalog{
+            .tags = parseTags(tags.toArray()),
+            .groups = parseGroups(groups.toArray()),
+            .primaryClassifications = parseClassifications(primary.toArray()),
+            .ratingClassifications = parseClassifications(ratings.toArray())
+        });
     });
 }
 
@@ -173,14 +180,22 @@ void ApiClient::saveTag(const TagListItem &tag, QObject &context, LoadFinished f
     changeTagCatalogEntry("/tags", tag.id, tag.id ? "PUT" : "POST", body, context, std::move(finished));
 }
 
-void ApiClient::saveTagGroup(const TagGroupListItem &group, const std::vector<int> &classificationEntityTypes,
-                              QObject &context, LoadFinished finished) {
+void ApiClient::saveTagGroup(const TagGroupListItem &group, QObject &context, LoadFinished finished) {
     const QJsonObject body{
         {"name", group.name},
-        {"allow_multiple", group.allowMultiple},
-        {"primary_classification_entity_type_ids", idsJson(classificationEntityTypes)}
+        {"allow_multiple", group.allowMultiple}
     };
     changeTagCatalogEntry("/tag-groups", group.id, group.id ? "PUT" : "POST", body, context, std::move(finished));
+}
+
+void ApiClient::saveTagGroupClassification(const int groupId, const TagClassificationRole role,
+                                           const std::vector<int> &entityTypeIds,
+                                           QObject &context, LoadFinished finished) {
+    const auto key = role == TagClassificationRole::Rating
+        ? QStringLiteral("rating") : QStringLiteral("primary_classification");
+    const auto resource = QStringLiteral("/tag-groups/%1/classifications").arg(groupId);
+    changeTagCatalogEntry(resource, 0, "PUT", {{"role", key}, {"entity_type_ids", idsJson(entityTypeIds)}},
+                          context, std::move(finished));
 }
 
 void ApiClient::deleteTag(const int id, QObject &context, LoadFinished finished) {

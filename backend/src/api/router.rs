@@ -419,6 +419,10 @@ pub fn create_router(pool: PgPool) -> Router {
             put(tag_handler::update_group).delete(tag_handler::delete_group),
         )
         .route(
+            "/tag-groups/{id}/classifications",
+            put(tag_handler::update_group_classification),
+        )
+        .route(
             "/tag-groups/{id}/references",
             get(tag_handler::group_references),
         )

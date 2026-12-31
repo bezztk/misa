@@ -42,7 +42,9 @@ struct AssignedTag {
 
 using AssignedTags = QList<AssignedTag>;
 
-struct PrimaryTagClassification {
+enum class TagClassificationRole { PrimaryClassification, Rating };
+
+struct TagClassification {
     int entityTypeId;
     QString entityType;
     int tagGroupId;
@@ -52,7 +54,8 @@ struct PrimaryTagClassification {
 struct TagCatalog {
     std::vector<TagListItem> tags;
     std::vector<TagGroupListItem> groups;
-    std::vector<PrimaryTagClassification> primaryClassifications;
+    std::vector<TagClassification> primaryClassifications;
+    std::vector<TagClassification> ratingClassifications;
 };
 
 struct TagReference {

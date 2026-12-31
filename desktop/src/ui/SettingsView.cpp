@@ -8,10 +8,12 @@
 #include "IconPicker.h"
 #include "ListUi.h"
 #include "Theme.h"
+#include "UiLocale.h"
 #include "resources/Icons.h"
 
 #include <QAction>
 #include <QCheckBox>
+#include <QCollator>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDialog>
@@ -44,7 +46,7 @@ constexpr int groupParentRole = comboBoxCountRole + 1;
 QString entityTypeLabel(const QString &type) {
     static const QHash<QString, QString> labels{
         {"domain_node", "Aufschriebe"}, {"systemtask", "Aufgaben"}, {"flashcard", "Karteikarten"},
-        {"calendar_entry", "Kalendereinträge"}, {"ideas", "Ideen"}, {"media", "Medien"},
+        {"calendar_entry", "Kalendereinträge"}, {"ideas", "Ideen"}, {"media", "Filmwerke"},
         {"routine", "Routinen"}, {"goal", "Ziele"}, {"track", "Musik"},
         {"journal_entry", "Tagebucheinträge"}, {"dance", "Tanz"},
         {"fitness_exercise", "Fitnessübungen"}, {"workout_plan", "Trainingspläne"},
@@ -66,6 +68,11 @@ QString classificationTargetLabel(const QString &entityType) {
         return QStringLiteral("Galerie");
     }
     return entityTypeLabel(entityType);
+}
+
+QString classificationRoleLabel(const TagClassificationRole role) {
+    return role == TagClassificationRole::Rating
+        ? QStringLiteral("Bewertung") : QStringLiteral("Hauptklassifikation");
 }
 
 QPushButton *createCatalogButton(const QString &label, QWidget *parent, const QColor &color = {}) {
@@ -529,6 +536,14 @@ void SettingsView::addGroupActions(QWidget &target, const TagGroupListItem &grou
     auto *edit = new QAction(Icons::get(Icons::Edit), "Bearbeiten", &target);
     target.addAction(edit);
     connect(edit, &QAction::triggered, this, [this, group] { editTagGroup(group); });
+    auto *classifications = new QMenu("Klassifikation setzen", &target);
+    classifications->setIcon(Icons::get(Icons::Category));
+    for (const auto role : {TagClassificationRole::PrimaryClassification, TagClassificationRole::Rating}) {
+        classifications->addAction(classificationRoleLabel(role), this, [this, id = group.id, role] {
+            editTagClassification(id, role);
+        });
+    }
+    target.addAction(classifications->menuAction());
     addChildTagAction(target, {.groupId = group.id});
     if (!group.isRating) {
         addDeleteAction(target, {.groupId = group.id}, group.name);
@@ -729,56 +744,14 @@ void SettingsView::editTagGroup(TagGroupListItem group) {
     mode->setCurrentIndex(mode->findData(group.allowMultiple));
     form->addRow("Auswahlmodus", mode);
 
-    auto *classification = new QScrollArea(&dialog);
-    classification->setAccessibleName("Entitätstypen für die Hauptklassifikation");
-    classification->setFrameShape(QFrame::NoFrame);
-    classification->setWidgetResizable(true);
-    classification->setFixedHeight(Theme::metric("formFieldHeight") * 6);
-    classification->setStyleSheet(Theme::style(Theme::transparentScrollArea));
-    classification->viewport()->setAutoFillBackground(false);
-    auto *typeList = new QWidget;
-    auto *classifications = new QVBoxLayout(typeList);
-    classifications->setContentsMargins(0, 0, 0, 0);
-    classifications->setSpacing(Theme::metric("spaceXs"));
-    std::vector<std::pair<int, QCheckBox *>> checks;
-    for (const auto &target : catalog.primaryClassifications) {
-        const bool assignedHere = group.id && target.tagGroupId == group.id;
-        auto label = classificationTargetLabel(target.entityType);
-        if (target.systemReserved) {
-            label = QStringLiteral("%1 (systemseitig belegt)").arg(label);
-        } else if (target.tagGroupId && !assignedHere) {
-            const auto occupied = std::ranges::find(catalog.groups, target.tagGroupId, &TagGroupListItem::id);
-            if (occupied != catalog.groups.end()) {
-                label = QStringLiteral("%1 (belegt durch „%2“)").arg(label, occupied->name);
-            }
-        }
-        auto *check = new QCheckBox(label.replace(u'&', QStringLiteral("&&")), typeList);
-        check->setChecked(assignedHere);
-        check->setEnabled(!target.systemReserved && (!target.tagGroupId || assignedHere));
-        classifications->addWidget(check);
-        checks.emplace_back(target.entityTypeId, check);
-    }
-    classifications->addStretch();
-    setTagScrollContent(*classification, typeList);
-    form->addRow("Hauptklassifikation", classification);
-    const auto updateClassification = [form, mode, classification, checks, isRating = group.isRating] {
-        form->setRowVisible(classification, !mode->currentData().toBool());
-        const bool hasClassification = std::ranges::any_of(checks, [](const auto &entry) {
-            return entry.second->isChecked();
-        });
-        mode->setEnabled(!isRating && !hasClassification);
-        if (isRating) {
-            mode->setToolTip("Pro Eintrag ist eine Bewertung möglich.");
-        } else {
-            mode->setToolTip(hasClassification
-                ? QStringLiteral("Löse zuerst die Zuordnung zur Hauptklassifikation.") : QString());
-        }
+    const auto assignedToGroup = [id = group.id](const TagClassification &target) {
+        return id && target.tagGroupId == id;
     };
-    connect(mode, &QComboBox::currentIndexChanged, &dialog, updateClassification);
-    for (const auto &entry : checks) {
-        connect(entry.second, &QCheckBox::toggled, &dialog, updateClassification);
+    if (std::ranges::any_of(catalog.primaryClassifications, assignedToGroup)
+        || std::ranges::any_of(catalog.ratingClassifications, assignedToGroup)) {
+        mode->setEnabled(false);
+        mode->setToolTip("Löse zuerst die Klassifikationszuordnungen.");
     }
-    updateClassification();
 
     if (!acceptEditor(dialog, *name, group.id != 0)) {
         return;
@@ -786,16 +759,129 @@ void SettingsView::editTagGroup(TagGroupListItem group) {
 
     group.name = name->text().trimmed();
     group.allowMultiple = mode->currentData().toBool();
-    std::vector<int> classificationEntityTypes;
-    for (const auto &[entityTypeId, check] : checks) {
-        if (check->isChecked()) {
-            classificationEntityTypes.push_back(entityTypeId);
-        }
-    }
     setCatalogEnabled(false);
     status->setText("Gruppe wird gespeichert …");
     status->show();
-    apiClient.saveTagGroup(group, classificationEntityTypes, *this, [this](const bool saved) {
+    apiClient.saveTagGroup(group, *this, [this](const bool saved) {
         finishSave(saved, "Gruppe konnte nicht gespeichert werden.");
+    });
+}
+
+void SettingsView::editTagClassification(const int groupId, const TagClassificationRole role) {
+    setCatalogEnabled(false);
+    status->setText("Klassifikationen werden geladen …");
+    status->show();
+    apiClient.getTagCatalog(*this, [this, groupId, role](std::optional<TagCatalog> current) {
+        setCatalogEnabled(true);
+        if (!current) {
+            status->setText("Klassifikationen konnten nicht geladen werden.");
+            return;
+        }
+        const auto group = std::ranges::find(current->groups, groupId, &TagGroupListItem::id);
+        if (group == current->groups.end()) {
+            status->setText("Die Gruppe ist nicht mehr verfügbar.");
+            return;
+        }
+        status->hide();
+        showTagClassification(*current, *group, role);
+    });
+}
+
+void SettingsView::showTagClassification(const TagCatalog &current, const TagGroupListItem &group,
+                                         const TagClassificationRole role) {
+    QDialog dialog(this);
+    const auto roleLabel = classificationRoleLabel(role);
+    dialog.setWindowTitle(QStringLiteral("%1 · %2").arg(roleLabel, group.name));
+    auto *layout = new QVBoxLayout(&dialog);
+    if (group.allowMultiple) {
+        layout->addWidget(tagDetailNote("Klassifikationen sind für Gruppen mit Einzelauswahl verfügbar.", &dialog));
+    }
+
+    struct Row {
+        int entityTypeId;
+        QString label;
+        QString assignmentStatus;
+        bool assignedHere;
+        bool blocked;
+    };
+    std::vector<Row> entries;
+    const auto &targets = role == TagClassificationRole::Rating
+        ? current.ratingClassifications : current.primaryClassifications;
+    for (const auto &target : targets) {
+        const bool assignedHere = target.tagGroupId == group.id;
+        QString assignmentStatus;
+        if (target.systemReserved) {
+            assignmentStatus = QStringLiteral("Systemseitig belegt");
+        } else if (assignedHere) {
+            assignmentStatus = QStringLiteral("Zugeordnet");
+        } else if (target.tagGroupId) {
+            const auto owner = std::ranges::find(current.groups, target.tagGroupId, &TagGroupListItem::id);
+            assignmentStatus = owner != current.groups.end()
+                ? QStringLiteral("Belegt durch „%1“").arg(owner->name)
+                : QStringLiteral("Belegt");
+        }
+        entries.push_back({target.entityTypeId, classificationTargetLabel(target.entityType),
+                           std::move(assignmentStatus), assignedHere,
+                           target.systemReserved || (target.tagGroupId && !assignedHere)});
+    }
+    QCollator collator(germanUiLocale());
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::ranges::stable_sort(entries, [&collator](const Row &left, const Row &right) {
+        const bool leftOccupied = left.assignedHere || left.blocked;
+        const bool rightOccupied = right.assignedHere || right.blocked;
+        if (leftOccupied != rightOccupied) {
+            return leftOccupied;
+        }
+        return collator.compare(left.label, right.label) < 0;
+    });
+
+    auto *scroll = new QScrollArea(&dialog);
+    scroll->setAccessibleName(QStringLiteral("Entitätstypen für %1").arg(roleLabel));
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setMinimumHeight(Theme::metric("formFieldHeight") * 7);
+    scroll->setStyleSheet(Theme::style(Theme::transparentScrollArea));
+    scroll->viewport()->setAutoFillBackground(false);
+    auto *typeList = new QWidget;
+    auto *rows = new QVBoxLayout(typeList);
+    rows->setContentsMargins(0, 0, Theme::metric("spaceSm"), 0);
+    rows->setSpacing(Theme::metric("spaceXs"));
+    std::vector<std::pair<int, QCheckBox *>> checks;
+    for (const auto &entry : entries) {
+        const auto label = entry.assignmentStatus.isEmpty() ? entry.label
+            : QStringLiteral("%1 · %2").arg(entry.label, entry.assignmentStatus);
+        auto *check = new QCheckBox(QString(label).replace(u'&', QStringLiteral("&&")), typeList);
+        check->setChecked(entry.assignedHere);
+        check->setEnabled(!group.allowMultiple && !entry.blocked);
+        check->setMinimumHeight(Theme::metric("compactFieldHeight"));
+        rows->addWidget(check);
+        checks.emplace_back(entry.entityTypeId, check);
+    }
+    rows->addStretch();
+    setTagScrollContent(*scroll, typeList);
+    layout->addWidget(scroll);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Save)->setText("Speichern");
+    buttons->button(QDialogButtonBox::Save)->setEnabled(!group.allowMultiple);
+    buttons->button(QDialogButtonBox::Cancel)->setText(group.allowMultiple ? "Schließen" : "Abbrechen");
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    prepareFormDialog(dialog, *buttons, 520);
+    if (execDialog(dialog) != QDialog::Accepted) {
+        return;
+    }
+
+    std::vector<int> selected;
+    for (const auto &[id, check] : checks) {
+        if (check->isChecked()) {
+            selected.push_back(id);
+        }
+    }
+    setCatalogEnabled(false);
+    status->setText("Klassifikation wird gespeichert …");
+    status->show();
+    apiClient.saveTagGroupClassification(group.id, role, selected, *this, [this](const bool saved) {
+        finishSave(saved, "Klassifikation konnte nicht gespeichert werden.");
     });
 }

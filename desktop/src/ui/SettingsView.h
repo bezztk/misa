@@ -44,6 +44,8 @@ private:
     void addDeleteAction(QWidget &target, TagParent entry, const QString &name);
     void editTag(TagListItem tag);
     void editTagGroup(TagGroupListItem group);
+    void editTagClassification(int groupId, TagClassificationRole role);
+    void showTagClassification(const TagCatalog &current, const TagGroupListItem &group, TagClassificationRole role);
 
     ApiClient &apiClient;
     QScrollArea *overview;

@@ -538,11 +538,12 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
             ratingFilter->clear();
             ratingFilter->addItem("Alle Bewertungen");
             ratingFilter->addItem("Keine Bewertung", 0);
-            const auto group = std::ranges::find_if(catalog.groups, &TagGroupListItem::isRating);
-            if (group != catalog.groups.end()) {
+            const auto &ratings = catalog.ratingClassifications;
+            const auto trackRating = std::ranges::find(ratings, trackEntityTypeId, &TagClassification::entityTypeId);
+            if (trackRating != ratings.end() && trackRating->tagGroupId) {
                 std::vector<const TagListItem *> choices;
                 for (const auto &tag : catalog.tags) {
-                    if (!tag.parentId && tag.tagGroupId == group->id) {
+                    if (!tag.parentId && tag.tagGroupId == trackRating->tagGroupId) {
                         choices.push_back(&tag);
                     }
                 }

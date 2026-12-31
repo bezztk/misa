@@ -285,7 +285,7 @@ void ViewTemplate::refreshPrimaryClassification() {
     }
     const auto &classifications = tagCatalog->primaryClassifications;
     const auto classification = std::ranges::find(classifications, primaryClassification->entityTypeId,
-                                                   &PrimaryTagClassification::entityTypeId);
+                                                   &TagClassification::entityTypeId);
     std::vector<SidebarNavigation::Entry> entries;
     QSet<int> tagIds;
     if (classification != classifications.end() && classification->tagGroupId) {
