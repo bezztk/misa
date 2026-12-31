@@ -73,9 +73,7 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
 
     QHash<int, std::vector<const TagListItem *>> tagsByGroup;
     for (const auto &tag : options.tags) {
-        if (!tag.isSystem) {
-            tagsByGroup[tag.effectiveGroupId].push_back(&tag);
-        }
+        tagsByGroup[tag.effectiveGroupId].push_back(&tag);
     }
     for (auto &tags : tagsByGroup) {
         std::ranges::stable_sort(tags, [](const auto *left, const auto *right) {
@@ -91,7 +89,6 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
         for (const auto *tag : tags) {
             auto *chip = new QToolButton(fields);
             chip->setProperty("tagChip", true);
-            chip->setProperty("globalTag", tag->isGlobal);
             chip->setText(QString(tag->name).replace(u'&', QStringLiteral("&&")));
             chip->setIcon(tagIcon);
             chip->setIconSize(Theme::iconSize("iconSmall"));
@@ -205,8 +202,7 @@ void addTagActions(QMenu &menu, QWidget &owner, ApiClient &apiClient, const int 
                    QAction *edit, const bool showFavorite, EntityTagOptions options) {
     const auto favorite = std::ranges::find(options.tags, QStringLiteral("favorite"), &TagListItem::systemKey);
     const bool canFavorite = showFavorite && favorite != options.tags.end();
-    const bool canManageTags = std::ranges::any_of(options.tags, [](const auto &tag) { return !tag.isSystem; });
-    if (!canFavorite && !canManageTags) {
+    if (options.tags.empty()) {
         return;
     }
     auto *standardGroupEnd = menu.actions().value(edit ? 1 : 0);
@@ -230,14 +226,12 @@ void addTagActions(QMenu &menu, QWidget &owner, ApiClient &apiClient, const int 
             }
         }, edit ? edit : standardGroupEnd);
     }
-    if (canManageTags) {
-        insertAction(menu, owner, {
-            Icons::get(Icons::Hashtag), "Tags verwalten",
-            [&owner, &apiClient, entityId, options = std::move(options)] {
-                showTagDialog(owner, apiClient, entityId, options);
-            }
-        }, standardGroupEnd);
-    }
+    insertAction(menu, owner, {
+        Icons::get(Icons::Hashtag), "Tags verwalten",
+        [&owner, &apiClient, entityId, options = std::move(options)] {
+            showTagDialog(owner, apiClient, entityId, options);
+        }
+    }, standardGroupEnd);
 }
 
 } // namespace

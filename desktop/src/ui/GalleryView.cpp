@@ -361,14 +361,12 @@ GalleryView::GalleryView(ApiClient &apiClient, QWidget *parent)
         resetMedia();
         refreshCounts();
     });
-    connect(&apiClient, &ApiClient::systemTagTypesChanged, this, &GalleryView::refreshFavoriteAvailability);
     connect(&apiClient, &ApiClient::entityTagsChanged, this, [this](const int id, const int entityTypeId) {
         if (entityTypeId == mediaAssetEntityTypeId) {
             refreshAssetFavorite(id);
         }
     });
     refreshAlbums();
-    refreshFavoriteAvailability();
     resetMedia();
 }
 
@@ -382,7 +380,7 @@ void GalleryView::renderNavigation() {
     addFilter(MediaAssetFilter::All, "Alle Medien", Icons::Gallery);
     addFilter(MediaAssetFilter::Artworks, "Kunstwerke", Icons::Images);
     addFilter(MediaAssetFilter::DanceVideos, "Tänze", Icons::Dance);
-    if (favoriteAvailable) addFilter(MediaAssetFilter::Favorites, "Favoriten", Icons::Favorite);
+    addFilter(MediaAssetFilter::Favorites, "Favoriten", Icons::Favorite);
     addFilter(MediaAssetFilter::Unassigned, "Nicht zugeordnet", Icons::Octagon);
 
     for (const bool isSystem : {true, false}) {
@@ -408,30 +406,6 @@ void GalleryView::selectFilter(const MediaAssetFilter filter, const int albumId)
     setFilterPanelAvailable(filter == MediaAssetFilter::Artworks);
     if (filter == MediaAssetFilter::Artworks) loadArtworkArtists();
     resetMedia();
-}
-
-void GalleryView::refreshFavoriteAvailability() {
-    const int revision = ++favoriteAvailabilityRevision;
-    apiClient.getTagCatalog(*this, [this, revision](std::optional<TagCatalog> catalog) {
-        if (revision != favoriteAvailabilityRevision || !catalog) {
-            return;
-        }
-        const auto favorite = std::ranges::find(catalog->tags, QStringLiteral("favorite"), &TagListItem::systemKey);
-        const bool available = favorite != catalog->tags.end()
-            && std::ranges::contains(favorite->entityTypeIds, mediaAssetEntityTypeId);
-        if (available == favoriteAvailable) {
-            return;
-        }
-        favoriteAvailable = available;
-        renderNavigation();
-        emit favoriteAvailabilityChanged(available);
-        if (!available && activeFilter == MediaAssetFilter::Favorites) {
-            selectFilter(MediaAssetFilter::All);
-        } else {
-            resetMedia();
-        }
-        refreshCounts();
-    });
 }
 
 void GalleryView::refreshAlbums(const bool showIcons) {
@@ -648,10 +622,6 @@ void GalleryView::importAsset(const bool icon) {
 
     auto *favorite = new QCheckBox("Favorit", &dialog);
     form->addRow(favorite);
-    form->setRowVisible(favorite, favoriteAvailable);
-    connect(this, &GalleryView::favoriteAvailabilityChanged, &dialog, [form, favorite](const bool available) {
-        form->setRowVisible(favorite, available);
-    });
     auto *status = new QLabel(&dialog);
     status->setWordWrap(true);
     status->hide();
@@ -691,7 +661,7 @@ void GalleryView::importAsset(const bool icon) {
             .title = title->text().trimmed(),
             .sourceUrl = source->text().trimmed(),
             .albumId = album ? album->currentData().toInt() : 0,
-            .favorite = favoriteAvailable && favorite->isChecked(),
+            .favorite = favorite->isChecked(),
             .icon = icon,
         }, dialog, [&](const bool saved) {
             dialog.importing = false;

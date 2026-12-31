@@ -16,7 +16,6 @@ struct Chip {
     QColor foreground;
     QColor background;
     QIcon icon;
-    QColor border = {};
 };
 
 using Chips = QList<Chip>;
@@ -29,8 +28,7 @@ inline QColor tagBackground() {
 
 inline Chip tag(const AssignedTag &tag) {
     static const QIcon icon = Icons::get(Icons::Hashtag);
-    return {tag.name, Theme::color("textPrimary"), tagBackground(), icon,
-            tag.isGlobal ? Theme::color("accent") : QColor{}};
+    return {tag.name, Theme::color("textPrimary"), tagBackground(), icon};
 }
 
 inline Chip phase(const QString &name) {
@@ -38,9 +36,6 @@ inline Chip phase(const QString &name) {
 }
 
 inline constexpr auto tagDisplayOrder = [](const auto &left, const auto &right) {
-    if (left.isGlobal != right.isGlobal) {
-        return left.isGlobal;
-    }
     return QString::localeAwareCompare(left.name.toCaseFolded(), right.name.toCaseFolded()) < 0;
 };
 
@@ -53,9 +48,6 @@ inline const QString &tagButtonStyle() {
             border: ${borderWidth}px solid transparent;
             border-radius: ${radiusMd}px;
             padding: ${spaceXs}px ${spaceSm}px;
-        }
-        QPushButton[tagChip="true"][globalTag="true"], QToolButton[tagChip="true"][globalTag="true"] {
-            border-color: ${accent};
         }
         QPushButton[tagChip="true"]:enabled:hover, QToolButton[tagChip="true"]:enabled:hover {
             background: ${stateHover};
@@ -96,7 +88,7 @@ inline void paint(QPainter &painter, const Chips &chips, const QFontMetrics &met
     const QSize iconSize = Theme::iconSize("iconSmall");
     const int radius = Theme::metric("radiusMd");
     int left = area.left();
-    for (const auto &[label, foreground, background, icon, border] : chips) {
+    for (const auto &[label, foreground, background, icon] : chips) {
         const int iconSpace = icon.isNull() ? 0 : iconSize.width() + gap;
         const int labelSpace = area.right() + 1 - left - 2 * inset - iconSpace;
         if (labelSpace <= 0) {
@@ -110,15 +102,8 @@ inline void paint(QPainter &painter, const Chips &chips, const QFontMetrics &met
         const int width = qMin(labelSpace, metrics.horizontalAdvance(text)) + 2 * inset + iconSpace;
         const QRect chip(left, area.top(), width, area.height());
         painter.setBrush(background);
-        if (border.isValid()) {
-            const int stroke = Theme::metric("borderWidth");
-            const qreal inset = stroke / 2.0;
-            painter.setPen(QPen(border, stroke));
-            painter.drawRoundedRect(QRectF(chip).adjusted(inset, inset, -inset, -inset), radius, radius);
-        } else {
-            painter.setPen(Qt::NoPen);
-            painter.drawRoundedRect(chip, radius, radius);
-        }
+        painter.setPen(Qt::NoPen);
+        painter.drawRoundedRect(chip, radius, radius);
         if (iconSpace > 0) {
             icon.paint(&painter, QRect(chip.left() + inset, chip.top() + (chip.height() - iconSize.height()) / 2,
                                        iconSize.width(), iconSize.height()));

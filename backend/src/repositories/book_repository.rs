@@ -7,11 +7,9 @@ fn book_query() -> AssertSqlSafe<String> {
     query_with_assigned_tags(
         "SELECT book.*, {assigned_tags}
          FROM books AS book
-         JOIN entities AS entity ON entity.id = book.entity_id
          WHERE $1::integer IS NULL OR book.entity_id = $1
          ORDER BY book.title, book.author, book.entity_id",
         "book.entity_id",
-        "entity.type_id",
     )
 }
 

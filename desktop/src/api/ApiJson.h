@@ -18,7 +18,7 @@ inline AssignedTags toAssignedTags(const QJsonValue &value) {
     tags.reserve(items.size());
     for (const auto &item : items) {
         const auto tag = item.toObject();
-        tags.append(AssignedTag{tag["name"].toString(), tag["is_global"].toBool()});
+        tags.append(AssignedTag{tag["name"].toString()});
     }
     return tags;
 }

@@ -28,7 +28,7 @@ private:
     void loadTags();
     void setCatalogEnabled(bool enabled);
     void finishSave(bool saved, const QString &failureMessage);
-    void showTagSections();
+    void showTagOverview();
     void setTagDetails(TagParent root);
     void loadTagReferences();
     void showTagDetails(const QString &referenceStatus = {});
@@ -43,7 +43,6 @@ private:
     void addChildTagAction(QWidget &target, TagParent parent);
     void addDeleteAction(QWidget &target, TagParent entry, const QString &name);
     void editTag(TagListItem tag);
-    void editSystemTagTypes(TagListItem tag);
     void editTagGroup(TagGroupListItem group);
 
     ApiClient &apiClient;

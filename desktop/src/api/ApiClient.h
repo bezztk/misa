@@ -93,7 +93,6 @@ signals:
     void musicChanged();
     void entityTagsChanged(int entityId, int entityTypeId);
     void tagCatalogChanged();
-    void systemTagTypesChanged();
     void mediaSeasonsReceived(int requestId, const std::vector<MediaSeason> &seasons);
     void mediaEpisodesReceived(int requestId, const std::vector<MediaEpisode> &episodes);
     void mediaSeriesProgressReceived(int requestId, const MediaSeriesProgress &progress);
@@ -199,7 +198,6 @@ public:
     void changeEntityTags(int entityId, int entityTypeId, const std::vector<int> &added, const std::vector<int> &removed,
                           QObject &context, LoadFinished finished);
     void saveTag(const TagListItem &tag, QObject &context, LoadFinished finished);
-    void setSystemTagTypes(int id, const std::vector<int> &entityTypeIds, QObject &context, LoadFinished finished);
     void saveTagGroup(const TagGroupListItem &group, QObject &context, LoadFinished finished);
     void deleteTag(int id, QObject &context, LoadFinished finished);
     void deleteTagGroup(int id, QObject &context, LoadFinished finished);

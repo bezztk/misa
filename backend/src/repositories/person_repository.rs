@@ -19,11 +19,9 @@ fn person_query() -> AssertSqlSafe<String> {
             ), '[]'::jsonb) AS social_accounts,
             {assigned_tags}
          FROM persons person
-         JOIN entities entity ON entity.id = person.entity_id
          WHERE $1::integer IS NULL OR person.entity_id = $1
          ORDER BY person.entity_id",
         "person.entity_id",
-        "entity.type_id",
     )
 }
 

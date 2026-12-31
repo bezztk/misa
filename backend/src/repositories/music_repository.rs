@@ -45,12 +45,8 @@ pub async fn list_tracks(pool: &PgPool) -> Result<Vec<TrackListItem>, sqlx::Erro
          LEFT JOIN track_variants ON track_variants.id = tracks.variant_id
          ORDER BY tracks.title, tracks.entity_id",
         "tracks.entity_id",
-        "$1",
     );
-    sqlx::query_as(query)
-        .bind(EntityType::Track as i32)
-        .fetch_all(pool)
-        .await
+    sqlx::query_as(query).fetch_all(pool).await
 }
 
 pub async fn list_ratings(pool: &PgPool) -> Result<Vec<Rating>, sqlx::Error> {

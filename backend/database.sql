@@ -117,25 +117,6 @@ CREATE INDEX idx_tags_parent_id ON tags (parent_id);
 INSERT INTO tags (name, system_key)
 VALUES ('Favorit', 'favorite');
 
-CREATE TABLE tag_entity_types
-(
-    tag_id         INT NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
-    entity_type_id INT NOT NULL REFERENCES entity_types (id) ON DELETE RESTRICT,
-    PRIMARY KEY (tag_id, entity_type_id)
-);
-
-INSERT INTO tag_entity_types (tag_id, entity_type_id)
-SELECT tags.id, entity_types.id
-FROM tags CROSS JOIN entity_types
-WHERE tags.system_key = 'favorite' AND entity_types.name IN ('track', 'media_asset');
-
-CREATE TABLE tag_group_entity_types
-(
-    tag_group_id   INT NOT NULL REFERENCES tag_groups (id) ON DELETE CASCADE,
-    entity_type_id INT NOT NULL REFERENCES entity_types (id) ON DELETE RESTRICT,
-    PRIMARY KEY (tag_group_id, entity_type_id)
-);
-
 CREATE TABLE entity_tags
 (
     entity_id INT NOT NULL REFERENCES entities (id) ON DELETE CASCADE,

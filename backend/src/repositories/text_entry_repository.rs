@@ -19,7 +19,6 @@ pub async fn get_entries(
          WHERE $1::int IS NULL OR (entry.book_id = $1 AND entry.chapter_index = $2)
          ORDER BY entity.created_at DESC, entry.entity_id DESC",
         "entry.entity_id",
-        "entity.type_id",
     );
     sqlx::query_as(query)
         .bind(book_id)

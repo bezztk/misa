@@ -1,8 +1,8 @@
 use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::tag::{
-    ChangeEntityTagsRequest, EntityTagOptions, SaveTagGroupRequest, SaveTagRequest,
-    SystemTagTypesRequest, TagCatalog, TagReference,
+    ChangeEntityTagsRequest, EntityTagOptions, SaveTagGroupRequest, SaveTagRequest, TagCatalog,
+    TagReference,
 };
 use crate::repositories::tag_repository::{self as repository, SaveTagError};
 use axum::Json;
@@ -78,17 +78,6 @@ pub async fn update(
     }
 
     repository::save(&pool, Some(id), &payload)
-        .await
-        .map_err(save_error)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn set_system_tag_types(
-    State(pool): State<PgPool>,
-    Path(id): Path<i32>,
-    Json(payload): Json<SystemTagTypesRequest>,
-) -> ApiResult<StatusCode> {
-    repository::set_system_tag_types(&pool, id, &payload.entity_type_ids)
         .await
         .map_err(save_error)?;
     Ok(StatusCode::NO_CONTENT)

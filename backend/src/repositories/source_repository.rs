@@ -23,11 +23,9 @@ async fn list_sources(pool: &PgPool, node_id: Option<i32>) -> Result<Vec<Source>
          )
          ORDER BY source.created_at DESC, source.id",
         "source.entity_id",
-        "$2",
     );
     sqlx::query_as::<_, Source>(query)
         .bind(node_id)
-        .bind(EntityType::Source as i32)
         .fetch_all(pool)
         .await
 }
