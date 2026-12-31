@@ -41,24 +41,6 @@ namespace {
 
 constexpr int unclassifiedEntryId = -1;
 
-const QString &filterTagStates() {
-    static const QString style = Theme::style(R"(
-        QToolButton[tagChip="true"] { border: ${accentBorderWidth}px solid transparent; }
-        QToolButton[tagChip="true"]:enabled:hover { border: ${accentBorderWidth}px solid ${borderControl}; }
-        QToolButton[tagChip="true"]:focus {
-            border: ${accentBorderWidth}px dashed ${borderFocus};
-            color: %1;
-        }
-        QToolButton[tagChip="true"]:checked,
-        QToolButton[tagChip="true"]:checked:focus,
-        QToolButton[tagChip="true"]:enabled:checked:hover {
-            border: ${accentBorderWidth}px solid ${accent};
-            color: %1;
-        }
-    )");
-    return style;
-}
-
 class ViewContentArea final : public QWidget {
 public:
     explicit ViewContentArea(QWidget *parent) : QWidget(parent) {
@@ -387,7 +369,7 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
     auto *container = new QFrame(this);
     container->setObjectName("viewTemplateFilterPanel");
     container->setAccessibleName("Filter");
-    container->setPalette(Theme::surfacePalette("surfacePanel"));
+    container->setPalette(Theme::surfacePalette("surfaceBase"));
     container->setStyleSheet(Theme::style(Theme::viewSidePanels));
     container->setMinimumWidth(224);
     auto *panelLayout = new QVBoxLayout(container);
@@ -410,19 +392,15 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
 }
 
 void ViewTemplate::addTagFilters(ApiClient &apiClient, QWidget *viewFilters) {
-    auto *scroll = new QScrollArea(this);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setPalette(Theme::surfacePalette("surfacePanel"));
+    auto *scroll = createTagScrollArea(this);
     auto *content = new QWidget(scroll);
     tagFilterSections = new QVBoxLayout(content);
     tagFilterSections->setContentsMargins(0, 0, 0, 0);
-    tagFilterSections->setSpacing(Theme::metric("spaceMd"));
-    tagFilterSections->setAlignment(Qt::AlignTop);
+    tagFilterSections->setSpacing(Theme::metric("spaceSm"));
     if (viewFilters) {
         tagFilterSections->addWidget(viewFilters);
     }
+    tagFilterSections->addStretch(1);
     scroll->setWidget(content);
     addFilterPanel(scroll);
     watchTagCatalog(apiClient);
@@ -473,38 +451,15 @@ void ViewTemplate::refreshTagFilters() {
         }
 
         if (!chipsByGroup.isEmpty()) {
-            const auto addDivider = [](QVBoxLayout &layout) {
-                auto *line = new QFrame(layout.parentWidget());
-                line->setFixedHeight(Theme::metric("borderWidth"));
-                line->setStyleSheet(Theme::style("background: ${borderSubtle};"));
-                layout.addWidget(line);
-            };
             tagFilterContent = new QWidget(tagFilterSections->parentWidget());
             auto *sections = new QVBoxLayout(tagFilterContent);
             sections->setContentsMargins(0, 0, 0, 0);
-            sections->setSpacing(Theme::metric("spaceMd"));
-            if (tagFilterSections->count()) {
-                addDivider(*sections);
-            }
+            sections->setSpacing(Theme::metric("spaceSm"));
 
-            const auto addChips = [&](const QList<const TagListItem *> &tags, const int groupId) {
-                auto *row = new FlowLayout;
+            const auto addChips = [&](FlowLayout &row, const QList<const TagListItem *> &tags, const int groupId) {
                 for (const auto *tag : tags) {
-                    auto *chip = new QToolButton(tagFilterContent);
-                    chip->setProperty("tagChip", true);
-                    const auto &color = tag->appearance.color;
-                    chip->setStyleSheet(ChipStyle::tagButtonStyle(color)
-                        + filterTagStates().arg(ChipStyle::tagForeground(color).name()));
-                    chip->setText(ChipStyle::tagLabel(tag->name).replace(u'&', QStringLiteral("&&")));
-                    chip->setIcon(tag->appearance.icon);
-                    chip->setIconSize(Theme::iconSize("iconSmall"));
-                    chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-                    chip->setAccessibleName(tag->name);
-                    chip->setMinimumWidth(1);
-                    chip->setCheckable(true);
-                    chip->setChecked(selectedFilterTags.contains(tag->id));
-                    chip->setFocusPolicy(Qt::StrongFocus);
-                    row->addWidget(chip);
+                    auto *chip = createTagChip(tagFilterContent, *tag, selectedFilterTags.contains(tag->id));
+                    row.addWidget(chip);
                     tagFilterGroups.insert(tag->id, groupId);
                     connect(chip, &QToolButton::toggled, this, [this, id = tag->id](const bool checked) {
                         if (checked) {
@@ -515,32 +470,24 @@ void ViewTemplate::refreshTagFilters() {
                         updateTagFilterSelection();
                     });
                 }
-                sections->addLayout(row);
             };
 
             const auto loose = chipsByGroup.constFind(0);
             if (loose != chipsByGroup.cend()) {
-                addChips(loose.value(), 0);
-                if (chipsByGroup.size() > 1) {
-                    addDivider(*sections);
-                }
+                addChips(addTagSection(*sections, "Lose Tags", "Tag"), loose.value(), 0);
             }
             for (const auto &group : tagCatalog->groups) {
                 const auto tags = chipsByGroup.constFind(group.id);
                 if (tags != chipsByGroup.cend()) {
-                    auto *heading = new QLabel(group.name, tagFilterContent);
-                    heading->setTextFormat(Qt::PlainText);
-                    heading->setWordWrap(true);
-                    heading->setProperty("formLabel", true);
-                    sections->addWidget(heading);
-                    addChips(tags.value(), group.id);
+                    addChips(addTagSection(*sections, group.name, "Tag-Sammlung"), tags.value(), group.id);
                 }
             }
-            tagFilterSections->addWidget(tagFilterContent);
+            sections->addStretch(1);
+            tagFilterSections->insertWidget(tagFilterSections->count() - 1, tagFilterContent);
         }
     }
 
-    setFilterPanelAvailable(tagFilterSections->count() > 0);
+    setFilterPanelAvailable(tagFilterSections->count() > 1);
     if (!selectedFilterTags.isEmpty()) {
         selectedFilterTags.removeIf([this](const int id) { return !tagFilterGroups.contains(id); });
         updateTagFilterSelection();

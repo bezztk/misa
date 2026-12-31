@@ -947,7 +947,10 @@ const char viewSidePanels[] = R"(
         border: none;
     }
     QFrame#viewTemplateSidebar { border-right: ${borderWidth}px solid ${borderSubtle}; }
-    QFrame#viewTemplateFilterPanel { border-left: ${borderWidth}px solid ${borderSubtle}; }
+    QFrame#viewTemplateFilterPanel {
+        background: ${surfaceBase};
+        border-left: ${borderWidth}px solid ${borderSubtle};
+    }
 )";
 
 const char viewToolbar[] = R"(

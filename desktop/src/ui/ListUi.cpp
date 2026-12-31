@@ -1,5 +1,7 @@
 #include "ListUi.h"
 
+#include "ChipStyle.h"
+#include "FlowLayout.h"
 #include "NavigationListDelegate.h"
 #include "Theme.h"
 
@@ -8,7 +10,10 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPainter>
+#include <QScrollArea>
 #include <QStyleOptionViewItem>
+#include <QToolButton>
+#include <QVBoxLayout>
 
 ElidedLabel::ElidedLabel(const QString &text, QWidget *parent)
     : QLabel(parent), fullText(text.simplified()) {
@@ -85,4 +90,64 @@ QComboBox *addFilterComboBox(QBoxLayout &layout, const QString &label) {
     filter->setAccessibleName(label);
     layout.addWidget(filter);
     return filter;
+}
+
+QScrollArea *createTagScrollArea(QWidget *parent) {
+    auto *scroll = new QScrollArea(parent);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setPalette(Theme::surfacePalette("surfaceBase"));
+    scroll->viewport()->setAutoFillBackground(true);
+    return scroll;
+}
+
+FlowLayout &addTagSection(QVBoxLayout &layout, const QString &title, const QString &type) {
+    auto *section = new QVBoxLayout;
+    section->setSpacing(Theme::metric("spaceXs"));
+    auto *heading = new QLabel(layout.parentWidget());
+    heading->setTextFormat(Qt::PlainText);
+    heading->setText(QStringLiteral("%1 (%2)").arg(title, type));
+    heading->setWordWrap(true);
+    QFont font = heading->font();
+    font.setPixelSize(Theme::metric("fontTitle"));
+    font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+    heading->setFont(font);
+    section->addWidget(heading);
+    auto *row = new FlowLayout;
+    row->setRowSpacing(Theme::metric("spaceXs"));
+    section->addLayout(row);
+    layout.addLayout(section);
+    return *row;
+}
+
+QToolButton *createTagChip(QWidget *parent, const TagListItem &tag, const bool checked) {
+    static const QString states = Theme::style(R"(
+        QToolButton[tagChip="true"] { border: ${accentBorderWidth}px solid transparent; }
+        QToolButton[tagChip="true"]:enabled:hover { border: ${accentBorderWidth}px solid ${borderControl}; }
+        QToolButton[tagChip="true"]:focus {
+            border: ${accentBorderWidth}px dashed ${borderFocus};
+            color: %1;
+        }
+        QToolButton[tagChip="true"]:checked,
+        QToolButton[tagChip="true"]:checked:focus,
+        QToolButton[tagChip="true"]:enabled:checked:hover {
+            border: ${accentBorderWidth}px solid ${accent};
+            color: %1;
+        }
+    )");
+    auto *chip = new QToolButton(parent);
+    chip->setProperty("tagChip", true);
+    const auto &color = tag.appearance.color;
+    chip->setStyleSheet(ChipStyle::tagButtonStyle(color) + states.arg(ChipStyle::tagForeground(color).name()));
+    chip->setText(ChipStyle::tagLabel(tag.name).replace(u'&', QStringLiteral("&&")));
+    chip->setIcon(tag.appearance.icon);
+    chip->setIconSize(Theme::iconSize("iconSmall"));
+    chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    chip->setAccessibleName(tag.name);
+    chip->setMinimumWidth(1);
+    chip->setCheckable(true);
+    chip->setChecked(checked);
+    chip->setFocusPolicy(Qt::StrongFocus);
+    return chip;
 }

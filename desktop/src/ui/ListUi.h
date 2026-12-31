@@ -3,6 +3,8 @@
 
 #include <QLabel>
 
+struct TagListItem;
+class FlowLayout;
 class QBoxLayout;
 class QComboBox;
 class QHBoxLayout;
@@ -10,7 +12,10 @@ class QLineEdit;
 class QListWidget;
 class QPainter;
 class QRect;
+class QScrollArea;
 class QStyleOptionViewItem;
+class QToolButton;
+class QVBoxLayout;
 
 class ElidedLabel final : public QLabel {
 public:
@@ -30,5 +35,8 @@ void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOpti
                         bool showSelectedFocusBorder = true);
 QLineEdit *addSearchField(QHBoxLayout &layout, const QString &label);
 QComboBox *addFilterComboBox(QBoxLayout &layout, const QString &label);
+QScrollArea *createTagScrollArea(QWidget *parent);
+FlowLayout &addTagSection(QVBoxLayout &layout, const QString &title, const QString &type);
+QToolButton *createTagChip(QWidget *parent, const TagListItem &tag, bool checked);
 
 #endif // DESKTOP_LISTUI_H

@@ -5,11 +5,12 @@
 #include "ContextMenuStyle.h"
 #include "DialogUtils.h"
 #include "FlowLayout.h"
+#include "ListUi.h"
 #include "Theme.h"
 #include "resources/Icons.h"
 
 #include <QAction>
-#include <QComboBox>
+#include <QButtonGroup>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QHash>
@@ -50,26 +51,17 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     auto *dialog = new QDialog(&owner);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle("Tags verwalten");
-    dialog->resize(800, 800);
+    dialog->setPalette(Theme::surfacePalette("surfaceBase"));
+    dialog->resize(480, 640);
     auto *layout = new QVBoxLayout(dialog);
-    auto *scroll = new QScrollArea(dialog);
+    auto *scroll = createTagScrollArea(dialog);
     scroll->setAccessibleName("Tags");
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
     layout->addWidget(scroll, 1);
     auto *fields = new QWidget(scroll);
     auto *sections = new QVBoxLayout(fields);
     sections->setContentsMargins(0, 0, Theme::metric("spaceSm"), 0);
-    sections->setSpacing(Theme::metric("spaceLg"));
+    sections->setSpacing(Theme::metric("spaceSm"));
     scroll->setWidget(fields);
-    scroll->setObjectName("entityTagScroll");
-    scroll->viewport()->setObjectName("entityTagViewport");
-    fields->setObjectName("entityTagFields");
-    scroll->setStyleSheet(Theme::style(R"(
-        QScrollArea#entityTagScroll, QWidget#entityTagViewport, QWidget#entityTagFields {
-            background: transparent;
-        }
-    )"));
 
     QHash<int, std::vector<const TagListItem *>> tagsByGroup;
     for (const auto &tag : options.tags) {
@@ -82,65 +74,41 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     }
 
     std::vector<std::pair<int, QToolButton *>> chips;
-    std::vector<std::pair<QComboBox *, int>> dropdowns;
-    const auto addChips = [&](QVBoxLayout &section, const std::vector<const TagListItem *> &tags) {
-        auto *row = new FlowLayout;
+    const auto addChips = [&](FlowLayout &row, const std::vector<const TagListItem *> &tags, const bool allowMultiple) {
+        auto *selection = allowMultiple ? nullptr : new QButtonGroup(fields);
+        if (selection) {
+            selection->setExclusive(false);
+            QObject::connect(selection, &QButtonGroup::buttonClicked, fields, [selection](QAbstractButton *clicked) {
+                if (clicked->isChecked()) {
+                    for (auto *button : selection->buttons()) {
+                        if (button != clicked) {
+                            button->setChecked(false);
+                        }
+                    }
+                }
+            });
+        }
         for (const auto *tag : tags) {
-            auto *chip = new QToolButton(fields);
-            chip->setProperty("tagChip", true);
-            chip->setStyleSheet(ChipStyle::tagButtonStyle(tag->appearance.color));
-            chip->setText(ChipStyle::tagLabel(tag->name).replace(u'&', QStringLiteral("&&")));
-            chip->setIcon(tag->appearance.icon);
-            chip->setIconSize(Theme::iconSize("iconSmall"));
-            chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-            chip->setAccessibleName(tag->name);
-            chip->setCheckable(true);
-            chip->setChecked(std::ranges::contains(options.assignedTagIds, tag->id));
-            chip->setFocusPolicy(Qt::StrongFocus);
-            row->addWidget(chip);
+            auto *chip = createTagChip(fields, *tag, std::ranges::contains(options.assignedTagIds, tag->id));
+            row.addWidget(chip);
+            if (selection) {
+                selection->addButton(chip);
+            }
             chips.emplace_back(tag->id, chip);
         }
-        section.addLayout(row);
     };
     if (const auto ungrouped = tagsByGroup.constFind(0); ungrouped != tagsByGroup.cend()) {
-        addChips(*sections, ungrouped.value());
+        addChips(addTagSection(*sections, "Lose Tags", "Tag"), ungrouped.value(), true);
     }
     auto groups = options.groups;
     std::ranges::stable_sort(groups, ChipStyle::tagDisplayOrder);
     for (const auto &group : groups) {
         const auto tags = tagsByGroup.constFind(group.id);
-        if (tags == tagsByGroup.cend()) {
-            continue;
+        if (tags != tagsByGroup.cend()) {
+            addChips(addTagSection(*sections, group.name, "Tag-Sammlung"), tags.value(), group.allowMultiple);
         }
-        auto *section = new QVBoxLayout;
-        section->setSpacing(Theme::metric("spaceSm"));
-        sections->addLayout(section);
-        auto *heading = new QLabel(group.name, fields);
-        heading->setTextFormat(Qt::PlainText);
-        heading->setWordWrap(true);
-        heading->setProperty("formLabel", true);
-        section->addWidget(heading);
-        if (group.allowMultiple) {
-            addChips(*section, tags.value());
-            continue;
-        }
-
-        auto *combo = new QComboBox(fields);
-        combo->setAccessibleName(group.name);
-        combo->setProperty(compactComboBoxProperty, true);
-        combo->setMinimumHeight(Theme::metric("compactFieldHeight"));
-        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        combo->addItem("Keine Auswahl", 0);
-        for (const auto *tag : tags.value()) {
-            combo->addItem(tag->appearance.icon, ChipStyle::tagLabel(tag->name), tag->id);
-            if (combo->currentIndex() == 0 && std::ranges::contains(options.assignedTagIds, tag->id)) {
-                combo->setCurrentIndex(combo->count() - 1);
-            }
-        }
-        section->addWidget(combo);
-        dropdowns.emplace_back(combo, combo->currentIndex());
     }
-    sections->addStretch();
+    sections->addStretch(1);
 
     auto *status = new QLabel(dialog);
     status->setWordWrap(true);
@@ -153,26 +121,15 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     QObject::connect(buttons, &QDialogButtonBox::accepted, dialog,
                      [dialog, &apiClient, entityId, entityTypeId = options.entityTypeId,
-                      chips = std::move(chips), dropdowns = std::move(dropdowns),
+                      chips = std::move(chips),
                       assigned = options.assignedTagIds, fields, buttons, status] {
         std::vector<int> added;
         std::vector<int> removed;
-        const auto recordChange = [&](const int tagId, const bool selected) {
+        for (const auto &[tagId, chip] : chips) {
+            const bool selected = chip->isChecked();
             if (selected != std::ranges::contains(assigned, tagId)) {
                 auto &changed = selected ? added : removed;
                 changed.push_back(tagId);
-            }
-        };
-        for (const auto &[tagId, chip] : chips) {
-            recordChange(tagId, chip->isChecked());
-        }
-        for (const auto &[combo, initialIndex] : dropdowns) {
-            const int selected = combo->currentIndex();
-            if (selected == initialIndex) {
-                continue;
-            }
-            for (int index = 1; index < combo->count(); ++index) {
-                recordChange(combo->itemData(index).toInt(), index == selected);
             }
         }
         if (added.empty() && removed.empty()) {
