@@ -50,7 +50,7 @@ private:
     void addSection(QVBoxLayout &sections, const TagGroupListItem &group, const Tags &roots,
                     const TagChildren &children, const QSet<int> &expanded);
     void addOptions(QVBoxLayout &section, const Tags &tags, const TagChildren &children,
-                    const TagGroupListItem &group, const QSet<int> &expanded, bool flow);
+                    const TagGroupListItem &group, const QSet<int> &expanded);
     void selectTag(int id, bool checked, bool exclusive);
 
     Mode mode;

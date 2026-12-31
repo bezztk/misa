@@ -108,23 +108,12 @@ void TagPicker::setTags(const std::vector<TagListItem> &tags, const std::vector<
 
 void TagPicker::addSection(QVBoxLayout &sections, const TagGroupListItem &group, const Tags &roots,
                             const TagChildren &children, const QSet<int> &expanded) {
-    const bool hasBranches = std::ranges::any_of(roots, [&](const auto *root) {
-        return children.contains(root->id);
-    });
     auto &section = addTagSection(sections, group.name);
-    addOptions(section, roots, children, group, expanded, !hasBranches);
+    addOptions(section, roots, children, group, expanded);
 }
 
 void TagPicker::addOptions(QVBoxLayout &section, const Tags &tags, const TagChildren &children,
-                            const TagGroupListItem &group, const QSet<int> &expanded, const bool flow) {
-    QLayout *items = &section;
-    if (flow) {
-        auto *wrap = new FlowLayout;
-        wrap->setRowSpacing(Theme::metric("spaceXs"));
-        section.addLayout(wrap);
-        items = wrap;
-    }
-
+                            const TagGroupListItem &group, const QSet<int> &expanded) {
     auto ordered = tags;
     std::ranges::stable_sort(ordered, [](const auto *left, const auto *right) {
         return ChipStyle::tagDisplayOrder(*left, *right);
@@ -132,10 +121,21 @@ void TagPicker::addOptions(QVBoxLayout &section, const Tags &tags, const TagChil
     if (group.isRating) {
         std::ranges::stable_sort(ordered, {}, [](const auto *tag) { return tag->sortOrder; });
     }
+    const auto branches = std::ranges::stable_partition(ordered, [&](const auto *tag) {
+        return !children.contains(tag->id);
+    });
+
+    FlowLayout *leaves = nullptr;
+    if (branches.begin() != ordered.begin()) {
+        leaves = new FlowLayout;
+        leaves->setRowSpacing(Theme::metric("spaceXs"));
+        section.addLayout(leaves);
+    }
 
     const int treeIndent = Theme::metric("spaceXl") + Theme::metric("spaceXs");
 
-    QList<int> order;
+    QList<int> leafOrder;
+    QList<int> branchOrder;
     for (const auto *tag : ordered) {
         auto *row = new QWidget(content);
         auto *rowLayout = tagRows(*row);
@@ -148,33 +148,38 @@ void TagPicker::addOptions(QVBoxLayout &section, const Tags &tags, const TagChil
             const bool open = expanded.contains(tag->id);
             auto *button = new ExpansionButton(tag->name, open, row);
             expansion = button;
-            auto *branchContent = new QWidget(content);
+            auto *branchContent = new QWidget(row);
             auto *branchLayout = tagRows(*branchContent, treeIndent);
-            addOptions(*branchLayout, branch.value(), children, group, expanded, false);
+            addOptions(*branchLayout, branch.value(), children, group, expanded);
             rowLayout->addWidget(branchContent);
             controls->addWidget(button);
             branchContent->setVisible(open);
             connect(button, &QToolButton::toggled, branchContent, &QWidget::setVisible);
-        }
-        if (!flow && !expansion) {
-            controls->setContentsMargins(treeIndent, 0, 0, 0);
         }
         controls->addWidget(chip);
         auto *shared = countBadge(*row, true);
         auto *total = countBadge(*row, false);
         controls->addWidget(shared, 0, Qt::AlignVCenter);
         controls->addWidget(total, 0, Qt::AlignVCenter);
-        if (!flow) {
+        if (expansion) {
             controls->addStretch();
+            section.addWidget(row);
+            branchOrder.append(tag->id);
+        } else {
+            leaves->addWidget(row);
+            leafOrder.append(tag->id);
         }
         options.insert(tag->id, {row, chip, total, shared, expansion, group.id, tag->name});
-        order.append(tag->id);
-        items->addWidget(row);
         connect(chip, &QToolButton::clicked, this, [this, id = tag->id, exclusive = !group.allowMultiple](bool checked) {
             selectTag(id, checked, exclusive);
         });
     }
-    siblingRows.push_back({items, order, order, group.isRating});
+    if (leaves) {
+        siblingRows.push_back({leaves, leafOrder, leafOrder, group.isRating});
+    }
+    if (!branchOrder.isEmpty()) {
+        siblingRows.push_back({&section, branchOrder, branchOrder, group.isRating});
+    }
 }
 
 void TagPicker::selectTag(const int id, const bool checked, const bool exclusive) {
