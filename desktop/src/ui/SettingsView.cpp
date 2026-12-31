@@ -206,28 +206,52 @@ void SettingsView::showTagOverview() {
     auto *content = new QWidget;
     auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(Theme::metric("spaceLg"));
 
     struct CatalogChip {
         QString name;
         QPushButton *button;
     };
-    std::vector<CatalogChip> chips;
-    for (const auto &group : catalog.groups) {
-        chips.push_back({group.name, createGroupButton(group, content)});
-    }
+    std::vector<CatalogChip> tags;
+    std::vector<CatalogChip> singleChoiceGroups;
+    std::vector<CatalogChip> multipleChoiceGroups;
     for (const auto *tag : tagsByParent.value(0)) {
-        chips.push_back({tag->name, createTagButton(*tag, content)});
+        tags.push_back({tag->name, createTagButton(*tag, content)});
     }
-    std::ranges::stable_sort(chips, ChipStyle::tagDisplayOrder);
+    for (const auto &group : catalog.groups) {
+        auto &groups = group.allowMultiple ? multipleChoiceGroups : singleChoiceGroups;
+        groups.push_back({group.name, createGroupButton(group, content)});
+    }
 
-    auto *row = new FlowLayout;
-    layout->addLayout(row);
-    for (const auto &chip : chips) {
-        row->addWidget(chip.button);
-    }
-    if (chips.empty()) {
-        layout->addWidget(tagDetailNote("Keine Tags oder Gruppen", content));
-    }
+    const auto addSection = [content, layout](const QString &title, const QString &emptyText,
+                                              std::vector<CatalogChip> &chips) {
+        auto *section = new QVBoxLayout;
+        section->setSpacing(Theme::metric("spaceXs"));
+        layout->addLayout(section);
+
+        auto *heading = new QLabel(title, content);
+        auto font = heading->font();
+        font.setPixelSize(Theme::metric("fontSection"));
+        font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        heading->setFont(font);
+        section->addWidget(heading);
+
+        if (chips.empty()) {
+            section->addWidget(tagDetailNote(emptyText, content));
+            return;
+        }
+
+        std::ranges::stable_sort(chips, ChipStyle::tagDisplayOrder);
+        auto *row = new FlowLayout;
+        section->addLayout(row);
+        for (const auto &chip : chips) {
+            row->addWidget(chip.button);
+        }
+    };
+
+    addSection("Einfache Tags", "Keine einfachen Tags", tags);
+    addSection("Einzelauswahlgruppen", "Keine Einzelauswahlgruppen", singleChoiceGroups);
+    addSection("Mehrfachauswahlgruppen", "Keine Mehrfachauswahlgruppen", multipleChoiceGroups);
     layout->addStretch();
     setTagScrollContent(*overview, content);
 }
