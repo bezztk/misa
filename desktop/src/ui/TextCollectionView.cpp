@@ -100,7 +100,7 @@ TextCollectionView::TextCollectionView(ApiClient &apiClient, QWidget *parent)
     connect(this, &ViewTemplate::searchTextChanged, this, &TextCollectionView::renderCards);
     connect(this, &ViewTemplate::sidebarEntryChanged, this, &TextCollectionView::renderCards);
     addPrimaryClassificationSidebar(apiClient, textEntryEntityTypeId, "Textsammlung-Navigation",
-                                    "Alle Texte", Icons::get(Icons::Quotes));
+                                    "Alle Texte", Icons::get(Icons::Quotes), "Ohne Klassifikation");
     connect(&apiClient, &ApiClient::textEntriesReceived, this,
             [this](const std::vector<TextEntry> &receivedEntries) {
                 entries = receivedEntries;

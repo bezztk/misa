@@ -6,6 +6,7 @@
 
 #include <QIcon>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QWidget>
 
@@ -73,7 +74,8 @@ protected:
     void setSearchVisible(bool visible);
     void addSidebarNavigation(const QString &name);
     void addPrimaryClassificationSidebar(ApiClient &apiClient, int entityTypeId, const QString &name,
-                                         const QString &allLabel, const QIcon &allIcon = {});
+                                         const QString &allLabel, const QIcon &allIcon = {},
+                                         const QString &unclassifiedLabel = {});
     void setSidebarEntries(const std::vector<SidebarNavigation::Entry> &entries);
     void setSidebarEntryCount(int id, qint64 count);
     void selectSidebarEntry(int id);
@@ -95,7 +97,7 @@ private:
     QHBoxLayout &ensureToolbar();
     WorkspaceSplitter &ensureContentSplitter();
     void refreshPrimaryClassification(ApiClient &apiClient, int entityTypeId,
-                                      const SidebarNavigation::Entry &allEntry);
+                                      const SidebarNavigation::Entry &allEntry, const QString &unclassifiedLabel);
     static void setPanelAvailable(const Panel &panel, bool available);
     static QRect statusScrollRect(const QAbstractScrollArea &area);
     void updateStatusGeometry();
@@ -113,6 +115,7 @@ private:
     QMenu *actionsMenu = nullptr;
     QLineEdit *searchField = nullptr;
     SidebarNavigation *sidebarNavigation = nullptr;
+    QSet<int> primaryClassificationTagIds;
     int classificationRevision = 0;
     Panel sidebar;
     Panel detailPanel;

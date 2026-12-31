@@ -159,7 +159,7 @@ SourceView::SourceView(ApiClient &apiClient, QWidget *parent)
     connect(this, &ViewTemplate::searchTextChanged, this, &SourceView::applySearch);
     connect(this, &ViewTemplate::sidebarEntryChanged, this, [this] { applySearch(searchText()); });
     addPrimaryClassificationSidebar(apiClient, sourceEntityTypeId, "Quellen-Navigation",
-                                    "Alle Quellen", Icons::get(Icons::Bookmark));
+                                    "Alle Quellen", Icons::get(Icons::Bookmark), "Ohne Klassifikation");
     connect(sourceList, &QListWidget::customContextMenuRequested, this, &SourceView::showContextMenu);
 
     connect(&apiClient, &ApiClient::sourcesReceived, this,

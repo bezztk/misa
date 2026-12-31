@@ -36,6 +36,8 @@
 
 namespace {
 
+constexpr int unclassifiedEntryId = -1;
+
 class ViewContentArea final : public QWidget {
 public:
     explicit ViewContentArea(QWidget *parent) : QWidget(parent) {
@@ -240,20 +242,24 @@ void ViewTemplate::addSidebarNavigation(const QString &name) {
 }
 
 void ViewTemplate::addPrimaryClassificationSidebar(ApiClient &apiClient, const int entityTypeId, const QString &name,
-                                                    const QString &allLabel, const QIcon &allIcon) {
+                                                    const QString &allLabel, const QIcon &allIcon,
+                                                    const QString &unclassifiedLabel) {
     addSidebarNavigation(name);
     setSidebarAvailable(false);
-    const auto refresh = [this, &apiClient, entityTypeId, allEntry = SidebarNavigation::Entry{0, allLabel, allIcon}] {
-        refreshPrimaryClassification(apiClient, entityTypeId, allEntry);
+    const auto refresh = [this, &apiClient, entityTypeId, unclassifiedLabel,
+                          allEntry = SidebarNavigation::Entry{0, allLabel, allIcon}] {
+        refreshPrimaryClassification(apiClient, entityTypeId, allEntry, unclassifiedLabel);
     };
     connect(&apiClient, &ApiClient::tagCatalogChanged, this, refresh);
     refresh();
 }
 
 void ViewTemplate::refreshPrimaryClassification(ApiClient &apiClient, const int entityTypeId,
-                                                 const SidebarNavigation::Entry &allEntry) {
+                                                 const SidebarNavigation::Entry &allEntry,
+                                                 const QString &unclassifiedLabel) {
     const int revision = ++classificationRevision;
-    apiClient.getTagCatalog(*this, [this, revision, entityTypeId, allEntry](std::optional<TagCatalog> catalog) {
+    apiClient.getTagCatalog(*this, [this, revision, entityTypeId, allEntry, unclassifiedLabel](
+                                     std::optional<TagCatalog> catalog) {
         if (revision != classificationRevision || !catalog) {
             return;
         }
@@ -261,11 +267,16 @@ void ViewTemplate::refreshPrimaryClassification(ApiClient &apiClient, const int 
         const auto classification = std::ranges::find(catalog->primaryClassifications, entityTypeId,
                                                        &PrimaryTagClassification::entityTypeId);
         std::vector<SidebarNavigation::Entry> entries;
+        QSet<int> tagIds;
         if (classification != catalog->primaryClassifications.end() && classification->tagGroupId) {
             entries.push_back(allEntry);
+            if (!unclassifiedLabel.isEmpty()) {
+                entries.push_back({unclassifiedEntryId, unclassifiedLabel, Icons::get(Icons::Octagon)});
+            }
             std::ranges::stable_sort(catalog->tags, ChipStyle::tagDisplayOrder);
             for (const auto &tag : catalog->tags) {
                 if (tag.effectiveGroupId == classification->tagGroupId) {
+                    tagIds.insert(tag.id);
                     entries.push_back({
                         .id = tag.id,
                         .label = tag.name,
@@ -277,13 +288,16 @@ void ViewTemplate::refreshPrimaryClassification(ApiClient &apiClient, const int 
         }
 
         const int previousId = sidebarNavigation->currentId();
+        const bool unclassifiedFilterChanged =
+            previousId == unclassifiedEntryId && tagIds != primaryClassificationTagIds;
+        primaryClassificationTagIds.swap(tagIds);
         const bool wasEmpty = sidebarNavigation->count() == 0;
         setSidebarEntries(entries);
         if (wasEmpty && !entries.empty()) {
             setSidebarExpanded(true);
         }
         const int currentId = sidebarNavigation->currentId();
-        if (previousId != currentId) {
+        if (previousId != currentId || unclassifiedFilterChanged) {
             emit sidebarEntryChanged(currentId);
         }
     });
@@ -305,6 +319,11 @@ void ViewTemplate::selectSidebarEntry(const int id) {
 
 bool ViewTemplate::matchesPrimaryClassification(const AssignedTags &tags) const {
     const int tagId = sidebarNavigation ? sidebarNavigation->currentId() : 0;
+    if (tagId == unclassifiedEntryId) {
+        return std::ranges::none_of(tags, [this](const AssignedTag &tag) {
+            return primaryClassificationTagIds.contains(tag.id);
+        });
+    }
     return !tagId || std::ranges::contains(tags, tagId, &AssignedTag::id);
 }
 
