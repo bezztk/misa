@@ -4,6 +4,7 @@
 #include "FlowLayout.h"
 #include "NavigationListDelegate.h"
 #include "Theme.h"
+#include "resources/Icons.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -102,12 +103,12 @@ QScrollArea *createTagScrollArea(QWidget *parent) {
     return scroll;
 }
 
-FlowLayout &addTagSection(QVBoxLayout &layout, const QString &title, const QString &type) {
+FlowLayout &addTagSection(QVBoxLayout &layout, const QString &title) {
     auto *section = new QVBoxLayout;
     section->setSpacing(Theme::metric("spaceXs"));
     auto *heading = new QLabel(layout.parentWidget());
     heading->setTextFormat(Qt::PlainText);
-    heading->setText(QStringLiteral("%1 (%2)").arg(title, type));
+    heading->setText(title);
     heading->setWordWrap(true);
     QFont font = heading->font();
     font.setPixelSize(Theme::metric("fontTitle"));
@@ -123,26 +124,27 @@ FlowLayout &addTagSection(QVBoxLayout &layout, const QString &title, const QStri
 
 QToolButton *createTagChip(QWidget *parent, const TagListItem &tag, const bool checked) {
     static const QString states = Theme::style(R"(
-        QToolButton[tagChip="true"] { border: ${accentBorderWidth}px solid transparent; }
-        QToolButton[tagChip="true"]:enabled:hover { border: ${accentBorderWidth}px solid ${borderControl}; }
+        QToolButton[tagChip="true"]:enabled:hover { border-color: ${borderControl}; }
         QToolButton[tagChip="true"]:focus {
-            border: ${accentBorderWidth}px dashed ${borderFocus};
-            color: %1;
+            border-style: dashed;
+            border-color: ${borderFocus};
         }
         QToolButton[tagChip="true"]:checked,
         QToolButton[tagChip="true"]:checked:focus,
         QToolButton[tagChip="true"]:enabled:checked:hover {
-            border: ${accentBorderWidth}px solid ${accent};
-            color: %1;
+            border-style: solid;
+            border-color: ${accent};
         }
     )");
     auto *chip = new QToolButton(parent);
     chip->setProperty("tagChip", true);
     const auto &color = tag.appearance.color;
-    chip->setStyleSheet(ChipStyle::tagButtonStyle(color) + states.arg(ChipStyle::tagForeground(color).name()));
+    chip->setStyleSheet(ChipStyle::tagButtonBaseStyle(color, Theme::metric("accentBorderWidth")) + states);
     chip->setText(ChipStyle::tagLabel(tag.name).replace(u'&', QStringLiteral("&&")));
-    chip->setIcon(tag.appearance.icon);
-    chip->setIconSize(Theme::iconSize("iconSmall"));
+    const auto iconSize = Theme::iconSize("iconSmall");
+    chip->setIcon(Icons::tinted(tag.appearance.icon.pixmap(iconSize, chip->devicePixelRatioF()),
+                                ChipStyle::tagForeground(color)));
+    chip->setIconSize(iconSize);
     chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     chip->setAccessibleName(tag.name);
     chip->setMinimumWidth(1);

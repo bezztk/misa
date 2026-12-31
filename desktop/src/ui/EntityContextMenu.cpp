@@ -98,14 +98,14 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
         }
     };
     if (const auto ungrouped = tagsByGroup.constFind(0); ungrouped != tagsByGroup.cend()) {
-        addChips(addTagSection(*sections, "Lose Tags", "Tag"), ungrouped.value(), true);
+        addChips(addTagSection(*sections, "Lose Tags"), ungrouped.value(), true);
     }
     auto groups = options.groups;
     std::ranges::stable_sort(groups, ChipStyle::tagDisplayOrder);
     for (const auto &group : groups) {
         const auto tags = tagsByGroup.constFind(group.id);
         if (tags != tagsByGroup.cend()) {
-            addChips(addTagSection(*sections, group.name, "Tag-Sammlung"), tags.value(), group.allowMultiple);
+            addChips(addTagSection(*sections, group.name), tags.value(), group.allowMultiple);
         }
     }
     sections->addStretch(1);

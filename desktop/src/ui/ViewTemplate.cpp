@@ -474,12 +474,12 @@ void ViewTemplate::refreshTagFilters() {
 
             const auto loose = chipsByGroup.constFind(0);
             if (loose != chipsByGroup.cend()) {
-                addChips(addTagSection(*sections, "Lose Tags", "Tag"), loose.value(), 0);
+                addChips(addTagSection(*sections, "Lose Tags"), loose.value(), 0);
             }
             for (const auto &group : tagCatalog->groups) {
                 const auto tags = chipsByGroup.constFind(group.id);
                 if (tags != chipsByGroup.cend()) {
-                    addChips(addTagSection(*sections, group.name, "Tag-Sammlung"), tags.value(), group.id);
+                    addChips(addTagSection(*sections, group.name), tags.value(), group.id);
                 }
             }
             sections->addStretch(1);

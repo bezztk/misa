@@ -59,16 +59,25 @@ inline constexpr auto tagDisplayOrder = [](const auto &left, const auto &right) 
     return QString::localeAwareCompare(left.name.toCaseFolded(), right.name.toCaseFolded()) < 0;
 };
 
-inline QString tagButtonStyle(const QColor &color = {}) {
-    static const QString base = Theme::style(R"(
+inline QString tagButtonBaseStyle(const QColor &color, const int borderWidth) {
+    static const QString style = Theme::style(R"(
         QPushButton[tagChip="true"], QToolButton[tagChip="true"] {
             background: %1;
             color: %2;
-            border: ${borderWidth}px solid transparent;
+            border: %3px solid transparent;
             border-radius: ${radiusMd}px;
             padding: ${spaceXs}px ${spaceSm}px;
         }
     )");
+    static const QColor background = tagBackground();
+    static const QString defaultFill = QStringLiteral("rgba(%1, %2, %3, %4)")
+        .arg(background.red()).arg(background.green()).arg(background.blue()).arg(background.alpha());
+    const QString fill = color.isValid() ? color.name() : defaultFill;
+    return style.arg(fill, tagForeground(color).name()).arg(borderWidth);
+}
+
+inline QString tagButtonStyle(const QColor &color = {}) {
+    const auto base = tagButtonBaseStyle(color, Theme::metric("borderWidth"));
     if (color.isValid()) {
         static const QString states = Theme::style(R"(
             QPushButton[tagChip="true"]:enabled:hover, QToolButton[tagChip="true"]:enabled:hover,
@@ -79,14 +88,10 @@ inline QString tagButtonStyle(const QColor &color = {}) {
                 border: ${borderWidth}px solid %1;
             }
         )");
-        const auto foreground = tagForeground(color).name();
-        return base.arg(color.name(), foreground) + states.arg(foreground);
+        return base + states.arg(tagForeground(color).name());
     }
 
-    static const QColor background = tagBackground();
-    static const QString defaultFill = QStringLiteral("rgba(%1, %2, %3, %4)")
-        .arg(background.red()).arg(background.green()).arg(background.blue()).arg(background.alpha());
-    static const QString style = base.arg(defaultFill, Theme::value("textPrimary")) + Theme::style(R"(
+    static const QString states = Theme::style(R"(
         QPushButton[tagChip="true"]:enabled:hover, QToolButton[tagChip="true"]:enabled:hover {
             background: ${stateHover};
         }
@@ -94,7 +99,7 @@ inline QString tagButtonStyle(const QColor &color = {}) {
         QToolButton[tagChip="true"]:enabled:checked:hover { background: ${stateSelected}; }
         QPushButton[tagChip="true"]:focus, QToolButton[tagChip="true"]:focus { color: ${accent}; }
     )");
-    return style;
+    return base + states;
 }
 
 inline int horizontalInset() {
