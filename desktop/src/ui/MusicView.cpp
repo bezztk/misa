@@ -442,7 +442,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     )"));
     controls->addSpacing(spacing);
     controls->addWidget(classificationFilter);
-    addFilterPanel(filters);
+    addTagFilters(apiClient, filters);
 
     libraryContent = new LibraryContent(this);
     auto *layout = new QVBoxLayout(libraryContent);
@@ -523,6 +523,7 @@ MusicView::MusicView(ApiClient &apiClient, QWidget *parent)
     });
     connect(list, &QListWidget::customContextMenuRequested, this, &MusicView::showTrackMenu);
     connect(this, &ViewTemplate::searchTextChanged, this, [this] { renderTracks(); });
+    connect(this, &ViewTemplate::tagFiltersChanged, this, [this] { renderTracks(); });
     connect(ratingFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
     connect(genreFilter, &QComboBox::currentIndexChanged, this, [this] { renderTracks(); });
     connect(classificationFilter, &QPushButton::toggled, this, [this] { renderTracks(); });
@@ -945,7 +946,8 @@ void MusicView::renderTracks(const bool resetPlaybackOrder) {
             && (!rating.isValid() || track.ratingId.value_or(0) == rating.toInt())
             && (!hideCertainClassifications || track.genreClassificationRatingId != certainGenreRatingId)
             && (!genre.isValid() || std::ranges::find(track.genres, genre.toInt(), &TrackListGenre::id)
-                                       != track.genres.end())) {
+                                       != track.genres.end())
+            && matchesTagFilters(track.tags)) {
             matches.append(id);
         }
     }
@@ -1091,6 +1093,10 @@ void MusicView::refresh() {
         if (playing != tracks.cend() && (audioRequest || player.error() == QMediaPlayer::NoError)) {
             trackTitle->setText(playing->title);
             trackTitle->setToolTip(playing->title);
+        }
+        {
+            const QSignalBlocker blocker(this);
+            setTagFilterEntries(received, &TrackListItem::tags);
         }
         renderTracks();
     });
