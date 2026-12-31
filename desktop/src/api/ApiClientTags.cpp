@@ -90,6 +90,34 @@ void ApiClient::getTagCatalog(QObject &context, std::function<void(std::optional
     });
 }
 
+void ApiClient::getTagReferences(const int id, const bool group, QObject &context,
+                                 std::function<void(std::optional<std::vector<TagReference>>)> finished) {
+    const auto path = group ? QStringLiteral("/tag-groups/%1/references") : QStringLiteral("/tags/%1/references");
+    auto *reply = getData(path.arg(id), true);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, finished = std::move(finished)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Tag-Zuordnungen laden", response) || !response.isArray()) {
+            finished(std::nullopt);
+            return;
+        }
+
+        const auto items = response.array();
+        std::vector<TagReference> references;
+        references.reserve(items.size());
+        for (const auto &value : items) {
+            const auto item = value.toObject();
+            references.push_back({
+                .tagId = item.value("tag_id").toInt(),
+                .entityId = item.value("entity_id").toInt(),
+                .entityTypeId = item.value("entity_type_id").toInt(),
+                .name = item.value("name").toString()
+            });
+        }
+        finished(std::move(references));
+    });
+}
+
 void ApiClient::getEntityTagOptions(const int entityId, QObject &context,
                                    std::function<void(std::optional<EntityTagOptions>)> finished) {
     auto *reply = getData(QStringLiteral("/entities/%1/tags").arg(entityId), true);

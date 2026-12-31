@@ -2,7 +2,7 @@ use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::tag::{
     ChangeEntityTagsRequest, EntityTagOptions, SaveTagGroupRequest, SaveTagRequest,
-    SystemTagTypesRequest, TagCatalog,
+    SystemTagTypesRequest, TagCatalog, TagReference,
 };
 use crate::repositories::tag_repository::{self as repository, SaveTagError};
 use axum::Json;
@@ -12,6 +12,24 @@ use sqlx::PgPool;
 
 pub async fn list(State(pool): State<PgPool>) -> ApiResult<Json<TagCatalog>> {
     Ok(Json(repository::list(&pool).await?))
+}
+
+pub async fn tag_references(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<Json<Vec<TagReference>>> {
+    Ok(Json(
+        repository::list_references(&pool, Some(id), None).await?,
+    ))
+}
+
+pub async fn group_references(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> ApiResult<Json<Vec<TagReference>>> {
+    Ok(Json(
+        repository::list_references(&pool, None, Some(id)).await?,
+    ))
 }
 
 pub async fn entity_tags(

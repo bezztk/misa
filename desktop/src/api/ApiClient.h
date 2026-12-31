@@ -192,6 +192,8 @@ public:
     void updateContext(int id, const QString &title, const IconAppearance &icon);
     void deleteContext(int id);
     void getTagCatalog(QObject &context, std::function<void(std::optional<TagCatalog>)> finished);
+    void getTagReferences(int id, bool group, QObject &context,
+                          std::function<void(std::optional<std::vector<TagReference>>)> finished);
     void getEntityTagOptions(int entityId, QObject &context,
                              std::function<void(std::optional<EntityTagOptions>)> finished);
     void changeEntityTags(int entityId, int entityTypeId, const std::vector<int> &added, const std::vector<int> &removed,

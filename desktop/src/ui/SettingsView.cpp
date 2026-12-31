@@ -15,14 +15,17 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QToolButton>
@@ -65,10 +68,25 @@ QPushButton *createCatalogButton(const QString &label, const bool global, QWidge
     return button;
 }
 
-void setTagBranchIndicator(QPushButton &button, const bool expanded) {
-    auto label = button.accessibleName();
-    label.replace('&', "&&");
-    button.setText(label + (expanded ? QStringLiteral(" ▾") : QStringLiteral(" ▸")));
+void setTagScrollContent(QScrollArea &pane, QWidget *content, const bool preservePosition = false) {
+    const int position = preservePosition ? pane.verticalScrollBar()->value() : 0;
+    if (auto *previous = pane.takeWidget()) {
+        previous->hide();
+        previous->deleteLater();
+    }
+    if (content) {
+        pane.setWidget(content);
+        content->setAutoFillBackground(false);
+        pane.verticalScrollBar()->setValue(position);
+    }
+}
+
+QLabel *tagDetailNote(const QString &text, QWidget *parent) {
+    auto *label = new QLabel(text, parent);
+    label->setTextFormat(Qt::PlainText);
+    label->setWordWrap(true);
+    label->setStyleSheet(Theme::style("color: ${textSecondary};"));
+    return label;
 }
 
 void sortTagBranches(QHash<int, std::vector<const TagListItem *>> &branches) {
@@ -154,9 +172,10 @@ SettingsView::SettingsView(ApiClient &apiClient, QWidget *parent)
         pane->setFrameShape(QFrame::NoFrame);
         pane->setWidgetResizable(true);
         pane->setStyleSheet(Theme::style(Theme::transparentScrollArea));
+        pane->viewport()->setAutoFillBackground(false);
     }
     overview->setAccessibleName("Tag-Übersicht");
-    detail->setAccessibleName("Tag-Hierarchie");
+    detail->setAccessibleName("Tag-Details");
 
     auto *catalogPage = new QWidget(this);
     auto *layout = new QVBoxLayout(catalogPage);
@@ -167,6 +186,7 @@ SettingsView::SettingsView(ApiClient &apiClient, QWidget *parent)
     layout->addWidget(overview, 1);
     addContentWidget(catalogPage);
     addDetailPanel(detail, 33);
+    setDetailPanelEnabled(false);
 
     connect(retryButton, &QPushButton::clicked, this, &SettingsView::loadTags);
     loadTags();
@@ -196,7 +216,7 @@ void SettingsView::loadTags() {
         sortTagBranches(tagsByParent);
         sortTagBranches(tagsByGroup);
         showTagSections();
-        showTagDetails();
+        loadTagReferences();
         status->hide();
         setCatalogEnabled(true);
     });
@@ -261,13 +281,7 @@ void SettingsView::showTagSections() {
             if (!showTag) {
                 continue;
             }
-            auto *button = createTagButton(*tag, content);
-            chips.push_back({tag->name, tag->isGlobal, button});
-            if (tagsByParent.contains(tag->id)) {
-                connect(button, &QPushButton::clicked, this, [this, parent = TagParent{.tagId = tag->id}] {
-                    setTagDetails(detailRoot == parent && isDetailPanelExpanded() ? TagParent{} : parent);
-                });
-            }
+            chips.push_back({tag->name, tag->isGlobal, createTagButton(*tag, content)});
         }
         std::ranges::stable_sort(chips, ChipStyle::tagDisplayOrder);
         for (const auto &chip : chips) {
@@ -285,28 +299,53 @@ void SettingsView::showTagSections() {
         addSection(entityTypeLabel(type), type.id);
     }
     sections->addStretch();
-    overview->setWidget(content);
+    setTagScrollContent(*overview, content);
 }
 
 void SettingsView::setTagDetails(const TagParent root) {
     if (detailRoot != root) {
         detailRoot = root;
-        expandedTags.clear();
-        showTagDetails();
+        collapsedTags.clear();
+        detail->verticalScrollBar()->setValue(0);
     }
+    loadTagReferences();
     const bool hasDetails = detailRoot != TagParent{};
     setDetailPanelEnabled(hasDetails);
     setDetailPanelExpanded(hasDetails);
 }
 
-void SettingsView::showTagDetails() {
-    const auto tag = std::ranges::find_if(catalog.tags, [this](const TagListItem &item) {
-        return item.id == detailRoot.tagId && item.parentId == 0 && item.tagGroupId == 0;
+void SettingsView::loadTagReferences() {
+    const int request = ++referenceRequest;
+    referencesByTag.clear();
+    showTagDetails("Zuordnungen werden geladen …");
+    if (detailRoot == TagParent{}) {
+        return;
+    }
+
+    const bool group = detailRoot.groupId != 0;
+    apiClient.getTagReferences(group ? detailRoot.groupId : detailRoot.tagId, group, *this,
+                              [this, request](std::optional<std::vector<TagReference>> loaded) {
+        if (request != referenceRequest) {
+            return;
+        }
+        if (!loaded) {
+            showTagDetails("Zuordnungen konnten nicht geladen werden.");
+            return;
+        }
+        for (auto &reference : *loaded) {
+            referencesByTag[reference.tagId].push_back(std::move(reference));
+        }
+        showTagDetails();
     });
+}
+
+void SettingsView::showTagDetails(const QString &referenceStatus) {
+    const auto tag = std::ranges::find(catalog.tags, detailRoot.tagId, &TagListItem::id);
     const auto group = std::ranges::find(catalog.groups, detailRoot.groupId, &TagGroupListItem::id);
-    if (group == catalog.groups.end() && (tag == catalog.tags.end() || !tagsByParent.contains(detailRoot.tagId))) {
+    if (group == catalog.groups.end() && tag == catalog.tags.end()) {
         detailRoot = {};
-        expandedTags.clear();
+        collapsedTags.clear();
+        setTagScrollContent(*detail, nullptr);
         setDetailPanelExpanded(false);
         return;
     }
@@ -317,74 +356,170 @@ void SettingsView::showTagDetails() {
     rows->setContentsMargins(Theme::metric("spaceMd"), margin, margin, margin);
     rows->setSpacing(Theme::metric("spaceXs"));
 
-    auto *children = new QVBoxLayout;
-    children->setContentsMargins(Theme::metric("spaceLg"), 0, 0, 0);
-    children->setSpacing(Theme::metric("spaceXs"));
+    auto *heading = new QHBoxLayout;
+    auto *title = new QLabel(group != catalog.groups.end() ? group->name : tag->name, content);
+    title->setTextFormat(Qt::PlainText);
+    title->setWordWrap(true);
+    auto font = title->font();
+    font.setPixelSize(Theme::metric("fontDetailTitle"));
+    font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+    title->setFont(font);
+    heading->addWidget(title, 1);
+
+    auto *actions = new QToolButton(content);
+    actions->setIcon(Icons::get(Icons::Options));
+    actions->setIconSize(Theme::iconSize("iconSmall"));
+    actions->setAutoRaise(true);
+    actions->setAccessibleName("Weitere Aktionen");
+    actions->setPopupMode(QToolButton::InstantPopup);
+    auto *menu = new QMenu(actions);
+    actions->setMenu(menu);
     if (group != catalog.groups.end()) {
-        auto *heading = new QHBoxLayout;
-        heading->addWidget(createGroupButton(*group, content));
-        heading->addStretch();
-        auto *close = new QToolButton(content);
-        close->setIcon(Icons::get(Icons::Close));
-        close->setIconSize(Theme::iconSize("iconSmall"));
-        close->setAutoRaise(true);
-        close->setAccessibleName("Detailbereich schließen");
-        heading->addWidget(close);
-        connect(close, &QToolButton::clicked, this, [this] { setTagDetails({}); });
-        rows->addLayout(heading);
-        rows->addWidget(new QLabel(selectionModeLabel(group->allowMultiple), content));
-        rows->addLayout(children);
+        addGroupActions(*menu, *group);
+    } else {
+        addTagActions(*menu, *tag);
+    }
+    heading->addWidget(actions, 0, Qt::AlignTop);
+
+    auto *close = new QToolButton(content);
+    close->setIcon(Icons::get(Icons::Close));
+    close->setIconSize(Theme::iconSize("iconSmall"));
+    close->setAutoRaise(true);
+    close->setAccessibleName("Detailbereich schließen");
+    heading->addWidget(close, 0, Qt::AlignTop);
+    connect(close, &QToolButton::clicked, this, [this] { setTagDetails({}); });
+    rows->addLayout(heading);
+
+    if (group != catalog.groups.end()) {
+        rows->addWidget(tagDetailNote(selectionModeLabel(group->allowMultiple), content));
+    }
+    if (!referenceStatus.isEmpty()) {
+        rows->addWidget(tagDetailNote(referenceStatus, content));
+    } else if (referencesByTag.isEmpty()) {
+        rows->addWidget(tagDetailNote("Keine Zuordnungen", content));
+    }
+
+    if (group != catalog.groups.end()) {
         const auto tags = tagsByGroup.value(group->id);
         if (tags.empty()) {
-            auto *empty = new QLabel("Keine Tags in dieser Gruppe", content);
-            empty->setStyleSheet(Theme::style("color: ${textSecondary};"));
-            children->addWidget(empty);
+            rows->addWidget(tagDetailNote("Keine Tags in dieser Gruppe", content));
         }
-        addTagChildren(tags, *children);
+        addTagChildren(tags, *rows);
     } else {
-        auto *rootButton = createTagButton(*tag, content);
-        setTagBranchIndicator(*rootButton, true);
-        rows->addWidget(rootButton, 0, Qt::AlignLeft);
-        connect(rootButton, &QPushButton::clicked, this, [this] { setTagDetails({}); });
-        rows->addLayout(children);
-        addTagChildren(tagsByParent.value(tag->id), *children);
+        addTagContents(tag->id, *rows);
     }
     rows->addStretch();
+    setTagScrollContent(*detail, content, true);
+}
 
-    detail->setWidget(content);
+void SettingsView::addTagContents(const int tagId, QVBoxLayout &rows) {
+    const auto references = referencesByTag.constFind(tagId);
+    const auto children = tagsByParent.value(tagId);
+    if (references != referencesByTag.cend()) {
+        for (const auto &reference : *references) {
+            addTagReference(reference, rows);
+        }
+        if (!children.empty()) {
+            auto *separator = new QFrame(rows.parentWidget());
+            separator->setFixedHeight(Theme::metric("borderWidth"));
+            separator->setStyleSheet(Theme::style("background: ${borderSubtle};"));
+            rows.addWidget(separator);
+        }
+    }
+    addTagChildren(children, rows);
 }
 
 void SettingsView::addTagChildren(const std::vector<const TagListItem *> &children, QVBoxLayout &rows) {
     auto *content = rows.parentWidget();
+    const int arrowSize = Theme::metric("iconStandard");
+    const int gap = Theme::metric("spaceXs");
     for (const auto *tag : children) {
         auto *button = createTagButton(*tag, content);
-        rows.addWidget(button, 0, Qt::AlignLeft);
-        if (!tagsByParent.contains(tag->id)) {
+        auto *heading = new QHBoxLayout;
+        heading->setSpacing(gap);
+        rows.addLayout(heading);
+        if (!tagsByParent.contains(tag->id) && !referencesByTag.contains(tag->id)) {
+            heading->addSpacing(arrowSize + gap);
+            heading->addWidget(button);
+            heading->addStretch();
             continue;
         }
 
+        auto *expand = new QToolButton(content);
+        expand->setFixedSize(arrowSize, arrowSize);
+        expand->setAutoRaise(true);
+        expand->setCheckable(true);
+        expand->setArrowType(Qt::RightArrow);
+        expand->setAccessibleName(QStringLiteral("Zweig für „%1“ ausklappen").arg(tag->name));
+        heading->addWidget(expand);
+        heading->addWidget(button);
+        heading->addStretch();
+
         auto *branch = new QWidget(content);
         auto *branchRows = new QVBoxLayout(branch);
-        branchRows->setContentsMargins(Theme::metric("spaceLg"), 0, 0, 0);
-        branchRows->setSpacing(Theme::metric("spaceXs"));
+        branchRows->setContentsMargins(arrowSize + gap, 0, 0, 0);
+        branchRows->setSpacing(gap);
         branch->hide();
         rows.addWidget(branch);
 
-        button->setCheckable(true);
-        connect(button, &QPushButton::toggled, branch, [this, id = tag->id, button, branch, branchRows](const bool open) {
+        connect(expand, &QToolButton::toggled, branch,
+                [this, id = tag->id, name = tag->name, expand, branch, branchRows](const bool open) {
             if (open) {
-                expandedTags.insert(id);
+                collapsedTags.remove(id);
                 if (branchRows->count() == 0) {
-                    addTagChildren(tagsByParent.value(id), *branchRows);
+                    addTagContents(id, *branchRows);
                 }
             } else {
-                expandedTags.remove(id);
+                collapsedTags.insert(id);
             }
-            setTagBranchIndicator(*button, open);
+            expand->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+            expand->setAccessibleName(open ? QStringLiteral("Zweig für „%1“ einklappen").arg(name)
+                                           : QStringLiteral("Zweig für „%1“ ausklappen").arg(name));
             branch->setVisible(open);
         });
-        button->setChecked(expandedTags.contains(tag->id));
+        expand->setChecked(!collapsedTags.contains(tag->id));
     }
+}
+
+void SettingsView::addTagReference(const TagReference &reference, QVBoxLayout &rows) {
+    auto *row = new QHBoxLayout;
+    auto *content = rows.parentWidget();
+    auto *text = new QVBoxLayout;
+    text->setSpacing(0);
+    auto *name = new QLabel(reference.name, content);
+    name->setTextFormat(Qt::PlainText);
+    name->setWordWrap(true);
+    text->addWidget(name);
+    const auto type = std::ranges::find(catalog.entityTypes, reference.entityTypeId, &TagTypeOption::id);
+    if (type != catalog.entityTypes.end()) {
+        text->addWidget(tagDetailNote(entityTypeLabel(*type), content));
+    }
+    row->addLayout(text, 1);
+    auto *remove = createRemoveButton(content, QStringLiteral("Zuordnung entfernen – %1").arg(reference.name));
+    connect(remove, &QToolButton::clicked, this, [this, reference] { removeTagReference(reference); });
+    row->addWidget(remove, 0, Qt::AlignVCenter);
+    rows.addLayout(row);
+}
+
+void SettingsView::removeTagReference(const TagReference &reference) {
+    setCatalogEnabled(false);
+    status->setText("Zuordnung wird entfernt …");
+    status->show();
+    apiClient.changeEntityTags(reference.entityId, reference.entityTypeId, {}, {reference.tagId}, *this,
+                              [this, reference](const bool removed) {
+        if (!removed) {
+            finishSave(false, "Zuordnung konnte nicht entfernt werden.");
+            return;
+        }
+        auto &references = referencesByTag[reference.tagId];
+        std::erase_if(references, [id = reference.entityId](const TagReference &item) { return item.entityId == id; });
+        if (references.empty()) {
+            referencesByTag.remove(reference.tagId);
+        }
+        showTagDetails();
+        status->hide();
+        setCatalogEnabled(true);
+    });
 }
 
 QPushButton *SettingsView::createTagButton(const TagListItem &tag, QWidget *parent) {
@@ -394,25 +529,14 @@ QPushButton *SettingsView::createTagButton(const TagListItem &tag, QWidget *pare
     }
     auto *button = createCatalogButton(label, tag.isGlobal, parent);
     button->setIcon(Icons::get(Icons::Hashtag));
-    if (tagsByParent.contains(tag.id)) {
-        button->setCursor(Qt::PointingHandCursor);
-        setTagBranchIndicator(*button, false);
-    }
+    button->setCursor(Qt::PointingHandCursor);
     if (tag.isSystem) {
         const auto description = QStringLiteral("System-Tag mit einstellbaren Entitätstypen");
         button->setToolTip(description);
         button->setAccessibleDescription(description);
-        auto *editTypes = new QAction(Icons::get(Icons::Edit), "Entitätstypen bearbeiten", button);
-        button->addAction(editTypes);
-        connect(editTypes, &QAction::triggered, this, [this, tag] { editSystemTagTypes(tag); });
-        return button;
     }
-
-    auto *edit = new QAction(Icons::get(Icons::Edit), "Bearbeiten", button);
-    button->addAction(edit);
-    connect(edit, &QAction::triggered, this, [this, tag] { editTag(tag); });
-    addChildTagAction(*button, {.tagId = tag.id});
-    addDeleteAction(*button, {.tagId = tag.id}, tag.name);
+    connect(button, &QPushButton::clicked, this, [this, id = tag.id] { setTagDetails({.tagId = id}); });
+    addTagActions(*button, tag);
     return button;
 }
 
@@ -421,18 +545,36 @@ QPushButton *SettingsView::createGroupButton(const TagGroupListItem &group, QWid
     button->setIcon(Icons::get(Icons::Category));
     button->setCursor(Qt::PointingHandCursor);
     connect(button, &QPushButton::clicked, this, [this, id = group.id] { setTagDetails({.groupId = id}); });
-
-    auto *edit = new QAction(Icons::get(Icons::Edit), "Bearbeiten", button);
-    button->addAction(edit);
-    connect(edit, &QAction::triggered, this, [this, group] { editTagGroup(group); });
-    addChildTagAction(*button, {.groupId = group.id});
-    addDeleteAction(*button, {.groupId = group.id}, group.name);
+    addGroupActions(*button, group);
     return button;
 }
 
-void SettingsView::addChildTagAction(QPushButton &button, const TagParent parent) {
-    auto *add = new QAction(Icons::get(Icons::Add), "Tag unterordnen", &button);
-    button.addAction(add);
+void SettingsView::addTagActions(QWidget &target, const TagListItem &tag) {
+    if (tag.isSystem) {
+        auto *editTypes = new QAction(Icons::get(Icons::Edit), "Entitätstypen bearbeiten", &target);
+        target.addAction(editTypes);
+        connect(editTypes, &QAction::triggered, this, [this, tag] { editSystemTagTypes(tag); });
+        return;
+    }
+
+    auto *edit = new QAction(Icons::get(Icons::Edit), "Bearbeiten", &target);
+    target.addAction(edit);
+    connect(edit, &QAction::triggered, this, [this, tag] { editTag(tag); });
+    addChildTagAction(target, {.tagId = tag.id});
+    addDeleteAction(target, {.tagId = tag.id}, tag.name);
+}
+
+void SettingsView::addGroupActions(QWidget &target, const TagGroupListItem &group) {
+    auto *edit = new QAction(Icons::get(Icons::Edit), "Bearbeiten", &target);
+    target.addAction(edit);
+    connect(edit, &QAction::triggered, this, [this, group] { editTagGroup(group); });
+    addChildTagAction(target, {.groupId = group.id});
+    addDeleteAction(target, {.groupId = group.id}, group.name);
+}
+
+void SettingsView::addChildTagAction(QWidget &target, const TagParent parent) {
+    auto *add = new QAction(Icons::get(Icons::Add), "Tag unterordnen", &target);
+    target.addAction(add);
     connect(add, &QAction::triggered, this, [this, parent] {
         TagListItem child;
         child.parentId = parent.tagId;
@@ -441,10 +583,10 @@ void SettingsView::addChildTagAction(QPushButton &button, const TagParent parent
     });
 }
 
-void SettingsView::addDeleteAction(QPushButton &button, const TagParent entry, const QString &name) {
-    auto *remove = new QAction(Icons::get(Icons::Delete), "Löschen", &button);
+void SettingsView::addDeleteAction(QWidget &target, const TagParent entry, const QString &name) {
+    auto *remove = new QAction(Icons::get(Icons::Delete), "Löschen", &target);
     remove->setEnabled(entry.groupId ? !tagsByGroup.contains(entry.groupId) : !tagsByParent.contains(entry.tagId));
-    button.addAction(remove);
+    target.addAction(remove);
     connect(remove, &QAction::triggered, this, [this, entry, name] {
         const auto title = entry.groupId ? QStringLiteral("Gruppe löschen") : QStringLiteral("Tag löschen");
         if (QMessageBox::question(this, title, QStringLiteral("„%1“ löschen?").arg(name),

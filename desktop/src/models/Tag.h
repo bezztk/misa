@@ -43,6 +43,13 @@ struct TagCatalog {
     std::vector<TagGroupListItem> groups;
 };
 
+struct TagReference {
+    int tagId;
+    int entityId;
+    int entityTypeId;
+    QString name;
+};
+
 struct EntityTagOptions {
     int entityTypeId = 0;
     std::vector<TagListItem> tags;

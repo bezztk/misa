@@ -501,10 +501,15 @@ pub fn create_router(pool: PgPool) -> Router {
             "/tags/{id}/entity-types",
             put(tag_handler::set_system_tag_types),
         )
+        .route("/tags/{id}/references", get(tag_handler::tag_references))
         .route("/tag-groups", post(tag_handler::create_group))
         .route(
             "/tag-groups/{id}",
             put(tag_handler::update_group).delete(tag_handler::delete_group),
+        )
+        .route(
+            "/tag-groups/{id}/references",
+            get(tag_handler::group_references),
         )
         .route(
             "/persons",

@@ -38,6 +38,14 @@ pub struct EntityTag {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
+pub struct TagReference {
+    pub tag_id: i32,
+    pub entity_id: i32,
+    pub entity_type_id: i32,
+    pub name: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
 pub struct TagListItem {
     pub id: i32,
     pub name: String,

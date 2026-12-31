@@ -1,6 +1,6 @@
 use crate::models::tag::{
     ChangeEntityTagsRequest, EntityTagOptions, SaveTagGroupRequest, SaveTagRequest, TagCatalog,
-    TagGroupListItem, TagListItem,
+    TagGroupListItem, TagListItem, TagReference,
 };
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use std::collections::HashSet;
@@ -84,6 +84,61 @@ pub async fn list(pool: &PgPool) -> Result<TagCatalog, sqlx::Error> {
         tags,
         groups,
     })
+}
+
+pub async fn list_references(
+    pool: &PgPool,
+    tag_id: Option<i32>,
+    group_id: Option<i32>,
+) -> Result<Vec<TagReference>, sqlx::Error> {
+    sqlx::query_as(
+        "WITH RECURSIVE branch(id) AS (
+             SELECT id FROM tags WHERE id = $1 OR tag_group_id = $2
+             UNION ALL
+             SELECT child.id FROM tags child JOIN branch ON child.parent_id = branch.id
+         ), tag_references AS (
+             SELECT assignment.tag_id, entity.id AS entity_id, entity.type_id AS entity_type_id,
+                    COALESCE(NULLIF(btrim(COALESCE(
+                        node.name, task.name, card.front, event.name, idea.title,
+                        NULLIF(media.title, ''), media.original_title, routine.name, goal.name,
+                        NULLIF(btrim(person.display_name), ''),
+                        NULLIF(btrim(concat_ws(' ', person.first_name, person.last_name)), ''),
+                        track.title, to_char(journal.date, 'DD.MM.YYYY'), product.name, dance.name,
+                        exercise.name, plan.name, NULLIF(asset.title, ''), artwork.title,
+                        asset.filename, NULLIF(source.title, ''), source.url, source.file_path,
+                        NULLIF(entry.title, ''), left(entry.content, 120), book.title
+                    )), ''), '#' || entity.id::text) AS name
+             FROM branch
+             JOIN entity_tags assignment ON assignment.tag_id = branch.id
+             JOIN entities entity ON entity.id = assignment.entity_id
+             LEFT JOIN knowledge_nodes node ON node.entity_id = entity.id
+             LEFT JOIN systemtasks task ON task.entity_id = entity.id
+             LEFT JOIN flashcards card ON card.entity_id = entity.id
+             LEFT JOIN calendar_entries event ON event.entity_id = entity.id
+             LEFT JOIN ideas idea ON idea.id = entity.id
+             LEFT JOIN media ON media.entity_id = entity.id
+             LEFT JOIN routines routine ON routine.entity_id = entity.id
+             LEFT JOIN goals goal ON goal.entity_id = entity.id
+             LEFT JOIN persons person ON person.entity_id = entity.id
+             LEFT JOIN tracks track ON track.entity_id = entity.id
+             LEFT JOIN journal_entries journal ON journal.id = entity.id
+             LEFT JOIN products product ON product.id = entity.id
+             LEFT JOIN dances dance ON dance.entity_id = entity.id
+             LEFT JOIN fitness_exercises exercise ON exercise.entity_id = entity.id
+             LEFT JOIN workout_plans plan ON plan.entity_id = entity.id
+             LEFT JOIN media_assets asset ON asset.entity_id = entity.id
+             LEFT JOIN artworks artwork ON artwork.media_asset_id = asset.entity_id
+             LEFT JOIN sources source ON source.entity_id = entity.id
+             LEFT JOIN text_entries entry ON entry.entity_id = entity.id
+             LEFT JOIN books book ON book.entity_id = entity.id
+         )
+         SELECT tag_id, entity_id, entity_type_id, name FROM tag_references
+         ORDER BY tag_id, lower(name), name, entity_id",
+    )
+    .bind(tag_id)
+    .bind(group_id)
+    .fetch_all(pool)
+    .await
 }
 
 async fn load_groups(connection: &mut PgConnection) -> Result<Vec<TagGroupListItem>, sqlx::Error> {
@@ -177,18 +232,19 @@ pub async fn change_entity_tags(
             .await?
             .ok_or(SaveTagError::NotFound)?;
     let tags = load_tags(&mut transaction, Some(entity_type_id)).await?;
-    if !added
-        .iter()
-        .chain(removed)
-        .all(|id| tags.iter().any(|tag| tag.id == *id))
-    {
-        return Err(SaveTagError::InvalidAssignment);
-    }
-
     let mut selected: HashSet<_> = assigned_tag_ids(&mut transaction, entity_id)
         .await?
         .into_iter()
         .collect();
+    let is_allowed = |id: &i32| tags.iter().any(|tag| tag.id == *id);
+    if added.iter().any(|id| !is_allowed(id))
+        || removed
+            .iter()
+            .any(|id| !is_allowed(id) && !selected.contains(id))
+    {
+        return Err(SaveTagError::InvalidAssignment);
+    }
+
     selected.retain(|id| !removed.contains(id));
     selected.extend(added.iter().copied());
     let groups = load_groups(&mut transaction).await?;
