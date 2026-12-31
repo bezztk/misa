@@ -7,9 +7,8 @@
 
 #include <QAction>
 #include <QContextMenuEvent>
+#include <QFontMetrics>
 #include <QFrame>
-#include <QHBoxLayout>
-#include <QLabel>
 #include <QMenu>
 #include <QPainter>
 #include <QScrollArea>
@@ -27,47 +26,18 @@ NavigationCard::NavigationCard(
 ) : QAbstractButton(parent) {
     setObjectName("navigationCard");
     setText(title);
+    setIcon(icon);
+    setIconSize(Theme::iconSize("iconNavigation"));
     setFocusPolicy(Qt::StrongFocus);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setFixedHeight(Theme::metric("navigationCardHeight"));
     setCursor(Qt::PointingHandCursor);
-
-    auto *row = new QHBoxLayout(this);
-    row->setSpacing(Theme::metric("spaceMd"));
-
-    auto *iconLabel = new QLabel(this);
-    iconLabel->setObjectName("navigationCardIcon");
-    const int iconSize = Theme::metric("iconNavigation");
-    iconLabel->setFixedSize(Theme::metric("sidebarIconWidth"), iconSize);
-    iconLabel->setAlignment(Qt::AlignCenter);
-    iconLabel->setPixmap(icon.pixmap(iconSize, iconSize));
-    iconLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
-    row->addWidget(iconLabel, 0, Qt::AlignCenter);
-
-    textContainer = new QWidget(this);
-    textContainer->setObjectName("navigationCardText");
-    textContainer->setAttribute(Qt::WA_TransparentForMouseEvents);
-    textContainer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    auto *textLayout = new QVBoxLayout(textContainer);
-    textLayout->setContentsMargins(0, 0, 0, 0);
-    textLayout->setSpacing(Theme::metric("spaceTight"));
-
-    auto *titleLabel = new QLabel(title, textContainer);
-    titleLabel->setObjectName("navigationCardTitle");
-    textLayout->addWidget(titleLabel);
-
-    subtextLabel = new QLabel(textContainer);
-    subtextLabel->setObjectName("navigationCardSubtext");
-    subtextLabel->hide();
-    textLayout->addWidget(subtextLabel);
-    row->addWidget(textContainer, 0, Qt::AlignVCenter);
 }
 
 void NavigationCard::setExpanded(const bool expanded) {
-    const int inset = expanded ? (Theme::metric("compactNavigationWidth") - Theme::metric("sidebarIconWidth")) / 2 : 0;
-    layout()->setContentsMargins(inset, 0, inset, 0);
-    textContainer->setVisible(expanded);
+    this->expanded = expanded;
     setToolTip(expanded ? QString{} : text());
+    update();
 }
 
 void NavigationCard::setActive(const bool active) {
@@ -77,9 +47,10 @@ void NavigationCard::setActive(const bool active) {
     update();
 }
 
-void NavigationCard::setSubtext(const QString &text) {
-    subtextLabel->setText(text);
-    subtextLabel->setVisible(!text.isEmpty());
+void NavigationCard::setCount(const int count, const QString &description) {
+    countText = count > 0 ? QString::number(count) : QString{};
+    setAccessibleDescription(countText.isEmpty() ? QString{} : description.arg(countText));
+    update();
 }
 
 void NavigationCard::paintEvent(QPaintEvent *) {
@@ -87,6 +58,53 @@ void NavigationCard::paintEvent(QPaintEvent *) {
     option.initFrom(this);
     QPainter painter(this);
     style()->drawPrimitive(QStyle::PE_Widget, &option, &painter, this);
+
+    const int compactWidth = expanded ? Theme::metric("compactNavigationWidth") : width();
+    const QSize size = iconSize();
+    const QRect iconRect((compactWidth - size.width()) / 2, (height() - size.height()) / 2,
+                         size.width(), size.height());
+    icon().paint(&painter, iconRect);
+
+    const int gap = Theme::metric("spaceMd");
+    const int inset = (compactWidth - Theme::metric("sidebarIconWidth")) / 2;
+    QRect titleRect = rect().adjusted(compactWidth - inset + gap, 0, -inset, 0);
+    if (!countText.isEmpty()) {
+        QFont badgeFont = font();
+        badgeFont.setPixelSize(Theme::metric("fontCaption"));
+        badgeFont.setWeight(Theme::fontWeight("fontWeightEmphasis"));
+        const QFontMetricsF metrics(badgeFont);
+        const qreal badgeHeight = metrics.height() + 2 * Theme::metric("spaceTight");
+        const int padding = Theme::metric("spaceXs");
+        const qreal right = expanded ? titleRect.right() + 1 : width() - padding;
+        const qreal maxWidth = expanded ? titleRect.width() : right - padding;
+        const qreal textWidth = metrics.horizontalAdvance(countText);
+        const qreal badgeWidth = qMin(maxWidth, qMax(badgeHeight, textWidth + 2 * padding));
+        const qreal top = expanded ? (height() - badgeHeight) / 2
+                                   : iconRect.top() - badgeHeight / 2 + padding;
+        const QRectF badge(right - badgeWidth, top, badgeWidth, badgeHeight);
+        titleRect.setRight(badge.toAlignedRect().left() - gap - 1);
+
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(Theme::color("sidebarCountBackground"));
+        painter.drawRoundedRect(badge, badgeHeight / 2, badgeHeight / 2);
+        painter.setFont(badgeFont);
+        painter.setPen(Theme::color("sidebarHighlightText"));
+        const qreal scale = qMin(1.0, (badgeWidth - 2 * padding) / textWidth);
+        painter.translate(badge.center().x(), 0);
+        painter.scale(scale, 1);
+        painter.drawText(QRectF(-badgeWidth / (2 * scale), top, badgeWidth / scale, badgeHeight),
+                         Qt::AlignCenter | Qt::TextSingleLine, countText);
+        painter.restore();
+    }
+
+    if (expanded) {
+        painter.setFont(font());
+        painter.setPen(Theme::color("textPrimary"));
+        painter.drawText(titleRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                         fontMetrics().elidedText(text(), Qt::ElideRight, titleRect.width()));
+    }
 }
 
 void NavigationCard::contextMenuEvent(QContextMenuEvent *event) {
@@ -108,16 +126,10 @@ ContextsNavigationSection::ContextsNavigationSection(
                         return task.isOpen() && (!task.routine || task.routine->isCurrent(now));
                     }
                 ));
-                if (count == 0) {
-                    setSubtext({});
-                } else if (count == 1) {
-                    setSubtext("1 offene Aufgabe");
-                } else {
-                    setSubtext(QString::number(count) + " offene Aufgaben");
-                }
+                setCount(count, "Offene Aufgaben: %1");
             });
     connect(&apiClient, &ApiClient::tasksLoadFailed, this,
-            [this] { setSubtext({}); });
+            [this] { setCount(0); });
 }
 
 CalendarNavigationSection::CalendarNavigationSection(QWidget *parent)
@@ -150,16 +162,10 @@ LearningNavigationSection::LearningNavigationSection(
     ) {
     connect(&apiClient, &ApiClient::dueFlashcardCountReceived, this,
             [this](const int count) {
-                if (count <= 0) {
-                    setSubtext({});
-                } else if (count == 1) {
-                    setSubtext("1 fällige Lernkarte");
-                } else {
-                    setSubtext(QString::number(count) + " fällige Lernkarten");
-                }
+                setCount(count, "Fällige Lernkarten: %1");
             });
     connect(&apiClient, &ApiClient::dueFlashcardsLoadFailed, this,
-            [this] { setSubtext({}); });
+            [this] { setCount(0); });
     connect(this, &NavigationCard::clicked,
             this, &LearningNavigationSection::openRequested);
 }
@@ -172,13 +178,7 @@ RssNavigationSection::RssNavigationSection(ApiClient &apiClient, QWidget *parent
                     entries.begin(), entries.end(),
                     [](const RssEntry &entry) { return !entry.isRead; }
                 ));
-                if (unread == 0) {
-                    setSubtext({});
-                } else if (unread == 1) {
-                    setSubtext("1 ungelesener Beitrag");
-                } else {
-                    setSubtext(QString::number(unread) + " ungelesene Beiträge");
-                }
+                setCount(unread, "Ungelesene Beiträge: %1");
             });
     connect(this, &NavigationCard::clicked,
             this, &RssNavigationSection::openRequested);
@@ -205,7 +205,7 @@ NavigationSidebar::NavigationSidebar(ApiClient &apiClient, QWidget *parent)
     auto *cardContainer = new QWidget(scrollArea);
     cardContainer->setObjectName("navigationCardContainer");
     auto *cardLayout = new QVBoxLayout(cardContainer);
-    cardLayout->setContentsMargins(0, 0, 0, Theme::metric("spaceLg"));
+    cardLayout->setContentsMargins(0, 0, 0, 0);
     cardLayout->setSpacing(0);
 
     auto *contextsSection = new ContextsNavigationSection(apiClient, cardContainer);

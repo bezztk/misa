@@ -128,7 +128,7 @@ const QHash<QString, QString> &tokens() {
         {"actionMenuWidth", "300"},
         {"menuRowHeight", "36"},
         {"comboArrowWidth", "32"},
-        {"navigationCardHeight", "54"},
+        {"navigationCardHeight", "44"},
         {"compactNavigationWidth", "48"},
         {"compactNavigationRowHeight", "44"},
         {"chromeBarHeight", "34"},
@@ -787,6 +787,9 @@ const char mainNavigation[] = R"(
     QAbstractButton#navigationCard {
         background: transparent;
         border: ${borderWidth}px solid transparent;
+        font-family: "${fontFamily}";
+        font-size: ${fontTitle}px;
+        font-weight: ${fontWeightMedium};
     }
     QAbstractButton#navigationCard:focus {
         border-color: ${borderFocus};
@@ -796,23 +799,6 @@ const char mainNavigation[] = R"(
     }
     QAbstractButton#navigationCard[active="true"] {
         background: ${stateNavigationSelected};
-    }
-    QWidget#navigationCardText,
-    QLabel#navigationCardIcon,
-    QLabel#navigationCardTitle,
-    QLabel#navigationCardSubtext {
-        background: transparent;
-        border: none;
-    }
-    QLabel#navigationCardTitle {
-        color: ${textPrimary};
-        font-family: "${fontFamily}";
-        font-size: ${fontTitle}px;
-        font-weight: ${fontWeightMedium};
-    }
-    QLabel#navigationCardSubtext {
-        color: ${textSecondary};
-        font-size: ${fontCaption}px;
     }
 )";
 

@@ -7,7 +7,6 @@
 
 class ApiClient;
 class QContextMenuEvent;
-class QLabel;
 class QPaintEvent;
 class QWidget;
 
@@ -24,7 +23,7 @@ public:
     void setActive(bool active);
 
 protected:
-    void setSubtext(const QString &text);
+    void setCount(int count, const QString &description = {});
     void paintEvent(QPaintEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
 
@@ -32,8 +31,8 @@ signals:
     void contextMenuRequested(const QPoint &globalPosition);
 
 private:
-    QWidget *textContainer;
-    QLabel *subtextLabel;
+    QString countText;
+    bool expanded = false;
 };
 
 class ContextsNavigationSection final : public NavigationCard {
