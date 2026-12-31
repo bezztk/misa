@@ -2,7 +2,7 @@ use crate::api::error::{ApiError, ApiResult};
 use crate::api::response::IdResponse;
 use crate::models::tag::{
     ChangeEntityTagsRequest, EntityTagOptions, SaveTagClassificationRequest, SaveTagGroupRequest,
-    SaveTagRequest, TagCatalog, TagReference,
+    SaveTagRequest, TagCatalog, TagReference, TagStatistic, TagStatisticsRequest,
 };
 use crate::repositories::tag_repository::{self as repository, SaveTagError};
 use crate::services::tag_service;
@@ -65,6 +65,16 @@ pub async fn change_entity_tags(
         .await
         .map_err(save_error)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn entity_tag_statistics(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(payload): Json<TagStatisticsRequest>,
+) -> ApiResult<Json<Vec<TagStatistic>>> {
+    Ok(Json(
+        repository::entity_tag_statistics(&pool, id, &payload.tag_ids).await?,
+    ))
 }
 
 pub async fn create(

@@ -66,6 +66,11 @@ struct TagReference {
     QString name;
 };
 
+struct TagCounts {
+    qint64 usageCount = 0;
+    qint64 coOccurrenceCount = 0;
+};
+
 struct EntityTagOptions {
     int entityTypeId = 0;
     std::vector<TagListItem> tags;

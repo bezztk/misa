@@ -103,6 +103,18 @@ pub struct EntityTagOptions {
 }
 
 #[derive(Deserialize)]
+pub struct TagStatisticsRequest {
+    pub tag_ids: Vec<i32>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct TagStatistic {
+    pub tag_id: i32,
+    pub usage_count: i64,
+    pub co_occurrence_count: i64,
+}
+
+#[derive(Deserialize)]
 pub struct ChangeEntityTagsRequest {
     pub add_tag_ids: Vec<i32>,
     pub remove_tag_ids: Vec<i32>,

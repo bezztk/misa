@@ -407,6 +407,10 @@ pub fn create_router(pool: PgPool) -> Router {
             "/entities/{id}/tags",
             get(tag_handler::entity_tags).patch(tag_handler::change_entity_tags),
         )
+        .route(
+            "/entities/{id}/tags/statistics",
+            post(tag_handler::entity_tag_statistics),
+        )
         .route("/tags", get(tag_handler::list).post(tag_handler::create))
         .route(
             "/tags/{id}",

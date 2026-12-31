@@ -1,7 +1,6 @@
 #include "ListUi.h"
 
 #include "ChipStyle.h"
-#include "FlowLayout.h"
 #include "NavigationListDelegate.h"
 #include "Theme.h"
 #include "resources/Icons.h"
@@ -103,7 +102,7 @@ QScrollArea *createTagScrollArea(QWidget *parent) {
     return scroll;
 }
 
-FlowLayout &addTagSection(QVBoxLayout &layout, const QString &title) {
+QVBoxLayout &addTagSection(QVBoxLayout &layout, const QString &title) {
     auto *section = new QVBoxLayout;
     section->setSpacing(Theme::metric("spaceXs"));
     auto *heading = new QLabel(layout.parentWidget());
@@ -115,11 +114,8 @@ FlowLayout &addTagSection(QVBoxLayout &layout, const QString &title) {
     font.setWeight(Theme::fontWeight("fontWeightEmphasis"));
     heading->setFont(font);
     section->addWidget(heading);
-    auto *row = new FlowLayout;
-    row->setRowSpacing(Theme::metric("spaceXs"));
-    section->addLayout(row);
     layout.addLayout(section);
-    return *row;
+    return *section;
 }
 
 QToolButton *createTagChip(QWidget *parent, const TagListItem &tag, const bool checked) {

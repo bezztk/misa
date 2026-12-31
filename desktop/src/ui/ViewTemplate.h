@@ -14,6 +14,7 @@
 #include <functional>
 #include <initializer_list>
 #include <optional>
+#include <utility>
 #include <vector>
 
 class ApiClient;
@@ -28,6 +29,7 @@ class QMenu;
 class QStackedWidget;
 class QToolButton;
 class QVBoxLayout;
+class TagPicker;
 class WorkspaceSplitter;
 
 class ViewTemplate : public QWidget {
@@ -87,13 +89,15 @@ protected:
     void addTagFilters(ApiClient &apiClient, QWidget *viewFilters = nullptr);
     template <typename Entries, typename TagProjection>
     void setTagFilterEntries(const Entries &entries, TagProjection tagsForEntry) {
-        QSet<int> usedTagIds;
+        std::vector<QList<int>> tagIdsByEntry;
+        tagIdsByEntry.reserve(entries.size());
         for (const auto &entry : entries) {
+            auto &ids = tagIdsByEntry.emplace_back();
             for (const AssignedTag &tag : std::invoke(tagsForEntry, entry)) {
-                usedTagIds.insert(tag.id);
+                ids.append(tag.id);
             }
         }
-        setUsedFilterTags(usedTagIds);
+        setTagFilterEntries(std::move(tagIdsByEntry));
     }
     bool matchesTagFilters(const AssignedTags &tags) const;
     void setSidebarAvailable(bool available);
@@ -120,7 +124,7 @@ private:
     WorkspaceSplitter &ensureContentSplitter();
     void watchTagCatalog(ApiClient &apiClient);
     void refreshPrimaryClassification();
-    void setUsedFilterTags(const QSet<int> &usedTagIds);
+    void setTagFilterEntries(std::vector<QList<int>> tagIdsByEntry);
     void refreshTagFilters();
     void updateTagFilterSelection();
     static void setPanelAvailable(const Panel &panel, bool available);
@@ -144,12 +148,13 @@ private:
     QSet<int> primaryClassificationTagIds;
     std::optional<TagCatalog> tagCatalog;
     int tagCatalogRevision = 0;
-    QVBoxLayout *tagFilterSections = nullptr;
-    QWidget *tagFilterContent = nullptr;
-    QSet<int> usedFilterTags;
+    TagPicker *tagFilterPicker = nullptr;
+    bool hasViewFilters = false;
+    std::vector<QList<int>> tagFilterEntries;
+    std::vector<QSet<int>> expandedTagFilterEntries;
     QHash<int, int> tagFilterGroups;
-    QHash<int, int> tagFilterRoots;
-    QSet<int> selectedFilterTags;
+    QHash<int, QList<int>> tagFilterAncestors;
+    QHash<int, TagCounts> tagFilterTotals;
     std::vector<QSet<int>> tagFilterClauses;
     Panel sidebar;
     Panel detailPanel;

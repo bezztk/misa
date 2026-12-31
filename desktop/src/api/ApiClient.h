@@ -26,6 +26,7 @@
 #include "../models/Source.h"
 #include "../models/Tag.h"
 #include "../models/ShortTermLearning.h"
+#include <QHash>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QNetworkAccessManager>
@@ -183,6 +184,8 @@ public:
                           std::function<void(std::optional<std::vector<TagReference>>)> finished);
     void getEntityTagOptions(int entityId, QObject &context,
                              std::function<void(std::optional<EntityTagOptions>)> finished);
+    void getEntityTagStatistics(int entityId, const std::vector<int> &selectedTagIds, QObject &context,
+                                std::function<void(QHash<int, TagCounts>)> received);
     void changeEntityTags(int entityId, int entityTypeId, const std::vector<int> &added, const std::vector<int> &removed,
                           QObject &context, LoadFinished finished);
     void saveTag(const TagListItem &tag, QObject &context, LoadFinished finished);

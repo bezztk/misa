@@ -4,7 +4,6 @@
 #include <QLabel>
 
 struct TagListItem;
-class FlowLayout;
 class QBoxLayout;
 class QComboBox;
 class QHBoxLayout;
@@ -36,7 +35,7 @@ void paintListItemState(QPainter &painter, const QRect &bounds, const QStyleOpti
 QLineEdit *addSearchField(QHBoxLayout &layout, const QString &label);
 QComboBox *addFilterComboBox(QBoxLayout &layout, const QString &label);
 QScrollArea *createTagScrollArea(QWidget *parent);
-FlowLayout &addTagSection(QVBoxLayout &layout, const QString &title);
+QVBoxLayout &addTagSection(QVBoxLayout &layout, const QString &title);
 QToolButton *createTagChip(QWidget *parent, const TagListItem &tag, bool checked);
 
 #endif // DESKTOP_LISTUI_H

@@ -4,9 +4,9 @@
 #include "ChipStyle.h"
 #include "CollapsiblePanel.h"
 #include "ContextMenuStyle.h"
-#include "FlowLayout.h"
 #include "ListUi.h"
 #include "SidebarNavigation.h"
+#include "TagPicker.h"
 #include "Theme.h"
 #include "UiLocale.h"
 #include "WorkspaceSplitter.h"
@@ -386,6 +386,7 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
         .closeLabel = "Filter ausblenden",
         .openIcon = &Icons::Funnel,
         .closeIcon = &Icons::FunnelX,
+        .expandedWidth = 448,
     }, this);
     bodyLayout->addWidget(panel);
     filterPanel = {panel, button};
@@ -395,110 +396,101 @@ void ViewTemplate::addFilterPanel(QWidget *widget) {
 void ViewTemplate::addTagFilters(ApiClient &apiClient, QWidget *viewFilters) {
     auto *scroll = createTagScrollArea(this);
     auto *content = new QWidget(scroll);
-    tagFilterSections = new QVBoxLayout(content);
-    tagFilterSections->setContentsMargins(0, 0, 0, 0);
-    tagFilterSections->setSpacing(Theme::metric("spaceSm"));
+    auto *sections = new QVBoxLayout(content);
+    sections->setContentsMargins(0, 0, 0, 0);
+    sections->setSpacing(Theme::metric("spaceSm"));
+    hasViewFilters = viewFilters != nullptr;
     if (viewFilters) {
-        tagFilterSections->addWidget(viewFilters);
+        sections->addWidget(viewFilters);
     }
-    tagFilterSections->addStretch(1);
+    tagFilterPicker = new TagPicker(TagPicker::Mode::Filter, content);
+    sections->addWidget(tagFilterPicker);
+    sections->addStretch(1);
     scroll->setWidget(content);
     addFilterPanel(scroll);
+    connect(tagFilterPicker, &TagPicker::selectionChanged, this, [this] {
+        updateTagFilterSelection();
+        emit tagFiltersChanged();
+    });
     watchTagCatalog(apiClient);
     refreshTagFilters();
 }
 
-void ViewTemplate::setUsedFilterTags(const QSet<int> &usedTagIds) {
-    if (usedFilterTags != usedTagIds) {
-        usedFilterTags = usedTagIds;
+void ViewTemplate::setTagFilterEntries(std::vector<QList<int>> tagIdsByEntry) {
+    if (tagFilterEntries != tagIdsByEntry) {
+        tagFilterEntries = std::move(tagIdsByEntry);
         refreshTagFilters();
     }
 }
 
 void ViewTemplate::refreshTagFilters() {
-    if (!tagFilterSections) {
+    if (!tagFilterPicker) {
         return;
     }
-    delete tagFilterContent;
-    tagFilterContent = nullptr;
+    const auto selection = tagFilterPicker->selectedTagIds();
     tagFilterGroups.clear();
-    tagFilterRoots.clear();
+    tagFilterAncestors.clear();
+    expandedTagFilterEntries.clear();
+    tagFilterTotals.clear();
 
+    std::vector<TagListItem> visibleTags;
     if (tagCatalog) {
-        QSet<int> usedGroups;
-        QHash<int, int> parentIds;
+        QHash<int, const TagListItem *> tagsById;
         for (const auto &tag : tagCatalog->tags) {
-            parentIds.insert(tag.id, tag.parentId);
-            if (tag.effectiveGroupId && usedFilterTags.contains(tag.id) && !primaryClassificationTagIds.contains(tag.id)) {
+            tagsById.insert(tag.id, &tag);
+        }
+        for (const auto &tag : tagCatalog->tags) {
+            auto &ancestors = tagFilterAncestors[tag.id];
+            const auto *current = &tag;
+            while (current && current->effectiveGroupId == tag.effectiveGroupId) {
+                ancestors.append(current->id);
+                current = tagsById.value(current->parentId);
+            }
+        }
+
+        expandedTagFilterEntries.reserve(tagFilterEntries.size());
+        for (const auto &entry : tagFilterEntries) {
+            auto &expanded = expandedTagFilterEntries.emplace_back();
+            for (const int tagId : entry) {
+                if (const auto ancestors = tagFilterAncestors.constFind(tagId); ancestors != tagFilterAncestors.cend()) {
+                    for (const int id : ancestors.value()) {
+                        expanded.insert(id);
+                    }
+                }
+            }
+            for (const int id : expanded) {
+                ++tagFilterTotals[id].usageCount;
+            }
+        }
+
+        QSet<int> usedGroups;
+        for (const auto &tag : tagCatalog->tags) {
+            if (tag.effectiveGroupId && tagFilterTotals.contains(tag.id) && !primaryClassificationTagIds.contains(tag.id)) {
                 usedGroups.insert(tag.effectiveGroupId);
             }
         }
-
-        QHash<int, QList<const TagListItem *>> chipsByGroup;
         for (const auto &tag : tagCatalog->tags) {
-            if (!tag.effectiveGroupId && usedFilterTags.contains(tag.id)) {
-                chipsByGroup[0].append(&tag);
-            } else if (usedGroups.contains(tag.effectiveGroupId)) {
-                if (!tag.parentId) {
-                    chipsByGroup[tag.effectiveGroupId].append(&tag);
-                } else {
-                    int rootId = tag.parentId;
-                    while (const int parentId = parentIds.value(rootId)) {
-                        rootId = parentId;
-                    }
-                    tagFilterRoots.insert(tag.id, rootId);
-                }
+            if (!primaryClassificationTagIds.contains(tag.id) &&
+                (tag.effectiveGroupId ? usedGroups.contains(tag.effectiveGroupId) : tagFilterTotals.contains(tag.id))) {
+                visibleTags.push_back(tag);
+                tagFilterGroups.insert(tag.id, tag.effectiveGroupId);
             }
         }
-
-        if (!chipsByGroup.isEmpty()) {
-            tagFilterContent = new QWidget(tagFilterSections->parentWidget());
-            auto *sections = new QVBoxLayout(tagFilterContent);
-            sections->setContentsMargins(0, 0, 0, 0);
-            sections->setSpacing(Theme::metric("spaceSm"));
-
-            const auto addChips = [&](FlowLayout &row, const QList<const TagListItem *> &tags, const int groupId) {
-                for (const auto *tag : tags) {
-                    auto *chip = createTagChip(tagFilterContent, *tag, selectedFilterTags.contains(tag->id));
-                    row.addWidget(chip);
-                    tagFilterGroups.insert(tag->id, groupId);
-                    connect(chip, &QToolButton::toggled, this, [this, id = tag->id](const bool checked) {
-                        if (checked) {
-                            selectedFilterTags.insert(id);
-                        } else {
-                            selectedFilterTags.remove(id);
-                        }
-                        updateTagFilterSelection();
-                    });
-                }
-            };
-
-            const auto loose = chipsByGroup.constFind(0);
-            if (loose != chipsByGroup.cend()) {
-                addChips(addTagSection(*sections, "Lose Tags"), loose.value(), 0);
-            }
-            for (const auto &group : tagCatalog->groups) {
-                const auto tags = chipsByGroup.constFind(group.id);
-                if (tags != chipsByGroup.cend()) {
-                    addChips(addTagSection(*sections, group.name), tags.value(), group.id);
-                }
-            }
-            sections->addStretch(1);
-            tagFilterSections->insertWidget(tagFilterSections->count() - 1, tagFilterContent);
-        }
+        tagFilterPicker->setTags(visibleTags, tagCatalog->groups, selection);
     }
 
-    setFilterPanelAvailable(tagFilterSections->count() > 1);
-    if (!selectedFilterTags.isEmpty()) {
-        selectedFilterTags.removeIf([this](const int id) { return !tagFilterGroups.contains(id); });
-        updateTagFilterSelection();
+    tagFilterPicker->setVisible(!visibleTags.empty());
+    setFilterPanelAvailable(hasViewFilters || !visibleTags.empty());
+    updateTagFilterSelection();
+    if (!selection.isEmpty()) {
+        emit tagFiltersChanged();
     }
 }
 
 void ViewTemplate::updateTagFilterSelection() {
     tagFilterClauses.clear();
     QHash<int, QSet<int>> groups;
-    for (const int tagId : selectedFilterTags) {
+    for (const int tagId : tagFilterPicker->selectedTagIds()) {
         if (const int groupId = tagFilterGroups.value(tagId)) {
             groups[groupId].insert(tagId);
         } else {
@@ -508,13 +500,26 @@ void ViewTemplate::updateTagFilterSelection() {
     for (auto &alternatives : groups) {
         tagFilterClauses.push_back(std::move(alternatives));
     }
-    emit tagFiltersChanged();
+
+    auto counts = tagFilterTotals;
+    if (!tagFilterClauses.empty()) {
+        for (const auto &entry : expandedTagFilterEntries) {
+            if (std::ranges::all_of(tagFilterClauses, [&](const QSet<int> &clause) { return entry.intersects(clause); })) {
+                for (const int id : entry) {
+                    ++counts[id].coOccurrenceCount;
+                }
+            }
+        }
+    }
+    tagFilterPicker->setCounts(counts);
 }
 
 bool ViewTemplate::matchesTagFilters(const AssignedTags &tags) const {
     return std::ranges::all_of(tagFilterClauses, [&](const QSet<int> &alternatives) {
         return std::ranges::any_of(tags, [&](const AssignedTag &tag) {
-            return alternatives.contains(tagFilterRoots.value(tag.id, tag.id));
+            const auto ancestors = tagFilterAncestors.constFind(tag.id);
+            return ancestors != tagFilterAncestors.cend() &&
+                std::ranges::any_of(ancestors.value(), [&](const int id) { return alternatives.contains(id); });
         });
     });
 }

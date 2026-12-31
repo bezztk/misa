@@ -151,6 +151,34 @@ void ApiClient::getEntityTagOptions(const int entityId, QObject &context,
     });
 }
 
+void ApiClient::getEntityTagStatistics(const int entityId, const std::vector<int> &selectedTagIds, QObject &context,
+                                       std::function<void(QHash<int, TagCounts>)> received) {
+    QNetworkRequest request(buildUrl(QStringLiteral("/entities/%1/tags/statistics").arg(entityId)));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    const QJsonObject body{{"tag_ids", idsJson(selectedTagIds)}};
+    auto *reply = manager.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, &context, [this, reply, received = std::move(received)] {
+        QJsonDocument response;
+        if (!readJson(reply, "Tag-Statistik laden", response)) {
+            return;
+        }
+        if (!response.isArray()) {
+            emit requestFailed("Tag-Statistik laden: Unerwartetes Datenformat");
+            return;
+        }
+        QHash<int, TagCounts> counts;
+        for (const auto &value : response.array()) {
+            const auto item = value.toObject();
+            counts.insert(item.value("tag_id").toInt(), {
+                .usageCount = item.value("usage_count").toInteger(),
+                .coOccurrenceCount = item.value("co_occurrence_count").toInteger()
+            });
+        }
+        received(std::move(counts));
+    });
+}
+
 void ApiClient::changeEntityTags(const int entityId, const int entityTypeId, const std::vector<int> &added,
                                  const std::vector<int> &removed, QObject &context, LoadFinished finished) {
     const QJsonObject body{

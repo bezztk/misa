@@ -1,7 +1,7 @@
 use crate::models::tag::{
     ChangeEntityTagsRequest, EntityTagOptions, SaveTagClassificationRequest, SaveTagGroupRequest,
     SaveTagRequest, TagCatalog, TagClassification, TagClassificationRole, TagGroupListItem,
-    TagListItem, TagReference,
+    TagListItem, TagReference, TagStatistic,
 };
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use std::collections::HashSet;
@@ -258,6 +258,38 @@ pub async fn entity_tag_options(
         groups,
         assigned_tag_ids,
     })
+}
+
+pub async fn entity_tag_statistics(
+    pool: &PgPool,
+    entity_id: i32,
+    selected_tag_ids: &[i32],
+) -> Result<Vec<TagStatistic>, sqlx::Error> {
+    sqlx::query_as(
+        "WITH selected_tags AS (
+             SELECT DISTINCT unnest($2::integer[]) AS tag_id
+         ), assignments AS (
+             SELECT assignment.entity_id, assignment.tag_id
+             FROM entity_tags assignment
+             JOIN entities entity ON entity.id = assignment.entity_id
+             JOIN entities target ON target.id = $1 AND target.type_id = entity.type_id
+         ), matching_entities AS (
+             SELECT entity_id
+             FROM assignments JOIN selected_tags USING (tag_id)
+             WHERE entity_id <> $1
+             GROUP BY entity_id
+             HAVING count(*) = (SELECT count(*) FROM selected_tags)
+         )
+         SELECT assignment.tag_id, count(*) AS usage_count,
+                count(matching_entities.entity_id) AS co_occurrence_count
+         FROM assignments assignment
+         LEFT JOIN matching_entities USING (entity_id)
+         GROUP BY assignment.tag_id",
+    )
+    .bind(entity_id)
+    .bind(selected_tag_ids)
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn change_entity_tags(

@@ -69,6 +69,8 @@ add_executable(desktop
         src/ui/UiLocale.h
         src/ui/ListUi.cpp
         src/ui/ListUi.h
+        src/ui/TagPicker.cpp
+        src/ui/TagPicker.h
         src/ui/SidebarNavigation.cpp
         src/ui/SidebarNavigation.h
         src/ui/CollapsiblePanel.cpp

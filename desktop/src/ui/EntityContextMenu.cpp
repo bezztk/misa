@@ -1,29 +1,26 @@
 #include "EntityContextMenu.h"
 
 #include "../api/ApiClient.h"
-#include "ChipStyle.h"
 #include "ContextMenuStyle.h"
 #include "DialogUtils.h"
-#include "FlowLayout.h"
 #include "ListUi.h"
+#include "TagPicker.h"
 #include "Theme.h"
 #include "resources/Icons.h"
 
 #include <QAction>
-#include <QButtonGroup>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QHash>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPoint>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 namespace {
@@ -55,7 +52,7 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     auto *dialog = new QDialog(&owner);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle("Tags verwalten");
-    dialog->resize(480, 640);
+    dialog->resize(760, 640);
     auto *layout = new QVBoxLayout(dialog);
     auto *scroll = createTagScrollArea(dialog);
     scroll->setAccessibleName("Tags");
@@ -70,55 +67,24 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     scroll->setWidget(fields);
     fields->setAutoFillBackground(false);
 
-    QHash<int, std::vector<const TagListItem *>> tagsByGroup;
-    for (const auto &tag : options.tags) {
-        tagsByGroup[tag.effectiveGroupId].push_back(&tag);
-    }
-    for (auto &tags : tagsByGroup) {
-        std::ranges::stable_sort(tags, [](const auto *left, const auto *right) {
-            return ChipStyle::tagDisplayOrder(*left, *right);
-        });
-    }
-
-    std::vector<std::pair<int, QToolButton *>> chips;
-    const auto addChips = [&](FlowLayout &row, const std::vector<const TagListItem *> &tags, const bool allowMultiple) {
-        auto *selection = allowMultiple ? nullptr : new QButtonGroup(fields);
-        if (selection) {
-            selection->setExclusive(false);
-            QObject::connect(selection, &QButtonGroup::buttonClicked, fields, [selection](QAbstractButton *clicked) {
-                if (clicked->isChecked()) {
-                    for (auto *button : selection->buttons()) {
-                        if (button != clicked) {
-                            button->setChecked(false);
-                        }
-                    }
-                }
-            });
-        }
-        for (const auto *tag : tags) {
-            auto *chip = createTagChip(fields, *tag, std::ranges::contains(options.assignedTagIds, tag->id));
-            row.addWidget(chip);
-            if (selection) {
-                selection->addButton(chip);
-            }
-            chips.emplace_back(tag->id, chip);
-        }
-    };
-    if (const auto ungrouped = tagsByGroup.constFind(0); ungrouped != tagsByGroup.cend()) {
-        addChips(addTagSection(*sections, "Lose Tags"), ungrouped.value(), true);
-    }
-    auto groups = options.groups;
-    std::ranges::stable_sort(groups, ChipStyle::tagDisplayOrder);
-    for (const auto &group : groups) {
-        const auto tags = tagsByGroup.find(group.id);
-        if (tags != tagsByGroup.end()) {
-            if (group.isRating) {
-                std::ranges::stable_sort(tags.value(), {}, [](const auto *tag) { return tag->sortOrder; });
-            }
-            addChips(addTagSection(*sections, group.name), tags.value(), group.allowMultiple);
-        }
-    }
+    const QSet<int> assigned(options.assignedTagIds.cbegin(), options.assignedTagIds.cend());
+    auto *picker = new TagPicker(TagPicker::Mode::Assignment, fields);
+    picker->setTags(options.tags, options.groups, assigned);
+    sections->addWidget(picker);
     sections->addStretch(1);
+
+    const auto refreshStatistics = [picker, &apiClient, entityId, revision = std::make_shared<quint64>()] {
+        const auto requestedRevision = ++*revision;
+        const auto &selected = picker->selectedTagIds();
+        apiClient.getEntityTagStatistics(entityId, std::vector<int>(selected.cbegin(), selected.cend()), *picker,
+                                         [picker, revision, requestedRevision](QHash<int, TagCounts> counts) {
+            if (*revision == requestedRevision) {
+                picker->setCounts(counts);
+            }
+        });
+    };
+    QObject::connect(picker, &TagPicker::selectionChanged, picker, refreshStatistics);
+    refreshStatistics();
 
     auto *status = new QLabel(dialog);
     status->setWordWrap(true);
@@ -132,15 +98,18 @@ void showTagDialog(QWidget &owner, ApiClient &apiClient, const int entityId,
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     QObject::connect(buttons, &QDialogButtonBox::accepted, dialog,
                      [dialog, &apiClient, entityId, entityTypeId = options.entityTypeId,
-                      chips = std::move(chips),
-                      assigned = options.assignedTagIds, fields, buttons, status] {
+                      picker, assigned, fields, buttons, status] {
+        const auto &selected = picker->selectedTagIds();
         std::vector<int> added;
         std::vector<int> removed;
-        for (const auto &[tagId, chip] : chips) {
-            const bool selected = chip->isChecked();
-            if (selected != std::ranges::contains(assigned, tagId)) {
-                auto &changed = selected ? added : removed;
-                changed.push_back(tagId);
+        for (const int id : selected) {
+            if (!assigned.contains(id)) {
+                added.push_back(id);
+            }
+        }
+        for (const int id : assigned) {
+            if (!selected.contains(id)) {
+                removed.push_back(id);
             }
         }
         if (added.empty() && removed.empty()) {
